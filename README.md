@@ -119,6 +119,13 @@ hostname = "ownlab"
 # auth_key_file = "/path/to/authkey"
 # login_server = "https://headscale.example.com"
 
+[metrics]
+# Push OpenTelemetry metrics over OTLP/HTTP (protobuf) to this collector;
+# they are posted to <url>/v1/metrics. Setting OTEL_EXPORTER_OTLP_ENDPOINT
+# instead also enables them; OTEL_EXPORTER_OTLP_HEADERS etc. are honored.
+# otlp_endpoint = "http://localhost:4318"
+# interval = "60s"
+
 [tools]
 # Override tool paths if they are not in PATH
 # cloud_hypervisor = "/usr/bin/cloud-hypervisor"
@@ -388,6 +395,26 @@ Admin credentials address buckets as `<project>.<bucket>`, or `<bucket>` in the
   `--no-follow`, `--tail <n>`).
 - `ownlab job runs <name>` — inspect run history for a scheduled workload.
 - `ownlab job trigger <name>` — trigger a scheduled workload immediately.
+
+### OpenTelemetry metrics
+
+With `[metrics] otlp_endpoint` (or `OTEL_EXPORTER_OTLP_ENDPOINT`) set, the
+daemon pushes metrics over OTLP/HTTP every `interval`. The exporter runs in
+the host's network namespace, so a collector on `localhost` works. Every
+instance metric carries `ownlab.project`, `ownlab.workload`,
+`ownlab.instance`, and `ownlab.workload.kind`; the resource has
+`service.name = "ownlab"` and `host.name`.
+
+| Metric | Type | Unit | Notes |
+|---|---|---|---|
+| `ownlab.instance.cpu.time` | counter | s | Host CPU time of the VMM (all vCPUs) |
+| `ownlab.instance.cpu.limit` | gauge | {cpu} | Configured vCPUs |
+| `ownlab.instance.memory.usage` | gauge | By | Guest memory in use (VMM RSS) |
+| `ownlab.instance.memory.limit` | gauge | By | Configured memory |
+| `ownlab.instance.network.io` | counter | By | `network.io.direction` = `receive`/`transmit` |
+| `ownlab.instance.disk.io` | counter | By | `disk.io.direction` = `read`/`write` |
+| `ownlab.instance.restarts` | gauge | {restart} | Restarts of the replica slot |
+| `ownlab.instances` | gauge | {instance} | Live instances by workload and `ownlab.instance.state` |
 
 ## Development
 

@@ -37,6 +37,7 @@ mod stats;
 mod store;
 mod supervisor;
 mod tailscale;
+mod telemetry;
 
 use anyhow::Result;
 

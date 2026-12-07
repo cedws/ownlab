@@ -134,6 +134,9 @@ pub struct InstanceStats {
     pub net_tx: u64,
     pub disk_read: u64,
     pub disk_write: u64,
+    /// Times this instance's replica slot has been restarted.
+    #[serde(default)]
+    pub restarts: u32,
 }
 
 /// The daemon's Tailscale node.

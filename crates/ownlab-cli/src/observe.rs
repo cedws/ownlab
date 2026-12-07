@@ -257,6 +257,7 @@ mod tests {
             net_tx: 0,
             disk_read: 0,
             disk_write: 0,
+            restarts: 0,
         }
     }
 

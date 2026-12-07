@@ -31,11 +31,21 @@ pub fn run(cfg: &Config) -> Result<()> {
         format!("nameserver {}\n", ownlab_net::UPSTREAM_DNS_IP),
     )?;
 
-    tokio::runtime::Builder::new_multi_thread()
+    let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
-        .build()?
-        .block_on(supervise(cfg))
+        .build()?;
+    let metrics = crate::telemetry::Metrics::from_config(cfg)?;
+    let result = runtime.block_on(async {
+        if let Some(m) = &metrics {
+            m.spawn_sampler(cfg.socket.clone());
+        }
+        supervise(cfg).await
+    });
+    if let Some(m) = metrics {
+        m.shutdown();
+    }
+    result
 }
 
 async fn supervise(cfg: &Config) -> Result<()> {

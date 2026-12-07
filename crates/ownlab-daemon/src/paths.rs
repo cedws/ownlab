@@ -48,6 +48,21 @@ pub struct Settings {
     /// Explicit paths of external tools (otherwise looked up in `PATH`).
     pub tools: ToolSettings,
     pub tailscale: TailscaleSettings,
+    pub metrics: MetricsSettings,
+}
+
+/// `[metrics]`: push OpenTelemetry metrics over OTLP/HTTP.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MetricsSettings {
+    /// Collector base URL, e.g. `http://localhost:4318`; metrics are posted
+    /// to `<url>/v1/metrics`. Without it, metrics are exported only if the
+    /// standard `OTEL_EXPORTER_OTLP_ENDPOINT` (or `..._METRICS_ENDPOINT`)
+    /// variable is set. Headers and other options come from the standard
+    /// `OTEL_EXPORTER_OTLP_*` variables.
+    pub otlp_endpoint: Option<String>,
+    /// How often metrics are sampled and exported. Defaults to 60s.
+    pub interval: Option<ownlab_api::resource::Duration>,
 }
 
 /// `[tailscale]`: join a tailnet as a subnet router for instances.

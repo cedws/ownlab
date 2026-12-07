@@ -92,6 +92,7 @@ pub async fn collect(d: &Arc<Daemon>, project: Option<&Name>) -> Vec<InstanceSta
             net_tx: sum(&counters, "net", "tx_bytes"),
             disk_read: sum(&counters, "block", "read_bytes"),
             disk_write: sum(&counters, "block", "write_bytes"),
+            restarts: status.restarts,
         });
     }
     out

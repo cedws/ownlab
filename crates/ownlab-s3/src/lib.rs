@@ -23,7 +23,6 @@ pub mod store;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
@@ -631,7 +630,7 @@ async fn get_object(
     // make the body disagree with Content-Length.
     let (meta, mut file) = s
         .store
-        .open(project, bucket, key)
+        .open_object(project, bucket, key)
         .await
         .ok_or_else(S3Error::no_key)?;
     let range = headers
@@ -689,13 +688,13 @@ fn too_large() -> std::io::Error {
 /// A received request body on disk.
 #[derive(Debug)]
 struct Received {
-    path: PathBuf,
+    staged: store::Staged,
     size: u64,
     sha256: String,
     md5: String,
 }
 
-/// Stream the body to a temp file, decoding `aws-chunked` if needed, and
+/// Stream the body to a staging file, decoding `aws-chunked` if needed, and
 /// verify the declared payload hash.
 async fn receive(s: &AppState, headers: &HeaderMap, body: Body) -> Result<Received, S3Error> {
     receive_limited(s, headers, body, MAX_OBJECT).await
@@ -718,15 +717,7 @@ async fn receive_limited(
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| v.contains("aws-chunked"));
 
-    let path = s
-        .store
-        .tmp_dir()
-        .await
-        .map_err(S3Error::internal)?
-        .join(uuid::Uuid::new_v4().to_string());
-    let mut file = tokio::fs::File::create(&path)
-        .await
-        .map_err(S3Error::internal)?;
+    let (staged, mut file) = s.store.stage().await.map_err(S3Error::internal)?;
     let reader = StreamReader::new(body.into_data_stream().map_err(std::io::Error::other));
     let mut reader = BufReader::new(reader);
     let mut sha = Sha256::new();
@@ -788,7 +779,7 @@ async fn receive_limited(
     .await;
 
     if let Err(e) = result {
-        let _ = tokio::fs::remove_file(&path).await;
+        s.store.discard(staged).await;
         if e.kind() == std::io::ErrorKind::FileTooLarge {
             return Err(S3Error::new(
                 StatusCode::BAD_REQUEST,
@@ -800,7 +791,7 @@ async fn receive_limited(
     }
     let sha256 = hex::encode(sha.finalize());
     if !chunked && declared != sigv4::UNSIGNED_PAYLOAD && !declared.eq_ignore_ascii_case(&sha256) {
-        let _ = tokio::fs::remove_file(&path).await;
+        s.store.discard(staged).await;
         return Err(S3Error::new(
             StatusCode::BAD_REQUEST,
             "XAmzContentSHA256Mismatch",
@@ -808,7 +799,7 @@ async fn receive_limited(
         ));
     }
     Ok(Received {
-        path,
+        staged,
         size,
         sha256,
         md5: hex::encode(md.finalize()),
@@ -852,7 +843,7 @@ async fn put_object(
         data: None,
     };
     s.store
-        .commit(project, bucket, &r.path, &meta)
+        .commit(project, bucket, r.staged, &meta)
         .await
         .map_err(S3Error::internal)?;
     tracing::debug!(%project, %bucket, %key, size = r.size, sha256 = %r.sha256, "put object");
@@ -892,28 +883,27 @@ async fn copy_object(
         .head(&src_project, &src_bucket, src_key)
         .await
         .ok_or_else(S3Error::no_key)?;
-    let tmp = s
+    let staged = s
         .store
-        .tmp_dir()
+        .stage_copy(&src_project, &src_bucket, &meta)
         .await
-        .map_err(S3Error::internal)?
-        .join(uuid::Uuid::new_v4().to_string());
-    if let Err(e) = tokio::fs::copy(s.store.data_path(&src_project, &src_bucket, &meta), &tmp).await
-    {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(if e.kind() == std::io::ErrorKind::NotFound {
-            S3Error::no_key()
-        } else {
-            S3Error::internal(e)
-        });
-    }
+        .map_err(|e| {
+            let missing = e
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+            if missing {
+                S3Error::no_key()
+            } else {
+                S3Error::internal(e)
+            }
+        })?;
     let new_meta = store::ObjectMeta {
         key: key.to_owned(),
         last_modified: OffsetDateTime::now_utc(),
         ..meta
     };
     s.store
-        .commit(project, bucket, &tmp, &new_meta)
+        .commit(project, bucket, staged, &new_meta)
         .await
         .map_err(S3Error::internal)?;
     Ok(xml(format!(
@@ -1046,14 +1036,10 @@ async fn upload_part(
     }
     check_upload(s, project, bucket, key, upload_id).await?;
     let r = receive(s, headers, body).await?;
-    if let Err(e) = s
-        .store
-        .put_part(project, bucket, upload_id, part, &r.path)
+    s.store
+        .put_part(project, bucket, upload_id, part, r.staged)
         .await
-    {
-        let _ = tokio::fs::remove_file(&r.path).await;
-        return Err(S3Error::internal(e));
-    }
+        .map_err(S3Error::internal)?;
     Ok(([(header::ETAG, format!("\"{}\"", r.md5))], StatusCode::OK).into_response())
 }
 
@@ -1169,7 +1155,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let s = AppState {
             backend: Arc::new(NoBackend),
-            store: Store::new(dir.path()),
+            store: Store::open(dir.path()).unwrap(),
         };
         let mut chunked = HeaderMap::new();
         chunked.insert(
@@ -1189,9 +1175,10 @@ mod tests {
             .unwrap_err();
         assert_eq!(e.code, "EntityTooLarge");
 
-        // Rejected bodies leave no temp files behind.
-        let tmp = s.store.tmp_dir().await.unwrap();
-        let left = std::fs::read_dir(tmp).unwrap().count();
+        // Rejected bodies leave no staging files behind.
+        let left = std::fs::read_dir(dir.path().join(".staging"))
+            .unwrap()
+            .count();
         assert_eq!(left, 1, "only the accepted body remains");
     }
 

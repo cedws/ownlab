@@ -84,7 +84,7 @@ async fn main(cfg: Config) -> Result<()> {
             },
         ),
         volumes: ownlab_storage::VolumeStore::new(cfg.volumes_dir(), &cfg.tools.mkfs_ext4),
-        objects: ownlab_s3::Store::new(cfg.buckets_dir()),
+        objects: ownlab_s3::Store::open(&cfg.buckets_dir())?,
         links,
         firewall,
         signer,

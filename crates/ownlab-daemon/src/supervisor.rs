@@ -1,0 +1,176 @@
+//! The host-side half of the daemon.
+
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+use std::process::Stdio;
+
+use anyhow::{Context, Result, bail};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{TcpListener, UnixListener, UnixStream};
+use tokio::process::Command;
+use tokio::signal::unix::{SignalKind, signal};
+
+use crate::paths::Config;
+
+pub fn run(cfg: &Config) -> Result<()> {
+    cfg.check_required_tools()?;
+    if let Err(e) = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/kvm")
+    {
+        bail!("cannot open /dev/kvm ({e}); add your user to the `kvm` group");
+    }
+    std::fs::create_dir_all(&cfg.runtime_dir)?;
+    std::fs::create_dir_all(&cfg.data_dir)?;
+    if std::os::unix::net::UnixStream::connect(&cfg.socket).is_ok() {
+        bail!("a daemon is already listening on {}", cfg.socket.display());
+    }
+    std::fs::write(
+        cfg.resolv_conf(),
+        format!("nameserver {}\n", ownlab_net::UPSTREAM_DNS_IP),
+    )?;
+
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()?
+        .block_on(supervise(cfg))
+}
+
+async fn supervise(cfg: &Config) -> Result<()> {
+    tracing::info!(
+        data_dir = %cfg.data_dir.display(),
+        socket = %cfg.socket.display(),
+        "starting ownlab daemon",
+    );
+    let _ = std::fs::remove_file(cfg.host_socket());
+    let control =
+        UnixListener::bind(cfg.host_socket()).context("binding the host control socket")?;
+
+    let exe = std::env::current_exe()?;
+    let mut child = Command::new(exe)
+        .args(std::env::args_os().skip(1))
+        .env(crate::INNER_ENV, "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .process_group(0)
+        .kill_on_drop(true)
+        .spawn()
+        .context("starting the inner daemon")?;
+    let pid = child.id().context("inner daemon exited immediately")?;
+
+    // Wait until the child has entered its namespaces.
+    let mut lines = BufReader::new(child.stdout.take().expect("piped")).lines();
+    match lines.next_line().await? {
+        Some(l) if l == "ns-ready" => {}
+        _ => {
+            let status = child.wait().await?;
+            bail!("inner daemon failed to start ({status})");
+        }
+    }
+    let mut pasta = ownlab_net::pasta::spawn(&cfg.tools.pasta, pid)?;
+
+    let ingress = cfg.ingress_socket();
+    tokio::spawn(async move {
+        loop {
+            match control.accept().await {
+                Ok((stream, _)) => {
+                    tokio::spawn(serve_control(stream, ingress.clone()));
+                }
+                Err(e) => {
+                    tracing::error!("control socket: {e}");
+                    return;
+                }
+            }
+        }
+    });
+
+    let mut term = signal(SignalKind::terminate())?;
+    let mut int = signal(SignalKind::interrupt())?;
+    let result = tokio::select! {
+        status = child.wait() => {
+            let status = status?;
+            if status.success() { Ok(()) } else { Err(anyhow::anyhow!("inner daemon exited: {status}")) }
+        }
+        status = pasta.wait() => Err(anyhow::anyhow!("pasta exited: {}", status?)),
+        _ = term.recv() => shutdown(&mut child).await,
+        _ = int.recv() => shutdown(&mut child).await,
+    };
+    let _ = pasta.kill().await;
+    let _ = std::fs::remove_file(cfg.host_socket());
+    result
+}
+
+async fn shutdown(child: &mut tokio::process::Child) -> Result<()> {
+    tracing::info!("shutting down");
+    if let Some(pid) = child.id() {
+        let pid = rustix::process::Pid::from_raw(i32::try_from(pid)?).context("bad pid")?;
+        let _ = rustix::process::kill_process(pid, rustix::process::Signal::TERM);
+    }
+    if tokio::time::timeout(std::time::Duration::from_secs(90), child.wait())
+        .await
+        .is_err()
+    {
+        let _ = child.kill().await;
+    }
+    Ok(())
+}
+
+/// The inner daemon sends the full set of published ports, one JSON
+/// line per change. Keep listeners in sync with it.
+async fn serve_control(stream: UnixStream, ingress: std::path::PathBuf) {
+    let mut listeners: HashMap<(IpAddr, u16), tokio::task::JoinHandle<()>> = HashMap::new();
+    let mut lines = BufReader::new(stream).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        let Ok(wanted) = serde_json::from_str::<Vec<(IpAddr, u16)>>(&line) else {
+            continue;
+        };
+        listeners.retain(|k, task| {
+            let keep = wanted.contains(k);
+            if !keep {
+                task.abort();
+                tracing::info!("unpublished {}", SocketAddr::from(*k));
+            }
+            keep
+        });
+        for key in wanted {
+            if listeners.contains_key(&key) {
+                continue;
+            }
+            let addr = SocketAddr::from(key);
+            match TcpListener::bind(addr).await {
+                Ok(l) => {
+                    tracing::info!("published {addr}");
+                    listeners.insert(key, tokio::spawn(accept_loop(l, key, ingress.clone())));
+                }
+                Err(e) => tracing::error!("cannot publish {addr}: {e}"),
+            }
+        }
+    }
+    for (_, t) in listeners {
+        t.abort();
+    }
+}
+
+async fn accept_loop(listener: TcpListener, key: (IpAddr, u16), ingress: std::path::PathBuf) {
+    loop {
+        let Ok((mut tcp, _)) = listener.accept().await else {
+            continue;
+        };
+        let ingress = ingress.clone();
+        tokio::spawn(async move {
+            let Ok(mut inner) = UnixStream::connect(&ingress).await else {
+                return;
+            };
+            if inner
+                .write_all(format!("{} {}\n", key.0, key.1).as_bytes())
+                .await
+                .is_err()
+            {
+                return;
+            }
+            let _ = tokio::io::copy_bidirectional(&mut tcp, &mut inner).await;
+        });
+    }
+}

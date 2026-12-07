@@ -1,0 +1,19 @@
+[package]
+name = "ownlab-vmm"
+description = "cloud-hypervisor process management and API driver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+ownlab-client.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+http.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

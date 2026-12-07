@@ -1,0 +1,308 @@
+//! A small DNS server for instances.
+//!
+//! Every query is attributed to an instance by its (anti-spoofed) source
+//! address, then the [`Backend`] decides:
+//!
+//! - names under `ownlab.internal` are answered from daemon state;
+//! - other names are forwarded upstream only if the instance may use the
+//!   internet at all; otherwise the query is refused, so DNS can't be used
+//!   as a side channel;
+//! - if the name matches one of the instance's hostname egress rules, the A
+//!   records in the upstream answer are allowed through the firewall for
+//!   their TTL.
+//!
+//! The codec handles exactly what this needs: one question per query, A/AAAA
+//! answers, and name compression when reading upstream responses.
+
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{Result, bail};
+use tokio::net::UdpSocket;
+
+use crate::firewall::Proto;
+
+pub const TYPE_A: u16 = 1;
+pub const TYPE_AAAA: u16 = 28;
+const CLASS_IN: u16 = 1;
+const RCODE_NXDOMAIN: u8 = 3;
+const RCODE_REFUSED: u8 = 5;
+const RCODE_SERVFAIL: u8 = 2;
+
+/// What to do with a query.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    /// Authoritative answer (possibly empty = NODATA).
+    Records(Vec<Ipv4Addr>),
+    NxDomain,
+    /// Forward upstream; allow the answered addresses on these ports.
+    Forward {
+        learn: Vec<(Proto, u16)>,
+    },
+    Refused,
+}
+
+/// Daemon-side policy for DNS.
+pub trait Backend: Send + Sync + 'static {
+    /// `name` is lowercase without the trailing dot.
+    fn answer(&self, client: Ipv4Addr, name: &str, qtype: u16) -> Answer;
+    /// Called with A records from an upstream answer when `learn` was
+    /// non-empty. The reply is sent once the returned future completes.
+    fn learned(
+        &self,
+        client: Ipv4Addr,
+        addrs: Vec<(Ipv4Addr, u32)>,
+        ports: Vec<(Proto, u16)>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
+}
+
+/// A parsed query.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Query {
+    pub id: u16,
+    pub flags: u16,
+    pub name: String,
+    pub qtype: u16,
+    pub qclass: u16,
+    /// Bytes of the question section (copied into responses).
+    question: Vec<u8>,
+}
+
+/// Parse a query with exactly one question.
+pub fn parse_query(buf: &[u8]) -> Result<Query> {
+    if buf.len() < 12 {
+        bail!("short packet");
+    }
+    let id = u16::from_be_bytes([buf[0], buf[1]]);
+    let flags = u16::from_be_bytes([buf[2], buf[3]]);
+    let qdcount = u16::from_be_bytes([buf[4], buf[5]]);
+    if flags & 0x8000 != 0 || qdcount != 1 {
+        bail!("not a single-question query");
+    }
+    let mut pos = 12;
+    let mut labels = Vec::new();
+    loop {
+        let len = *buf
+            .get(pos)
+            .ok_or_else(|| anyhow::anyhow!("truncated name"))? as usize;
+        pos += 1;
+        if len == 0 {
+            break;
+        }
+        if len & 0xC0 != 0 {
+            bail!("compressed question name");
+        }
+        let label = buf
+            .get(pos..pos + len)
+            .ok_or_else(|| anyhow::anyhow!("truncated label"))?;
+        labels.push(String::from_utf8_lossy(label).to_ascii_lowercase());
+        pos += len;
+    }
+    let tail = buf
+        .get(pos..pos + 4)
+        .ok_or_else(|| anyhow::anyhow!("truncated question"))?;
+    let qtype = u16::from_be_bytes([tail[0], tail[1]]);
+    let qclass = u16::from_be_bytes([tail[2], tail[3]]);
+    Ok(Query {
+        id,
+        flags,
+        name: labels.join("."),
+        qtype,
+        qclass,
+        question: buf[12..pos + 4].to_vec(),
+    })
+}
+
+/// Build a response to `q` with `rcode` and A records.
+pub fn build_response(
+    q: &Query,
+    rcode: u8,
+    authoritative: bool,
+    addrs: &[Ipv4Addr],
+    ttl: u32,
+) -> Vec<u8> {
+    let answers: &[Ipv4Addr] = if q.qtype == TYPE_A && q.qclass == CLASS_IN {
+        addrs
+    } else {
+        &[]
+    };
+    let mut out = Vec::with_capacity(12 + q.question.len() + answers.len() * 16);
+    out.extend_from_slice(&q.id.to_be_bytes());
+    // QR=1, opcode copied, AA, RD copied, RA=1, rcode.
+    let mut flags: u16 =
+        0x8000 | (q.flags & 0x7800) | (q.flags & 0x0100) | 0x0080 | u16::from(rcode & 0x0F);
+    if authoritative {
+        flags |= 0x0400;
+    }
+    out.extend_from_slice(&flags.to_be_bytes());
+    out.extend_from_slice(&1u16.to_be_bytes());
+    out.extend_from_slice(&u16::try_from(answers.len()).unwrap_or(0).to_be_bytes());
+    out.extend_from_slice(&0u16.to_be_bytes());
+    out.extend_from_slice(&0u16.to_be_bytes());
+    out.extend_from_slice(&q.question);
+    for ip in answers {
+        out.extend_from_slice(&[0xC0, 0x0C]); // pointer to the question name
+        out.extend_from_slice(&TYPE_A.to_be_bytes());
+        out.extend_from_slice(&CLASS_IN.to_be_bytes());
+        out.extend_from_slice(&ttl.to_be_bytes());
+        out.extend_from_slice(&4u16.to_be_bytes());
+        out.extend_from_slice(&ip.octets());
+    }
+    out
+}
+
+/// Skip a (possibly compressed) name, returning the position after it.
+fn skip_name(buf: &[u8], mut pos: usize) -> Option<usize> {
+    loop {
+        let len = *buf.get(pos)?;
+        if len & 0xC0 == 0xC0 {
+            return Some(pos + 2);
+        }
+        pos += 1 + len as usize;
+        if len == 0 {
+            return Some(pos);
+        }
+    }
+}
+
+/// Extract A records (address, TTL) from a response.
+pub fn answer_addresses(buf: &[u8]) -> Vec<(Ipv4Addr, u32)> {
+    let mut out = Vec::new();
+    if buf.len() < 12 {
+        return out;
+    }
+    let qd = u16::from_be_bytes([buf[4], buf[5]]);
+    let an = u16::from_be_bytes([buf[6], buf[7]]);
+    let mut pos = 12;
+    for _ in 0..qd {
+        let Some(p) = skip_name(buf, pos) else {
+            return out;
+        };
+        pos = p + 4;
+    }
+    for _ in 0..an {
+        let Some(p) = skip_name(buf, pos) else {
+            return out;
+        };
+        let Some(rr) = buf.get(p..p + 10) else {
+            return out;
+        };
+        let rtype = u16::from_be_bytes([rr[0], rr[1]]);
+        let ttl = u32::from_be_bytes([rr[4], rr[5], rr[6], rr[7]]);
+        let rdlen = u16::from_be_bytes([rr[8], rr[9]]) as usize;
+        let data = p + 10;
+        if rtype == TYPE_A
+            && rdlen == 4
+            && let Some(d) = buf.get(data..data + 4)
+        {
+            out.push((Ipv4Addr::new(d[0], d[1], d[2], d[3]), ttl));
+        }
+        pos = data + rdlen;
+    }
+    out
+}
+
+/// Serve DNS on `socket` until the task is dropped.
+pub async fn serve(
+    socket: UdpSocket,
+    backend: Arc<dyn Backend>,
+    upstream: SocketAddr,
+) -> Result<()> {
+    let socket = Arc::new(socket);
+    let mut buf = vec![0u8; 4096];
+    loop {
+        let (n, peer) = socket.recv_from(&mut buf).await?;
+        let SocketAddr::V4(peer4) = peer else {
+            continue;
+        };
+        let Ok(query) = parse_query(&buf[..n]) else {
+            continue;
+        };
+        let packet = buf[..n].to_vec();
+        let socket = Arc::clone(&socket);
+        let backend = Arc::clone(&backend);
+        tokio::spawn(async move {
+            let client = *peer4.ip();
+            let reply = match backend.answer(client, &query.name, query.qtype) {
+                Answer::Records(addrs) => build_response(&query, 0, true, &addrs, 5),
+                Answer::NxDomain => build_response(&query, RCODE_NXDOMAIN, true, &[], 5),
+                Answer::Refused => build_response(&query, RCODE_REFUSED, false, &[], 0),
+                Answer::Forward { learn } => match forward(&packet, upstream).await {
+                    Ok(resp) => {
+                        if !learn.is_empty() {
+                            let addrs = answer_addresses(&resp);
+                            if !addrs.is_empty() {
+                                // Install before replying, so the client's
+                                // first connection is already allowed.
+                                backend.learned(client, addrs, learn).await;
+                            }
+                        }
+                        resp
+                    }
+                    Err(e) => {
+                        tracing::debug!(name = %query.name, error = %e, "upstream DNS failed");
+                        build_response(&query, RCODE_SERVFAIL, false, &[], 0)
+                    }
+                },
+            };
+            let _ = socket.send_to(&reply, peer).await;
+        });
+    }
+}
+
+async fn forward(packet: &[u8], upstream: SocketAddr) -> Result<Vec<u8>> {
+    let sock = UdpSocket::bind("0.0.0.0:0").await?;
+    sock.send_to(packet, upstream).await?;
+    let mut buf = vec![0u8; 4096];
+    let (n, _) = tokio::time::timeout(Duration::from_secs(4), sock.recv_from(&mut buf)).await??;
+    buf.truncate(n);
+    Ok(buf)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn query(name: &str, qtype: u16) -> Vec<u8> {
+        let mut b = vec![0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0];
+        for label in name.split('.') {
+            b.push(u8::try_from(label.len()).unwrap());
+            b.extend_from_slice(label.as_bytes());
+        }
+        b.push(0);
+        b.extend_from_slice(&qtype.to_be_bytes());
+        b.extend_from_slice(&1u16.to_be_bytes());
+        b
+    }
+
+    #[test]
+    fn parses_and_answers() {
+        let q = parse_query(&query("DB.Backend.ownlab.internal", TYPE_A)).unwrap();
+        assert_eq!(q.name, "db.backend.ownlab.internal");
+        assert_eq!(q.id, 0x1234);
+        let ip = Ipv4Addr::new(10, 80, 0, 3);
+        let resp = build_response(&q, 0, true, &[ip], 5);
+        assert_eq!(&resp[0..2], &[0x12, 0x34]);
+        assert_eq!(resp[3] & 0x0F, 0);
+        assert_eq!(answer_addresses(&resp), vec![(ip, 5)]);
+    }
+
+    #[test]
+    fn aaaa_gets_no_a_records() {
+        let q = parse_query(&query("db.backend.ownlab.internal", TYPE_AAAA)).unwrap();
+        let resp = build_response(&q, 0, true, &[Ipv4Addr::LOCALHOST], 5);
+        assert_eq!(
+            answer_addresses(&resp),
+            [] as [(std::net::Ipv4Addr, u32); 0]
+        );
+    }
+
+    #[test]
+    fn rejects_responses_and_garbage() {
+        let mut r = query("x.y", TYPE_A);
+        r[2] |= 0x80;
+        assert!(parse_query(&r).is_err());
+        assert!(parse_query(&[1, 2, 3]).is_err());
+    }
+}

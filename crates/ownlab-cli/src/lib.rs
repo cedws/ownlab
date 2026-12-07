@@ -1,0 +1,962 @@
+//! The `ownlab` command-line interface.
+//!
+//! This crate only parses arguments and talks to the daemon through
+//! [`ownlab_client`]. It never touches VMs, networks, or storage directly.
+//!
+//! `ownlab daemon` is parsed here as well, but the binary crate dispatches it to
+//! `ownlab-daemon`, which keeps this crate free of daemon dependencies.
+
+mod commands;
+mod observe;
+mod parse;
+mod term;
+
+use std::collections::BTreeMap;
+use std::io::{IsTerminal, Read, Write};
+use std::path::PathBuf;
+
+use anyhow::{Context, Result, bail};
+use clap::Parser;
+use http_body_util::BodyExt;
+use ownlab_api::Manifest;
+use ownlab_api::api::{
+    ApplyRequest, ApplyResponse, BucketView, DaemonInfo, ExecParams, JobRun, NetworkView,
+    S3Credentials, SecretValue, SecretView, VolumeView, WorkloadPatch, WorkloadView,
+};
+use ownlab_api::name::Name;
+use ownlab_api::resource::{
+    Access, AllowRule, BucketGrant, BucketSpec, NetworkPolicy, NetworkSpec, RestartPolicy,
+    VolumeSpec, WorkloadKind, WorkloadSpec,
+};
+use ownlab_api::status::{ChangeAction, InstanceState, InstanceStatus};
+use ownlab_client::{Client, QUERY, utf8_percent_encode};
+use serde::Serialize;
+
+use commands::{
+    BucketCommand, InstanceArgs, JobCommand, NetworkCommand, RunArgs, SecretCommand, VmCommand,
+    VolumeCommand, WorkloadCommand,
+};
+pub use commands::{Command, DaemonArgs};
+
+const LONG_VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION"),
+    " (commit ",
+    env!("GIT_COMMIT"),
+    ", built ",
+    env!("BUILD_DATE"),
+    ")"
+);
+
+/// ownlab: a cloud in a box. Containers, VMs, and buckets on cloud-hypervisor.
+#[derive(Debug, Parser)]
+#[command(
+    name = "ownlab",
+    version,
+    long_version = LONG_VERSION,
+    about,
+    propagate_version = true
+)]
+pub struct Cli {
+    /// Path to the daemon's API socket.
+    #[arg(long, global = true, env = "OWNLAB_SOCKET")]
+    pub socket: Option<PathBuf>,
+
+    /// Project to operate on.
+    #[arg(
+        long,
+        short = 'p',
+        global = true,
+        env = "OWNLAB_PROJECT",
+        default_value = "default"
+    )]
+    pub project: String,
+
+    /// Output format.
+    #[arg(long, short = 'o', global = true, value_enum, default_value_t = Output::Table)]
+    pub output: Output,
+
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Output {
+    Table,
+    Json,
+}
+
+/// Default API socket: `$XDG_RUNTIME_DIR/ownlab/ownlab.sock`.
+pub fn default_socket() -> PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join("ownlab/ownlab.sock")
+}
+
+/// Run a client command and return the process exit code.
+/// `Command::Daemon` must be handled by the caller.
+pub fn run(cli: Cli) -> Result<u8> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let result = rt.block_on(dispatch(cli));
+    // Don't wait for a blocked stdin reader.
+    rt.shutdown_background();
+    result
+}
+
+struct Ctx {
+    client: Client,
+    project: Name,
+    output: Output,
+}
+
+impl Ctx {
+    fn p(&self, rest: &str) -> String {
+        format!("/v1/projects/{}{rest}", self.project)
+    }
+
+    fn json<T: Serialize>(&self, v: &T) -> Result<bool> {
+        if self.output == Output::Json {
+            println!("{}", serde_json::to_string_pretty(v)?);
+            return Ok(true);
+        }
+        Ok(false)
+    }
+}
+
+fn name(s: &str) -> Result<Name> {
+    Ok(s.parse()?)
+}
+
+fn q(s: &str) -> String {
+    utf8_percent_encode(s, QUERY).to_string()
+}
+
+async fn dispatch(cli: Cli) -> Result<u8> {
+    let socket = cli.socket.clone().unwrap_or_else(default_socket);
+    let ctx = Ctx {
+        client: Client::new(socket),
+        project: name(&cli.project)?,
+        output: cli.output,
+    };
+
+    match cli.command {
+        Command::Daemon(_) => unreachable!("`ownlab daemon` is dispatched by the binary"),
+        Command::Info => {
+            let info: DaemonInfo = ctx.client.get("/v1/info").await?;
+            if !ctx.json(&info)? {
+                println!("version:     {}", info.version);
+                println!("data dir:    {}", info.data_dir);
+                println!("issuer:      {}", info.issuer);
+                println!(
+                    "s3 endpoint: {}",
+                    info.s3_endpoint.unwrap_or_else(|| "-".into())
+                );
+            }
+        }
+        Command::Top {
+            all,
+            once,
+            interval,
+        } => {
+            observe::top(
+                &ctx,
+                all,
+                once,
+                std::time::Duration::from_secs_f64(interval.max(0.2)),
+            )
+            .await?;
+        }
+        Command::Events {
+            all,
+            no_follow,
+            tail,
+        } => observe::events(&ctx, all, !no_follow, tail).await?,
+        Command::Tailscale => observe::tailscale(&ctx).await?,
+        Command::Run(args) => return run_container(&ctx, args).await,
+        Command::Ls => ls(&ctx).await?,
+        Command::Logs { name: n, follow } => logs(&ctx, &n, follow).await?,
+        Command::Exec { name: n, command } => return exec(&ctx, &n, command).await,
+        Command::Console { name: n } => console(&ctx, &n).await?,
+        Command::Start { name: n } => {
+            ctx.client
+                .post_no_content(&ctx.p(&format!("/workloads/{}/start", name(&n)?)))
+                .await?;
+            println!("started {n}");
+        }
+        Command::Stop { name: n } => {
+            ctx.client
+                .post_no_content(&ctx.p(&format!("/workloads/{}/stop", name(&n)?)))
+                .await?;
+            println!("stopping {n}");
+        }
+        Command::Rm { name: n, force } => {
+            let path = ctx.p(&format!("/workloads/{}", name(&n)?));
+            if !force {
+                let w: WorkloadView = ctx.client.get(&path).await?;
+                if w.instances.iter().any(|i| is_live(i.state)) {
+                    bail!("`{n}` is running; stop it first or use --force");
+                }
+            }
+            ctx.client.delete(&path).await?;
+            println!("deleted {n}");
+        }
+        Command::Vm(VmCommand::Create {
+            name: n,
+            image,
+            disk,
+            ssh_keys,
+            instance,
+        }) => {
+            let mut spec = base_spec(&n, WorkloadKind::Vm, &image, &instance)?;
+            spec.disk = disk;
+            for path in ssh_keys {
+                let key = std::fs::read_to_string(&path)
+                    .with_context(|| format!("reading {}", path.display()))?;
+                spec.ssh_keys.extend(
+                    key.lines()
+                        .filter(|l| !l.trim().is_empty())
+                        .map(str::to_owned),
+                );
+            }
+            let w: WorkloadView = ctx.client.post(&ctx.p("/workloads"), &spec).await?;
+            println!(
+                "created vm {} (attach with `ownlab console {}`)",
+                w.spec.name, w.spec.name
+            );
+        }
+        Command::Workload(WorkloadCommand::Egress {
+            name: n,
+            allow,
+            deny,
+        }) => {
+            let path = ctx.p(&format!("/workloads/{}", name(&n)?));
+            for a in allow {
+                let rule = a.parse().map_err(anyhow::Error::msg)?;
+                patch(&ctx, &path, &WorkloadPatch::AddEgress { rule }).await?;
+                println!("{n}: allowed egress to {a}");
+            }
+            for d in deny {
+                let rule = d.parse().map_err(anyhow::Error::msg)?;
+                patch(&ctx, &path, &WorkloadPatch::RemoveEgress { rule }).await?;
+                println!("{n}: removed egress to {d}");
+            }
+        }
+        Command::Workload(WorkloadCommand::Tailnet {
+            name: n,
+            allow,
+            deny,
+        }) => {
+            let path = ctx.p(&format!("/workloads/{}", name(&n)?));
+            for a in allow {
+                let port = a.parse().map_err(anyhow::Error::msg)?;
+                patch(&ctx, &path, &WorkloadPatch::AddTailnet { port }).await?;
+                println!("{n}: exposed {a} to the tailnet");
+            }
+            for d in deny {
+                let port = d.parse().map_err(anyhow::Error::msg)?;
+                patch(&ctx, &path, &WorkloadPatch::RemoveTailnet { port }).await?;
+                println!("{n}: stopped exposing {d} to the tailnet");
+            }
+        }
+        Command::Network(cmd) => network(&ctx, cmd).await?,
+        Command::Volume(cmd) => volume(&ctx, cmd).await?,
+        Command::Bucket(cmd) => bucket(&ctx, cmd).await?,
+        Command::Secret(cmd) => secret(&ctx, cmd).await?,
+        Command::Job(cmd) => job(&ctx, cmd).await?,
+        Command::Diff { file } => {
+            let resp = apply(&ctx, &file, false, true).await?;
+            if !ctx.json(&resp)? {
+                print_plan(&resp);
+            }
+            // Like diff(1): exit 1 when there are changes.
+            return Ok(u8::from(!resp.changes.is_empty()));
+        }
+        Command::Apply { file, prune, yes } => {
+            let plan = apply(&ctx, &file, prune, true).await?;
+            if plan.changes.is_empty() {
+                println!("no changes");
+                return Ok(0);
+            }
+            print_plan(&plan);
+            if !yes {
+                if !std::io::stdin().is_terminal() {
+                    bail!("refusing to apply without confirmation; pass --yes");
+                }
+                eprint!("apply these changes? [y/N] ");
+                let mut answer = String::new();
+                std::io::stdin().read_line(&mut answer)?;
+                if !answer.trim().eq_ignore_ascii_case("y") {
+                    bail!("aborted");
+                }
+            }
+            let resp = apply(&ctx, &file, prune, false).await?;
+            println!("applied {} change(s)", resp.changes.len());
+        }
+        Command::Export => {
+            let m: Manifest = ctx.client.get(&ctx.p("/export")).await?;
+            if !ctx.json(&m)? {
+                print!("{}", m.to_toml()?);
+            }
+        }
+    }
+    Ok(0)
+}
+
+async fn patch(ctx: &Ctx, path: &str, p: &WorkloadPatch) -> Result<WorkloadView> {
+    ctx.client.patch(path, p).await
+}
+
+fn is_live(s: InstanceState) -> bool {
+    !matches!(s, InstanceState::Exited | InstanceState::Failed)
+}
+
+// ---------------------------------------------------------------------------
+// Workloads
+// ---------------------------------------------------------------------------
+
+fn base_spec(n: &str, kind: WorkloadKind, image: &str, a: &InstanceArgs) -> Result<WorkloadSpec> {
+    let mut spec: WorkloadSpec = serde_json::from_value(serde_json::json!({
+        "name": n,
+        "kind": kind,
+        "image": image,
+    }))?;
+    spec.cpus = a.cpus;
+    spec.memory = a.memory;
+    spec.user_data = a.user_data.as_deref().map(read_user_data).transpose()?;
+    spec.networks = a.networks.iter().map(|n| name(n)).collect::<Result<_>>()?;
+    spec.ports = a
+        .ports
+        .iter()
+        .map(|p| parse::port_mapping(p))
+        .collect::<Result<_>>()?;
+    spec.egress = a
+        .egress
+        .iter()
+        .map(|e| e.parse().map_err(anyhow::Error::msg))
+        .collect::<Result<_>>()?;
+    spec.tailnet = a
+        .tailnet
+        .iter()
+        .map(|p| p.parse().map_err(anyhow::Error::msg))
+        .collect::<Result<_>>()?;
+    spec.mounts = a
+        .volumes
+        .iter()
+        .map(|v| parse::mount(v))
+        .collect::<Result<_>>()?;
+    for e in &a.env {
+        let (k, v) = parse::env(e)?;
+        if let ownlab_api::resource::EnvValue::Secret { secret } = &v {
+            spec.secrets.retain(|s| s != secret);
+        }
+        spec.env.insert(k, v);
+    }
+    Ok(spec)
+}
+
+fn read_user_data(path: &std::path::Path) -> Result<String> {
+    if path == std::path::Path::new("-") {
+        let mut s = String::new();
+        std::io::stdin()
+            .read_to_string(&mut s)
+            .context("reading user data from stdin")?;
+        return Ok(s);
+    }
+    std::fs::read_to_string(path)
+        .with_context(|| format!("reading user data from {}", path.display()))
+}
+
+/// `ownlab run`: create a container workload, and unless detached, follow
+/// its output and exit with its exit code.
+async fn run_container(ctx: &Ctx, args: RunArgs) -> Result<u8> {
+    let n = match &args.name {
+        Some(n) => n.clone(),
+        None => parse::generated_name(&args.image),
+    };
+    let mut spec = base_spec(&n, WorkloadKind::Container, &args.image, &args.instance)?;
+    if !args.command.is_empty() {
+        spec.command = Some(args.command.clone());
+    }
+    let attached = !args.detach && args.schedule.is_none();
+    spec.restart = match &args.restart {
+        Some(r) => serde_json::from_value(serde_json::Value::String(r.clone()))
+            .context("--restart must be never, on-failure, or always")?,
+        // An attached run is a one-off.
+        None if attached => RestartPolicy::Never,
+        None => RestartPolicy::OnFailure,
+    };
+    spec.schedule.clone_from(&args.schedule);
+
+    let w: WorkloadView = ctx.client.post(&ctx.p("/workloads"), &spec).await?;
+    if !attached {
+        println!("{}", w.spec.name);
+        return Ok(0);
+    }
+
+    let path = ctx.p(&format!("/workloads/{}", w.spec.name));
+    tokio::select! {
+        r = logs(ctx, w.spec.name.as_str(), true) => r?,
+        _ = tokio::signal::ctrl_c() => {
+            eprintln!("\ndetached; `{}` keeps running (stop it with `ownlab stop {}`)", w.spec.name, w.spec.name);
+            return Ok(130);
+        }
+    }
+    let view: WorkloadView = ctx.client.get(&path).await?;
+    let inst = view.instances.first();
+    let code = inst.and_then(|i| i.exit_code);
+    if code.is_none() {
+        eprintln!("ownlab: {} did not report an exit code", w.spec.name);
+    }
+    if args.rm {
+        ctx.client.delete(&path).await?;
+    }
+    Ok(code.map_or(1, |c| u8::try_from(c.clamp(0, 255)).unwrap_or(1)))
+}
+
+fn human_secs(secs: i64) -> String {
+    match secs.max(0) {
+        s if s < 120 => format!("{s}s"),
+        s if s < 7200 => format!("{}m", s / 60),
+        s if s < 172_800 => format!("{}h", s / 3600),
+        s => format!("{}d", s / 86400),
+    }
+}
+
+fn age(t: Option<time::OffsetDateTime>) -> String {
+    t.map_or_else(
+        || "-".into(),
+        |t| human_secs((time::OffsetDateTime::now_utc() - t).whole_seconds()),
+    )
+}
+
+fn kebab<T: Serialize>(v: &T) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+fn state_str(i: &InstanceStatus) -> String {
+    let s = kebab(&i.state);
+    match i.exit_code {
+        Some(c) if !is_live(i.state) => format!("{s} ({c})"),
+        _ => s,
+    }
+}
+
+async fn ls(ctx: &Ctx) -> Result<()> {
+    let ws: Vec<WorkloadView> = ctx.client.get(&ctx.p("/workloads")).await?;
+    if ctx.json(&ws)? {
+        return Ok(());
+    }
+    let mut rows = vec![
+        [
+            "WORKLOAD",
+            "KIND",
+            "INSTANCE",
+            "STATE",
+            "ADDRESSES",
+            "AGE",
+            "RESTARTS",
+            "IMAGE",
+        ]
+        .map(String::from)
+        .to_vec(),
+    ];
+    for w in &ws {
+        let kind = if w.spec.is_job() {
+            "job".to_owned()
+        } else {
+            w.spec.kind.to_string()
+        };
+        let image = w.spec.image.clone();
+        let next = w.next_run.map(|t| {
+            format!(
+                "next run in {}",
+                human_secs((t - time::OffsetDateTime::now_utc()).whole_seconds())
+            )
+        });
+        if w.instances.is_empty() {
+            let state = if w.stopped {
+                "stopped".to_owned()
+            } else {
+                next.clone().unwrap_or_else(|| "pending".into())
+            };
+            rows.push(vec![
+                w.spec.name.to_string(),
+                kind,
+                "-".into(),
+                state,
+                "-".into(),
+                "-".into(),
+                "-".into(),
+                image,
+            ]);
+            continue;
+        }
+        for i in &w.instances {
+            let addrs = i
+                .addresses
+                .iter()
+                .map(|a| format!("{}={}", a.network, a.ip))
+                .collect::<Vec<_>>()
+                .join(",");
+            rows.push(vec![
+                w.spec.name.to_string(),
+                kind.clone(),
+                i.name.clone(),
+                state_str(i),
+                if addrs.is_empty() { "-".into() } else { addrs },
+                age(i.started_at),
+                i.restarts.to_string(),
+                image.clone(),
+            ]);
+        }
+    }
+    table(&rows);
+    Ok(())
+}
+
+fn table(rows: &[Vec<String>]) {
+    let cols = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let widths: Vec<usize> = (0..cols)
+        .map(|c| {
+            rows.iter()
+                .map(|r| r.get(c).map_or(0, |s| s.chars().count()))
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    let mut out = std::io::stdout().lock();
+    for r in rows {
+        let line: Vec<String> = r
+            .iter()
+            .enumerate()
+            .map(|(i, s)| format!("{s:<w$}", w = widths[i]))
+            .collect();
+        let _ = writeln!(out, "{}", line.join("  ").trim_end());
+    }
+}
+
+async fn logs(ctx: &Ctx, n: &str, follow: bool) -> Result<()> {
+    let path = ctx.p(&format!("/workloads/{}/logs?follow={follow}", name(n)?));
+    let mut body = ctx.client.stream(&path).await?;
+    let mut out = std::io::stdout();
+    while let Some(frame) = body.frame().await {
+        if let Ok(data) = frame?.into_data() {
+            out.write_all(&data)?;
+            out.flush()?;
+        }
+    }
+    Ok(())
+}
+
+async fn exec(ctx: &Ctx, n: &str, command: Vec<String>) -> Result<u8> {
+    let tty = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+    let params = ExecParams {
+        argv: serde_json::to_string(&command)?,
+        tty,
+        instance: None,
+    };
+    let path = ctx.p(&format!(
+        "/workloads/{}/exec?argv={}&tty={}",
+        name(n)?,
+        q(&params.argv),
+        params.tty
+    ));
+    let io = ctx.client.upgrade(&path, "ownlab-exec").await?;
+    term::exec_session(io, tty).await
+}
+
+async fn console(ctx: &Ctx, n: &str) -> Result<()> {
+    let path = ctx.p(&format!("/workloads/{}/console", name(n)?));
+    let io = ctx.client.upgrade(&path, "ownlab-console").await?;
+    eprintln!("connected to {n}'s console; press Ctrl-] to detach");
+    term::console_session(io).await
+}
+
+// ---------------------------------------------------------------------------
+// Networks, volumes, buckets, secrets, jobs
+// ---------------------------------------------------------------------------
+
+async fn network(ctx: &Ctx, cmd: NetworkCommand) -> Result<()> {
+    match cmd {
+        NetworkCommand::Create {
+            name: n,
+            subnet,
+            open,
+        } => {
+            let spec = NetworkSpec {
+                name: name(&n)?,
+                subnet: subnet.map(|s| s.parse()).transpose().context("--subnet")?,
+                policy: if open {
+                    NetworkPolicy::Open
+                } else {
+                    NetworkPolicy::Isolated
+                },
+            };
+            let v: NetworkView = ctx.client.post(&ctx.p("/networks"), &spec).await?;
+            println!("created network {} ({})", v.spec.name, v.subnet);
+        }
+        NetworkCommand::Ls => {
+            let ns: Vec<NetworkView> = ctx.client.get(&ctx.p("/networks")).await?;
+            if ctx.json(&ns)? {
+                return Ok(());
+            }
+            let mut rows = vec![["NETWORK", "SUBNET", "POLICY"].map(String::from).to_vec()];
+            for n in ns {
+                rows.push(vec![
+                    n.spec.name.to_string(),
+                    n.subnet.to_string(),
+                    kebab(&n.spec.policy),
+                ]);
+            }
+            table(&rows);
+        }
+        NetworkCommand::Rm { name: n } => {
+            ctx.client
+                .delete(&ctx.p(&format!("/networks/{}", name(&n)?)))
+                .await?;
+            println!("deleted network {n}");
+        }
+        NetworkCommand::Allow {
+            network,
+            from,
+            to,
+            port,
+        } => network_rule(ctx, true, &network, &from, &to, &port).await?,
+        NetworkCommand::Deny {
+            network,
+            from,
+            to,
+            port,
+        } => network_rule(ctx, false, &network, &from, &to, &port).await?,
+    }
+    Ok(())
+}
+
+async fn network_rule(
+    ctx: &Ctx,
+    add: bool,
+    network: &str,
+    from: &str,
+    to: &str,
+    port: &str,
+) -> Result<()> {
+    let path = ctx.p(&format!("/workloads/{}", name(from)?));
+    let network = name(network)?;
+    for w in [from, to] {
+        let v: WorkloadView = ctx
+            .client
+            .get(&ctx.p(&format!("/workloads/{}", name(w)?)))
+            .await?;
+        if !v.spec.networks.contains(&network) {
+            bail!("`{w}` is not on network `{network}`");
+        }
+    }
+    let rule = AllowRule {
+        to: name(to)?,
+        port: port.parse().map_err(anyhow::Error::msg)?,
+    };
+    if add {
+        patch(ctx, &path, &WorkloadPatch::AddAllow { rule }).await?;
+        println!("{from} may now reach {to} on {port}");
+    } else {
+        patch(ctx, &path, &WorkloadPatch::RemoveAllow { rule }).await?;
+        println!("{from} may no longer reach {to} on {port}");
+    }
+    Ok(())
+}
+
+async fn volume(ctx: &Ctx, cmd: VolumeCommand) -> Result<()> {
+    match cmd {
+        VolumeCommand::Create { name: n, size } => {
+            ctx.client
+                .post_unit(
+                    &ctx.p("/volumes"),
+                    &VolumeSpec {
+                        name: name(&n)?,
+                        size,
+                    },
+                )
+                .await?;
+            println!("created volume {n} ({size})");
+        }
+        VolumeCommand::Ls => {
+            let vs: Vec<VolumeView> = ctx.client.get(&ctx.p("/volumes")).await?;
+            if ctx.json(&vs)? {
+                return Ok(());
+            }
+            let mut rows = vec![["VOLUME", "SIZE", "ATTACHED TO"].map(String::from).to_vec()];
+            for v in vs {
+                rows.push(vec![
+                    v.spec.name.to_string(),
+                    v.spec.size.to_string(),
+                    v.attached_to.unwrap_or_else(|| "-".into()),
+                ]);
+            }
+            table(&rows);
+        }
+        VolumeCommand::Rm { name: n } => {
+            ctx.client
+                .delete(&ctx.p(&format!("/volumes/{}", name(&n)?)))
+                .await?;
+            println!("deleted volume {n}");
+        }
+    }
+    Ok(())
+}
+
+async fn bucket(ctx: &Ctx, cmd: BucketCommand) -> Result<()> {
+    match cmd {
+        BucketCommand::Create { name: n } => {
+            ctx.client
+                .post_unit(
+                    &ctx.p("/buckets"),
+                    &BucketSpec {
+                        name: name(&n)?,
+                        quota: None,
+                    },
+                )
+                .await?;
+            println!("created bucket {n}");
+        }
+        BucketCommand::Ls => {
+            let bs: Vec<BucketView> = ctx.client.get(&ctx.p("/buckets")).await?;
+            if ctx.json(&bs)? {
+                return Ok(());
+            }
+            let mut rows = vec![
+                ["BUCKET", "OBJECTS", "SIZE", "GRANTS"]
+                    .map(String::from)
+                    .to_vec(),
+            ];
+            for b in bs {
+                let grants = b
+                    .grants
+                    .iter()
+                    .map(|(w, a)| format!("{w}:{}", kebab(a)))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                rows.push(vec![
+                    b.spec.name.to_string(),
+                    b.objects.to_string(),
+                    bytesize::ByteSize(b.bytes).to_string(),
+                    if grants.is_empty() {
+                        "-".into()
+                    } else {
+                        grants
+                    },
+                ]);
+            }
+            table(&rows);
+        }
+        BucketCommand::Rm { name: n } => {
+            ctx.client
+                .delete(&ctx.p(&format!("/buckets/{}", name(&n)?)))
+                .await?;
+            println!("deleted bucket {n}");
+        }
+        BucketCommand::Grant {
+            bucket,
+            workload,
+            access,
+        } => {
+            let access: Access = serde_json::from_value(serde_json::Value::String(access))
+                .context("--access must be read, write, or read-write")?;
+            let grant = BucketGrant {
+                bucket: name(&bucket)?,
+                access,
+            };
+            let path = ctx.p(&format!("/workloads/{}", name(&workload)?));
+            patch(ctx, &path, &WorkloadPatch::GrantBucket { grant }).await?;
+            println!(
+                "granted {workload} {} access to bucket {bucket}",
+                kebab(&access)
+            );
+        }
+        BucketCommand::Revoke { bucket, workload } => {
+            let path = ctx.p(&format!("/workloads/{}", name(&workload)?));
+            patch(
+                ctx,
+                &path,
+                &WorkloadPatch::RevokeBucket {
+                    bucket: name(&bucket)?,
+                },
+            )
+            .await?;
+            println!("revoked {workload}'s access to bucket {bucket}");
+        }
+        BucketCommand::Credentials => {
+            let c: S3Credentials = ctx.client.get("/v1/s3/credentials").await?;
+            if ctx.json(&c)? {
+                return Ok(());
+            }
+            println!("export AWS_ACCESS_KEY_ID={}", c.access_key_id);
+            println!("export AWS_SECRET_ACCESS_KEY={}", c.secret_access_key);
+            println!("export AWS_REGION={}", c.region);
+            println!("export AWS_ENDPOINT_URL={}", c.endpoint);
+            println!("# address buckets as <project>.<bucket>, or <bucket> in the default project");
+        }
+    }
+    Ok(())
+}
+
+async fn secret(ctx: &Ctx, cmd: SecretCommand) -> Result<()> {
+    match cmd {
+        SecretCommand::Set { name: n } => {
+            if std::io::stdin().is_terminal() {
+                eprint!("value for {n} (end with Ctrl-D): ");
+            }
+            let mut value = String::new();
+            std::io::stdin().read_to_string(&mut value)?;
+            let value = value.strip_suffix('\n').unwrap_or(&value).to_owned();
+            ctx.client
+                .put_unit(
+                    &ctx.p(&format!("/secrets/{}", name(&n)?)),
+                    &SecretValue { value },
+                )
+                .await?;
+            println!("set secret {n}");
+        }
+        SecretCommand::Ls => {
+            let ss: Vec<SecretView> = ctx.client.get(&ctx.p("/secrets")).await?;
+            if ctx.json(&ss)? {
+                return Ok(());
+            }
+            let mut rows = vec![["SECRET", "UPDATED"].map(String::from).to_vec()];
+            for s in ss {
+                rows.push(vec![
+                    s.name.to_string(),
+                    format!("{} ago", age(Some(s.updated_at))),
+                ]);
+            }
+            table(&rows);
+        }
+        SecretCommand::Rm { name: n } => {
+            ctx.client
+                .delete(&ctx.p(&format!("/secrets/{}", name(&n)?)))
+                .await?;
+            println!("deleted secret {n}");
+        }
+    }
+    Ok(())
+}
+
+async fn job(ctx: &Ctx, cmd: JobCommand) -> Result<()> {
+    match cmd {
+        JobCommand::Runs { name: n } => {
+            let runs: Vec<JobRun> = ctx
+                .client
+                .get(&ctx.p(&format!("/workloads/{}/runs", name(&n)?)))
+                .await?;
+            if ctx.json(&runs)? {
+                return Ok(());
+            }
+            let mut rows = vec![
+                [
+                    "STARTED", "TRIGGER", "STATUS", "EXIT", "DURATION", "INSTANCE",
+                ]
+                .map(String::from)
+                .to_vec(),
+            ];
+            for r in runs.iter().rev() {
+                let duration = r.finished_at.map_or_else(
+                    || "-".into(),
+                    |f| format!("{:.1}s", (f - r.started_at).as_seconds_f64()),
+                );
+                rows.push(vec![
+                    format!("{} ago", age(Some(r.started_at))),
+                    kebab(&r.trigger),
+                    kebab(&r.status),
+                    r.exit_code.map_or_else(|| "-".into(), |c| c.to_string()),
+                    duration,
+                    r.instance.clone().unwrap_or_else(|| "-".into()),
+                ]);
+            }
+            table(&rows);
+        }
+        JobCommand::Trigger { name: n } => {
+            let run: JobRun = ctx
+                .client
+                .post(&ctx.p(&format!("/workloads/{}/runs", name(&n)?)), &())
+                .await?;
+            match run.instance {
+                Some(i) => println!("started run {} as {i}", run.id),
+                None => println!("run {} was {}", run.id, kebab(&run.status)),
+            }
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Declarative
+// ---------------------------------------------------------------------------
+
+async fn apply(
+    ctx: &Ctx,
+    file: &std::path::Path,
+    prune: bool,
+    dry_run: bool,
+) -> Result<ApplyResponse> {
+    let src =
+        std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
+    let manifest = Manifest::from_toml(&src)?;
+    let base = file.parent().unwrap_or(std::path::Path::new("."));
+    let mut secrets = BTreeMap::new();
+    for s in &manifest.secrets {
+        let value = if let Some(var) = &s.from_env {
+            match std::env::var(var) {
+                Ok(v) => v,
+                // Fine if the daemon already has a value; it says so otherwise.
+                Err(_) => continue,
+            }
+        } else if let Some(path) = &s.from_file {
+            let p = base.join(path);
+            let v = std::fs::read_to_string(&p)
+                .with_context(|| format!("secret `{}`: reading {}", s.name, p.display()))?;
+            v.strip_suffix('\n').unwrap_or(&v).to_owned()
+        } else {
+            continue;
+        };
+        secrets.insert(s.name.clone(), value);
+    }
+    let req = ApplyRequest {
+        manifest,
+        secrets,
+        prune,
+        dry_run,
+    };
+    ctx.client.post("/v1/apply", &req).await
+}
+
+fn print_plan(resp: &ApplyResponse) {
+    if resp.changes.is_empty() {
+        println!("no changes");
+        return;
+    }
+    for c in &resp.changes {
+        let (sign, verb) = match c.action {
+            ChangeAction::Create => ('+', "create"),
+            ChangeAction::Update => ('~', "update"),
+            ChangeAction::Replace => ('!', "replace"),
+            ChangeAction::Delete => ('-', "delete"),
+        };
+        println!("{sign} {verb} {} {}", c.kind, c.name);
+        for d in &c.details {
+            println!("      {d}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    #[test]
+    fn cli_definition_is_consistent() {
+        super::Cli::command().debug_assert();
+    }
+}

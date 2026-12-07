@@ -1,0 +1,88 @@
+//! Image management.
+//!
+//! - **Container images** ([`ImageStore::pull_container`]): pulled from OCI
+//!   registries, layers merged into one tar stream (whiteouts applied), and
+//!   turned into a read-only EROFS image with `mkfs.erofs --tar`. Ownership
+//!   and modes come from the tar headers, so no host UID mapping is needed.
+//!   Images are content-addressed by manifest digest and shared.
+//! - **VM images** ([`ImageStore::fetch_vm_image`]): raw or qcow2 cloud images,
+//!   downloaded once and used as qcow2 backing files for per-VM disks.
+//! - **Initramfs** ([`initrd::build`]): the guest init (this very binary)
+//!   plus the kernel modules it needs.
+
+pub mod initrd;
+mod layers;
+mod oci;
+mod vm;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex;
+
+pub use vm::VmImage;
+
+/// External tools used by the image store.
+#[derive(Debug, Clone)]
+pub struct Tools {
+    pub mkfs_erofs: PathBuf,
+    pub qemu_img: PathBuf,
+}
+
+/// The runtime configuration of a container image (subset of the OCI
+/// image config that ownlab uses).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ImageConfig {
+    pub entrypoint: Vec<String>,
+    pub cmd: Vec<String>,
+    pub env: Vec<String>,
+    pub workdir: String,
+    pub user: String,
+}
+
+/// A container image ready to boot.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContainerImage {
+    pub reference: String,
+    /// Manifest digest (`sha256:...`).
+    pub digest: String,
+    /// The EROFS root filesystem.
+    pub rootfs: PathBuf,
+    pub config: ImageConfig,
+}
+
+/// On-disk image cache under `<data_dir>/images`.
+#[derive(Debug, Clone)]
+pub struct ImageStore {
+    dir: PathBuf,
+    tools: Tools,
+    /// Serializes concurrent pulls of the same reference.
+    locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
+}
+
+impl ImageStore {
+    pub fn new(dir: impl Into<PathBuf>, tools: Tools) -> Self {
+        Self {
+            dir: dir.into(),
+            tools,
+            locks: Arc::default(),
+        }
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    async fn lock_for(&self, key: &str) -> Arc<Mutex<()>> {
+        let mut locks = self.locks.lock().await;
+        Arc::clone(locks.entry(key.to_owned()).or_default())
+    }
+}
+
+/// Filesystem-safe name for an arbitrary string (a reference or URL).
+pub(crate) fn safe_name(s: &str) -> String {
+    use sha2::Digest;
+    hex::encode(sha2::Sha256::digest(s.as_bytes()))[..32].to_owned()
+}

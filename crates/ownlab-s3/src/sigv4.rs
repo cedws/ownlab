@@ -1,0 +1,221 @@
+//! AWS Signature Version 4 verification (header-based).
+
+use std::collections::BTreeMap;
+
+use axum::http::{HeaderMap, Method};
+use hmac::{Hmac, KeyInit, Mac};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use sha2::{Digest, Sha256};
+
+/// Characters AWS leaves unencoded: `A-Z a-z 0-9 - _ . ~`.
+const AWS_UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~');
+
+pub const UNSIGNED_PAYLOAD: &str = "UNSIGNED-PAYLOAD";
+
+/// The parsed `Authorization` header.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthHeader {
+    pub access_key: String,
+    pub date: String,
+    pub region: String,
+    pub service: String,
+    pub signed_headers: Vec<String>,
+    pub signature: String,
+}
+
+pub fn parse_authorization(value: &str) -> Option<AuthHeader> {
+    let rest = value.strip_prefix("AWS4-HMAC-SHA256")?.trim();
+    let mut credential = None;
+    let mut signed = None;
+    let mut signature = None;
+    for part in rest.split(',') {
+        let (k, v) = part.trim().split_once('=')?;
+        match k {
+            "Credential" => credential = Some(v),
+            "SignedHeaders" => signed = Some(v),
+            "Signature" => signature = Some(v),
+            _ => {}
+        }
+    }
+    let mut scope = credential?.split('/');
+    let access_key = scope.next()?.to_owned();
+    let date = scope.next()?.to_owned();
+    let region = scope.next()?.to_owned();
+    let service = scope.next()?.to_owned();
+    if scope.next()? != "aws4_request" {
+        return None;
+    }
+    Some(AuthHeader {
+        access_key,
+        date,
+        region,
+        service,
+        signed_headers: signed?.split(';').map(str::to_owned).collect(),
+        signature: signature?.to_owned(),
+    })
+}
+
+fn aws_encode(s: &str) -> String {
+    utf8_percent_encode(s, AWS_UNRESERVED).to_string()
+}
+
+/// Canonical query string: decoded, re-encoded the AWS way, sorted.
+pub fn canonical_query(raw: &str) -> String {
+    let mut pairs: Vec<(String, String)> = raw
+        .split('&')
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let (k, v) = p.split_once('=').unwrap_or((p, ""));
+            let dec = |s: &str| percent_decode_str(s).decode_utf8_lossy().into_owned();
+            (aws_encode(&dec(k)), aws_encode(&dec(v)))
+        })
+        .collect();
+    pairs.sort();
+    pairs
+        .iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+fn canonical_header_value(v: &str) -> String {
+    v.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn hmac(key: &[u8], data: &[u8]) -> Vec<u8> {
+    let mut m = <Hmac<Sha256> as KeyInit>::new_from_slice(key).expect("any key length");
+    m.update(data);
+    m.finalize().into_bytes().to_vec()
+}
+
+pub fn signing_key(secret: &str, date: &str, region: &str, service: &str) -> Vec<u8> {
+    let k = hmac(format!("AWS4{secret}").as_bytes(), date.as_bytes());
+    let k = hmac(&k, region.as_bytes());
+    let k = hmac(&k, service.as_bytes());
+    hmac(&k, b"aws4_request")
+}
+
+/// Everything needed to verify a request's signature.
+#[derive(Debug)]
+pub struct RequestParts<'a> {
+    pub method: &'a Method,
+    /// Raw (still percent-encoded) path.
+    pub path: &'a str,
+    pub query: &'a str,
+    pub headers: &'a HeaderMap,
+}
+
+/// Compute the expected signature for `req` signed with `secret`.
+pub fn expected_signature(
+    auth: &AuthHeader,
+    req: &RequestParts<'_>,
+    secret: &str,
+) -> Option<String> {
+    let amz_date = req.headers.get("x-amz-date")?.to_str().ok()?;
+    let payload_hash = req
+        .headers
+        .get("x-amz-content-sha256")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or(UNSIGNED_PAYLOAD);
+
+    let mut values: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for name in &auth.signed_headers {
+        let vals = req
+            .headers
+            .get_all(name.as_str())
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .map(canonical_header_value)
+            .collect();
+        values.insert(name.as_str(), vals);
+    }
+    let mut canonical_headers = String::new();
+    for name in &auth.signed_headers {
+        canonical_headers.push_str(&format!("{name}:{}\n", values[name.as_str()].join(",")));
+    }
+
+    let path = if req.path.is_empty() { "/" } else { req.path };
+    let canonical_request = format!(
+        "{}\n{}\n{}\n{}\n{}\n{}",
+        req.method.as_str(),
+        path,
+        canonical_query(req.query),
+        canonical_headers,
+        auth.signed_headers.join(";"),
+        payload_hash
+    );
+    let scope = format!(
+        "{}/{}/{}/aws4_request",
+        auth.date, auth.region, auth.service
+    );
+    let string_to_sign = format!(
+        "AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}",
+        hex::encode(Sha256::digest(canonical_request.as_bytes()))
+    );
+    let key = signing_key(secret, &auth.date, &auth.region, &auth.service);
+    Some(hex::encode(hmac(&key, string_to_sign.as_bytes())))
+}
+
+/// Constant-time comparison of hex signatures.
+pub fn signatures_match(a: &str, b: &str) -> bool {
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::HeaderValue;
+
+    use super::*;
+
+    /// The "GET Object" example from the AWS S3 `SigV4` documentation.
+    #[test]
+    fn aws_documentation_example() {
+        let secret = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "host",
+            HeaderValue::from_static("examplebucket.s3.amazonaws.com"),
+        );
+        headers.insert("range", HeaderValue::from_static("bytes=0-9"));
+        headers.insert(
+            "x-amz-content-sha256",
+            HeaderValue::from_static(
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            ),
+        );
+        headers.insert("x-amz-date", HeaderValue::from_static("20130524T000000Z"));
+        let auth = parse_authorization(
+            "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,\
+             SignedHeaders=host;range;x-amz-content-sha256;x-amz-date,\
+             Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41",
+        )
+        .unwrap();
+        let req = RequestParts {
+            method: &Method::GET,
+            path: "/test.txt",
+            query: "",
+            headers: &headers,
+        };
+        let sig = expected_signature(&auth, &req, secret).unwrap();
+        assert_eq!(sig, auth.signature);
+        assert!(signatures_match(&sig, &auth.signature));
+        assert!(!signatures_match(&sig, &"0".repeat(64)));
+    }
+
+    #[test]
+    fn query_is_sorted_and_encoded() {
+        assert_eq!(
+            canonical_query("prefix=a%2Fb&list-type=2&delimiter=%2F"),
+            "delimiter=%2F&list-type=2&prefix=a%2Fb"
+        );
+        assert_eq!(canonical_query("uploads"), "uploads=");
+    }
+}

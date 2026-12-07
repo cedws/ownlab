@@ -1,0 +1,269 @@
+//! Building the guest initramfs.
+//!
+//! Contents:
+//!
+//! ```text
+//! /init                      the ownlab binary (runs as guest init when PID 1)
+//! /dev/console               so the kernel can give init stdio
+//! /lib/modules/*.ko[.xz]     modules for erofs, overlay, vsock (+ deps)
+//! /lib/modules/order         load order
+//! <shared libraries>         at their original absolute paths, if the binary
+//!                            is dynamically linked
+//! ```
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+
+/// Modules the guest init needs. Missing modules are assumed built in.
+pub const GUEST_MODULES: &[&str] = &["erofs", "overlay", "vmw_vsock_virtio_transport"];
+
+/// Build an initramfs at `out`.
+pub fn build(out: &Path, init: &Path, modules_dir: Option<&Path>) -> Result<()> {
+    let mut w = Newc::new(std::io::BufWriter::new(
+        std::fs::File::create(out).with_context(|| format!("creating {}", out.display()))?,
+    ));
+
+    w.dir("dev")?;
+    w.char_device("dev/console", 5, 1)?;
+    for d in ["proc", "sys", "mnt", "lib", "lib/modules"] {
+        w.dir(d)?;
+    }
+
+    let init_data = std::fs::read(init).with_context(|| format!("reading {}", init.display()))?;
+    w.file("init", 0o755, &init_data)?;
+
+    // Shared libraries the init binary needs, at their absolute paths.
+    let mut dirs_done = BTreeSet::new();
+    let libs = match ldd(init) {
+        Some(libs) => libs,
+        None if std::fs::canonicalize(init)? == std::fs::read_link("/proc/self/exe")? => {
+            mapped_libraries()?
+        }
+        None => anyhow::bail!(
+            "cannot determine shared libraries of {} (is ldd installed?)",
+            init.display()
+        ),
+    };
+    for lib in libs {
+        let rel = lib.strip_prefix("/").unwrap_or(&lib);
+        for anc in rel
+            .ancestors()
+            .skip(1)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+        {
+            if !anc.as_os_str().is_empty() && dirs_done.insert(anc.to_path_buf()) {
+                w.dir(&anc.to_string_lossy())?;
+            }
+        }
+        let data = std::fs::read(&lib)?;
+        w.file(&rel.to_string_lossy(), 0o755, &data)?;
+    }
+
+    let mut order = String::new();
+    if let Some(dir) = modules_dir {
+        for rel in resolve_modules(dir, GUEST_MODULES)? {
+            let file_name = Path::new(&rel)
+                .file_name()
+                .expect("module file name")
+                .to_string_lossy()
+                .into_owned();
+            let data = std::fs::read(dir.join(&rel))?;
+            w.file(&format!("lib/modules/{file_name}"), 0o644, &data)?;
+            order.push_str(&file_name);
+            order.push('\n');
+        }
+    }
+    w.file("lib/modules/order", 0o644, order.as_bytes())?;
+
+    w.finish()?;
+    Ok(())
+}
+
+/// Libraries reported by `ldd`, or `None` if it isn't available. A static
+/// binary yields an empty set.
+fn ldd(binary: &Path) -> Option<BTreeSet<PathBuf>> {
+    let out = std::process::Command::new("ldd")
+        .arg(binary)
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    if !out.status.success() {
+        // "not a dynamic executable"
+        return (text.contains("not a dynamic")
+            || String::from_utf8_lossy(&out.stderr).contains("not a dynamic"))
+        .then(BTreeSet::new);
+    }
+    Some(
+        text.lines()
+            .filter_map(|l| {
+                // "libc.so.6 => /nix/.../libc.so.6 (0x...)" or "/lib/ld-linux.so (0x...)"
+                let path = l.split("=>").last()?.split_whitespace().next()?;
+                path.starts_with('/').then(|| PathBuf::from(path))
+            })
+            .collect(),
+    )
+}
+
+/// Shared objects mapped into this process (including the dynamic loader).
+fn mapped_libraries() -> Result<BTreeSet<PathBuf>> {
+    let maps = std::fs::read_to_string("/proc/self/maps")?;
+    let exe = std::fs::read_link("/proc/self/exe")?;
+    Ok(maps
+        .lines()
+        .filter_map(|l| l.split_whitespace().nth(5))
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && p != &exe)
+        .filter(|p| {
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            name.contains(".so")
+        })
+        .collect())
+}
+
+/// Resolve `wanted` module names (and their dependencies) to paths relative
+/// to `dir`, dependencies first.
+pub fn resolve_modules(dir: &Path, wanted: &[&str]) -> Result<Vec<String>> {
+    let deps_txt = std::fs::read_to_string(dir.join("modules.dep"))
+        .with_context(|| format!("reading {}/modules.dep", dir.display()))?;
+    let mut deps: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut by_name: BTreeMap<String, String> = BTreeMap::new();
+    for line in deps_txt.lines() {
+        let Some((module, rest)) = line.split_once(':') else {
+            continue;
+        };
+        deps.insert(
+            module.to_owned(),
+            rest.split_whitespace().map(str::to_owned).collect(),
+        );
+        by_name.insert(module_name(module), module.to_owned());
+    }
+
+    let mut ordered = Vec::new();
+    let mut seen = BTreeSet::new();
+    fn visit(
+        m: &str,
+        deps: &BTreeMap<String, Vec<String>>,
+        seen: &mut BTreeSet<String>,
+        out: &mut Vec<String>,
+    ) {
+        if !seen.insert(m.to_owned()) {
+            return;
+        }
+        for d in deps.get(m).into_iter().flatten() {
+            visit(d, deps, seen, out);
+        }
+        out.push(m.to_owned());
+    }
+    for name in wanted {
+        if let Some(path) = by_name.get(*name) {
+            visit(path, &deps, &mut seen, &mut ordered);
+        }
+    }
+    Ok(ordered)
+}
+
+/// `kernel/fs/erofs/erofs.ko.xz` -> `erofs`
+fn module_name(path: &str) -> String {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    file.split(".ko").next().unwrap_or(file).replace('-', "_")
+}
+
+/// Minimal writer for the `newc` cpio format used by Linux initramfs.
+struct Newc<W: Write> {
+    out: W,
+    ino: u32,
+    written: u64,
+}
+
+impl<W: Write> Newc<W> {
+    fn new(out: W) -> Self {
+        Self {
+            out,
+            ino: 1,
+            written: 0,
+        }
+    }
+
+    fn write(&mut self, data: &[u8]) -> Result<()> {
+        self.out.write_all(data)?;
+        self.written += data.len() as u64;
+        Ok(())
+    }
+
+    fn pad4(&mut self) -> Result<()> {
+        let pad = (4 - (self.written % 4)) % 4;
+        let pad = usize::try_from(pad).expect("pad < 4");
+        self.write(&[0u8; 3][..pad])
+    }
+
+    fn entry(&mut self, name: &str, mode: u32, data: &[u8], rdev: (u32, u32)) -> Result<()> {
+        let namesize = u32::try_from(name.len() + 1)?;
+        let filesize = u32::try_from(data.len()).context("file too large for cpio")?;
+        let nlink = if mode & 0o170_000 == 0o040_000 { 2 } else { 1 };
+        let header = format!(
+            "070701{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}",
+            self.ino, mode, 0, 0, nlink, 0, filesize, 0, 0, rdev.0, rdev.1, namesize, 0
+        );
+        self.ino += 1;
+        self.write(header.as_bytes())?;
+        self.write(name.as_bytes())?;
+        self.write(&[0])?;
+        self.pad4()?;
+        self.write(data)?;
+        self.pad4()
+    }
+
+    fn dir(&mut self, name: &str) -> Result<()> {
+        self.entry(name, 0o040_755, &[], (0, 0))
+    }
+
+    fn file(&mut self, name: &str, perm: u32, data: &[u8]) -> Result<()> {
+        self.entry(name, 0o100_000 | perm, data, (0, 0))
+    }
+
+    fn char_device(&mut self, name: &str, major: u32, minor: u32) -> Result<()> {
+        self.entry(name, 0o020_600, &[], (major, minor))
+    }
+
+    fn finish(mut self) -> Result<()> {
+        self.entry("TRAILER!!!", 0, &[], (0, 0))?;
+        self.out.flush()?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_module_dependencies_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("modules.dep"),
+            "kernel/fs/erofs/erofs.ko.xz:\n\
+             kernel/net/vmw_vsock/vsock.ko.xz:\n\
+             kernel/net/vmw_vsock/vmw_vsock_virtio_transport_common.ko.xz: kernel/net/vmw_vsock/vsock.ko.xz\n\
+             kernel/net/vmw_vsock/vmw_vsock_virtio_transport.ko.xz: kernel/net/vmw_vsock/vmw_vsock_virtio_transport_common.ko.xz kernel/net/vmw_vsock/vsock.ko.xz\n",
+        )
+        .unwrap();
+        let mods = resolve_modules(dir.path(), GUEST_MODULES).unwrap();
+        assert_eq!(
+            mods,
+            [
+                "kernel/fs/erofs/erofs.ko.xz",
+                "kernel/net/vmw_vsock/vsock.ko.xz",
+                "kernel/net/vmw_vsock/vmw_vsock_virtio_transport_common.ko.xz",
+                "kernel/net/vmw_vsock/vmw_vsock_virtio_transport.ko.xz",
+            ]
+        );
+    }
+}

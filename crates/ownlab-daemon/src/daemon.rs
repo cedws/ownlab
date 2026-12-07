@@ -1,0 +1,537 @@
+//! Shared daemon state.
+
+use std::collections::{BTreeMap, HashMap};
+use std::net::Ipv4Addr;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
+
+use anyhow::{Context, Result, bail};
+use ipnet::Ipv4Net;
+use ownlab_api::Manifest;
+use ownlab_api::api::Origin;
+use ownlab_api::name::Name;
+use ownlab_api::resource::{NetworkSpec, WorkloadKind, WorkloadSpec};
+use ownlab_api::status::{InstanceAddress, InstanceState, InstanceStatus};
+use ownlab_imds::Signer;
+use ownlab_net::firewall::Firewall;
+use ownlab_net::links::Links;
+use serde::{Deserialize, Serialize};
+use tokio::sync::{Notify, broadcast, mpsc};
+
+use crate::paths::Config;
+use crate::store::{NetworkRecord, Project, Store};
+
+/// The name of the network workloads join when they don't list any.
+pub const DEFAULT_NETWORK: &str = "default";
+
+/// S3 credentials of the operator (stored under `keys/`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminKeys {
+    pub access_key: String,
+    pub secret_key: String,
+}
+
+/// Temporary S3 credentials handed to an instance.
+#[derive(Debug, Clone)]
+pub struct S3Session {
+    pub secret: String,
+    pub token: String,
+    pub instance: String,
+    pub expires: time::OffsetDateTime,
+}
+
+/// An instance's interface on one network.
+#[derive(Debug, Clone)]
+pub struct Attachment {
+    pub network: Name,
+    pub subnet: Ipv4Net,
+    pub ip: Ipv4Addr,
+    pub gateway: Ipv4Addr,
+    pub tap: String,
+    pub mac: String,
+}
+
+/// The serial console of a VM: output fan-out and input.
+#[derive(Debug, Clone)]
+pub struct ConsoleHub {
+    pub output: broadcast::Sender<bytes::Bytes>,
+    pub input: mpsc::Sender<bytes::Bytes>,
+}
+
+/// One instance, from creation until its record is dropped.
+#[derive(Debug)]
+pub struct Instance {
+    pub status: InstanceStatus,
+    /// Replica slot (services) or `None` for job runs.
+    pub slot: Option<u32>,
+    pub run_id: Option<String>,
+    pub generation: u64,
+    pub nets: Vec<Attachment>,
+    pub cid: u32,
+    pub image_digest: Option<String>,
+    /// Volumes in use (for exclusivity).
+    pub volumes: Vec<Name>,
+    pub stop_requested: bool,
+    pub timed_out: bool,
+    pub stop: Arc<Notify>,
+    /// The instance task has finished and released all resources.
+    pub finished: bool,
+    pub finished_at: Option<Instant>,
+    pub console: Option<ConsoleHub>,
+    /// The cloud-hypervisor process, once started.
+    pub pid: Option<u32>,
+}
+
+impl Instance {
+    pub fn live(&self) -> bool {
+        !self.finished
+    }
+
+    pub fn ips(&self) -> impl Iterator<Item = Ipv4Addr> + '_ {
+        self.nets.iter().map(|n| n.ip)
+    }
+}
+
+/// Scheduler bookkeeping per job workload.
+#[derive(Debug, Clone)]
+pub struct JobState {
+    /// The schedule/timezone the next run was computed from.
+    pub key: String,
+    pub next: i64,
+}
+
+#[derive(Debug, Default)]
+pub struct Runtime {
+    pub instances: BTreeMap<String, Instance>,
+    pub s3_sessions: HashMap<String, S3Session>,
+    pub jobs: HashMap<(Name, Name), JobState>,
+    pub next_cid: u32,
+    /// Round-robin counters for published ports.
+    pub rr: HashMap<(std::net::IpAddr, u16), usize>,
+}
+
+/// Published host ports: (bind address, port) to target.
+pub type PublishMap = BTreeMap<(std::net::IpAddr, u16), Target>;
+
+/// Where a published host port goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    Instances(Vec<std::net::SocketAddr>),
+    S3,
+}
+
+pub struct Daemon {
+    pub cfg: Config,
+    pub store: Store,
+    pub images: ownlab_image::ImageStore,
+    pub volumes: ownlab_storage::VolumeStore,
+    pub objects: ownlab_s3::Store,
+    pub links: Links,
+    pub firewall: Firewall,
+    pub signer: Signer,
+    pub admin: AdminKeys,
+    pub rt: Mutex<Runtime>,
+    pub reconcile: Notify,
+    /// Serializes read-modify-write cycles on the store.
+    pub write_lock: tokio::sync::Mutex<()>,
+    /// Serializes firewall/publish updates.
+    pub net_lock: tokio::sync::Mutex<()>,
+    pub publish: tokio::sync::watch::Sender<PublishMap>,
+    pub initrd: Option<PathBuf>,
+    pub shutting_down: AtomicBool,
+    pub events: crate::events::Events,
+    pub tailscale: Option<crate::tailscale::Tailscale>,
+}
+
+impl std::fmt::Debug for Daemon {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Daemon").finish_non_exhaustive()
+    }
+}
+
+/// Address leases of VM slots: `vms/<project>/<workload>/<slot>.net.json`.
+/// They are removed together with the VM's directory.
+fn read_leases(vms_dir: &Path) -> BTreeMap<PathBuf, BTreeMap<String, Ipv4Addr>> {
+    let mut out = BTreeMap::new();
+    let dirs = |p: &Path| {
+        std::fs::read_dir(p)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .collect::<Vec<_>>()
+    };
+    for project in dirs(vms_dir) {
+        for workload in dirs(&project) {
+            for file in dirs(&workload) {
+                if !file.to_string_lossy().ends_with(".net.json") {
+                    continue;
+                }
+                if let Some(map) = std::fs::read(&file)
+                    .ok()
+                    .and_then(|b| serde_json::from_slice(&b).ok())
+                {
+                    out.insert(file, map);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A short random suffix for instance names.
+pub fn random_suffix() -> String {
+    const ALPHABET: &[u8] = b"abcdefghijkmnpqrstuvwxyz23456789";
+    let id = uuid::Uuid::new_v4();
+    id.as_bytes()[..5]
+        .iter()
+        .map(|b| ALPHABET[usize::from(*b) % ALPHABET.len()] as char)
+        .collect()
+}
+
+impl Daemon {
+    pub fn rt(&self) -> MutexGuard<'_, Runtime> {
+        self.rt
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub fn shutting_down(&self) -> bool {
+        self.shutting_down.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Live (not finished) instance owning `ip`.
+    pub fn instance_by_ip(rt: &Runtime, ip: Ipv4Addr) -> Option<&Instance> {
+        rt.instances
+            .values()
+            .find(|i| i.live() && i.ips().any(|a| a == ip))
+    }
+
+    /// The instance status list of a workload, newest first per slot.
+    pub fn instances_of(&self, project: &Name, workload: &Name) -> Vec<InstanceStatus> {
+        let rt = self.rt();
+        let mut v: Vec<InstanceStatus> = rt
+            .instances
+            .values()
+            .filter(|i| i.status.project == *project && i.status.workload == *workload)
+            .map(|i| i.status.clone())
+            .collect();
+        v.sort_by(|a, b| b.started_at.cmp(&a.started_at).then(a.name.cmp(&b.name)));
+        v
+    }
+
+    /// Ask an instance to stop. Returns false if it was already finished.
+    pub fn request_stop(&self, name: &str) -> bool {
+        let mut rt = self.rt();
+        let Some(inst) = rt.instances.get_mut(name) else {
+            return false;
+        };
+        if inst.finished {
+            return false;
+        }
+        let mut stopping = None;
+        if !inst.stop_requested {
+            inst.stop_requested = true;
+            if matches!(
+                inst.status.state,
+                InstanceState::Running | InstanceState::Starting
+            ) {
+                inst.status.state = InstanceState::Stopping;
+                stopping = Some((inst.status.project.clone(), inst.status.workload.clone()));
+            }
+        }
+        inst.stop.notify_one();
+        drop(rt);
+        if let Some((project, workload)) = stopping {
+            self.instance_event(&project, &workload, name, InstanceState::Stopping, None);
+        }
+        true
+    }
+
+    pub fn set_state(&self, name: &str, state: InstanceState) {
+        let changed = {
+            let mut rt = self.rt();
+            rt.instances.get_mut(name).and_then(|i| {
+                // Don't overwrite "stopping" with a later "running".
+                let skip = (i.stop_requested && state == InstanceState::Running)
+                    || i.status.state == state;
+                if !skip {
+                    i.status.state = state;
+                }
+                (!skip).then(|| (i.status.project.clone(), i.status.workload.clone()))
+            })
+        };
+        if let Some((project, workload)) = changed {
+            self.instance_event(&project, &workload, name, state, None);
+        }
+    }
+
+    pub fn instance_event(
+        &self,
+        project: &Name,
+        workload: &Name,
+        instance: &str,
+        state: InstanceState,
+        detail: Option<String>,
+    ) {
+        self.events.emit(crate::events::event(
+            project,
+            "instance",
+            instance,
+            Some(workload),
+            crate::events::state_name(state),
+            detail,
+        ));
+    }
+
+    /// Create an instance record with addresses allocated on every network
+    /// of the workload. The caller spawns the instance task.
+    pub fn new_instance(
+        rt: &mut Runtime,
+        project: &Name,
+        spec: &WorkloadSpec,
+        networks: &BTreeMap<Name, NetworkRecord>,
+        generation: u64,
+        slot: Option<u32>,
+        run_id: Option<String>,
+        restarts: u32,
+        vms_dir: &Path,
+    ) -> Result<String> {
+        let name = format!("{}-{}", spec.name, random_suffix());
+        // A VM keeps its MAC and addresses across restarts: the guest's
+        // network configuration is written once, on first boot.
+        let lease = match (spec.kind, slot) {
+            (WorkloadKind::Vm, Some(slot)) => Some(
+                vms_dir
+                    .join(project.as_str())
+                    .join(spec.name.as_str())
+                    .join(format!("{slot}.net.json")),
+            ),
+            _ => None,
+        };
+        let mac_key = match (&lease, slot) {
+            (Some(_), Some(slot)) => format!("{project}/{}/{slot}", spec.name),
+            _ => format!("{project}/{name}"),
+        };
+        let leases = read_leases(vms_dir);
+        let mine: BTreeMap<String, Ipv4Addr> = lease
+            .as_ref()
+            .and_then(|p| leases.get(p).cloned())
+            .unwrap_or_default();
+        let mut nets = Vec::new();
+        for net in &spec.networks {
+            let rec = networks
+                .get(net)
+                .with_context(|| format!("network `{net}` does not exist"))?;
+            let used: std::collections::BTreeSet<Ipv4Addr> = rt
+                .instances
+                .values()
+                .filter(|i| i.live())
+                .flat_map(|i| i.nets.iter())
+                .filter(|a| a.subnet == rec.subnet)
+                .map(|a| a.ip)
+                .chain(
+                    leases
+                        .iter()
+                        .filter(|(p, _)| Some(*p) != lease.as_ref())
+                        .flat_map(|(_, l)| l.values().copied()),
+                )
+                .collect();
+            let ip = match mine.get(net.as_str()) {
+                Some(ip)
+                    if rec.subnet.contains(ip)
+                        && *ip != ownlab_net::ipam::gateway(rec.subnet)
+                        && !used.contains(ip) =>
+                {
+                    *ip
+                }
+                _ => ownlab_net::ipam::allocate(rec.subnet, &used)?,
+            };
+            nets.push(Attachment {
+                network: net.clone(),
+                subnet: rec.subnet,
+                ip,
+                gateway: ownlab_net::ipam::gateway(rec.subnet),
+                tap: ownlab_net::links::tap_name(&format!("{project}/{name}"), net.as_str()),
+                mac: ownlab_net::links::mac_for(&mac_key, net.as_str()),
+            });
+        }
+        if let Some(path) = &lease {
+            let map: BTreeMap<&str, Ipv4Addr> =
+                nets.iter().map(|a| (a.network.as_str(), a.ip)).collect();
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            let tmp = path.with_extension("json.tmp");
+            std::fs::write(&tmp, serde_json::to_vec(&map)?)?;
+            std::fs::rename(&tmp, path)?;
+        }
+        if rt.next_cid < 3 {
+            rt.next_cid = 3;
+        }
+        let cid = rt.next_cid;
+        rt.next_cid += 1;
+        let status = InstanceStatus {
+            id: uuid::Uuid::now_v7(),
+            name: name.clone(),
+            project: project.clone(),
+            workload: spec.name.clone(),
+            kind: spec.kind,
+            state: InstanceState::Pending,
+            addresses: nets
+                .iter()
+                .map(|a| InstanceAddress {
+                    network: a.network.clone(),
+                    ip: a.ip.into(),
+                })
+                .collect(),
+            started_at: None,
+            exit_code: None,
+            restarts,
+        };
+        rt.instances.insert(
+            name.clone(),
+            Instance {
+                status,
+                slot,
+                run_id,
+                generation,
+                nets,
+                cid,
+                image_digest: None,
+                volumes: spec.mounts.iter().map(|m| m.volume.clone()).collect(),
+                stop_requested: false,
+                timed_out: false,
+                stop: Arc::new(Notify::new()),
+                finished: false,
+                finished_at: None,
+                console: None,
+                pid: None,
+            },
+        );
+        Ok(name)
+    }
+
+    // ----- desired-state mutation -----
+
+    /// Run `f` on a project's desired state, validate the result as a
+    /// whole, and save it. Wakes the reconciler.
+    pub async fn mutate<T>(
+        &self,
+        project: &Name,
+        f: impl FnOnce(&mut Project) -> Result<T>,
+    ) -> Result<T> {
+        let guard = self.write_lock.lock().await;
+        let old = self.store.load_project(project)?;
+        let mut new = old.clone();
+        let out = f(&mut new)?;
+        self.normalize(project, &mut new)?;
+        check_project(project, &new)?;
+        self.store.save_project(project, &old, &new)?;
+        drop(guard);
+        for e in crate::events::changes(project, &old, &new) {
+            self.events.emit(e);
+        }
+        self.reconcile.notify_one();
+        Ok(out)
+    }
+
+    /// Give workloads without networks the project's default network
+    /// (created on demand), and allocate subnets for networks without one.
+    pub fn normalize(&self, project: &Name, p: &mut Project) -> Result<()> {
+        let default: Name = DEFAULT_NETWORK.parse().expect("valid name");
+        let mut needs_default = false;
+        for w in p.workloads.values_mut() {
+            if w.spec.networks.is_empty() {
+                w.spec.networks.push(default.clone());
+                needs_default = true;
+            }
+        }
+        if needs_default && !p.networks.contains_key(&default) {
+            p.networks.insert(
+                default.clone(),
+                NetworkRecord {
+                    spec: NetworkSpec {
+                        name: default,
+                        subnet: None,
+                        policy: ownlab_api::resource::NetworkPolicy::Isolated,
+                    },
+                    subnet: Ipv4Net::default(),
+                    origin: Origin::Cli,
+                },
+            );
+        }
+        self.allocate_subnets(project, p)
+    }
+
+    /// Assign subnets to networks whose record has none yet, and check
+    /// explicit subnets don't overlap other networks.
+    fn allocate_subnets(&self, project: &Name, p: &mut Project) -> Result<()> {
+        let others: Vec<(String, Ipv4Net)> = self
+            .store
+            .all_networks()?
+            .into_iter()
+            .filter(|(proj, _, _)| proj != project)
+            .map(|(proj, name, rec)| (format!("{proj}/{name}"), rec.subnet))
+            .collect();
+        let mut taken: Vec<(String, Ipv4Net)> = others;
+        let mut pending = Vec::new();
+        for (name, rec) in &mut p.networks {
+            match rec.spec.subnet {
+                Some(ipnet::IpNet::V4(net)) => rec.subnet = net.trunc(),
+                Some(ipnet::IpNet::V6(_)) => {
+                    bail!("network `{name}`: only IPv4 subnets are supported")
+                }
+                None if rec.subnet.prefix_len() != 0 => {}
+                None => {
+                    pending.push(name.clone());
+                    continue;
+                }
+            }
+            if rec.subnet.prefix_len() > 29 || rec.subnet.prefix_len() < 16 {
+                bail!("network `{name}`: subnet must be between /16 and /29");
+            }
+            taken.push((format!("{project}/{name}"), rec.subnet));
+        }
+        for i in 0..taken.len() {
+            for j in i + 1..taken.len() {
+                let (a, b) = (&taken[i], &taken[j]);
+                if a.1.contains(&b.1.network()) || b.1.contains(&a.1.network()) {
+                    bail!(
+                        "subnet {} of network {} overlaps {} of network {}",
+                        a.1,
+                        a.0,
+                        b.1,
+                        b.0
+                    );
+                }
+            }
+        }
+        for name in pending {
+            let nets: Vec<Ipv4Net> = taken.iter().map(|(_, n)| *n).collect();
+            let subnet = ownlab_net::ipam::allocate_subnet(&nets)?;
+            taken.push((format!("{project}/{name}"), subnet));
+            if let Some(rec) = p.networks.get_mut(&name) {
+                rec.subnet = subnet;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Validate a project's resources as a whole (references, ports, ...).
+pub fn check_project(project: &Name, p: &Project) -> Result<()> {
+    let m: Manifest = p.to_manifest(project);
+    if let Err(errs) = m.validate() {
+        bail!(ownlab_api::Error::Invalid(errs));
+    }
+    for w in p.workloads.values() {
+        if let Some(schedule) = &w.spec.schedule {
+            ownlab_sched::validate(schedule, w.spec.timezone.as_deref())
+                .with_context(|| format!("workload `{}`: schedule", w.spec.name))?;
+        }
+    }
+    Ok(())
+}

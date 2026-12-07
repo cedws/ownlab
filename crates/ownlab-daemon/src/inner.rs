@@ -1,0 +1,333 @@
+//! The namespaced half of the daemon.
+
+use std::io::Write as _;
+use std::net::{IpAddr, SocketAddr};
+use std::os::unix::fs::PermissionsExt;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use anyhow::{Context, Result};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, UdpSocket, UnixListener, UnixStream};
+use tokio::signal::unix::{SignalKind, signal};
+
+use crate::daemon::{AdminKeys, Daemon, Runtime, Target};
+use crate::paths::Config;
+use crate::services::Services;
+use crate::store::Store;
+
+pub fn run(cfg: &Config) -> Result<()> {
+    // Must happen while single-threaded.
+    ownlab_net::ns::enter(&cfg.resolv_conf())?;
+    {
+        let mut out = std::io::stdout();
+        writeln!(out, "ns-ready")?;
+        out.flush()?;
+    }
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(main(cfg.clone()))
+}
+
+fn load_admin_keys(cfg: &Config) -> Result<AdminKeys> {
+    let path = cfg.keys_dir().join("s3-admin.json");
+    if let Ok(data) = std::fs::read(&path) {
+        return Ok(serde_json::from_slice(&data)?);
+    }
+    let keys = AdminKeys {
+        access_key: format!("AKIA{}", ownlab_imds::random_hex(8).to_uppercase()),
+        secret_key: ownlab_imds::random_hex(20),
+    };
+    std::fs::create_dir_all(cfg.keys_dir())?;
+    std::fs::write(&path, serde_json::to_vec_pretty(&keys)?)?;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+    Ok(keys)
+}
+
+async fn main(cfg: Config) -> Result<()> {
+    for dir in [
+        cfg.keys_dir(),
+        cfg.images_dir(),
+        cfg.volumes_dir(),
+        cfg.buckets_dir(),
+        cfg.scratch_dir(),
+    ] {
+        std::fs::create_dir_all(dir)?;
+    }
+    // Instances don't survive a restart: clear leftovers.
+    let _ = std::fs::remove_dir_all(cfg.runtime_dir.join("instances"));
+    let _ = std::fs::remove_dir_all(cfg.scratch_dir());
+    std::fs::create_dir_all(cfg.scratch_dir())?;
+
+    let links = ownlab_net::links::Links::new(&cfg.tools.ip);
+    links.init().await.context("setting up the namespace")?;
+    links.delete_all_taps().await?;
+    let firewall = ownlab_net::firewall::Firewall::new(&cfg.tools.nft);
+    firewall
+        .apply(&ownlab_net::firewall::Policy::default())
+        .await
+        .context("installing firewall rules")?;
+
+    let initrd = build_initrd(&cfg).await;
+    let signer =
+        ownlab_imds::Signer::load_or_create(&cfg.keys_dir().join("identity.key"), &cfg.issuer())?;
+    let store = Store::open(&cfg.database())?;
+    let (publish, _) = tokio::sync::watch::channel(crate::daemon::PublishMap::new());
+
+    let d = Arc::new(Daemon {
+        images: ownlab_image::ImageStore::new(
+            cfg.images_dir(),
+            ownlab_image::Tools {
+                mkfs_erofs: cfg.tools.mkfs_erofs.clone(),
+                qemu_img: cfg.tools.qemu_img.clone(),
+            },
+        ),
+        volumes: ownlab_storage::VolumeStore::new(cfg.volumes_dir(), &cfg.tools.mkfs_ext4),
+        objects: ownlab_s3::Store::new(cfg.buckets_dir()),
+        links,
+        firewall,
+        signer,
+        admin: load_admin_keys(&cfg)?,
+        rt: std::sync::Mutex::new(Runtime::default()),
+        reconcile: tokio::sync::Notify::new(),
+        write_lock: tokio::sync::Mutex::new(()),
+        net_lock: tokio::sync::Mutex::new(()),
+        publish,
+        initrd,
+        shutting_down: std::sync::atomic::AtomicBool::new(false),
+        events: crate::events::Events::default(),
+        tailscale: crate::tailscale::Tailscale::new(&cfg),
+        store,
+        cfg,
+    });
+    crate::sched::recover(&d)?;
+    let services = Services(d.clone());
+
+    // API.
+    let _ = std::fs::remove_file(&d.cfg.socket);
+    if let Some(parent) = d.cfg.socket.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let api = UnixListener::bind(&d.cfg.socket)
+        .with_context(|| format!("binding {}", d.cfg.socket.display()))?;
+    std::fs::set_permissions(&d.cfg.socket, std::fs::Permissions::from_mode(0o600))?;
+    let router = crate::api::router(d.clone());
+    tokio::spawn(async move {
+        if let Err(e) = axum::serve(api, router).await {
+            tracing::error!("API server: {e}");
+        }
+    });
+
+    // Metadata service.
+    let imds = TcpListener::bind((ownlab_net::METADATA_IP, 80))
+        .await
+        .context("binding the metadata service")?;
+    let imds_router = ownlab_imds::router(Arc::new(services.clone()), d.signer.clone());
+    tokio::spawn(async move {
+        let svc = imds_router.into_make_service_with_connect_info::<SocketAddr>();
+        if let Err(e) = axum::serve(imds, svc).await {
+            tracing::error!("metadata service: {e}");
+        }
+    });
+
+    // S3.
+    let s3 = TcpListener::bind((ownlab_net::S3_IP, 80))
+        .await
+        .context("binding the S3 endpoint")?;
+    let s3_router = ownlab_s3::router(Arc::new(services.clone()), d.objects.clone());
+    tokio::spawn(async move {
+        let svc = s3_router.into_make_service_with_connect_info::<SocketAddr>();
+        if let Err(e) = axum::serve(s3, svc).await {
+            tracing::error!("S3 endpoint: {e}");
+        }
+    });
+
+    // DNS for instances (they use their gateway address).
+    let dns = UdpSocket::bind(("0.0.0.0", 53))
+        .await
+        .context("binding DNS")?;
+    let dns_backend: Arc<dyn ownlab_net::dns::Backend> = Arc::new(services.clone());
+    tokio::spawn(async move {
+        let upstream = SocketAddr::new(IpAddr::V4(ownlab_net::UPSTREAM_DNS_IP), 53);
+        if let Err(e) = ownlab_net::dns::serve(dns, dns_backend, upstream).await {
+            tracing::error!("DNS: {e}");
+        }
+    });
+
+    // Published ports.
+    tokio::spawn(ingress(d.clone()));
+    tokio::spawn(publisher(d.clone()));
+
+    gc_vm_dirs(&d);
+    crate::network::refresh(&d).await;
+    tokio::spawn(crate::tailscale::run(d.clone()));
+    tokio::spawn(crate::reconcile::run(d.clone()));
+    tokio::spawn(crate::sched::run(d.clone()));
+    tracing::info!(socket = %d.cfg.socket.display(), "ready");
+
+    let mut term = signal(SignalKind::terminate())?;
+    let mut int = signal(SignalKind::interrupt())?;
+    tokio::select! {
+        _ = term.recv() => {}
+        _ = int.recv() => {}
+    }
+    tracing::info!("stopping instances");
+    d.shutting_down.store(true, Ordering::SeqCst);
+    if let Some(ts) = &d.tailscale {
+        ts.stop().await;
+    }
+    crate::reconcile::stop_all(&d).await;
+    let _ = std::fs::remove_file(&d.cfg.socket);
+    Ok(())
+}
+
+/// Build the container initramfs from this very binary.
+async fn build_initrd(cfg: &Config) -> Option<std::path::PathBuf> {
+    if cfg.settings.kernel.is_none() {
+        tracing::warn!(
+            "no guest kernel configured (`kernel` in {}); containers can't start",
+            cfg.config_file.display()
+        );
+        return None;
+    }
+    let out = cfg.initrd();
+    let modules = cfg.settings.kernel_modules.clone();
+    let result = tokio::task::spawn_blocking({
+        let out = out.clone();
+        move || -> Result<()> {
+            let exe = std::env::current_exe()?;
+            ownlab_image::initrd::build(&out, &exe, modules.as_deref())
+        }
+    })
+    .await;
+    match result {
+        Ok(Ok(())) => Some(out),
+        Ok(Err(e)) => {
+            tracing::error!("building the guest initramfs: {e:#}");
+            None
+        }
+        Err(e) => {
+            tracing::error!("building the guest initramfs: {e}");
+            None
+        }
+    }
+}
+
+/// Keep the supervisor's listeners in sync with the publish map.
+async fn publisher(d: Arc<Daemon>) {
+    let mut rx = d.publish.subscribe();
+    loop {
+        let Ok(mut stream) = UnixStream::connect(d.cfg.host_socket()).await else {
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            continue;
+        };
+        loop {
+            let keys: Vec<(IpAddr, u16)> = rx.borrow_and_update().keys().copied().collect();
+            let line = serde_json::to_string(&keys).unwrap_or_default();
+            if stream
+                .write_all(format!("{line}\n").as_bytes())
+                .await
+                .is_err()
+            {
+                break;
+            }
+            if rx.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// Connections forwarded by the supervisor: `"<bind> <port>\n"` + payload.
+async fn ingress(d: Arc<Daemon>) {
+    let path = d.cfg.ingress_socket();
+    let _ = std::fs::remove_file(&path);
+    let listener = match UnixListener::bind(&path) {
+        Ok(l) => l,
+        Err(e) => {
+            tracing::error!("binding {}: {e}", path.display());
+            return;
+        }
+    };
+    loop {
+        let Ok((mut stream, _)) = listener.accept().await else {
+            continue;
+        };
+        let d = d.clone();
+        tokio::spawn(async move {
+            let mut header = Vec::new();
+            let mut b = [0u8; 1];
+            while header.len() < 128 {
+                match stream.read(&mut b).await {
+                    Ok(1) if b[0] == b'\n' => break,
+                    Ok(1) => header.push(b[0]),
+                    _ => return,
+                }
+            }
+            let header = String::from_utf8_lossy(&header);
+            let Some((bind, port)) = header.split_once(' ') else {
+                return;
+            };
+            let (Ok(bind), Ok(port)) = (bind.parse::<IpAddr>(), port.parse::<u16>()) else {
+                return;
+            };
+            let target = d.publish.borrow().get(&(bind, port)).cloned();
+            let addr = match target {
+                Some(Target::S3) => SocketAddr::new(IpAddr::V4(ownlab_net::S3_IP), 80),
+                Some(Target::Instances(v)) if !v.is_empty() => {
+                    let mut rt = d.rt();
+                    let n = rt.rr.entry((bind, port)).or_insert(0);
+                    *n = n.wrapping_add(1);
+                    v[*n % v.len()]
+                }
+                _ => return,
+            };
+            match tokio::net::TcpStream::connect(addr).await {
+                Ok(mut tcp) => {
+                    let _ = tokio::io::copy_bidirectional(&mut stream, &mut tcp).await;
+                }
+                Err(e) => tracing::debug!("published port {port}: connecting to {addr}: {e}"),
+            }
+        });
+    }
+}
+
+/// Removes disks of VMs whose workload no longer exists. Deleting a
+/// workload removes them once its instances have stopped, but a daemon
+/// restart can cut that short, and a new VM with the same name must not
+/// inherit an old disk. Runs before any instance starts.
+fn gc_vm_dirs(d: &Daemon) {
+    let root = d.cfg.data_dir.join("vms");
+    let Ok(projects) = std::fs::read_dir(&root) else {
+        return;
+    };
+    for project_dir in projects.flatten() {
+        let project = project_dir.file_name().to_string_lossy().into_owned();
+        let workloads = project
+            .parse()
+            .ok()
+            .and_then(|p| d.store.load_project(&p).ok())
+            .map(|p| p.workloads)
+            .unwrap_or_default();
+        for dir in std::fs::read_dir(project_dir.path())
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let name = dir.file_name().to_string_lossy().into_owned();
+            let exists = name
+                .parse()
+                .ok()
+                .and_then(|n| workloads.get(&n))
+                .is_some_and(|w| w.spec.kind == ownlab_api::resource::WorkloadKind::Vm);
+            if !exists {
+                tracing::info!(%project, workload = %name, "removing disks of deleted VM");
+                if let Err(e) = std::fs::remove_dir_all(dir.path()) {
+                    tracing::warn!(path = %dir.path().display(), "{e:#}");
+                }
+            }
+        }
+        let _ = std::fs::remove_dir(project_dir.path()); // only if now empty
+    }
+}

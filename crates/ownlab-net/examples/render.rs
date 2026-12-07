@@ -1,0 +1,31 @@
+//! Print a sample ruleset (for checking against `nft -c`).
+use ownlab_net::firewall::{Endpoint, Policy, Proto};
+
+fn main() {
+    let ip = |s: &str| s.parse().unwrap();
+    let p = Policy {
+        endpoints: vec![
+            Endpoint {
+                tap: "tiabc".into(),
+                ip: ip("10.80.0.2"),
+            },
+            Endpoint {
+                tap: "tidef".into(),
+                ip: ip("10.80.0.3"),
+            },
+        ],
+        allow: vec![(ip("10.80.0.2"), ip("10.80.0.3"), Proto::Tcp, 5432)],
+        open_networks: vec!["10.80.1.0/24".parse().unwrap()],
+        egress: vec![(
+            ip("10.80.0.2"),
+            "1.2.3.0/24".parse().unwrap(),
+            Proto::Tcp,
+            443,
+        )],
+        egress_any: vec![(ip("10.80.0.3"), Proto::Udp, 53)],
+        s3_clients: vec![ip("10.80.0.2")],
+        subnets: vec!["10.80.0.0/24".parse().unwrap()],
+        tailnet: vec![("10.80.0.2".parse().unwrap(), Proto::Tcp, 80)],
+    };
+    print!("{}", p.render());
+}

@@ -1,0 +1,197 @@
+//! Pulling OCI images and building their EROFS root filesystems.
+//!
+//! Layout under the store directory:
+//!
+//! ```text
+//! oci/refs/<hash of reference>        -> manifest digest (last successful pull)
+//! oci/<digest>/rootfs.erofs
+//! oci/<digest>/image.json             (ContainerImage)
+//! ```
+
+use std::path::PathBuf;
+
+use anyhow::{Context, Result, bail};
+use oci_client::client::{ClientConfig, ClientProtocol};
+use oci_client::secrets::RegistryAuth;
+use oci_client::{Client, Reference};
+use serde::Deserialize;
+use tokio::process::Command;
+
+/// How long a resolved tag is reused without asking the registry.
+const REF_FRESHNESS: std::time::Duration = std::time::Duration::from_secs(300);
+
+use crate::layers::{self, Compression, FileLayers};
+use crate::{ContainerImage, ImageConfig, ImageStore, safe_name};
+
+/// The parts of the OCI image config we read.
+#[derive(Debug, Default, Deserialize)]
+struct OciConfigFile {
+    #[serde(default)]
+    config: Option<OciRuntimeConfig>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct OciRuntimeConfig {
+    #[serde(default)]
+    entrypoint: Option<Vec<String>>,
+    #[serde(default)]
+    cmd: Option<Vec<String>>,
+    #[serde(default)]
+    env: Option<Vec<String>>,
+    #[serde(default)]
+    working_dir: Option<String>,
+    #[serde(default)]
+    user: Option<String>,
+}
+
+impl ImageStore {
+    fn oci_dir(&self) -> PathBuf {
+        self.dir.join("oci")
+    }
+
+    /// Pull `reference` (if needed) and return a bootable image.
+    ///
+    /// The registry is consulted on every call so tags move forward; if it
+    /// can't be reached, the last image pulled for the reference is used.
+    pub async fn pull_container(&self, reference: &str) -> Result<ContainerImage> {
+        let lock = self.lock_for(reference).await;
+        let _guard = lock.lock().await;
+
+        let refs_dir = self.oci_dir().join("refs");
+        tokio::fs::create_dir_all(&refs_dir).await?;
+        let ref_file = refs_dir.join(safe_name(reference));
+
+        // A tag resolved recently is trusted without asking the registry
+        // again, so restarts and job runs don't wait on the network.
+        let fresh = std::fs::metadata(&ref_file)
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t.elapsed().is_ok_and(|age| age < REF_FRESHNESS));
+        if fresh
+            && let Ok(digest) = tokio::fs::read_to_string(&ref_file).await
+            && let Ok(image) = self.load(digest.trim()).await
+        {
+            return Ok(image);
+        }
+
+        match self.pull_uncached(reference).await {
+            Ok(image) => {
+                tokio::fs::write(&ref_file, &image.digest).await?;
+                Ok(image)
+            }
+            Err(e) => {
+                if let Ok(digest) = tokio::fs::read_to_string(&ref_file).await
+                    && let Ok(image) = self.load(digest.trim()).await
+                {
+                    tracing::warn!(%reference, error = %format!("{e:#}"), "registry unavailable, using cached image");
+                    return Ok(image);
+                }
+                Err(e)
+            }
+        }
+    }
+
+    async fn load(&self, digest: &str) -> Result<ContainerImage> {
+        let path = self
+            .oci_dir()
+            .join(digest.replace(':', "-"))
+            .join("image.json");
+        let data = tokio::fs::read(&path).await?;
+        let image: ContainerImage = serde_json::from_slice(&data)?;
+        if !image.rootfs.exists() {
+            bail!("rootfs missing");
+        }
+        Ok(image)
+    }
+
+    async fn pull_uncached(&self, reference: &str) -> Result<ContainerImage> {
+        let parsed: Reference = reference
+            .parse()
+            .with_context(|| format!("invalid image reference `{reference}`"))?;
+        let client = Client::new(ClientConfig {
+            protocol: ClientProtocol::Https,
+            ..ClientConfig::default()
+        });
+        let auth = RegistryAuth::Anonymous;
+
+        let (manifest, digest, config_json) = client
+            .pull_manifest_and_config(&parsed, &auth)
+            .await
+            .with_context(|| format!("fetching manifest of {reference}"))?;
+
+        if let Ok(image) = self.load(&digest).await {
+            return Ok(image);
+        }
+        tracing::info!(%reference, %digest, layers = manifest.layers.len(), "pulling image");
+
+        let image_dir = self.oci_dir().join(digest.replace(':', "-"));
+        let work = image_dir.with_extension("partial");
+        let _ = tokio::fs::remove_dir_all(&work).await;
+        tokio::fs::create_dir_all(&work).await?;
+
+        let mut files = Vec::new();
+        for (i, layer) in manifest.layers.iter().enumerate() {
+            let compression = Compression::from_media_type(&layer.media_type)?;
+            let path = work.join(format!("layer-{i}"));
+            let mut out = tokio::fs::File::create(&path).await?;
+            client
+                .pull_blob(&parsed, layer, &mut out)
+                .await
+                .with_context(|| format!("downloading layer {}", layer.digest))?;
+            files.push((path, compression));
+        }
+
+        // Merge layers into one tar (CPU-bound; off the async runtime).
+        let merged = work.join("rootfs.tar");
+        let merged_clone = merged.clone();
+        tokio::task::spawn_blocking(move || -> Result<()> {
+            let out = std::io::BufWriter::new(std::fs::File::create(&merged_clone)?);
+            layers::merge(&FileLayers(files), out)
+        })
+        .await??;
+
+        let rootfs = work.join("rootfs.erofs");
+        let output = Command::new(&self.tools.mkfs_erofs)
+            .arg("-d0")
+            .arg("--tar=f")
+            .arg("-T0")
+            .arg(&rootfs)
+            .arg(&merged)
+            .output()
+            .await
+            .context("running mkfs.erofs")?;
+        if !output.status.success() {
+            bail!(
+                "mkfs.erofs failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+
+        // Keep only the EROFS image.
+        for entry in std::fs::read_dir(&work)?.flatten() {
+            if entry.file_name() != "rootfs.erofs" {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+
+        let config: OciConfigFile = serde_json::from_str(&config_json).unwrap_or_default();
+        let rc = config.config.unwrap_or_default();
+        let mut image = ContainerImage {
+            reference: reference.to_owned(),
+            digest: digest.clone(),
+            rootfs: image_dir.join("rootfs.erofs"),
+            config: ImageConfig {
+                entrypoint: rc.entrypoint.unwrap_or_default(),
+                cmd: rc.cmd.unwrap_or_default(),
+                env: rc.env.unwrap_or_default(),
+                workdir: rc.working_dir.unwrap_or_default(),
+                user: rc.user.unwrap_or_default(),
+            },
+        };
+        tokio::fs::write(work.join("image.json"), serde_json::to_vec_pretty(&image)?).await?;
+        let _ = tokio::fs::remove_dir_all(&image_dir).await;
+        tokio::fs::rename(&work, &image_dir).await?;
+        image.rootfs = image_dir.join("rootfs.erofs");
+        Ok(image)
+    }
+}

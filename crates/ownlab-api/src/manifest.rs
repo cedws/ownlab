@@ -1,0 +1,384 @@
+//! The declarative `ownlab.toml` manifest.
+//!
+//! A manifest describes the complete desired state of one project. `ownlab
+//! apply` sends it to the daemon, which diffs it against the store and
+//! reconciles. Validation here is purely structural and referential (names
+//! exist, rules are consistent). Checks that need host state, such as image
+//! availability or subnet overlaps, happen in the daemon.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use bytesize::ByteSize;
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, ValidationError};
+use crate::name::Name;
+use crate::resource::{
+    BucketSpec, NetworkSpec, SecretSpec, VolumeSpec, WorkloadKind, WorkloadSpec,
+};
+
+/// Smallest amount of memory a workload may request.
+pub const MIN_MEMORY: ByteSize = ByteSize::mib(64);
+/// Largest accepted `user_data`, in bytes.
+pub const MAX_USER_DATA: usize = 64 * 1024;
+
+/// A parsed `ownlab.toml`.
+///
+/// Field names are singular so that TOML arrays of tables read naturally:
+/// `[[workload]]`, `[[network]]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    #[serde(default = "default_project")]
+    pub project: Name,
+    #[serde(default, rename = "network", skip_serializing_if = "Vec::is_empty")]
+    pub networks: Vec<NetworkSpec>,
+    #[serde(default, rename = "volume", skip_serializing_if = "Vec::is_empty")]
+    pub volumes: Vec<VolumeSpec>,
+    #[serde(default, rename = "bucket", skip_serializing_if = "Vec::is_empty")]
+    pub buckets: Vec<BucketSpec>,
+    #[serde(default, rename = "secret", skip_serializing_if = "Vec::is_empty")]
+    pub secrets: Vec<SecretSpec>,
+    #[serde(default, rename = "workload", skip_serializing_if = "Vec::is_empty")]
+    pub workloads: Vec<WorkloadSpec>,
+}
+
+fn default_project() -> Name {
+    "default".parse().expect("`default` is a valid name")
+}
+
+impl Manifest {
+    /// A manifest for `project` with no resources.
+    pub fn empty(project: Name) -> Self {
+        Self {
+            project,
+            networks: Vec::new(),
+            volumes: Vec::new(),
+            buckets: Vec::new(),
+            secrets: Vec::new(),
+            workloads: Vec::new(),
+        }
+    }
+
+    /// Parse and validate a manifest.
+    pub fn from_toml(s: &str) -> Result<Self, Error> {
+        let manifest: Self = toml::from_str(s)?;
+        let mut errs = manifest.check_secret_sources().err().unwrap_or_default();
+        errs.extend(manifest.validate().err().unwrap_or_default());
+        if !errs.is_empty() {
+            return Err(Error::Invalid(errs));
+        }
+        Ok(manifest)
+    }
+
+    /// Serialize back to TOML (used by `ownlab export`).
+    pub fn to_toml(&self) -> Result<String, toml::ser::Error> {
+        toml::to_string_pretty(self)
+    }
+
+    /// Check that every secret names exactly one value source. Only
+    /// meaningful client-side: the daemon stores values, not sources.
+    pub fn check_secret_sources(&self) -> Result<(), Vec<ValidationError>> {
+        let errs: Vec<_> = self
+            .secrets
+            .iter()
+            .filter(|s| s.from_env.is_some() == s.from_file.is_some())
+            .map(|s| {
+                ValidationError::new(
+                    format!("secret[{}]", s.name),
+                    "exactly one of `from_env` or `from_file` must be set",
+                )
+            })
+            .collect();
+        if errs.is_empty() { Ok(()) } else { Err(errs) }
+    }
+
+    /// Check names, references, and per-kind constraints. Returns every
+    /// problem found rather than stopping at the first.
+    pub fn validate(&self) -> Result<(), Vec<ValidationError>> {
+        let mut errs = Vec::new();
+
+        let networks = unique(&mut errs, "network", self.networks.iter().map(|n| &n.name));
+        let volumes = unique(&mut errs, "volume", self.volumes.iter().map(|v| &v.name));
+        let buckets = unique(&mut errs, "bucket", self.buckets.iter().map(|b| &b.name));
+        let secrets = unique(&mut errs, "secret", self.secrets.iter().map(|s| &s.name));
+        unique(
+            &mut errs,
+            "workload",
+            self.workloads.iter().map(|w| &w.name),
+        );
+
+        let workloads: BTreeMap<&Name, &WorkloadSpec> =
+            self.workloads.iter().map(|w| (&w.name, w)).collect();
+        let mut volume_users: BTreeMap<&Name, &Name> = BTreeMap::new();
+        let mut host_ports = BTreeSet::new();
+
+        for w in &self.workloads {
+            let at = |field: &str| format!("workload[{}].{field}", w.name);
+            let mut err =
+                |field: &str, msg: String| errs.push(ValidationError::new(at(field), msg));
+
+            check_workload_fields(w, &mut err);
+
+            // References.
+            for (i, n) in w.networks.iter().enumerate() {
+                if !networks.contains(n) {
+                    err(&format!("networks[{i}]"), format!("unknown network `{n}`"));
+                }
+            }
+            for (i, m) in w.mounts.iter().enumerate() {
+                if !volumes.contains(&m.volume) {
+                    err(
+                        &format!("mounts[{i}]"),
+                        format!("unknown volume `{}`", m.volume),
+                    );
+                } else if let Some(other) = volume_users.insert(&m.volume, &w.name)
+                    && other != &w.name
+                {
+                    err(
+                        &format!("mounts[{i}]"),
+                        format!(
+                            "volume `{}` is already mounted by workload `{other}`",
+                            m.volume
+                        ),
+                    );
+                }
+            }
+            for (i, g) in w.buckets.iter().enumerate() {
+                if !buckets.contains(&g.bucket) {
+                    err(
+                        &format!("buckets[{i}]"),
+                        format!("unknown bucket `{}`", g.bucket),
+                    );
+                }
+            }
+            for s in w.granted_secrets() {
+                if !secrets.contains(s) {
+                    err("secrets", format!("unknown secret `{s}`"));
+                }
+            }
+            for (i, p) in w.ports.iter().enumerate() {
+                if !host_ports.insert((p.host, p.protocol)) {
+                    err(
+                        &format!("ports[{i}]"),
+                        format!("host port {}/{} is already published", p.host, p.protocol),
+                    );
+                }
+            }
+            for (i, rule) in w.allow.iter().enumerate() {
+                let field = format!("allow[{i}].to");
+                if rule.to == w.name {
+                    err(
+                        &field,
+                        "a workload does not need a rule to reach itself".into(),
+                    );
+                    continue;
+                }
+                match workloads.get(&rule.to) {
+                    None => err(&field, format!("unknown workload `{}`", rule.to)),
+                    Some(target) if !target.networks.iter().any(|n| w.networks.contains(n)) => err(
+                        &field,
+                        format!("`{}` and `{}` share no network", w.name, rule.to),
+                    ),
+                    Some(_) => {}
+                }
+            }
+        }
+
+        if errs.is_empty() { Ok(()) } else { Err(errs) }
+    }
+}
+
+/// Checks on a single workload that don't involve other resources.
+fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
+    if w.cpus == 0 {
+        err("cpus", "must be at least 1".into());
+    }
+    if w.memory < MIN_MEMORY {
+        err("memory", format!("must be at least {MIN_MEMORY}"));
+    }
+    if w.replicas == 0 {
+        err(
+            "replicas",
+            "must be at least 1 (delete the workload to stop it)".into(),
+        );
+    }
+
+    if let Some(ud) = &w.user_data
+        && ud.len() > MAX_USER_DATA
+    {
+        err(
+            "user_data",
+            format!("is {} bytes; the limit is {MAX_USER_DATA}", ud.len()),
+        );
+    }
+
+    // Per-kind fields.
+    match w.kind {
+        WorkloadKind::Container => {
+            for (set, field) in [
+                (w.disk.is_some(), "disk"),
+                (!w.ssh_keys.is_empty(), "ssh_keys"),
+            ] {
+                if set {
+                    err(field, "only valid for kind = \"vm\"".into());
+                }
+            }
+        }
+        WorkloadKind::Vm => {
+            for (set, field) in [
+                (w.entrypoint.is_some(), "entrypoint"),
+                (w.command.is_some(), "command"),
+            ] {
+                if set {
+                    err(field, "only valid for kind = \"container\"".into());
+                }
+            }
+        }
+    }
+
+    // Scheduling.
+    if w.is_job() && w.replicas != 1 {
+        err(
+            "replicas",
+            "scheduled workloads run a single instance".into(),
+        );
+    }
+    if !w.is_job() {
+        for (set, field) in [
+            (w.timezone.is_some(), "timezone"),
+            (w.timeout.is_some(), "timeout"),
+            (w.history.is_some(), "history"),
+        ] {
+            if set {
+                err(field, "only valid together with `schedule`".into());
+            }
+        }
+    }
+    for (i, m) in w.mounts.iter().enumerate() {
+        if !m.path.starts_with('/') {
+            err(
+                &format!("mounts[{i}].path"),
+                "must be an absolute path".into(),
+            );
+        }
+    }
+    if !w.mounts.is_empty() && w.replicas > 1 {
+        err(
+            "mounts",
+            "a volume can only be attached to one instance; use replicas = 1".into(),
+        );
+    }
+    if !w.ports.is_empty() && w.replicas > 1 {
+        err(
+            "ports",
+            "published ports need replicas = 1 (no load balancer yet)".into(),
+        );
+    }
+}
+
+/// Record duplicate names as errors and return the set of names seen.
+fn unique<'a>(
+    errs: &mut Vec<ValidationError>,
+    kind: &str,
+    names: impl Iterator<Item = &'a Name>,
+) -> BTreeSet<&'a Name> {
+    let mut seen = BTreeSet::new();
+    for n in names {
+        if !seen.insert(n) {
+            errs.push(ValidationError::new(
+                format!("{kind}[{n}]"),
+                format!("duplicate {kind} name"),
+            ));
+        }
+    }
+    seen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::net::EgressTarget;
+    use crate::resource::{Access, ConcurrencyPolicy, EnvValue};
+
+    const EXAMPLE: &str = include_str!("../../../examples/ownlab.toml");
+
+    #[test]
+    fn example_manifest_is_valid() {
+        let m = Manifest::from_toml(EXAMPLE).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(m.project.as_str(), "shop");
+        assert_eq!(m.workloads.len(), 3);
+
+        let api = m
+            .workloads
+            .iter()
+            .find(|w| w.name.as_str() == "api")
+            .unwrap();
+        assert_eq!(api.replicas, 1);
+        assert_eq!(api.buckets[0].access, Access::ReadWrite);
+        assert!(matches!(&api.egress[0].target, EgressTarget::Host(h) if h == "api.stripe.com"));
+        assert_eq!(api.allow[0].port.port, 5432);
+
+        let db = m
+            .workloads
+            .iter()
+            .find(|w| w.name.as_str() == "db")
+            .unwrap();
+        assert!(matches!(
+            db.env["POSTGRES_PASSWORD"],
+            EnvValue::Secret { .. }
+        ));
+
+        let job = m.workloads.iter().find(|w| w.is_job()).unwrap();
+        assert_eq!(job.concurrency, ConcurrencyPolicy::Forbid);
+    }
+
+    #[test]
+    fn example_round_trips_through_export() {
+        let m = Manifest::from_toml(EXAMPLE).unwrap();
+        let again = Manifest::from_toml(&m.to_toml().unwrap()).unwrap();
+        assert_eq!(m, again);
+    }
+
+    #[test]
+    fn reports_bad_references() {
+        let src = r#"
+            [[network]]
+            name = "a"
+            [[network]]
+            name = "b"
+
+            [[workload]]
+            name = "x"
+            kind = "container"
+            image = "alpine"
+            networks = ["a", "nope"]
+            disk = "10GiB"
+            allow = [{ to = "y", port = "80" }, { to = "ghost", port = "80" }]
+
+            [[workload]]
+            name = "y"
+            kind = "container"
+            image = "alpine"
+            networks = ["b"]
+        "#;
+        let Err(Error::Invalid(errs)) = Manifest::from_toml(src) else {
+            panic!("expected validation errors");
+        };
+        let paths: Vec<_> = errs.iter().map(|e| e.path.as_str()).collect();
+        assert!(paths.contains(&"workload[x].networks[1]"), "{paths:?}");
+        assert!(paths.contains(&"workload[x].disk"), "{paths:?}");
+        assert!(paths.contains(&"workload[x].allow[0].to"), "{paths:?}");
+        assert!(paths.contains(&"workload[x].allow[1].to"), "{paths:?}");
+    }
+
+    #[test]
+    fn rejects_unknown_fields() {
+        assert!(matches!(
+            Manifest::from_toml(
+                "[[workload]]\nname=\"a\"\nkind=\"vm\"\nimage=\"x\"\ncolour=\"red\""
+            ),
+            Err(Error::Toml(_))
+        ));
+    }
+}

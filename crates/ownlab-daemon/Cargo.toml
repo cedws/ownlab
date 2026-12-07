@@ -1,0 +1,40 @@
+[package]
+name = "ownlab-daemon"
+description = "The ownlab control plane: API server, store, reconciler, instance lifecycle"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ownlab-api.workspace = true
+ownlab-client.workspace = true
+ownlab-vmm.workspace = true
+ownlab-image.workspace = true
+ownlab-storage.workspace = true
+ownlab-net.workspace = true
+ownlab-imds.workspace = true
+ownlab-s3.workspace = true
+ownlab-sched.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures-util.workspace = true
+bytes.workspace = true
+axum.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tracing.workspace = true
+redb.workspace = true
+uuid.workspace = true
+time.workspace = true
+ipnet.workspace = true
+bytesize.workspace = true
+rustix.workspace = true
+
+[lints]
+workspace = true

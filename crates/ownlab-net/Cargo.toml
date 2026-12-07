@@ -1,0 +1,33 @@
+[package]
+name = "ownlab-net"
+description = "Rootless networking: namespaces, TAPs, nftables policy, DNS, pasta"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+rustix.workspace = true
+ipnet.workspace = true
+sha2.workspace = true
+hex.workspace = true
+
+
+[lints.rust]
+# Entering namespaces needs `unshare`, which rustix marks unsafe.
+unsafe_code = "allow"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+too_many_lines = "allow"
+format_push_string = "allow"
+module_name_repetitions = "allow"

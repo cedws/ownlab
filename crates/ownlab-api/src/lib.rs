@@ -1,0 +1,18 @@
+//! Shared types for ownlab: resource specs, the declarative TOML manifest, and
+//! the request/response types of the daemon's REST API.
+//!
+//! Every other crate depends on this one. It has no I/O and no async code, so
+//! that the CLI, the daemon, and the guest init can all share it cheaply.
+
+pub mod api;
+pub mod error;
+pub mod guest;
+pub mod manifest;
+pub mod name;
+pub mod net;
+pub mod resource;
+pub mod status;
+
+pub use error::{Error, ValidationError};
+pub use manifest::Manifest;
+pub use name::Name;

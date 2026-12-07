@@ -1,0 +1,55 @@
+//! The ownlab control plane.
+//!
+//! `ownlab daemon` runs as two processes:
+//!
+//! - The **supervisor** stays in the host namespaces. It starts the inner
+//!   daemon, connects its network namespace to the host with `pasta`, and
+//!   listens on published host ports, handing each connection to the inner
+//!   daemon over a unix socket ([`supervisor`]).
+//! - The **inner daemon** runs in a private user + network + mount
+//!   namespace where it is "root" without any host privileges. It owns the
+//!   TAP devices, nftables rules, cloud-hypervisor processes, and serves the
+//!   API, metadata, S3, and DNS ([`inner`]).
+//!
+//! Inside the inner daemon:
+//!
+//! - [`api`]: REST/JSON over the unix socket. Imperative calls and
+//!   [`apply`] both write desired state to the [`store`].
+//! - [`reconcile`]: converges running instances toward desired state;
+//!   [`instance`] runs one instance from boot to cleanup.
+//! - [`network`]: computes firewall rules and published ports.
+//! - [`sched`]: cron triggers and job run history.
+//! - [`services`]: metadata, DNS, and S3 backends.
+
+mod api;
+mod apply;
+mod cloudinit;
+mod daemon;
+mod events;
+mod inner;
+mod instance;
+mod network;
+mod paths;
+mod reconcile;
+mod sched;
+mod services;
+mod stats;
+mod store;
+mod supervisor;
+mod tailscale;
+
+use anyhow::Result;
+
+pub use paths::Config;
+
+/// Set in the environment of the inner daemon process.
+const INNER_ENV: &str = "OWNLAB_DAEMON_INNER";
+
+/// Run the daemon until shutdown.
+pub fn run(config: &Config) -> Result<()> {
+    if std::env::var_os(INNER_ENV).is_some() {
+        inner::run(config)
+    } else {
+        supervisor::run(config)
+    }
+}

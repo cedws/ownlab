@@ -1,0 +1,32 @@
+[package]
+name = "ownlab-guest"
+description = "Guest init (PID 1) and vsock agent for ownlab microVMs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ownlab-api.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+libc.workspace = true
+rustix.workspace = true
+vsock.workspace = true
+
+
+[lints.rust]
+# PID 1 needs a few raw syscalls (finit_module, network ioctls, kill(-1)).
+# Each unsafe block is commented.
+unsafe_code = "allow"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+too_many_lines = "allow"
+format_push_string = "allow"

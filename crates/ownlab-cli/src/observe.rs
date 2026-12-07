@@ -1,0 +1,272 @@
+//! `ownlab top`, `ownlab events`, and `ownlab tailscale`.
+
+use std::collections::HashMap;
+use std::io::Write as _;
+use std::time::{Duration, Instant};
+
+use anyhow::Result;
+use http_body_util::BodyExt as _;
+use ownlab_api::status::{Event, InstanceStats, TailscaleStatus};
+
+use super::{Ctx, Output, q, table};
+
+fn stats_path(ctx: &Ctx, all: bool) -> String {
+    if all {
+        "/v1/stats".into()
+    } else {
+        format!("/v1/stats?project={}", ctx.project)
+    }
+}
+
+fn rate(bytes: u64) -> String {
+    if bytes == 0 {
+        "-".into()
+    } else {
+        format!("{}/s", bytesize::ByteSize(bytes))
+    }
+}
+
+/// Render one frame from two samples `dt` apart.
+fn render(prev: &[InstanceStats], cur: &[InstanceStats], dt: f64, all: bool) -> Vec<Vec<String>> {
+    let before: HashMap<&str, &InstanceStats> =
+        prev.iter().map(|s| (s.instance.as_str(), s)).collect();
+    let mut rows: Vec<(f64, Vec<String>)> = cur
+        .iter()
+        .map(|s| {
+            let p = before.get(s.instance.as_str()).copied();
+            let d = |f: fn(&InstanceStats) -> u64| {
+                p.map_or(0, |p| {
+                    #[allow(
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
+                        clippy::cast_precision_loss
+                    )]
+                    let r = (f(s).saturating_sub(f(p)) as f64 / dt) as u64;
+                    r
+                })
+            };
+            let cpu = p.map_or(0.0, |p| {
+                (s.cpu_seconds - p.cpu_seconds).max(0.0) / dt * 100.0
+            });
+            let mut row = vec![s.instance.clone(), s.workload.to_string()];
+            if all {
+                row.push(s.project.to_string());
+            }
+            row.extend([
+                ownlab_api_state(s),
+                format!("{cpu:.1}%"),
+                format!("{}", s.cpus),
+                format!(
+                    "{} / {}",
+                    bytesize::ByteSize(s.rss),
+                    bytesize::ByteSize(s.memory)
+                ),
+                rate(d(|s| s.net_rx)),
+                rate(d(|s| s.net_tx)),
+                rate(d(|s| s.disk_read)),
+                rate(d(|s| s.disk_write)),
+            ]);
+            (cpu, row)
+        })
+        .collect();
+    rows.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1[0].cmp(&b.1[0])));
+    let mut header: Vec<String> = vec!["INSTANCE".into(), "WORKLOAD".into()];
+    if all {
+        header.push("PROJECT".into());
+    }
+    header.extend(
+        [
+            "STATE",
+            "CPU",
+            "VCPUS",
+            "MEMORY",
+            "NET IN",
+            "NET OUT",
+            "DISK READ",
+            "DISK WRITE",
+        ]
+        .map(String::from),
+    );
+    std::iter::once(header)
+        .chain(rows.into_iter().map(|(_, r)| r))
+        .collect()
+}
+
+fn ownlab_api_state(s: &InstanceStats) -> String {
+    serde_json::to_value(s.state)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+pub async fn top(ctx: &Ctx, all: bool, once: bool, interval: Duration) -> Result<()> {
+    let path = stats_path(ctx, all);
+    if ctx.output == Output::Json {
+        let cur: Vec<InstanceStats> = ctx.client.get(&path).await?;
+        println!("{}", serde_json::to_string_pretty(&cur)?);
+        return Ok(());
+    }
+    let mut prev: Vec<InstanceStats> = ctx.client.get(&path).await?;
+    let mut at = Instant::now();
+    // The first frame needs two samples for rates.
+    tokio::time::sleep(if once {
+        Duration::from_secs(1)
+    } else {
+        interval.min(Duration::from_secs(1))
+    })
+    .await;
+    loop {
+        let cur: Vec<InstanceStats> = ctx.client.get(&path).await?;
+        let now = Instant::now();
+        let dt = now.duration_since(at).as_secs_f64().max(0.001);
+        let rows = render(&prev, &cur, dt, all);
+        if !once {
+            // Clear the screen and move home.
+            print!("\x1b[H\x1b[2J");
+            println!(
+                "ownlab top: {} instance{}, every {}s (Ctrl-C to quit)\n",
+                cur.len(),
+                if cur.len() == 1 { "" } else { "s" },
+                interval.as_secs_f64()
+            );
+        }
+        if rows.len() == 1 {
+            println!("no running instances");
+        } else {
+            table(&rows);
+        }
+        std::io::stdout().flush()?;
+        if once {
+            return Ok(());
+        }
+        prev = cur;
+        at = now;
+        tokio::time::sleep(interval).await;
+    }
+}
+
+fn print_event(e: &Event) {
+    let time = e
+        .time
+        .format(&time::macros::format_description!(
+            "[year]-[month]-[day] [hour]:[minute]:[second]Z"
+        ))
+        .unwrap_or_default();
+    let what = match &e.workload {
+        Some(w) if e.kind == "instance" => format!("{} {} ({w})", e.kind, e.name),
+        Some(w) => format!("{} {w}/{}", e.kind, e.name),
+        None => format!("{} {}", e.kind, e.name),
+    };
+    let detail = e
+        .detail
+        .as_ref()
+        .map(|d| format!(": {d}"))
+        .unwrap_or_default();
+    println!("{time}  {:<10} {what} {}{detail}", e.project, e.action);
+}
+
+pub async fn events(ctx: &Ctx, all: bool, follow: bool, tail: usize) -> Result<()> {
+    let mut path = format!("/v1/events?follow={follow}&tail={tail}");
+    if !all {
+        path.push_str(&format!("&project={}", q(ctx.project.as_str())));
+    }
+    let mut body = ctx.client.stream(&path).await?;
+    let mut buf: Vec<u8> = Vec::new();
+    while let Some(frame) = body.frame().await {
+        let Ok(data) = frame?.into_data() else {
+            continue;
+        };
+        buf.extend_from_slice(&data);
+        while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=pos).collect();
+            if ctx.output == Output::Json {
+                std::io::stdout().write_all(&line)?;
+            } else if let Ok(e) = serde_json::from_slice::<Event>(&line) {
+                print_event(&e);
+            }
+            std::io::stdout().flush()?;
+        }
+    }
+    Ok(())
+}
+
+pub async fn tailscale(ctx: &Ctx) -> Result<()> {
+    let st: TailscaleStatus = ctx.client.get("/v1/tailscale").await?;
+    if ctx.json(&st)? {
+        return Ok(());
+    }
+    if !st.enabled {
+        println!(
+            "Tailscale is not enabled. Add this to the daemon's config.toml and restart it:\n"
+        );
+        println!("  [tailscale]\n  enabled = true");
+        return Ok(());
+    }
+    let state = st.state.as_deref().unwrap_or("starting");
+    println!("state:      {state}");
+    if let Some(url) = &st.auth_url {
+        println!("log in:     {url}");
+    }
+    // Before login, tailscaled reports the OS hostname; skip it until then.
+    if let (Some(h), Some(dns)) = (&st.hostname, &st.dns_name) {
+        println!("node:       {h} ({dns})");
+    }
+    if !st.addresses.is_empty() {
+        println!("addresses:  {}", st.addresses.join(", "));
+    }
+    for r in &st.advertised_routes {
+        let approved = st.approved_routes.contains(r);
+        println!(
+            "route:      {r} ({})",
+            if approved {
+                "approved"
+            } else {
+                "not approved yet: approve it in the Tailscale admin console"
+            }
+        );
+    }
+    if let Some(ip) = st.addresses.iter().find(|a| !a.contains(':')) {
+        println!(
+            "dns:        add a split-DNS nameserver {ip} for the domain ownlab.internal\n            (admin console → DNS → Add nameserver → Custom, restrict to domain)"
+        );
+    }
+    if let Some(e) = &st.error {
+        println!("error:      {e}");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ownlab_api::resource::WorkloadKind;
+    use ownlab_api::status::InstanceState;
+
+    fn sample(cpu: f64, rx: u64) -> InstanceStats {
+        InstanceStats {
+            project: "default".parse().unwrap(),
+            workload: "api".parse().unwrap(),
+            instance: "api-abcde".into(),
+            kind: WorkloadKind::Container,
+            state: InstanceState::Running,
+            cpus: 1,
+            memory: 512 << 20,
+            cpu_seconds: cpu,
+            rss: 100 << 20,
+            net_rx: rx,
+            net_tx: 0,
+            disk_read: 0,
+            disk_write: 0,
+        }
+    }
+
+    #[test]
+    fn computes_rates_between_samples() {
+        let rows = render(&[sample(1.0, 0)], &[sample(1.5, 2048)], 2.0, false);
+        assert_eq!(rows[0][0], "INSTANCE");
+        let r = &rows[1];
+        assert_eq!(r[3], "25.0%"); // 0.5 s of CPU in 2 s
+        assert_eq!(r[6], "1.0 KiB/s");
+        assert_eq!(r[7], "-");
+    }
+}

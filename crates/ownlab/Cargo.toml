@@ -1,0 +1,27 @@
+[package]
+name = "ownlab"
+description = "A cloud in a box: containers, VMs, and buckets on cloud-hypervisor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository = "https://github.com/cedws/ownlab"
+
+[[bin]]
+name = "ownlab"
+path = "src/main.rs"
+
+[package.metadata.dist]
+dist = true
+
+[dependencies]
+ownlab-cli.workspace = true
+ownlab-daemon.workspace = true
+ownlab-guest.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,26 @@
+[package]
+name = "ownlab-cli"
+description = "Command-line interface for ownlab"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ownlab-api.workspace = true
+ownlab-client.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+bytesize.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+rustix.workspace = true
+time.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,162 @@
+//! Observed state reported by the daemon, and the result of `apply`/`diff`.
+
+use std::fmt;
+use std::net::IpAddr;
+
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::name::Name;
+use crate::resource::WorkloadKind;
+
+/// Kinds of top-level resources.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ResourceKind {
+    Network,
+    Volume,
+    Bucket,
+    Secret,
+    Workload,
+}
+
+impl fmt::Display for ResourceKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Network => "network",
+            Self::Volume => "volume",
+            Self::Bucket => "bucket",
+            Self::Secret => "secret",
+            Self::Workload => "workload",
+        })
+    }
+}
+
+/// Lifecycle state of a single instance of a workload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum InstanceState {
+    Pending,
+    Pulling,
+    Starting,
+    Running,
+    Stopping,
+    Exited,
+    Failed,
+}
+
+/// One running (or recently exited) instance.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstanceStatus {
+    pub id: Uuid,
+    /// Short name, e.g. `api-7f3k2`. Used in DNS and identity tokens.
+    pub name: String,
+    pub project: Name,
+    pub workload: Name,
+    pub kind: WorkloadKind,
+    pub state: InstanceState,
+    pub addresses: Vec<InstanceAddress>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub started_at: Option<OffsetDateTime>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    /// Number of times this replica slot has been restarted.
+    #[serde(default)]
+    pub restarts: u32,
+}
+
+/// An instance's address on one network.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstanceAddress {
+    pub network: Name,
+    pub ip: IpAddr,
+}
+
+/// One planned change from `ownlab diff` / `ownlab apply`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlannedChange {
+    pub kind: ResourceKind,
+    pub name: Name,
+    pub action: ChangeAction,
+    /// Human-readable field-level details, e.g. `replicas: 1 -> 2`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub details: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChangeAction {
+    Create,
+    Update,
+    /// The change cannot be applied in place (e.g. kind changed).
+    Replace,
+    Delete,
+}
+
+/// Something that happened, for `ownlab events`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Event {
+    #[serde(with = "time::serde::rfc3339")]
+    pub time: OffsetDateTime,
+    pub project: Name,
+    /// `instance`, `workload`, `network`, `volume`, `bucket`, `secret`, or `job`.
+    pub kind: String,
+    pub name: String,
+    /// The workload an instance or job run belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workload: Option<Name>,
+    /// What happened, e.g. `created`, `running`, `exited`, `updated`.
+    pub action: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// Resource usage of one running instance (cumulative counters; clients
+/// compute rates from two samples).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InstanceStats {
+    pub project: Name,
+    pub workload: Name,
+    pub instance: String,
+    pub kind: WorkloadKind,
+    pub state: InstanceState,
+    pub cpus: u32,
+    /// Configured guest memory, bytes.
+    pub memory: u64,
+    /// Host CPU time used by the VMM process (all vCPUs), seconds.
+    pub cpu_seconds: f64,
+    /// Resident memory of the VMM process: guest memory actually touched.
+    pub rss: u64,
+    /// Bytes received by the guest.
+    pub net_rx: u64,
+    /// Bytes sent by the guest.
+    pub net_tx: u64,
+    pub disk_read: u64,
+    pub disk_write: u64,
+}
+
+/// The daemon's Tailscale node.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TailscaleStatus {
+    pub enabled: bool,
+    /// tailscaled's backend state: `NeedsLogin`, `Running`, ...
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// Open this to add the node to a tailnet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hostname: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dns_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addresses: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub advertised_routes: Vec<String>,
+    /// Advertised routes the tailnet admin has approved.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub approved_routes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}

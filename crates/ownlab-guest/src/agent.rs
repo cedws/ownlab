@@ -1,0 +1,268 @@
+//! vsock agent: `exec` and graceful `stop`.
+//!
+//! Each connection starts with one JSON line ([`AgentRequest`]). For `exec`
+//! the connection then carries [`frame`]s in both directions.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::process::CommandExt;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use ownlab_api::guest::{AGENT_PORT, AgentRequest, frame};
+use rustix::process::Signal;
+use vsock::{VMADDR_CID_ANY, VsockListener, VsockStream};
+
+use crate::{Guest, log};
+
+pub fn start(guest: Arc<Guest>) {
+    std::thread::Builder::new()
+        .name("agent".into())
+        .spawn(move || {
+            if let Err(e) = serve(&guest) {
+                log!("agent stopped: {e:#}");
+            }
+        })
+        .expect("spawning agent thread");
+}
+
+fn serve(guest: &Arc<Guest>) -> Result<()> {
+    let listener = VsockListener::bind_with_cid_port(VMADDR_CID_ANY, AGENT_PORT)
+        .context("binding vsock agent port")?;
+    for stream in listener.incoming() {
+        let Ok(stream) = stream else { continue };
+        let guest = Arc::clone(guest);
+        std::thread::spawn(move || {
+            if let Err(e) = handle(&guest, stream) {
+                log!("agent connection: {e:#}");
+            }
+        });
+    }
+    Ok(())
+}
+
+fn handle(guest: &Arc<Guest>, stream: VsockStream) -> Result<()> {
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut line = String::new();
+    reader.read_line(&mut line)?;
+    match serde_json::from_str::<AgentRequest>(&line).context("bad request")? {
+        AgentRequest::Stop => {
+            stop(guest);
+            let mut s = stream;
+            s.write_all(b"ok\n")?;
+            Ok(())
+        }
+        AgentRequest::Exec { argv, env, tty } => exec(guest, reader, &stream, &argv, &env, tty),
+    }
+}
+
+/// SIGTERM the workload, then SIGKILL after the grace period. The main
+/// thread notices the exit and powers off.
+fn stop(guest: &Guest) {
+    let Some(pid) = *guest.main_pid.lock().expect("lock") else {
+        return;
+    };
+    log!("stop requested");
+    let _ = rustix::process::kill_process(pid, Signal::TERM);
+    let grace = Duration::from_secs(guest.config.stop_timeout_secs);
+    std::thread::spawn(move || {
+        std::thread::sleep(grace);
+        let _ = rustix::process::kill_process(pid, Signal::KILL);
+    });
+}
+
+type Writer = Arc<Mutex<VsockStream>>;
+
+fn send(w: &Writer, kind: u8, payload: &[u8]) -> std::io::Result<()> {
+    w.lock()
+        .expect("writer lock")
+        .write_all(&frame::encode(kind, payload))
+}
+
+fn read_frame(r: &mut impl Read) -> std::io::Result<(u8, Vec<u8>)> {
+    let mut hdr = [0u8; 5];
+    r.read_exact(&mut hdr)?;
+    let len = u32::from_be_bytes([hdr[1], hdr[2], hdr[3], hdr[4]]) as usize;
+    let mut payload = vec![0u8; len];
+    r.read_exact(&mut payload)?;
+    Ok((hdr[0], payload))
+}
+
+/// Copy everything from `src` to the client as `kind` frames; signal `done`
+/// at EOF (or EIO, which is how a pty master reports a closed slave).
+fn pump_output(mut src: impl Read + Send + 'static, w: Writer, kind: u8, done: mpsc::Sender<()>) {
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 16 * 1024];
+        loop {
+            match src.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if send(&w, kind, &buf[..n]).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+        let _ = done.send(());
+    });
+}
+
+enum Input {
+    Pipe(std::process::ChildStdin),
+    Pty(OwnedFd),
+}
+
+fn exec(
+    guest: &Arc<Guest>,
+    mut reader: BufReader<VsockStream>,
+    stream: &VsockStream,
+    argv: &[String],
+    extra_env: &[String],
+    tty: bool,
+) -> Result<()> {
+    let writer: Writer = Arc::new(Mutex::new(stream.try_clone()?));
+    let Some(program) = argv.first() else {
+        send(&writer, frame::ERROR, b"empty command")?;
+        return send(&writer, frame::EXIT, &127i32.to_be_bytes()).map_err(Into::into);
+    };
+
+    let mut cmd = Command::new(program);
+    let mut env = crate::env_pairs(&guest.config.env);
+    env.extend(crate::env_pairs(extra_env));
+    if tty && !env.iter().any(|(k, _)| k == "TERM") {
+        env.push(("TERM".into(), "xterm-256color".into()));
+    }
+    let workdir = if guest.config.workdir.is_empty() {
+        "/"
+    } else {
+        &guest.config.workdir
+    };
+    cmd.args(&argv[1..])
+        .env_clear()
+        .envs(env)
+        .current_dir(workdir);
+    crate::user::apply(&mut cmd, guest.uid, guest.gid);
+
+    let (done_tx, done_rx) = mpsc::channel();
+    let mut outputs = 0;
+    let mut master = None;
+
+    if tty {
+        let (m, slave) = open_pty()?;
+        cmd.stdin(Stdio::from(slave.try_clone()?))
+            .stdout(Stdio::from(slave.try_clone()?))
+            .stderr(Stdio::from(slave));
+        // SAFETY: setsid and TIOCSCTTY are async-signal-safe raw syscalls.
+        unsafe {
+            cmd.pre_exec(|| {
+                rustix::process::setsid()?;
+                rustix::process::ioctl_tiocsctty(std::io::stdin())?;
+                Ok(())
+            });
+        }
+        master = Some(m);
+    } else {
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+    }
+
+    let spawned = guest.reaper.spawn(&mut cmd);
+    // Drop the parent's copies of the pty slave so EOF/EIO is seen on exit.
+    drop(cmd);
+    let spawned = match spawned {
+        Ok(v) => v,
+        Err(e) => {
+            send(&writer, frame::ERROR, format!("{program}: {e}").as_bytes())?;
+            let code: i32 = if e.kind() == std::io::ErrorKind::NotFound {
+                127
+            } else {
+                126
+            };
+            return send(&writer, frame::EXIT, &code.to_be_bytes()).map_err(Into::into);
+        }
+    };
+    let exited = spawned.exited;
+
+    let input = if let Some(m) = &master {
+        pump_output(
+            std::fs::File::from(m.try_clone()?),
+            Arc::clone(&writer),
+            frame::STDOUT,
+            done_tx.clone(),
+        );
+        outputs += 1;
+        Some(Input::Pty(m.try_clone()?))
+    } else {
+        if let Some(out) = spawned.stdout {
+            pump_output(out, Arc::clone(&writer), frame::STDOUT, done_tx.clone());
+            outputs += 1;
+        }
+        if let Some(err) = spawned.stderr {
+            pump_output(err, Arc::clone(&writer), frame::STDERR, done_tx.clone());
+            outputs += 1;
+        }
+        spawned.stdin.map(Input::Pipe)
+    };
+    drop(done_tx);
+
+    // Client -> process.
+    std::thread::spawn(move || {
+        let mut input = input;
+        while let Ok((kind, payload)) = read_frame(&mut reader) {
+            match (kind, &mut input) {
+                (frame::STDIN, Some(Input::Pipe(p))) => {
+                    if p.write_all(&payload).is_err() {
+                        input = None;
+                    }
+                }
+                (frame::STDIN, Some(Input::Pty(m))) => {
+                    let _ = rustix::io::write(m.as_fd(), &payload);
+                }
+                (frame::STDIN_EOF, Some(Input::Pipe(_))) => input = None,
+                (frame::RESIZE, Some(Input::Pty(m))) if payload.len() == 4 => {
+                    let ws = rustix::termios::Winsize {
+                        ws_row: u16::from_be_bytes([payload[0], payload[1]]),
+                        ws_col: u16::from_be_bytes([payload[2], payload[3]]),
+                        ws_xpixel: 0,
+                        ws_ypixel: 0,
+                    };
+                    let _ = rustix::termios::tcsetwinsize(m.as_fd(), ws);
+                }
+                _ => {}
+            }
+        }
+    });
+
+    let code = exited.recv().unwrap_or(255);
+    // Drain remaining output, but don't hang on background processes that
+    // inherited the pipes.
+    for _ in 0..outputs {
+        if done_rx.recv_timeout(Duration::from_secs(1)).is_err() {
+            break;
+        }
+    }
+    drop(master);
+    send(&writer, frame::EXIT, &code.to_be_bytes())?;
+    let _ = stream.shutdown(std::net::Shutdown::Both);
+    Ok(())
+}
+
+fn open_pty() -> Result<(OwnedFd, OwnedFd)> {
+    use rustix::fs::{Mode, OFlags};
+    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+
+    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC)?;
+    grantpt(&master)?;
+    unlockpt(&master)?;
+    let name = ptsname(&master, Vec::new())?;
+    let slave = rustix::fs::open(
+        name.as_c_str(),
+        OFlags::RDWR | OFlags::NOCTTY,
+        Mode::empty(),
+    )?;
+    Ok((master, slave))
+}

@@ -1,0 +1,109 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+# Internal crates
+ownlab-api = { path = "crates/ownlab-api" }
+ownlab-client = { path = "crates/ownlab-client" }
+ownlab-cli = { path = "crates/ownlab-cli" }
+ownlab-daemon = { path = "crates/ownlab-daemon" }
+ownlab-vmm = { path = "crates/ownlab-vmm" }
+ownlab-image = { path = "crates/ownlab-image" }
+ownlab-storage = { path = "crates/ownlab-storage" }
+ownlab-net = { path = "crates/ownlab-net" }
+ownlab-imds = { path = "crates/ownlab-imds" }
+ownlab-s3 = { path = "crates/ownlab-s3" }
+ownlab-sched = { path = "crates/ownlab-sched" }
+ownlab-guest = { path = "crates/ownlab-guest" }
+
+# Async / HTTP
+tokio = { version = "1.54", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+futures-util = "0.3"
+bytes = "1.12"
+http = "1.5"
+axum = { version = "0.8", features = ["macros"] }
+hyper = { version = "1.13", features = ["client", "server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "client-legacy", "http1"] }
+http-body-util = "0.1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "json"] }
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "1.2"
+
+# CLI / diagnostics
+clap = { version = "4.6", features = ["derive", "env"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+thiserror = "2.0"
+anyhow = "1.0"
+
+# Crypto / encoding
+p256 = { version = "0.14", features = ["ecdsa", "pkcs8", "pem"] }
+sha2 = "0.11"
+md-5 = "0.11"
+hmac = "0.13"
+hex = "0.4"
+base64 = "0.23"
+percent-encoding = "2.3"
+
+# Domain
+redb = "5.0"
+oci-client = { version = "0.18", default-features = false, features = ["rustls-tls"] }
+flate2 = "1.1"
+tar = "0.4"
+croner = "5.0"
+chrono = "0.4"
+chrono-tz = "0.10"
+libc = "0.2"
+rustix = { version = "1.1", features = ["fs", "mount", "process", "system", "thread", "net", "pty", "termios", "stdio"] }
+vsock = "0.5"
+uuid = { version = "1.29", features = ["v4", "v7", "serde"] }
+time = { version = "0.3", features = ["serde", "formatting", "parsing", "macros"] }
+bytesize = { version = "2.7", features = ["serde"] }
+ipnet = { version = "2.12", features = ["serde"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+# Style lints that fight readable code in a project like this.
+missing_panics_doc = "allow"
+too_many_lines = "allow"
+too_many_arguments = "allow"
+items_after_statements = "allow"
+format_push_string = "allow"
+similar_names = "allow"
+
+[profile.dev]
+# Keep the binary small: it is also packed into the guest initrd.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.dist]
+inherits = "release"
+lto = "thin"

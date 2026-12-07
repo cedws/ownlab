@@ -276,6 +276,24 @@ fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
                 .into(),
         );
     }
+    for (set_to_zero, field) in [
+        (
+            w.limits.disk_bandwidth.is_some_and(|b| b.as_u64() == 0),
+            "limits.disk_bandwidth",
+        ),
+        (w.limits.disk_iops == Some(0), "limits.disk_iops"),
+        (
+            w.limits.network_bandwidth.is_some_and(|b| b.as_u64() == 0),
+            "limits.network_bandwidth",
+        ),
+    ] {
+        if set_to_zero {
+            err(
+                field,
+                "must be greater than zero (omit it for no limit)".into(),
+            );
+        }
+    }
     if !w.ports.is_empty() && w.replicas > 1 {
         err(
             "ports",
@@ -306,7 +324,7 @@ fn unique<'a>(
 mod tests {
     use super::*;
     use crate::net::EgressTarget;
-    use crate::resource::{Access, EnvValue};
+    use crate::resource::{Access, EnvValue, Limits};
 
     const EXAMPLE: &str = include_str!("../../../examples/ownlab.toml");
 
@@ -405,6 +423,63 @@ mod tests {
         for ok in ["forbid", "replace"] {
             Manifest::from_toml(&src(ok)).unwrap_or_else(|e| panic!("{ok}: {e}"));
         }
+    }
+
+    #[test]
+    fn limits() {
+        let src = |limits: &str| {
+            format!(
+                r#"
+                [[workload]]
+                name = "api"
+                kind = "container"
+                image = "alpine"
+                limits = {{ {limits} }}
+                "#
+            )
+        };
+        let m = Manifest::from_toml(&src(
+            r#"disk_bandwidth = "50MiB", disk_iops = 1000, network_bandwidth = "10MiB""#,
+        ))
+        .unwrap();
+        let l = m.workloads[0].limits;
+        assert_eq!(l.disk_bandwidth, Some(ByteSize::mib(50)));
+        assert_eq!(l.disk_iops, Some(1000));
+        assert_eq!(l.network_bandwidth, Some(ByteSize::mib(10)));
+        assert_eq!(Manifest::from_toml(&m.to_toml().unwrap()).unwrap(), m);
+
+        let Err(Error::Invalid(errs)) = Manifest::from_toml(&src("disk_iops = 0")) else {
+            panic!("expected validation errors");
+        };
+        assert_eq!(errs[0].path, "workload[api].limits.disk_iops");
+        assert!(Manifest::from_toml(&src("cpu = 1")).is_err());
+    }
+
+    #[test]
+    fn size_changes_are_told_apart() {
+        let m = Manifest::from_toml(EXAMPLE).unwrap();
+        let w = &m.workloads[0];
+        let bigger = WorkloadSpec {
+            cpus: w.cpus + 1,
+            memory: ByteSize(w.memory.as_u64() * 2),
+            egress: Vec::new(),
+            ..w.clone()
+        };
+        assert!(!w.same_runtime(&bigger));
+        assert!(w.same_except_size(&bigger));
+        let other_image = WorkloadSpec {
+            image: "other".into(),
+            ..bigger
+        };
+        assert!(!w.same_except_size(&other_image));
+        let limited = WorkloadSpec {
+            limits: Limits {
+                disk_iops: Some(5),
+                ..Limits::default()
+            },
+            ..w.clone()
+        };
+        assert!(!w.same_except_size(&limited));
     }
 
     #[test]

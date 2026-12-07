@@ -5,7 +5,7 @@
 //! ```text
 //! /init                      the ownlab binary (runs as guest init when PID 1)
 //! /dev/console               so the kernel can give init stdio
-//! /lib/modules/*.ko[.xz]     modules for erofs, overlay, vsock (+ deps)
+//! /lib/modules/*.ko[.xz]     modules for erofs, overlay, vsock, ... (+ deps)
 //! /lib/modules/order         load order
 //! <shared libraries>         at their original absolute paths, if the binary
 //!                            is dynamically linked
@@ -17,8 +17,19 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-/// Modules the guest init needs. Missing modules are assumed built in.
-pub const GUEST_MODULES: &[&str] = &["erofs", "overlay", "vmw_vsock_virtio_transport"];
+/// Modules the guest init needs or uses. Missing modules are assumed built
+/// in (or simply unavailable, for the optional ones).
+pub const GUEST_MODULES: &[&str] = &[
+    "erofs",
+    "overlay",
+    "vmw_vsock_virtio_transport",
+    // Optional: freed memory goes back to the host (free page reporting).
+    "virtio_balloon",
+    // Optional: memory can be added by a live resize.
+    "virtio_mem",
+    // Optional: kernel panics are reported to the VMM.
+    "pvpanic_pci",
+];
 
 /// Build an initramfs at `out`.
 pub fn build(out: &Path, init: &Path, modules_dir: Option<&Path>) -> Result<()> {

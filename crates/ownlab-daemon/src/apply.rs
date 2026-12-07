@@ -314,6 +314,7 @@ pub async fn apply(d: &Daemon, mut req: ApplyRequest) -> Result<ApplyResponse> {
         };
         new.secrets.insert(s.name.clone(), rec);
     }
+    let mut resized = Vec::new();
     for w in &m.workloads {
         let rec = match old.workloads.get(&w.name) {
             Some(r) if r.spec == *w => WorkloadRecord {
@@ -326,6 +327,16 @@ pub async fn apply(d: &Daemon, mut req: ApplyRequest) -> Result<ApplyResponse> {
                 origin: Origin::Apply,
                 ..r.clone()
             },
+            // So do size changes: running instances are resized live (or
+            // replaced if they can't be; see `resize_workload`).
+            Some(r) if r.spec.same_except_size(w) => {
+                resized.push(w.name.clone());
+                WorkloadRecord {
+                    spec: w.clone(),
+                    origin: Origin::Apply,
+                    ..r.clone()
+                }
+            }
             Some(r) => WorkloadRecord {
                 spec: w.clone(),
                 stopped: r.stopped,
@@ -379,6 +390,9 @@ pub async fn apply(d: &Daemon, mut req: ApplyRequest) -> Result<ApplyResponse> {
     drop(guard);
     d.reconcile.notify_one();
     crate::network::refresh(d).await;
+    for name in &resized {
+        crate::instance::resize_workload(d, &project, name).await;
+    }
     Ok(ApplyResponse {
         changes,
         applied: true,

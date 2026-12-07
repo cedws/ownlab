@@ -14,6 +14,7 @@ use crate::paths::Config;
 
 pub fn run(cfg: &Config) -> Result<()> {
     cfg.check_required_tools()?;
+    cfg.check_landlock()?;
     if let Err(e) = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -96,9 +97,27 @@ async fn supervise(cfg: &Config) -> Result<()> {
         _ = term.recv() => shutdown(&mut child).await,
         _ = int.recv() => shutdown(&mut child).await,
     };
+    // The inner daemon leads a process group that holds every VMM it
+    // started. If it crashed, or left anything behind on shutdown, those
+    // processes would keep running with their disks open; end them all.
+    kill_process_group(pid);
     let _ = pasta.kill().await;
     let _ = std::fs::remove_file(cfg.host_socket());
     result
+}
+
+fn kill_process_group(leader: u32) {
+    let pgid = i32::try_from(leader)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw);
+    if let Some(pgid) = pgid {
+        match rustix::process::kill_process_group(pgid, rustix::process::Signal::KILL) {
+            Ok(()) => tracing::debug!("killed leftover processes of the inner daemon"),
+            // Nothing left: the normal case after a clean shutdown.
+            Err(rustix::io::Errno::SRCH) => {}
+            Err(e) => tracing::warn!("killing leftover processes: {e}"),
+        }
+    }
 }
 
 async fn shutdown(child: &mut tokio::process::Child) -> Result<()> {

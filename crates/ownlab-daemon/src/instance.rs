@@ -11,7 +11,7 @@ use ownlab_api::guest::{self, AgentRequest, GuestConfig, GuestInterface, GuestMo
 use ownlab_api::name::Name;
 use ownlab_api::resource::{EnvValue, WorkloadKind, WorkloadSpec};
 use ownlab_api::status::InstanceState;
-use ownlab_vmm::{Boot, DiskSpec, NetSpec, Output, VmSpec};
+use ownlab_vmm::{Boot, DiskSpec, Hotplug, IoLimits, NetSpec, Output, VmSpec};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Child;
 
@@ -21,13 +21,49 @@ use crate::store::WorkloadRecord;
 const STOP_GRACE: Duration = Duration::from_secs(10);
 const VM_STOP_GRACE: Duration = Duration::from_secs(60);
 
-/// Kernel command line for container microVMs.
+/// Kernel command line for container microVMs. Memory hot-plugged by a
+/// live resize is onlined automatically.
 fn kernel_cmdline() -> &'static str {
     if cfg!(target_arch = "x86_64") {
-        "console=ttyS0 reboot=k panic=-1 quiet"
+        "console=ttyS0 reboot=k panic=-1 quiet memhp_default_state=online"
     } else {
         "console=ttyAMA0 panic=-1 quiet"
     }
+}
+
+fn memory_mib(spec: &WorkloadSpec) -> u64 {
+    (spec.memory.as_u64() / (1024 * 1024)).max(128)
+}
+
+/// Room to resize instances live: up to the host's CPUs and memory. Only on
+/// `x86_64`, where cloud-hypervisor supports CPU and virtio-mem hotplug.
+fn hotplug_room(spec: &WorkloadSpec) -> Option<Hotplug> {
+    if !cfg!(target_arch = "x86_64") {
+        return None;
+    }
+    let host_cpus = std::thread::available_parallelism()
+        .map_or(1, |n| u32::try_from(n.get()).unwrap_or(u32::MAX));
+    let host_memory_mib = std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|m| {
+            m.lines()
+                .find_map(|l| l.strip_prefix("MemTotal:"))
+                .and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok())
+        })
+        .map_or(0, |kib| kib / 1024);
+    Some(Hotplug {
+        max_cpus: host_cpus.max(spec.cpus),
+        max_memory_mib: host_memory_mib.max(memory_mib(spec)),
+    })
+}
+
+/// How the wait for a running instance ended.
+enum Ended {
+    Exited(std::process::ExitStatus),
+    StopRequested,
+    TimedOut,
+    /// The guest crashed in a way cloud-hypervisor reported.
+    GuestFault(String),
 }
 
 /// Everything the task needs, captured when it starts.
@@ -176,6 +212,7 @@ async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
     }
     crate::network::refresh(d).await;
 
+    let hotplug = vm.hotplug;
     let mut child = ownlab_vmm::spawn(
         &d.cfg.tools.cloud_hypervisor,
         &vm,
@@ -194,6 +231,7 @@ async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
         if let Some(i) = rt.instances.get_mut(&plan.name) {
             i.status.started_at = Some(time::OffsetDateTime::now_utc());
             i.pid = child.id();
+            i.hotplug = hotplug;
         }
     }
     d.set_state(&plan.name, InstanceState::Running);
@@ -210,15 +248,22 @@ async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
         .timeout
         .map(ownlab_api::resource::Duration::as_std);
     let started = tokio::time::Instant::now();
-    let status = tokio::select! {
-        s = child.wait() => Some(s?),
-        () = plan.stop.notified() => None,
+    let mut events = ownlab_vmm::EventReader::new(plan.dir.join("events.json"));
+    let ended = tokio::select! {
+        s = child.wait() => Ended::Exited(s?),
+        () = plan.stop.notified() => Ended::StopRequested,
         () = async {
             match timeout {
                 Some(t) => tokio::time::sleep_until(started + t).await,
                 None => std::future::pending().await,
             }
-        } => {
+        } => Ended::TimedOut,
+        reason = watch_guest(d, plan, &mut events) => Ended::GuestFault(reason),
+    };
+    let status = match ended {
+        Ended::Exited(s) => Some(s),
+        Ended::StopRequested => graceful_stop(plan, &api, &mut child).await,
+        Ended::TimedOut => {
             if let Some(i) = d.rt().instances.get_mut(&plan.name) {
                 i.timed_out = true;
                 i.stop_requested = true;
@@ -231,12 +276,19 @@ async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
                 InstanceState::Stopping,
                 Some("timed out".into()),
             );
-            None
+            graceful_stop(plan, &api, &mut child).await
         }
-    };
-    let status = match status {
-        Some(s) => Some(s),
-        None => graceful_stop(plan, &api, &mut child).await,
+        Ended::GuestFault(reason) => {
+            // Nothing in the guest is worth shutting down gracefully.
+            let _ = api.shutdown_vmm().await;
+            if tokio::time::timeout(Duration::from_secs(3), child.wait())
+                .await
+                .is_err()
+            {
+                let _ = child.kill().await;
+            }
+            bail!("{reason}");
+        }
     };
     tracing::info!(instance = %plan.name, ?status, "stopped");
 
@@ -246,6 +298,117 @@ async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
         // an error (or a signal) when the VMM fails or had to be killed.
         WorkloadKind::Vm => status.and_then(|s| s.code()),
     })
+}
+
+/// Follow cloud-hypervisor's lifecycle events for the instance. Returns
+/// (with a reason) only when the instance has failed; otherwise reports
+/// notable guest events and keeps waiting.
+///
+/// A container's guest never reboots on its own: the guest init powers off
+/// when the workload ends. A reboot means the init crashed (PID 1 exiting
+/// panics the kernel, and `panic=-1` reboots), and cloud-hypervisor would
+/// silently boot the workload again inside the same instance. A full VM
+/// may reboot normally, so for VMs reboots and panics are only reported.
+async fn watch_guest(d: &Daemon, plan: &Plan, events: &mut ownlab_vmm::EventReader) -> String {
+    loop {
+        let e = events.next().await;
+        let what = match e.event.as_str() {
+            "panic" => "the guest kernel panicked",
+            "rebooting" => "the guest rebooted",
+            _ => continue,
+        };
+        match plan.spec.kind {
+            WorkloadKind::Container => {
+                return format!("{what}: the guest init or kernel crashed (see the serial log)");
+            }
+            WorkloadKind::Vm => {
+                tracing::info!(instance = %plan.name, "{what}");
+                d.events.emit(crate::events::event(
+                    &plan.project,
+                    "instance",
+                    plan.name.clone(),
+                    Some(&plan.spec.name),
+                    if e.event == "panic" {
+                        "panicked"
+                    } else {
+                        "rebooted"
+                    },
+                    Some(what.to_owned()),
+                ));
+            }
+        }
+    }
+}
+
+/// Apply a workload's new vCPU count and memory to its live instances
+/// without restarting them (`vm.resize`: ACPI CPU hotplug and virtio-mem).
+/// If any instance can't be resized live (not running yet, booted without
+/// enough hotplug room, or the VMM or guest refuses), the workload's
+/// generation is bumped instead, which replaces its instances.
+pub async fn resize_workload(d: &Daemon, project: &Name, workload: &Name) {
+    let Some(spec) = d
+        .store
+        .load_project(project)
+        .ok()
+        .and_then(|p| p.workloads.get(workload).map(|w| w.spec.clone()))
+    else {
+        return;
+    };
+    let (cpus, memory) = (spec.cpus, memory_mib(&spec));
+    let instances: Vec<(String, InstanceState, Option<Hotplug>)> = d
+        .rt()
+        .instances
+        .values()
+        .filter(|i| i.live() && i.status.project == *project && i.status.workload == *workload)
+        .map(|i| (i.status.name.clone(), i.status.state, i.hotplug))
+        .collect();
+    let mut failed = None;
+    for (name, state, hotplug) in instances {
+        if state != InstanceState::Running {
+            failed = Some(format!("{name} is not running yet"));
+            break;
+        }
+        if !hotplug.is_some_and(|h| cpus <= h.max_cpus && memory <= h.max_memory_mib) {
+            failed = Some(format!("{name} was booted without room to grow that far"));
+            break;
+        }
+        let api = ownlab_vmm::Api::new(d.cfg.instance_dir(&name).join("api.sock"));
+        if let Err(e) = api.resize(cpus, memory).await {
+            failed = Some(format!("{name}: {e:#}"));
+            break;
+        }
+        tracing::info!(instance = %name, cpus, memory_mib = memory, "resized");
+        d.events.emit(crate::events::event(
+            project,
+            "instance",
+            name,
+            Some(workload),
+            "resized",
+            Some(format!("{cpus} vCPUs, {memory} MiB")),
+        ));
+    }
+    let Some(reason) = failed else {
+        return;
+    };
+    tracing::info!(%project, %workload, "live resize not possible ({reason}); replacing instances");
+    let bumped = d
+        .mutate(project, |p| {
+            if let Some(w) = p.workloads.get_mut(workload)
+                && w.spec.cpus == cpus
+                && memory_mib(&w.spec) == memory
+            {
+                w.generation += 1;
+                w.completed = None;
+            }
+            Ok(())
+        })
+        .await;
+    match bumped {
+        Ok(()) => d.reconcile.notify_one(),
+        Err(e) => {
+            tracing::warn!(%project, %workload, "replacing instances after a failed resize: {e:#}");
+        }
+    }
 }
 
 /// Stop the guest, escalating to the VMM and then to SIGKILL. Returns the
@@ -343,10 +506,11 @@ fn workload_env(d: &Daemon, plan: &Plan, image_env: &[String]) -> Result<Vec<Str
     Ok(env.into_iter().map(|(k, v)| format!("{k}={v}")).collect())
 }
 
-fn base_vm(plan: &Plan, boot: Boot) -> VmSpec {
+fn base_vm(d: &Daemon, plan: &Plan, boot: Boot) -> VmSpec {
+    let limits = &plan.spec.limits;
     VmSpec {
         cpus: plan.spec.cpus,
-        memory_mib: (plan.spec.memory.as_u64() / (1024 * 1024)).max(128),
+        memory_mib: memory_mib(&plan.spec),
         boot,
         disks: Vec::new(),
         nets: plan
@@ -362,6 +526,17 @@ fn base_vm(plan: &Plan, boot: Boot) -> VmSpec {
         console: Output::Off,
         api_socket: plan.dir.join("api.sock"),
         platform_serial: Some(format!("ownlab:{}/{}", plan.project, plan.name)),
+        event_monitor: Some(plan.dir.join("events.json")),
+        landlock: d.cfg.landlock(),
+        extra_read_paths: Vec::new(),
+        // Full OSes run a watchdog daemon; the container init doesn't.
+        watchdog: plan.spec.kind == WorkloadKind::Vm,
+        limits: IoLimits {
+            disk_bandwidth: limits.disk_bandwidth.map(|b| b.as_u64()),
+            disk_iops: limits.disk_iops,
+            net_bandwidth: limits.network_bandwidth.map(|b| b.as_u64()),
+        },
+        hotplug: hotplug_room(&plan.spec),
     }
 }
 
@@ -449,6 +624,7 @@ async fn prepare_container(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<St
     d.set_state(&plan.name, InstanceState::Starting);
 
     let mut vm = base_vm(
+        d,
         plan,
         Boot::Kernel {
             kernel,
@@ -585,7 +761,10 @@ async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)>
             .await?;
     }
 
-    let mut vm = base_vm(plan, Boot::Firmware(firmware));
+    let mut vm = base_vm(d, plan, Boot::Firmware(firmware));
+    // The per-VM disk is a qcow2 overlay; with Landlock, the VMM may only
+    // read the base image it is backed by if that is granted explicitly.
+    vm.extra_read_paths.push(base.path.clone());
     vm.serial = Output::Socket(plan.dir.join("serial.sock"));
     vm.disks.push(DiskSpec {
         path: disk,

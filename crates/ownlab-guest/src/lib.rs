@@ -81,6 +81,7 @@ fn boot_and_run() -> Result<i32> {
     });
 
     agent::start(Arc::clone(&guest));
+    online_hotplugged_cpus();
 
     let workdir = &guest.config.workdir;
     if !workdir.is_empty() {
@@ -116,6 +117,39 @@ fn boot_and_run() -> Result<i32> {
     let code = exited.recv().unwrap_or(255);
     log!("workload exited with code {code}");
     Ok(code)
+}
+
+/// Bring vCPUs added by a live resize online. The kernel adds hot-plugged
+/// CPUs offline and leaves onlining to userspace (udev on a full OS).
+fn online_hotplugged_cpus() {
+    let spawned = std::thread::Builder::new()
+        .name("cpu-hotplug".into())
+        .spawn(|| {
+            loop {
+                for entry in std::fs::read_dir("/sys/devices/system/cpu")
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                {
+                    let name = entry.file_name();
+                    let is_cpu = name
+                        .to_str()
+                        .and_then(|n| n.strip_prefix("cpu"))
+                        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+                    let online = entry.path().join("online");
+                    if is_cpu
+                        && std::fs::read_to_string(&online).is_ok_and(|v| v.trim() == "0")
+                        && std::fs::write(&online, "1").is_ok()
+                    {
+                        log!("onlined {}", name.to_string_lossy());
+                    }
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        });
+    if let Err(e) = spawned {
+        log!("cannot watch for hot-plugged CPUs: {e}");
+    }
 }
 
 /// Where the workload's stdout/stderr go: the virtio console, which the

@@ -182,6 +182,9 @@ pub struct WorkloadSpec {
     pub mounts: Vec<Mount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scratch: Option<ScratchSpec>,
+    /// Disk and network throughput limits.
+    #[serde(default, skip_serializing_if = "Limits::is_unlimited")]
+    pub limits: Limits,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub buckets: Vec<BucketGrant>,
 
@@ -227,6 +230,18 @@ impl WorkloadSpec {
             ..s.clone()
         };
         strip(self) == strip(other)
+    }
+
+    /// Equal apart from what [`same_runtime`](Self::same_runtime) ignores
+    /// and the vCPU count and memory, which running instances can be
+    /// resized to without a restart.
+    pub fn same_except_size(&self, other: &Self) -> bool {
+        let strip = |s: &Self| Self {
+            cpus: 0,
+            memory: ByteSize(0),
+            ..s.clone()
+        };
+        strip(self).same_runtime(&strip(other))
     }
 }
 
@@ -285,6 +300,27 @@ pub struct Mount {
     pub path: String,
     #[serde(default)]
     pub read_only: bool,
+}
+
+/// I/O limits of each instance. Rates are per second.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Limits {
+    /// Throughput across all of the instance's disks, e.g. `"50MiB"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_bandwidth: Option<ByteSize>,
+    /// I/O operations across all of the instance's disks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_iops: Option<u64>,
+    /// Throughput of each network interface, in each direction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network_bandwidth: Option<ByteSize>,
+}
+
+impl Limits {
+    pub fn is_unlimited(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// Ephemeral per-instance disk.

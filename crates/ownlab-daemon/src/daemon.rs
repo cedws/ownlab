@@ -82,6 +82,9 @@ pub struct Instance {
     pub console: Option<ConsoleHub>,
     /// The cloud-hypervisor process, once started.
     pub pid: Option<u32>,
+    /// How far the running VM can be resized live (see
+    /// [`crate::instance::resize_workload`]); set once it is running.
+    pub hotplug: Option<ownlab_vmm::Hotplug>,
 }
 
 impl Instance {
@@ -409,6 +412,7 @@ impl Daemon {
                 finished_at: None,
                 console: None,
                 pid: None,
+                hotplug: None,
             },
         );
         Ok(name)

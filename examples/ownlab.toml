@@ -39,6 +39,12 @@ restart  = "always"
   volume = "pgdata"
   path   = "/var/lib/postgresql/data"
 
+  # Optional throughput limits (per second)
+  [workload.limits]
+  disk_bandwidth    = "100MiB"  # across all disks
+  disk_iops         = 2000      # across all disks
+  network_bandwidth = "50MiB"   # per interface, each direction
+
 # --- API: published on host port 8080, may call db and Stripe ---
 [[workload]]
 name     = "api"

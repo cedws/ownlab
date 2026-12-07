@@ -108,6 +108,11 @@ s3_port = 9000
 # Default host bind address for published ports (defaults to 127.0.0.1)
 bind = "127.0.0.1"
 
+# Sandbox each cloud-hypervisor process with Landlock so it can only open
+# its own VM's files. Defaults to on when the kernel supports it (Linux 5.13+);
+# `true` makes the daemon refuse to start without it.
+# landlock = true
+
 [tailscale]
 enabled = false
 hostname = "ownlab"
@@ -235,6 +240,12 @@ restart  = "always"
   volume = "pgdata"
   path   = "/var/lib/postgresql/data"
 
+  # Optional throughput limits (per second)
+  [workload.limits]
+  disk_bandwidth    = "100MiB"  # across all disks
+  disk_iops         = 2000      # across all disks
+  network_bandwidth = "50MiB"   # per interface, each direction
+
 [[workload]]
 name     = "api"
 kind     = "container"
@@ -266,6 +277,25 @@ ownlab -p shop export
 
 Pass `--prune` to `ownlab apply` to remove resources in the project that are not
 listed in the manifest, and `--yes` to skip confirmation.
+
+Most workload changes replace its instances. Changes to network policy and
+bucket grants apply in place, and on x86_64 so do changes to `cpus` and
+`memory`: running instances are resized live (CPU and virtio-mem hotplug).
+If an instance can't be resized live, for example because the guest doesn't
+support hotplug, it is replaced instead.
+
+### VM sandboxing and guest health
+
+Every instance runs in its own `cloud-hypervisor` process with its seccomp
+filter enabled and, when available, a Landlock sandbox that limits the process
+to its own VM's files. The daemon also follows each VMM's lifecycle events:
+
+- A container whose guest reboots or panics (which means its init or kernel
+  crashed) is marked as failed instead of silently booting its workload again.
+- A full VM's reboots and kernel panics (via `pvpanic`) appear in
+  `ownlab events`, and a virtio watchdog resets a VM whose watchdog daemon
+  stops responding.
+- Guests return freed memory to the host (virtio-balloon free page reporting).
 
 ## Networking and DNS
 

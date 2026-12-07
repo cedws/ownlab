@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 serde_json.workspace = true
+serde.workspace = true
 ownlab-client.workspace = true
 anyhow.workspace = true
 tokio.workspace = true

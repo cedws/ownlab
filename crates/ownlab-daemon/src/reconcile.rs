@@ -16,8 +16,16 @@ pub async fn run(d: Arc<Daemon>) {
         if d.shutting_down() {
             return;
         }
-        if let Err(e) = once(&d) {
-            tracing::error!("reconcile: {e:#}");
+        // A pass reads the store and the filesystem: keep that blocking work
+        // off the async worker threads.
+        let pass = tokio::task::spawn_blocking({
+            let d = d.clone();
+            move || once(&d)
+        });
+        match pass.await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => tracing::error!("reconcile: {e:#}"),
+            Err(e) => tracing::error!("reconcile pass panicked: {e}"),
         }
         tokio::select! {
             () = d.reconcile.notified() => {}

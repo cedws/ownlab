@@ -19,6 +19,7 @@ http.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 percent-encoding.workspace = true
+rustix.workspace = true
 
 [lints]
 workspace = true

@@ -129,7 +129,10 @@ hostname = "ownlab"
 ```
 
 State is stored under `$XDG_DATA_HOME/ownlab` (`OWNLAB_DATA_DIR`) and runtime
-sockets under `$XDG_RUNTIME_DIR/ownlab` (`OWNLAB_SOCKET`). Global CLI flags
+sockets under `$XDG_RUNTIME_DIR/ownlab`, or `/tmp/ownlab-<uid>` if
+`XDG_RUNTIME_DIR` is unset (`OWNLAB_SOCKET`). The daemon makes both
+directories private to your user (mode `0700`) and refuses to start if
+someone else owns them. Global CLI flags
 include `-p` / `--project` (`OWNLAB_PROJECT`, default `default`) and `-o json`
 for machine-readable output. Logging verbosity is controlled by `OWNLAB_LOG`.
 

@@ -147,9 +147,14 @@ impl ownlab_imds::Backend for Services {
 
     fn s3_credentials(&self, ip: Ipv4Addr) -> Option<S3Credentials> {
         let (_, _, instance) = self.who(ip)?;
-        let access_key = format!("ASIA{}", ownlab_imds::random_hex(8).to_uppercase());
-        let secret = ownlab_imds::random_hex(20);
-        let token = ownlab_imds::random_hex(32);
+        let random = |n| {
+            ownlab_imds::random_hex(n)
+                .inspect_err(|e| tracing::error!("issuing S3 credentials: {e:#}"))
+                .ok()
+        };
+        let access_key = format!("ASIA{}", random(8)?.to_uppercase());
+        let secret = random(20)?;
+        let token = random(32)?;
         let expires = time::OffsetDateTime::now_utc() + S3_SESSION_TTL;
         let mut rt = self.0.rt();
         let now = time::OffsetDateTime::now_utc();

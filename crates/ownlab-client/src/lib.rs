@@ -1,9 +1,23 @@
 //! HTTP/1.1 over unix sockets, and a typed client for the ownlab daemon.
 //!
-//! The daemon listens on `$XDG_RUNTIME_DIR/ownlab/ownlab.sock`; cloud-hypervisor
+//! The daemon listens on `ownlab.sock` in [`default_runtime_dir`]; cloud-hypervisor
 //! exposes its API on a per-VM socket. Both are spoken through [`unix`].
 
 pub mod unix;
+
+/// The daemon's runtime directory (sockets): `$XDG_RUNTIME_DIR/ownlab`, or
+/// a per-user `ownlab-<uid>` in the temp dir when `XDG_RUNTIME_DIR` isn't
+/// set. A fixed name in the shared temp dir could be created by another
+/// user first.
+pub fn default_runtime_dir() -> std::path::PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .map_or_else(
+            || std::env::temp_dir().join(format!("ownlab-{}", rustix::process::getuid().as_raw())),
+            |p| p.join("ownlab"),
+        )
+}
 
 use std::path::{Path, PathBuf};
 

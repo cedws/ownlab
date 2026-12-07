@@ -22,4 +22,4 @@ mod server;
 mod signer;
 
 pub use server::{Backend, Identity, NetworkInfo, router};
-pub use signer::{Signer, random_hex};
+pub use signer::{Signer, random_bytes, random_hex, write_private};

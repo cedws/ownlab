@@ -137,7 +137,7 @@ impl Config {
         };
 
         let data_dir = data_dir.unwrap_or_else(|| xdg("XDG_DATA_HOME", &home.join(".local/share")));
-        let runtime_dir = xdg("XDG_RUNTIME_DIR", &std::env::temp_dir());
+        let runtime_dir = ownlab_client::default_runtime_dir();
         let config_file = config_file
             .unwrap_or_else(|| xdg("XDG_CONFIG_HOME", &home.join(".config")).join("config.toml"));
         let socket = socket.unwrap_or_else(|| runtime_dir.join("ownlab.sock"));
@@ -174,6 +174,14 @@ impl Config {
             settings,
             tools,
         })
+    }
+
+    /// Create the runtime and data directories readable only by the current
+    /// user (they hold sockets, keys, and secrets), and refuse to use them
+    /// if someone else owns them.
+    pub fn ensure_private_dirs(&self) -> Result<()> {
+        ensure_private_dir(&self.runtime_dir)?;
+        ensure_private_dir(&self.data_dir)
     }
 
     /// Fail early if tools the daemon can't start without are missing.
@@ -269,5 +277,54 @@ impl Config {
         self.settings
             .bind
             .unwrap_or(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST))
+    }
+}
+
+/// Create `dir` (and missing parents) with mode 0700, or check that an
+/// existing `dir` is ours and tighten its mode to 0700.
+pub fn ensure_private_dir(dir: &Path) -> Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+        .with_context(|| format!("creating {}", dir.display()))?;
+    let meta =
+        std::fs::symlink_metadata(dir).with_context(|| format!("inspecting {}", dir.display()))?;
+    let uid = rustix::process::getuid().as_raw();
+    if !meta.is_dir() || meta.uid() != uid {
+        bail!(
+            "{} is not a directory owned by the current user (uid {uid}); refusing to use it",
+            dir.display()
+        );
+    }
+    if meta.mode() & 0o077 != 0 {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+            .with_context(|| format!("restricting permissions of {}", dir.display()))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod private_dir_tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    #[test]
+    fn creates_and_tightens_private_dirs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("a/b");
+        ensure_private_dir(&dir).unwrap();
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dir), 0o700);
+
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        ensure_private_dir(&dir).unwrap();
+        assert_eq!(mode(&dir), 0o700);
+
+        let file = tmp.path().join("file");
+        std::fs::write(&file, "").unwrap();
+        assert!(ensure_private_dir(&file).is_err());
     }
 }

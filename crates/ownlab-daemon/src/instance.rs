@@ -234,19 +234,27 @@ async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
             None
         }
     };
-    if status.is_none() {
-        graceful_stop(plan, &api, &mut child).await;
-    }
-    tracing::info!(instance = %plan.name, "stopped");
+    let status = match status {
+        Some(s) => Some(s),
+        None => graceful_stop(plan, &api, &mut child).await,
+    };
+    tracing::info!(instance = %plan.name, ?status, "stopped");
 
     Ok(match plan.spec.kind {
         WorkloadKind::Container => exit_code_from_serial(&plan.log_dir.join("serial.log")).await,
-        // A VM that powered itself off exited cleanly.
-        WorkloadKind::Vm => Some(0),
+        // cloud-hypervisor exits with 0 when the guest powers off, and with
+        // an error (or a signal) when the VMM fails or had to be killed.
+        WorkloadKind::Vm => status.and_then(|s| s.code()),
     })
 }
 
-async fn graceful_stop(plan: &Plan, api: &ownlab_vmm::Api, child: &mut Child) {
+/// Stop the guest, escalating to the VMM and then to SIGKILL. Returns the
+/// process's exit status if it could be collected.
+async fn graceful_stop(
+    plan: &Plan,
+    api: &ownlab_vmm::Api,
+    child: &mut Child,
+) -> Option<std::process::ExitStatus> {
     let grace = match plan.spec.kind {
         WorkloadKind::Container => {
             // Ask the guest init to stop the workload.
@@ -264,16 +272,15 @@ async fn graceful_stop(plan: &Plan, api: &ownlab_vmm::Api, child: &mut Child) {
             VM_STOP_GRACE
         }
     };
-    if tokio::time::timeout(grace, child.wait()).await.is_ok() {
-        return;
+    if let Ok(status) = tokio::time::timeout(grace, child.wait()).await {
+        return status.ok();
     }
     let _ = api.shutdown_vmm().await;
-    if tokio::time::timeout(Duration::from_secs(3), child.wait())
-        .await
-        .is_err()
-    {
-        let _ = child.kill().await;
+    if let Ok(status) = tokio::time::timeout(Duration::from_secs(3), child.wait()).await {
+        return status.ok();
     }
+    let _ = child.kill().await;
+    child.wait().await.ok()
 }
 
 /// The last `OWNLAB_EXIT_CODE=<n>` printed by the guest init.
@@ -367,21 +374,7 @@ async fn attach_volumes(d: &Daemon, plan: &Plan, vm: &mut VmSpec) -> Result<Vec<
             .volumes
             .get(&m.volume)
             .with_context(|| format!("volume `{}` does not exist", m.volume))?;
-        {
-            let rt = d.rt();
-            if let Some(other) = rt.instances.values().find(|o| {
-                o.live()
-                    && o.status.name != plan.name
-                    && o.status.project == plan.project
-                    && o.volumes.contains(&m.volume)
-            }) {
-                bail!(
-                    "volume `{}` is in use by instance {}",
-                    m.volume,
-                    other.status.name
-                );
-            }
-        }
+        wait_for_volume(d, plan, &m.volume).await?;
         let path = d
             .volumes
             .ensure(
@@ -404,6 +397,41 @@ async fn attach_volumes(d: &Daemon, plan: &Plan, vm: &mut VmSpec) -> Result<Vec<
         });
     }
     Ok(mounts)
+}
+
+/// Longer than a stopping instance takes to release its resources.
+const RELEASE_WAIT: Duration = VM_STOP_GRACE.saturating_add(Duration::from_secs(30));
+
+/// Fail if another live instance holds `volume`, unless that instance is
+/// stopping (a replaced job run, an instance of an older generation): then
+/// wait for it to release the volume.
+async fn wait_for_volume(d: &Daemon, plan: &Plan, volume: &Name) -> Result<()> {
+    let deadline = Instant::now() + RELEASE_WAIT;
+    loop {
+        let holder = {
+            let rt = d.rt();
+            rt.instances
+                .values()
+                .find(|o| {
+                    o.live()
+                        && o.status.name != plan.name
+                        && o.status.project == plan.project
+                        && o.volumes.contains(volume)
+                })
+                .map(|o| (o.status.name.clone(), o.stop_requested))
+        };
+        match holder {
+            None => return Ok(()),
+            Some((other, true)) if Instant::now() < deadline => {
+                if stop_requested(d, &plan.name) {
+                    bail!("stopped while waiting for volume `{volume}`");
+                }
+                tracing::debug!(instance = %plan.name, %other, "waiting for volume `{volume}`");
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+            Some((other, _)) => bail!("volume `{volume}` is in use by instance {other}"),
+        }
+    }
 }
 
 async fn prepare_container(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)> {

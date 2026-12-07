@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, ValidationError};
 use crate::name::Name;
 use crate::resource::{
-    BucketSpec, NetworkSpec, SecretSpec, VolumeSpec, WorkloadKind, WorkloadSpec,
+    BucketSpec, ConcurrencyPolicy, NetworkSpec, SecretSpec, VolumeSpec, WorkloadKind, WorkloadSpec,
 };
 
 /// Smallest amount of memory a workload may request.
@@ -269,6 +269,13 @@ fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
             "a volume can only be attached to one instance; use replicas = 1".into(),
         );
     }
+    if !w.mounts.is_empty() && w.is_job() && w.concurrency == ConcurrencyPolicy::Allow {
+        err(
+            "mounts",
+            "overlapping runs can't share a volume; use concurrency = \"forbid\" or \"replace\""
+                .into(),
+        );
+    }
     if !w.ports.is_empty() && w.replicas > 1 {
         err(
             "ports",
@@ -299,7 +306,7 @@ fn unique<'a>(
 mod tests {
     use super::*;
     use crate::net::EgressTarget;
-    use crate::resource::{Access, ConcurrencyPolicy, EnvValue};
+    use crate::resource::{Access, EnvValue};
 
     const EXAMPLE: &str = include_str!("../../../examples/ownlab.toml");
 
@@ -370,6 +377,34 @@ mod tests {
         assert!(paths.contains(&"workload[x].disk"), "{paths:?}");
         assert!(paths.contains(&"workload[x].allow[0].to"), "{paths:?}");
         assert!(paths.contains(&"workload[x].allow[1].to"), "{paths:?}");
+    }
+
+    #[test]
+    fn jobs_sharing_a_volume_cannot_overlap() {
+        let src = |concurrency: &str| {
+            format!(
+                r#"
+                [[volume]]
+                name = "data"
+                size = "1GiB"
+
+                [[workload]]
+                name = "backup"
+                kind = "container"
+                image = "alpine"
+                schedule = "0 3 * * *"
+                concurrency = "{concurrency}"
+                mounts = [{{ volume = "data", path = "/data" }}]
+                "#
+            )
+        };
+        let Err(Error::Invalid(errs)) = Manifest::from_toml(&src("allow")) else {
+            panic!("expected validation errors");
+        };
+        assert_eq!(errs[0].path, "workload[backup].mounts", "{errs:?}");
+        for ok in ["forbid", "replace"] {
+            Manifest::from_toml(&src(ok)).unwrap_or_else(|e| panic!("{ok}: {e}"));
+        }
     }
 
     #[test]

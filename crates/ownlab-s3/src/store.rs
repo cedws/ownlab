@@ -1,25 +1,30 @@
 //! Filesystem object storage.
 //!
 //! ```text
-//! <root>/<project>/<bucket>/objects/<sha256(key)>.data
+//! <root>/<project>/<bucket>/objects/<sha256(key)>.<uuid>.data
 //! <root>/<project>/<bucket>/objects/<sha256(key)>.json   (ObjectMeta)
 //! <root>/<project>/<bucket>/uploads/<upload-id>/{meta.json, part-N}
 //! ```
 //!
 //! Keys are hashed so any key (slashes, long names, `a` next to `a/b`) maps
-//! to a valid file. Writes go to a temp file and are renamed into place, so
-//! readers never see partial objects. Listing reads the metadata files,
-//! which is fine for the bucket sizes ownlab targets.
+//! to a valid file. Data files are immutable: a write puts the body in a
+//! fresh data file, then atomically replaces the metadata file, which names
+//! the data file. Readers therefore always see matching metadata and data,
+//! and a reader that has opened a data file keeps reading it even if the
+//! object is overwritten meanwhile. Listing reads the metadata files, which
+//! is fine for the bucket sizes ownlab targets.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use md5::Md5;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ObjectMeta {
@@ -32,6 +37,11 @@ pub struct ObjectMeta {
     pub last_modified: OffsetDateTime,
     #[serde(default)]
     pub user_metadata: BTreeMap<String, String>,
+    /// File name of the object's data in the bucket's `objects` directory.
+    /// Set by [`Store::commit`]; `None` in metadata written by older
+    /// versions, whose data lives at `<sha256(key)>.data`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -45,6 +55,9 @@ pub struct UploadMeta {
 #[derive(Debug, Clone)]
 pub struct Store {
     root: PathBuf,
+    /// Serializes metadata swaps so that every replaced data file is
+    /// removed exactly once.
+    commit_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 /// Result of a listing.
@@ -62,7 +75,10 @@ fn key_hash(key: &str) -> String {
 
 impl Store {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into(),
+            commit_lock: Arc::default(),
+        }
     }
 
     pub fn bucket_dir(&self, project: &str, bucket: &str) -> PathBuf {
@@ -97,9 +113,13 @@ impl Store {
         Ok(dir)
     }
 
-    fn data_path(&self, project: &str, bucket: &str, key: &str) -> PathBuf {
-        self.objects_dir(project, bucket)
-            .join(format!("{}.data", key_hash(key)))
+    /// The data file of the object described by `meta`.
+    pub fn data_path(&self, project: &str, bucket: &str, meta: &ObjectMeta) -> PathBuf {
+        let name = meta
+            .data
+            .clone()
+            .unwrap_or_else(|| format!("{}.data", key_hash(&meta.key)));
+        self.objects_dir(project, bucket).join(name)
     }
 
     fn meta_path(&self, project: &str, bucket: &str, key: &str) -> PathBuf {
@@ -114,12 +134,41 @@ impl Store {
         serde_json::from_slice(&data).ok()
     }
 
-    pub fn data_file(&self, project: &str, bucket: &str, key: &str) -> PathBuf {
-        self.data_path(project, bucket, key)
+    /// Open an object's data together with the metadata describing it.
+    pub async fn open(
+        &self,
+        project: &str,
+        bucket: &str,
+        key: &str,
+    ) -> Option<(ObjectMeta, tokio::fs::File)> {
+        // An overwrite can remove the data file between reading the
+        // metadata and opening it; the new metadata is in place by then.
+        for _ in 0..3 {
+            let meta = self.head(project, bucket, key).await?;
+            if let Ok(f) = tokio::fs::File::open(self.data_path(project, bucket, &meta)).await {
+                return Some((meta, f));
+            }
+        }
+        None
     }
 
-    /// Move a fully written temp file into place as `key`.
+    /// Move a fully written temp file into place as `meta.key`. On error the
+    /// temp file is removed.
     pub async fn commit(
+        &self,
+        project: &str,
+        bucket: &str,
+        tmp: &Path,
+        meta: &ObjectMeta,
+    ) -> Result<()> {
+        let result = self.commit_inner(project, bucket, tmp, meta).await;
+        if result.is_err() {
+            let _ = tokio::fs::remove_file(tmp).await;
+        }
+        result
+    }
+
+    async fn commit_inner(
         &self,
         project: &str,
         bucket: &str,
@@ -128,28 +177,45 @@ impl Store {
     ) -> Result<()> {
         let dir = self.objects_dir(project, bucket);
         tokio::fs::create_dir_all(&dir).await?;
-        let data = self.data_path(project, bucket, &meta.key);
-        let meta_path = self.meta_path(project, bucket, &meta.key);
-        let meta_tmp = meta_path.with_extension("json.tmp");
-        tokio::fs::write(&meta_tmp, serde_json::to_vec(meta)?).await?;
+        let meta = ObjectMeta {
+            data: Some(format!(
+                "{}.{}.data",
+                key_hash(&meta.key),
+                uuid::Uuid::new_v4()
+            )),
+            ..meta.clone()
+        };
+        let data = self.data_path(project, bucket, &meta);
         tokio::fs::rename(tmp, &data)
             .await
             .context("committing object")?;
-        tokio::fs::rename(&meta_tmp, &meta_path).await?;
-        Ok(())
+        let meta_path = self.meta_path(project, bucket, &meta.key);
+        let meta_tmp = dir.join(format!("{}.json.tmp", uuid::Uuid::new_v4()));
+        let swapped = async {
+            tokio::fs::write(&meta_tmp, serde_json::to_vec(&meta)?).await?;
+            let _guard = self.commit_lock.lock().await;
+            let previous = self.head(project, bucket, &meta.key).await;
+            tokio::fs::rename(&meta_tmp, &meta_path).await?;
+            if let Some(previous) = previous {
+                remove_if_exists(&self.data_path(project, bucket, &previous)).await?;
+            }
+            anyhow::Ok(())
+        }
+        .await;
+        if swapped.is_err() {
+            let _ = tokio::fs::remove_file(&meta_tmp).await;
+            let _ = tokio::fs::remove_file(&data).await;
+        }
+        swapped
     }
 
     pub async fn delete(&self, project: &str, bucket: &str, key: &str) -> Result<()> {
-        for p in [
-            self.meta_path(project, bucket, key),
-            self.data_path(project, bucket, key),
-        ] {
-            match tokio::fs::remove_file(&p).await {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-                _ => {}
-            }
-        }
-        Ok(())
+        let _guard = self.commit_lock.lock().await;
+        let Some(meta) = self.head(project, bucket, key).await else {
+            return Ok(());
+        };
+        remove_if_exists(&self.meta_path(project, bucket, key)).await?;
+        remove_if_exists(&self.data_path(project, bucket, &meta)).await
     }
 
     /// All objects, sorted by key.
@@ -189,7 +255,7 @@ impl Store {
         let mut seen_prefixes = std::collections::BTreeSet::new();
         let mut count = 0;
         for meta in self.all(project, bucket).await? {
-            if !meta.key.starts_with(prefix) || after.is_some_and(|a| meta.key.as_str() <= a) {
+            if !meta.key.starts_with(prefix) {
                 continue;
             }
             let rolled_up = delimiter.filter(|d| !d.is_empty()).and_then(|d| {
@@ -197,6 +263,14 @@ impl Store {
                     .find(d)
                     .map(|i| meta.key[..prefix.len() + i + d.len()].to_owned())
             });
+            // A key's place in the listing is its common prefix if it rolls
+            // up into one. Comparing that (not the key) against the marker
+            // keeps a page ending in `a/` from repeating `a/` on the next
+            // page because of the keys inside it.
+            let position = rolled_up.as_deref().unwrap_or(&meta.key);
+            if after.is_some_and(|a| position <= a) {
+                continue;
+            }
             if let Some(cp) = &rolled_up
                 && seen_prefixes.contains(cp)
             {
@@ -292,19 +366,13 @@ impl Store {
             .await
             .context("no such upload")?;
         let tmp = self.tmp_dir().await?.join(uuid::Uuid::new_v4().to_string());
-        let mut out = tokio::fs::File::create(&tmp).await?;
-        let mut part_md5s = Vec::new();
-        let mut size = 0u64;
-        for n in parts {
-            let data = tokio::fs::read(dir.join(format!("part-{n}")))
-                .await
-                .with_context(|| format!("missing part {n}"))?;
-            part_md5s.extend_from_slice(&Md5::digest(&data));
-            size += data.len() as u64;
-            out.write_all(&data).await?;
-        }
-        out.sync_all().await?;
-        drop(out);
+        let (part_md5s, size) = match concat_parts(&dir, parts, &tmp).await {
+            Ok(v) => v,
+            Err(e) => {
+                let _ = tokio::fs::remove_file(&tmp).await;
+                return Err(e);
+            }
+        };
         let etag = format!(
             "\"{}-{}\"",
             hex::encode(Md5::digest(&part_md5s)),
@@ -317,6 +385,7 @@ impl Store {
             content_type: meta.content_type,
             last_modified: OffsetDateTime::now_utc(),
             user_metadata: meta.user_metadata,
+            data: None,
         };
         self.commit(project, bucket, &tmp, &object).await?;
         let _ = tokio::fs::remove_dir_all(&dir).await;
@@ -329,6 +398,41 @@ impl Store {
         }
         Ok(())
     }
+}
+
+async fn remove_if_exists(path: &Path) -> Result<()> {
+    match tokio::fs::remove_file(path).await {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+/// Stream `parts` of an upload into `out`, returning the concatenated MD5
+/// digests of the parts and the total size. Parts are never held in memory
+/// whole.
+async fn concat_parts(dir: &Path, parts: &[u32], out: &Path) -> Result<(Vec<u8>, u64)> {
+    let mut file = tokio::fs::File::create(out).await?;
+    let mut part_md5s = Vec::new();
+    let mut size = 0u64;
+    let mut buf = vec![0u8; 256 * 1024];
+    for n in parts {
+        let mut part = tokio::fs::File::open(dir.join(format!("part-{n}")))
+            .await
+            .with_context(|| format!("missing part {n}"))?;
+        let mut md5 = Md5::new();
+        loop {
+            let read = part.read(&mut buf).await?;
+            if read == 0 {
+                break;
+            }
+            md5.update(&buf[..read]);
+            file.write_all(&buf[..read]).await?;
+            size += read as u64;
+        }
+        part_md5s.extend_from_slice(&md5.finalize());
+    }
+    file.sync_all().await?;
+    Ok((part_md5s, size))
 }
 
 #[cfg(test)]
@@ -345,6 +449,7 @@ mod tests {
             content_type: "text/plain".into(),
             last_modified: OffsetDateTime::now_utc(),
             user_metadata: BTreeMap::new(),
+            data: None,
         };
         store.commit("p", "b", &tmp, &meta).await.unwrap();
     }
@@ -382,8 +487,120 @@ mod tests {
             .unwrap();
         assert_eq!(a.objects.len(), 2);
 
+        // Paging one entry at a time with a delimiter visits each common
+        // prefix exactly once.
+        let mut seen = Vec::new();
+        let mut marker: Option<String> = None;
+        loop {
+            let page = store
+                .list("p", "b", "", Some("/"), marker.as_deref(), 1)
+                .await
+                .unwrap();
+            seen.extend(page.common_prefixes.iter().cloned());
+            seen.extend(page.objects.iter().map(|o| o.key.clone()));
+            if !page.truncated {
+                break;
+            }
+            assert!(seen.len() < 10, "pagination does not terminate: {seen:?}");
+            marker = page.next_marker;
+        }
+        assert_eq!(seen, ["a/", "b/", "c", "d"]);
+
         store.delete("p", "b", "c").await.unwrap();
         assert!(store.head("p", "b", "c").await.is_none());
         assert_eq!(store.usage("p", "b").await.0, 4);
+    }
+
+    async fn data_files(store: &Store) -> usize {
+        let mut n = 0;
+        let mut rd = tokio::fs::read_dir(store.objects_dir("p", "b"))
+            .await
+            .unwrap();
+        while let Some(e) = rd.next_entry().await.unwrap() {
+            n += usize::from(e.file_name().to_string_lossy().ends_with(".data"));
+        }
+        n
+    }
+
+    #[tokio::test]
+    async fn overwrite_swaps_data_and_removes_the_old_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path());
+        store.create_bucket("p", "b").await.unwrap();
+        put(&store, "k").await;
+        let (_, mut old) = store.open("p", "b", "k").await.unwrap();
+
+        let tmp = store.tmp_dir().await.unwrap().join("new");
+        tokio::fs::write(&tmp, "longer body").await.unwrap();
+        let meta = ObjectMeta {
+            size: 11,
+            ..store.head("p", "b", "k").await.unwrap()
+        };
+        store.commit("p", "b", &tmp, &meta).await.unwrap();
+        assert_eq!(data_files(&store).await, 1);
+
+        // A reader that opened the old object still reads it whole.
+        let mut body = String::new();
+        old.read_to_string(&mut body).await.unwrap();
+        assert_eq!(body, "k");
+
+        let (meta, mut f) = store.open("p", "b", "k").await.unwrap();
+        let mut body = String::new();
+        f.read_to_string(&mut body).await.unwrap();
+        assert_eq!((meta.size, body.as_str()), (11, "longer body"));
+
+        store.delete("p", "b", "k").await.unwrap();
+        assert_eq!(data_files(&store).await, 0);
+        assert!(store.open("p", "b", "k").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn reads_objects_written_by_older_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path());
+        store.create_bucket("p", "b").await.unwrap();
+        let objects = store.objects_dir("p", "b");
+        let legacy = r#"{"key":"old","size":3,"etag":"\"x\"","content_type":"text/plain","last_modified":"2025-01-01T00:00:00Z"}"#;
+        tokio::fs::write(objects.join(format!("{}.json", key_hash("old"))), legacy)
+            .await
+            .unwrap();
+        tokio::fs::write(objects.join(format!("{}.data", key_hash("old"))), "abc")
+            .await
+            .unwrap();
+        let (meta, mut f) = store.open("p", "b", "old").await.unwrap();
+        let mut body = String::new();
+        f.read_to_string(&mut body).await.unwrap();
+        assert_eq!((meta.size, body.as_str()), (3, "abc"));
+
+        // Overwriting it removes the legacy data file.
+        put(&store, "old").await;
+        assert_eq!(data_files(&store).await, 1);
+    }
+
+    #[tokio::test]
+    async fn multipart_concatenates_parts_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path());
+        store.create_bucket("p", "b").await.unwrap();
+        let meta = UploadMeta {
+            key: "big".into(),
+            content_type: "application/octet-stream".into(),
+            user_metadata: BTreeMap::new(),
+        };
+        let id = store.create_upload("p", "b", &meta).await.unwrap();
+        for (n, body) in [(2, "world"), (1, "hello ")] {
+            let tmp = store.tmp_dir().await.unwrap().join(format!("part{n}"));
+            tokio::fs::write(&tmp, body).await.unwrap();
+            store.put_part("p", "b", &id, n, &tmp).await.unwrap();
+        }
+        let object = store.complete_upload("p", "b", &id, &[1, 2]).await.unwrap();
+        assert_eq!(object.size, 11);
+        assert!(object.etag.ends_with("-2\""));
+        let (_, mut f) = store.open("p", "b", "big").await.unwrap();
+        let mut body = String::new();
+        f.read_to_string(&mut body).await.unwrap();
+        assert_eq!(body, "hello world");
+        assert!(store.upload_meta("p", "b", &id).await.is_none());
+        assert!(store.complete_upload("p", "b", &id, &[1]).await.is_err());
     }
 }

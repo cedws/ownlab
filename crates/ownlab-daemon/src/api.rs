@@ -363,31 +363,58 @@ async fn delete_workload(
     .await
     .map_err(conflict_or)?;
     d.store.delete_runs(&project, &wname)?;
-    // VM disks go once the instances are gone.
-    let d2 = d.clone();
-    tokio::spawn(async move {
-        for _ in 0..1200 {
-            let busy = d2
-                .rt()
-                .instances
-                .values()
-                .any(|i| i.status.project == project && i.status.workload == wname);
-            if !busy {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        let _ = tokio::fs::remove_dir_all(d2.cfg.vm_dir(project.as_str(), wname.as_str())).await;
-        let _ = tokio::fs::remove_dir_all(
-            d2.cfg
-                .data_dir
-                .join("logs")
-                .join(project.as_str())
-                .join(wname.as_str()),
-        )
-        .await;
-    });
+    tokio::spawn(remove_workload_files(d.clone(), project, wname));
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Remove a deleted workload's VM disks and logs once its instances are
+/// gone. Nothing is removed if a workload of the same name was created in
+/// the meantime: the files are then its files. (Disks left behind this way
+/// or by a daemon restart are collected at startup.)
+async fn remove_workload_files(d: Arc<Daemon>, project: Name, wname: Name) {
+    let of_workload =
+        |i: &crate::daemon::Instance| i.status.project == project && i.status.workload == wname;
+    // Wait for the instances that existed at deletion, not for instances a
+    // recreated workload may start later.
+    let instances: Vec<String> = d
+        .rt()
+        .instances
+        .values()
+        .filter(|i| of_workload(i))
+        .map(|i| i.status.name.clone())
+        .collect();
+    loop {
+        let running = {
+            let rt = d.rt();
+            instances.iter().any(|n| {
+                rt.instances
+                    .get(n)
+                    .is_some_and(|i| i.live() && of_workload(i))
+            })
+        };
+        if !running {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    // Recreating the workload goes through the same lock.
+    let _guard = d.write_lock.lock().await;
+    let recreated = d
+        .store
+        .load_project(&project)
+        .map(|p| p.workloads.contains_key(&wname));
+    if !matches!(recreated, Ok(false)) {
+        return;
+    }
+    let _ = tokio::fs::remove_dir_all(d.cfg.vm_dir(project.as_str(), wname.as_str())).await;
+    let _ = tokio::fs::remove_dir_all(
+        d.cfg
+            .data_dir
+            .join("logs")
+            .join(project.as_str())
+            .join(wname.as_str()),
+    )
+    .await;
 }
 
 async fn start_workload(
@@ -751,9 +778,16 @@ async fn console(
         let (mut r, mut w) = tokio::io::split(TokioIo::new(upgraded));
         let mut rx = hub.output.subscribe();
         let out = tokio::spawn(async move {
-            while let Ok(data) = rx.recv().await {
-                if w.write_all(&data).await.is_err() {
-                    break;
+            loop {
+                match rx.recv().await {
+                    Ok(data) => {
+                        if w.write_all(&data).await.is_err() {
+                            break;
+                        }
+                    }
+                    // A slow client misses some output but stays attached.
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }
             }
         });
@@ -924,17 +958,19 @@ async fn create_volume(
 
 async fn delete_volume(State(d): D, Path((project, n)): Path<(String, String)>) -> R<StatusCode> {
     let (project, n) = (name(&project)?, name(&n)?);
-    let in_use = d
-        .rt()
-        .instances
-        .values()
-        .any(|i| i.live() && i.status.project == project && i.volumes.contains(&n));
-    if in_use {
-        return Err(ApiError::conflict(format!(
-            "volume `{n}` is attached to a running instance"
-        )));
-    }
     d.mutate(&project, |p| {
+        // Checked inside the store transaction, so the check and the
+        // removal see the same state.
+        let in_use = d
+            .rt()
+            .instances
+            .values()
+            .any(|i| i.live() && i.status.project == project && i.volumes.contains(&n));
+        if in_use {
+            anyhow::bail!(ConflictError(format!(
+                "volume `{n}` is attached to a running instance"
+            )));
+        }
         p.volumes
             .remove(&n)
             .ok_or_else(|| NotFoundError(format!("volume `{n}`")))?;

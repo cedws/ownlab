@@ -110,10 +110,9 @@ impl Signer {
 
 /// A fresh P-256 key from the OS RNG.
 fn generate() -> Result<SigningKey> {
-    let mut f = std::fs::File::open("/dev/urandom")?;
     loop {
         let mut bytes = [0u8; 32];
-        std::io::Read::read_exact(&mut f, &mut bytes)?;
+        getrandom::fill(&mut bytes).context("reading the OS random number generator")?;
         // Rejection sampling: almost every 32-byte string is a valid scalar.
         if let Ok(key) = SigningKey::from_slice(&bytes) {
             return Ok(key);
@@ -121,7 +120,8 @@ fn generate() -> Result<SigningKey> {
     }
 }
 
-fn write_private(path: &Path, contents: &str) -> Result<()> {
+/// Create `path` (which must not exist) readable only by the owner.
+pub fn write_private(path: &Path, contents: &str) -> Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let mut f = std::fs::OpenOptions::new()
@@ -134,13 +134,16 @@ fn write_private(path: &Path, contents: &str) -> Result<()> {
     Ok(())
 }
 
-/// Random bytes as lowercase hex.
-pub fn random_hex(n: usize) -> String {
+/// `n` random bytes from the OS RNG.
+pub fn random_bytes(n: usize) -> Result<Vec<u8>> {
     let mut bytes = vec![0u8; n];
-    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-        let _ = std::io::Read::read_exact(&mut f, &mut bytes);
-    }
-    hex::encode(bytes)
+    getrandom::fill(&mut bytes).context("reading the OS random number generator")?;
+    Ok(bytes)
+}
+
+/// `n` random bytes as lowercase hex.
+pub fn random_hex(n: usize) -> Result<String> {
+    random_bytes(n).map(hex::encode)
 }
 
 #[cfg(test)]

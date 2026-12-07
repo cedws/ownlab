@@ -18,8 +18,16 @@ pub async fn run(d: Arc<Daemon>) {
         if d.shutting_down() {
             return;
         }
-        if let Err(e) = tick(&d) {
-            tracing::error!("scheduler: {e:#}");
+        // A pass reads the store and the filesystem: keep that blocking work
+        // off the async worker threads.
+        let pass = tokio::task::spawn_blocking({
+            let d = d.clone();
+            move || tick(&d)
+        });
+        match pass.await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => tracing::error!("scheduler: {e:#}"),
+            Err(e) => tracing::error!("scheduler pass panicked: {e}"),
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
@@ -112,54 +120,58 @@ pub fn start_run(
         exit_code: None,
     };
 
-    let running: Vec<String> = d
-        .rt()
-        .instances
-        .values()
-        .filter(|i| i.live() && i.status.project == *project && i.status.workload == *workload)
-        .map(|i| i.status.name.clone())
-        .collect();
-    if !running.is_empty() {
-        match w.spec.concurrency {
-            ConcurrencyPolicy::Forbid => {
-                run.status = RunStatus::Skipped;
-                run.finished_at = Some(run.started_at);
-                d.store.put_run(&run)?;
-                prune_history(d, project, workload, w.spec.history);
-                tracing::info!(%project, %workload, "run skipped: previous run still active");
-                d.events.emit(crate::events::event(
-                    project,
-                    "job",
-                    run.id.as_str(),
-                    Some(workload),
-                    "skipped",
-                    Some("previous run still active".into()),
-                ));
-                return Ok(run);
-            }
-            ConcurrencyPolicy::Replace => {
-                for n in &running {
-                    d.request_stop(n);
-                }
-            }
-            ConcurrencyPolicy::Allow => {}
-        }
-    }
-
-    let name = {
+    // Check the concurrency policy and create the instance under one lock,
+    // so two triggers at once can't both pass a `forbid` check.
+    let started = {
         let mut rt = d.rt();
-        Daemon::new_instance(
-            &mut rt,
-            project,
-            &w.spec,
-            &proj.networks,
-            w.generation,
-            None,
-            Some(run.id.clone()),
-            0,
-            &d.cfg.data_dir.join("vms"),
-        )?
+        let running: Vec<String> = rt
+            .instances
+            .values()
+            .filter(|i| i.live() && i.status.project == *project && i.status.workload == *workload)
+            .map(|i| i.status.name.clone())
+            .collect();
+        if !running.is_empty() && w.spec.concurrency == ConcurrencyPolicy::Forbid {
+            None
+        } else {
+            let name = Daemon::new_instance(
+                &mut rt,
+                project,
+                &w.spec,
+                &proj.networks,
+                w.generation,
+                None,
+                Some(run.id.clone()),
+                0,
+                &d.cfg.data_dir.join("vms"),
+            )?;
+            let replaced = if w.spec.concurrency == ConcurrencyPolicy::Replace {
+                running
+            } else {
+                Vec::new()
+            };
+            Some((name, replaced))
+        }
     };
+    let Some((name, replaced)) = started else {
+        run.status = RunStatus::Skipped;
+        run.finished_at = Some(run.started_at);
+        d.store.put_run(&run)?;
+        prune_history(d, project, workload, w.spec.history);
+        tracing::info!(%project, %workload, "run skipped: previous run still active");
+        d.events.emit(crate::events::event(
+            project,
+            "job",
+            run.id.as_str(),
+            Some(workload),
+            "skipped",
+            Some("previous run still active".into()),
+        ));
+        return Ok(run);
+    };
+    // The new run waits for replaced runs to release their volumes.
+    for n in &replaced {
+        d.request_stop(n);
+    }
     run.instance = Some(name.clone());
     d.store.put_run(&run)?;
     tracing::info!(%project, %workload, instance = %name, "job run started");

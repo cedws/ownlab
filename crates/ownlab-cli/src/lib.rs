@@ -85,11 +85,9 @@ pub enum Output {
     Json,
 }
 
-/// Default API socket: `$XDG_RUNTIME_DIR/ownlab/ownlab.sock`.
+/// Default API socket: `ownlab.sock` in the daemon's runtime directory.
 pub fn default_socket() -> PathBuf {
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join("ownlab/ownlab.sock")
+    ownlab_client::default_runtime_dir().join("ownlab.sock")
 }
 
 /// Run a client command and return the process exit code.

@@ -22,6 +22,9 @@ hex.workspace = true
 percent-encoding.workspace = true
 time.workspace = true
 uuid.workspace = true
+subtle.workspace = true
+quick-xml.workspace = true
+httpdate.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

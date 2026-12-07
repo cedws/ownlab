@@ -21,8 +21,7 @@ pub fn run(cfg: &Config) -> Result<()> {
     {
         bail!("cannot open /dev/kvm ({e}); add your user to the `kvm` group");
     }
-    std::fs::create_dir_all(&cfg.runtime_dir)?;
-    std::fs::create_dir_all(&cfg.data_dir)?;
+    cfg.ensure_private_dirs()?;
     if std::os::unix::net::UnixStream::connect(&cfg.socket).is_ok() {
         bail!("a daemon is already listening on {}", cfg.socket.display());
     }
@@ -155,8 +154,14 @@ async fn serve_control(stream: UnixStream, ingress: std::path::PathBuf) {
 
 async fn accept_loop(listener: TcpListener, key: (IpAddr, u16), ingress: std::path::PathBuf) {
     loop {
-        let Ok((mut tcp, _)) = listener.accept().await else {
-            continue;
+        let mut tcp = match listener.accept().await {
+            Ok((tcp, _)) => tcp,
+            Err(e) => {
+                // E.g. out of file descriptors: back off instead of spinning.
+                tracing::warn!("published port {}: accept: {e}", key.1);
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                continue;
+            }
         };
         let ingress = ingress.clone();
         tokio::spawn(async move {

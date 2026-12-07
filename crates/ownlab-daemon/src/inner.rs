@@ -36,12 +36,12 @@ fn load_admin_keys(cfg: &Config) -> Result<AdminKeys> {
         return Ok(serde_json::from_slice(&data)?);
     }
     let keys = AdminKeys {
-        access_key: format!("AKIA{}", ownlab_imds::random_hex(8).to_uppercase()),
-        secret_key: ownlab_imds::random_hex(20),
+        access_key: format!("AKIA{}", ownlab_imds::random_hex(8)?.to_uppercase()),
+        secret_key: ownlab_imds::random_hex(20)?,
     };
     std::fs::create_dir_all(cfg.keys_dir())?;
-    std::fs::write(&path, serde_json::to_vec_pretty(&keys)?)?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+    // Created with mode 0600 from the start: never briefly world-readable.
+    ownlab_imds::write_private(&path, &serde_json::to_string_pretty(&keys)?)?;
     Ok(keys)
 }
 
@@ -123,7 +123,7 @@ async fn main(cfg: Config) -> Result<()> {
     let imds = TcpListener::bind((ownlab_net::METADATA_IP, 80))
         .await
         .context("binding the metadata service")?;
-    let imds_router = ownlab_imds::router(Arc::new(services.clone()), d.signer.clone());
+    let imds_router = ownlab_imds::router(Arc::new(services.clone()), d.signer.clone())?;
     tokio::spawn(async move {
         let svc = imds_router.into_make_service_with_connect_info::<SocketAddr>();
         if let Err(e) = axum::serve(imds, svc).await {
@@ -251,8 +251,14 @@ async fn ingress(d: Arc<Daemon>) {
         }
     };
     loop {
-        let Ok((mut stream, _)) = listener.accept().await else {
-            continue;
+        let mut stream = match listener.accept().await {
+            Ok((stream, _)) => stream,
+            Err(e) => {
+                // E.g. out of file descriptors: back off instead of spinning.
+                tracing::warn!("ingress: accept: {e}");
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                continue;
+            }
         };
         let d = d.clone();
         tokio::spawn(async move {

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::Sha256;
 
-use crate::signer::{Signer, random_hex};
+use crate::signer::{Signer, random_bytes};
 
 /// What the metadata service knows about an instance.
 #[derive(Debug, Clone, Serialize)]
@@ -68,13 +68,13 @@ const TOKEN_TTL: i64 = 600;
 
 /// Build the router. Serve it with
 /// `into_make_service_with_connect_info::<SocketAddr>()`.
-pub fn router(backend: Arc<dyn Backend>, signer: Signer) -> Router {
+pub fn router(backend: Arc<dyn Backend>, signer: Signer) -> anyhow::Result<Router> {
     let state = Arc::new(AppState {
         backend,
         signer,
-        session_key: hex::decode(random_hex(32)).unwrap_or_default(),
+        session_key: random_bytes(32)?,
     });
-    Router::new()
+    Ok(Router::new()
         .route("/v1/session", put(create_session))
         .route("/v1/instance", get(instance))
         .route("/v1/user-data", get(user_data))
@@ -83,7 +83,7 @@ pub fn router(backend: Arc<dyn Backend>, signer: Signer) -> Router {
         .route("/v1/identity/token", get(identity_token))
         .route("/.well-known/openid-configuration", get(openid))
         .route("/.well-known/jwks.json", get(jwks))
-        .with_state(state)
+        .with_state(state))
 }
 
 fn now() -> i64 {

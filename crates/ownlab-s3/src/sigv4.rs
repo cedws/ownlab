@@ -6,6 +6,7 @@ use axum::http::{HeaderMap, Method};
 use hmac::{Hmac, KeyInit, Mac};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 
 /// Characters AWS leaves unencoded: `A-Z a-z 0-9 - _ . ~`.
 const AWS_UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
@@ -162,11 +163,19 @@ pub fn expected_signature(
 
 /// Constant-time comparison of hex signatures.
 pub fn signatures_match(a: &str, b: &str) -> bool {
-    a.len() == b.len()
-        && a.bytes()
-            .zip(b.bytes())
-            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
-            == 0
+    a.as_bytes().ct_eq(b.as_bytes()).into()
+}
+
+/// Headers every request must sign, as AWS requires: `host` ties the
+/// signature to the bucket (virtual-host addressing), and
+/// `x-amz-content-sha256` ties it to the body.
+pub const REQUIRED_SIGNED_HEADERS: [&str; 2] = ["host", "x-amz-content-sha256"];
+
+/// The first required header missing from `SignedHeaders`, if any.
+pub fn missing_signed_header(auth: &AuthHeader) -> Option<&'static str> {
+    REQUIRED_SIGNED_HEADERS
+        .into_iter()
+        .find(|h| !auth.signed_headers.iter().any(|s| s == h))
 }
 
 #[cfg(test)]
@@ -208,6 +217,23 @@ mod tests {
         assert_eq!(sig, auth.signature);
         assert!(signatures_match(&sig, &auth.signature));
         assert!(!signatures_match(&sig, &"0".repeat(64)));
+        assert!(!signatures_match(&sig, "short"));
+        assert_eq!(missing_signed_header(&auth), None);
+    }
+
+    #[test]
+    fn unsigned_host_or_payload_hash_is_rejected() {
+        let auth = parse_authorization(
+            "AWS4-HMAC-SHA256 Credential=AK/20130524/us-east-1/s3/aws4_request,\
+             SignedHeaders=x-amz-content-sha256;x-amz-date,Signature=00",
+        )
+        .unwrap();
+        assert_eq!(missing_signed_header(&auth), Some("host"));
+        let auth = AuthHeader {
+            signed_headers: vec!["host".into(), "x-amz-date".into()],
+            ..auth
+        };
+        assert_eq!(missing_signed_header(&auth), Some("x-amz-content-sha256"));
     }
 
     #[test]

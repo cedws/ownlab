@@ -162,12 +162,8 @@ impl IntoResponse for S3Error {
 
 type S3Result = Result<Response, S3Error>;
 
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
+fn esc(s: &str) -> std::borrow::Cow<'_, str> {
+    quick_xml::escape::escape(s)
 }
 
 fn xml(body: impl std::fmt::Display) -> Response {
@@ -189,12 +185,7 @@ fn iso8601(t: OffsetDateTime) -> String {
 }
 
 fn http_date(t: OffsetDateTime) -> String {
-    let fmt = time::macros::format_description!(
-        "[weekday repr:short], [day] [month repr:short] [year] [hour]:[minute]:[second] GMT"
-    );
-    t.to_offset(time::UtcOffset::UTC)
-        .format(&fmt)
-        .unwrap_or_default()
+    httpdate::fmt_http_date(t.into())
 }
 
 // ---------------------------------------------------------------------------
@@ -241,6 +232,9 @@ fn authenticate(
         .and_then(|v| v.to_str().ok())
         .and_then(sigv4::parse_authorization)
         .ok_or_else(|| S3Error::denied("requests must be signed with AWS Signature Version 4"))?;
+    if let Some(h) = sigv4::missing_signed_header(&auth) {
+        return Err(S3Error::denied(format!("the {h} header must be signed")));
+    }
     let cred = s.backend.credential(&auth.access_key).ok_or_else(|| {
         S3Error::new(
             StatusCode::FORBIDDEN,
@@ -437,7 +431,7 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
             authorize(&ctx, true)?;
             if let (Some(n), Some(id)) = (ctx.query.get("partNumber"), ctx.query.get("uploadId")) {
                 let n: u32 = n.parse().map_err(|_| S3Error::bad("bad partNumber"))?;
-                return upload_part(s, &project, &bucket, id, n, &headers, body).await;
+                return upload_part(s, &project, &bucket, &key, id, n, &headers, body).await;
             }
             if let Some(src) = headers
                 .get("x-amz-copy-source")
@@ -450,6 +444,7 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
         (&Method::DELETE, Some(key)) => {
             authorize(&ctx, true)?;
             if let Some(id) = ctx.query.get("uploadId") {
+                check_upload(s, &project, &bucket, &key, id).await?;
                 s.store
                     .abort_upload(&project, &bucket, id)
                     .await
@@ -632,9 +627,11 @@ async fn get_object(
     headers: &HeaderMap,
     head_only: bool,
 ) -> S3Result {
-    let meta = s
+    // Metadata and data are read as a pair, so a concurrent overwrite can't
+    // make the body disagree with Content-Length.
+    let (meta, mut file) = s
         .store
-        .head(project, bucket, key)
+        .open(project, bucket, key)
         .await
         .ok_or_else(S3Error::no_key)?;
     let range = headers
@@ -676,9 +673,6 @@ async fn get_object(
     if head_only {
         return builder.body(Body::empty()).map_err(S3Error::internal);
     }
-    let mut file = tokio::fs::File::open(s.store.data_file(project, bucket, key))
-        .await
-        .map_err(|_| S3Error::no_key())?;
     file.seek(std::io::SeekFrom::Start(start))
         .await
         .map_err(S3Error::internal)?;
@@ -688,7 +682,12 @@ async fn get_object(
         .map_err(S3Error::internal)
 }
 
+fn too_large() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::FileTooLarge, "object too large")
+}
+
 /// A received request body on disk.
+#[derive(Debug)]
 struct Received {
     path: PathBuf,
     size: u64,
@@ -699,6 +698,15 @@ struct Received {
 /// Stream the body to a temp file, decoding `aws-chunked` if needed, and
 /// verify the declared payload hash.
 async fn receive(s: &AppState, headers: &HeaderMap, body: Body) -> Result<Received, S3Error> {
+    receive_limited(s, headers, body, MAX_OBJECT).await
+}
+
+async fn receive_limited(
+    s: &AppState,
+    headers: &HeaderMap,
+    body: Body,
+    limit: u64,
+) -> Result<Received, S3Error> {
     let declared = headers
         .get("x-amz-content-sha256")
         .and_then(|v| v.to_str().ok())
@@ -752,6 +760,9 @@ async fn receive(s: &AppState, headers: &HeaderMap, body: Body) -> Result<Receiv
                     file.write_all(&buf[..n]).await?;
                     remaining -= n as u64;
                     size += n as u64;
+                    if size > limit {
+                        return Err(too_large());
+                    }
                 }
                 let mut crlf = [0u8; 2];
                 reader.read_exact(&mut crlf).await?;
@@ -766,8 +777,8 @@ async fn receive(s: &AppState, headers: &HeaderMap, body: Body) -> Result<Receiv
                 md.update(&buf[..n]);
                 file.write_all(&buf[..n]).await?;
                 size += n as u64;
-                if size > MAX_OBJECT {
-                    return Err(std::io::Error::other("object too large"));
+                if size > limit {
+                    return Err(too_large());
                 }
             }
         }
@@ -778,6 +789,13 @@ async fn receive(s: &AppState, headers: &HeaderMap, body: Body) -> Result<Receiv
 
     if let Err(e) = result {
         let _ = tokio::fs::remove_file(&path).await;
+        if e.kind() == std::io::ErrorKind::FileTooLarge {
+            return Err(S3Error::new(
+                StatusCode::BAD_REQUEST,
+                "EntityTooLarge",
+                format!("objects and parts are limited to {limit} bytes"),
+            ));
+        }
         return Err(S3Error::bad(format!("reading body: {e}")));
     }
     let sha256 = hex::encode(sha.finalize());
@@ -831,6 +849,7 @@ async fn put_object(
         content_type: content_type(headers),
         last_modified: OffsetDateTime::now_utc(),
         user_metadata: user_metadata(headers),
+        data: None,
     };
     s.store
         .commit(project, bucket, &r.path, &meta)
@@ -865,6 +884,9 @@ async fn copy_object(
         query: BTreeMap::new(),
     };
     authorize(&src_ctx, false)?;
+    if !s.backend.bucket_exists(&src_project, &src_bucket) {
+        return Err(S3Error::no_bucket());
+    }
     let meta = s
         .store
         .head(&src_project, &src_bucket, src_key)
@@ -876,9 +898,15 @@ async fn copy_object(
         .await
         .map_err(S3Error::internal)?
         .join(uuid::Uuid::new_v4().to_string());
-    tokio::fs::copy(s.store.data_file(&src_project, &src_bucket, src_key), &tmp)
-        .await
-        .map_err(S3Error::internal)?;
+    if let Err(e) = tokio::fs::copy(s.store.data_path(&src_project, &src_bucket, &meta), &tmp).await
+    {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(if e.kind() == std::io::ErrorKind::NotFound {
+            S3Error::no_key()
+        } else {
+            S3Error::internal(e)
+        });
+    }
     let new_meta = store::ObjectMeta {
         key: key.to_owned(),
         last_modified: OffsetDateTime::now_utc(),
@@ -895,21 +923,42 @@ async fn copy_object(
     )))
 }
 
-/// Extract `<tag>value</tag>` occurrences (enough for S3's simple bodies).
-fn xml_values(body: &str, tag: &str) -> Vec<String> {
-    let open = format!("<{tag}>");
-    let close = format!("</{tag}>");
-    body.split(&open)
-        .skip(1)
-        .filter_map(|rest| rest.split(&close).next())
-        .map(|v| {
-            v.replace("&quot;", "\"")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&apos;", "'")
-                .replace("&amp;", "&")
-        })
-        .collect()
+/// `DeleteObjects` request body.
+#[derive(Debug, serde::Deserialize)]
+struct DeleteRequest {
+    #[serde(rename = "Object", default)]
+    objects: Vec<DeleteObject>,
+    #[serde(rename = "Quiet", default)]
+    quiet: bool,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct DeleteObject {
+    #[serde(rename = "Key")]
+    key: String,
+}
+
+/// `CompleteMultipartUpload` request body.
+#[derive(Debug, serde::Deserialize)]
+struct CompleteRequest {
+    #[serde(rename = "Part", default)]
+    parts: Vec<CompletePart>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct CompletePart {
+    #[serde(rename = "PartNumber")]
+    number: u32,
+}
+
+fn parse_xml<T: serde::de::DeserializeOwned>(body: &str) -> Result<T, S3Error> {
+    quick_xml::de::from_str(body).map_err(|e| {
+        S3Error::new(
+            StatusCode::BAD_REQUEST,
+            "MalformedXML",
+            format!("malformed XML: {e}"),
+        )
+    })
 }
 
 async fn read_small_body(body: Body) -> Result<String, S3Error> {
@@ -920,12 +969,10 @@ async fn read_small_body(body: Body) -> Result<String, S3Error> {
 }
 
 async fn delete_objects(s: &AppState, project: &str, bucket: &str, body: Body) -> S3Result {
-    let text = read_small_body(body).await?;
-    let quiet = xml_values(&text, "Quiet")
-        .first()
-        .is_some_and(|q| q == "true");
+    let req: DeleteRequest = parse_xml(&read_small_body(body).await?)?;
+    let quiet = req.quiet;
     let mut out = String::from("<DeleteResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">");
-    for key in xml_values(&text, "Key") {
+    for key in req.objects.into_iter().map(|o| o.key) {
         match s.store.delete(project, bucket, &key).await {
             Ok(()) if !quiet => {
                 out.push_str(&format!("<Deleted><Key>{}</Key></Deleted>", esc(&key)));
@@ -966,10 +1013,29 @@ async fn create_upload(
     )))
 }
 
+/// The upload must exist and belong to `key`.
+async fn check_upload(
+    s: &AppState,
+    project: &str,
+    bucket: &str,
+    key: &str,
+    upload_id: &str,
+) -> Result<(), S3Error> {
+    match s.store.upload_meta(project, bucket, upload_id).await {
+        Some(m) if m.key == key => Ok(()),
+        _ => Err(S3Error::new(
+            StatusCode::NOT_FOUND,
+            "NoSuchUpload",
+            "no such upload for this key",
+        )),
+    }
+}
+
 async fn upload_part(
     s: &AppState,
     project: &str,
     bucket: &str,
+    key: &str,
     upload_id: &str,
     part: u32,
     headers: &HeaderMap,
@@ -978,22 +1044,16 @@ async fn upload_part(
     if !(1..=10_000).contains(&part) {
         return Err(S3Error::bad("partNumber must be 1..10000"));
     }
-    if s.store
-        .upload_meta(project, bucket, upload_id)
-        .await
-        .is_none()
-    {
-        return Err(S3Error::new(
-            StatusCode::NOT_FOUND,
-            "NoSuchUpload",
-            "no such upload",
-        ));
-    }
+    check_upload(s, project, bucket, key, upload_id).await?;
     let r = receive(s, headers, body).await?;
-    s.store
+    if let Err(e) = s
+        .store
         .put_part(project, bucket, upload_id, part, &r.path)
         .await
-        .map_err(S3Error::internal)?;
+    {
+        let _ = tokio::fs::remove_file(&r.path).await;
+        return Err(S3Error::internal(e));
+    }
     Ok(([(header::ETAG, format!("\"{}\"", r.md5))], StatusCode::OK).into_response())
 }
 
@@ -1005,11 +1065,9 @@ async fn complete_upload(
     upload_id: &str,
     body: Body,
 ) -> S3Result {
-    let text = read_small_body(body).await?;
-    let mut parts: Vec<u32> = xml_values(&text, "PartNumber")
-        .iter()
-        .filter_map(|p| p.parse().ok())
-        .collect();
+    check_upload(s, project, bucket, key, upload_id).await?;
+    let req: CompleteRequest = parse_xml(&read_small_body(body).await?)?;
+    let mut parts: Vec<u32> = req.parts.into_iter().map(|p| p.number).collect();
     if parts.is_empty() {
         return Err(S3Error::bad("no parts"));
     }
@@ -1072,9 +1130,74 @@ mod tests {
     }
 
     #[test]
-    fn xml_extraction() {
-        let body =
-            "<Delete><Object><Key>a&amp;b</Key></Object><Object><Key>c</Key></Object></Delete>";
-        assert_eq!(xml_values(body, "Key"), ["a&b", "c"]);
+    fn xml_bodies() {
+        let body = "<Delete xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Quiet>true</Quiet>\
+                    <Object><Key>a&amp;b</Key></Object><Object><Key>c</Key><VersionId>1</VersionId></Object></Delete>";
+        let req: DeleteRequest = parse_xml(body).unwrap();
+        assert!(req.quiet);
+        let keys: Vec<_> = req.objects.iter().map(|o| o.key.as_str()).collect();
+        assert_eq!(keys, ["a&b", "c"]);
+
+        let body = "<CompleteMultipartUpload><Part><ETag>\"x\"</ETag><PartNumber>2</PartNumber></Part>\
+                    <Part><PartNumber>1</PartNumber></Part></CompleteMultipartUpload>";
+        let req: CompleteRequest = parse_xml(body).unwrap();
+        assert_eq!(
+            req.parts.iter().map(|p| p.number).collect::<Vec<_>>(),
+            [2, 1]
+        );
+
+        assert!(parse_xml::<DeleteRequest>("<Delete><Object>").is_err());
+        assert_eq!(esc("<a&'\">"), "&lt;a&amp;&apos;&quot;&gt;");
+    }
+
+    #[derive(Debug)]
+    struct NoBackend;
+    impl Backend for NoBackend {
+        fn credential(&self, _: &str) -> Option<Credential> {
+            None
+        }
+        fn bucket_exists(&self, _: &str, _: &str) -> bool {
+            false
+        }
+        fn buckets(&self) -> Vec<(String, String)> {
+            Vec::new()
+        }
+    }
+
+    #[tokio::test]
+    async fn body_size_limit_applies_to_chunked_bodies() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = AppState {
+            backend: Arc::new(NoBackend),
+            store: Store::new(dir.path()),
+        };
+        let mut chunked = HeaderMap::new();
+        chunked.insert(
+            "x-amz-content-sha256",
+            HeaderValue::from_static("STREAMING-UNSIGNED-PAYLOAD-TRAILER"),
+        );
+        // Two 8-byte chunks: within a limit of 16, over a limit of 10.
+        let body = || Body::from("8\r\naaaaaaaa\r\n8\r\nbbbbbbbb\r\n0\r\n\r\n");
+        let r = receive_limited(&s, &chunked, body(), 16).await.unwrap();
+        assert_eq!(r.size, 16);
+        let e = receive_limited(&s, &chunked, body(), 10).await.unwrap_err();
+        assert_eq!(e.code, "EntityTooLarge");
+
+        let plain = HeaderMap::new();
+        let e = receive_limited(&s, &plain, Body::from("x".repeat(11)), 10)
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, "EntityTooLarge");
+
+        // Rejected bodies leave no temp files behind.
+        let tmp = s.store.tmp_dir().await.unwrap();
+        let left = std::fs::read_dir(tmp).unwrap().count();
+        assert_eq!(left, 1, "only the accepted body remains");
+    }
+
+    #[test]
+    fn http_dates() {
+        let t = OffsetDateTime::from_unix_timestamp(1_369_353_600).unwrap();
+        assert_eq!(http_date(t), "Fri, 24 May 2013 00:00:00 GMT");
     }
 }

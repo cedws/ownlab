@@ -24,6 +24,43 @@ struct QemuImgInfo {
     format: String,
     #[serde(rename = "virtual-size")]
     virtual_size: u64,
+    #[serde(rename = "backing-filename")]
+    backing_filename: Option<String>,
+    #[serde(rename = "format-specific")]
+    format_specific: Option<serde_json::Value>,
+}
+
+impl QemuImgInfo {
+    /// Refuse images that would make the VMM read other host files.
+    ///
+    /// Per-VM disks are qcow2 overlays opened with `backing_files=on`, so
+    /// cloud-hypervisor follows the whole backing chain. A base image that
+    /// names its own backing file or an external data file (e.g. a
+    /// downloaded qcow2 pointing at `~/.ssh/id_ed25519`) would expose that
+    /// host file to the guest. Only formats cloud-hypervisor can back a
+    /// qcow2 overlay with are accepted.
+    fn check_self_contained(&self, source: &str) -> Result<()> {
+        if !matches!(self.format.as_str(), "raw" | "qcow2") {
+            bail!(
+                "VM image {source} is in {} format; only raw and qcow2 images are supported",
+                self.format
+            );
+        }
+        if let Some(backing) = &self.backing_filename {
+            bail!("VM image {source} refers to a backing file ({backing}); use a standalone image");
+        }
+        let data_file = self
+            .format_specific
+            .as_ref()
+            .and_then(|f| f.pointer("/data/data-file"))
+            .and_then(serde_json::Value::as_str);
+        if let Some(file) = data_file {
+            bail!(
+                "VM image {source} refers to an external data file ({file}); use a standalone image"
+            );
+        }
+        Ok(())
+    }
 }
 
 impl ImageStore {
@@ -47,6 +84,7 @@ impl ImageStore {
             p
         };
         let info = self.image_info(&path).await?;
+        info.check_self_contained(source)?;
         Ok(VmImage {
             path,
             format: info.format,
@@ -112,4 +150,40 @@ async fn download(url: &str, dest: &Path) -> Result<()> {
     file.sync_all().await?;
     tokio::fs::rename(&partial, dest).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info(json: &str) -> QemuImgInfo {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn standalone_images_are_accepted() {
+        let raw = info(r#"{"format":"raw","virtual-size":1024}"#);
+        raw.check_self_contained("raw.img").unwrap();
+        let qcow2 = info(
+            r#"{"format":"qcow2","virtual-size":1024,
+                "format-specific":{"type":"qcow2","data":{"compat":"1.1"}}}"#,
+        );
+        qcow2.check_self_contained("q.qcow2").unwrap();
+    }
+
+    #[test]
+    fn images_referring_to_host_files_are_rejected() {
+        let backing = info(
+            r#"{"format":"qcow2","virtual-size":1024,
+                "backing-filename":"/home/u/.ssh/id_ed25519","backing-filename-format":"raw"}"#,
+        );
+        assert!(backing.check_self_contained("evil").is_err());
+        let data_file = info(
+            r#"{"format":"qcow2","virtual-size":1024,
+                "format-specific":{"type":"qcow2","data":{"data-file":"/etc/passwd"}}}"#,
+        );
+        assert!(data_file.check_self_contained("evil").is_err());
+        let vmdk = info(r#"{"format":"vmdk","virtual-size":1024}"#);
+        assert!(vmdk.check_self_contained("evil").is_err());
+    }
 }

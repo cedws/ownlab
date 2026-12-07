@@ -228,7 +228,7 @@ pub async fn serve(
                 Answer::Records(addrs) => build_response(&query, 0, true, &addrs, 5),
                 Answer::NxDomain => build_response(&query, RCODE_NXDOMAIN, true, &[], 5),
                 Answer::Refused => build_response(&query, RCODE_REFUSED, false, &[], 0),
-                Answer::Forward { learn } => match forward(&packet, upstream).await {
+                Answer::Forward { learn } => match forward(&query, &packet, upstream).await {
                     Ok(resp) => {
                         if !learn.is_empty() {
                             let addrs = answer_addresses(&resp);
@@ -251,13 +251,36 @@ pub async fn serve(
     }
 }
 
-async fn forward(packet: &[u8], upstream: SocketAddr) -> Result<Vec<u8>> {
+/// Forward `packet` upstream and return the matching response.
+///
+/// The A records of a forwarded answer open firewall holes for egress
+/// rules, so only a genuine reply may be accepted: the socket is connected
+/// (the kernel drops datagrams from other sources), and the reply must
+/// carry the query's ID and question.
+async fn forward(query: &Query, packet: &[u8], upstream: SocketAddr) -> Result<Vec<u8>> {
     let sock = UdpSocket::bind("0.0.0.0:0").await?;
-    sock.send_to(packet, upstream).await?;
+    sock.connect(upstream).await?;
+    sock.send(packet).await?;
     let mut buf = vec![0u8; 4096];
-    let (n, _) = tokio::time::timeout(Duration::from_secs(4), sock.recv_from(&mut buf)).await??;
-    buf.truncate(n);
-    Ok(buf)
+    tokio::time::timeout(Duration::from_secs(4), async {
+        loop {
+            let n = sock.recv(&mut buf).await?;
+            if is_response_to(query, &buf[..n]) {
+                return Ok(buf[..n].to_vec());
+            }
+        }
+    })
+    .await?
+}
+
+/// Is `resp` a response to `query` (same ID, QR set, same question)?
+fn is_response_to(query: &Query, resp: &[u8]) -> bool {
+    let question_end = 12 + query.question.len();
+    resp.len() >= question_end
+        && resp[0..2] == query.id.to_be_bytes()
+        && resp[2] & 0x80 != 0
+        && resp[4..6] == 1u16.to_be_bytes()
+        && resp[12..question_end].eq_ignore_ascii_case(&query.question)
 }
 
 #[cfg(test)]
@@ -296,6 +319,30 @@ mod tests {
             answer_addresses(&resp),
             [] as [(std::net::Ipv4Addr, u32); 0]
         );
+    }
+
+    #[test]
+    fn matches_responses_to_their_query() {
+        let q = parse_query(&query("api.example.com", TYPE_A)).unwrap();
+        let ip = Ipv4Addr::new(93, 184, 216, 34);
+        let resp = build_response(&q, 0, false, &[ip], 60);
+        assert!(is_response_to(&q, &resp));
+
+        // Resolvers may randomize the case of the name (0x20 encoding).
+        let mut mixed = resp.clone();
+        mixed[13] = b'A';
+        assert!(is_response_to(&q, &mixed));
+
+        let mut wrong_id = resp.clone();
+        wrong_id[1] ^= 1;
+        assert!(!is_response_to(&q, &wrong_id));
+
+        let other = parse_query(&query("evil.example.com", TYPE_A)).unwrap();
+        let other = build_response(&Query { id: q.id, ..other }, 0, false, &[ip], 60);
+        assert!(!is_response_to(&q, &other));
+
+        assert!(!is_response_to(&q, &query("api.example.com", TYPE_A)));
+        assert!(!is_response_to(&q, &resp[..10]));
     }
 
     #[test]

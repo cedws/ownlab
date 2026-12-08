@@ -3,9 +3,11 @@
 //! Supports the subset of S3 that SDKs and common tools use: `ListBuckets`,
 //! `HeadBucket`, `ListObjects(V2)`, `GetObject` (with ranges), `HeadObject`,
 //! `PutObject`, `CopyObject`, `DeleteObject(s)`, and multipart uploads.
-//! Requests must be signed with `SigV4` (header auth); `aws-chunked` bodies
-//! are decoded (chunk signatures are not verified; the seed signature
-//! covers the headers).
+//! Requests must be signed with `SigV4` (header auth). Bodies are verified
+//! against the signed `x-amz-content-sha256`: a SHA-256 of the body, or for
+//! `aws-chunked` bodies (see `chunked.rs`) a chain of chunk and trailer
+//! signatures; `UNSIGNED-PAYLOAD` and `STREAMING-UNSIGNED-PAYLOAD-TRAILER`
+//! bodies are accepted as they are.
 //!
 //! Workloads never hold long-lived keys: the metadata service issues
 //! temporary credentials bound to the instance's address and its grants,
@@ -17,6 +19,7 @@
 //! project's buckets. Admin credentials address `<project>.<bucket>`, or a
 //! bare `<bucket>` in the `default` project.
 
+mod chunked;
 mod sigv4;
 pub mod store;
 
@@ -32,10 +35,10 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use futures_util::TryStreamExt;
 use md5::Md5;
-use percent_encoding::percent_decode_str;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufReader};
 use tokio_util::io::{ReaderStream, StreamReader};
 
 pub use store::Store;
@@ -198,6 +201,8 @@ struct Ctx {
     bucket: Option<(String, String)>,
     key: Option<String>,
     query: BTreeMap<String, String>,
+    /// Verifies chunk signatures of a signed `aws-chunked` body.
+    signer: Option<sigv4::ChunkSigner>,
 }
 
 fn parse_query(raw: &str) -> BTreeMap<String, String> {
@@ -225,7 +230,7 @@ fn authenticate(
     path: &str,
     query: &str,
     headers: &HeaderMap,
-) -> Result<Principal, S3Error> {
+) -> Result<(Principal, Option<sigv4::ChunkSigner>), S3Error> {
     let auth = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -293,7 +298,15 @@ fn authenticate(
     {
         return Err(S3Error::denied("credentials are bound to another instance"));
     }
-    Ok(cred.principal)
+    // A signed aws-chunked body chains its chunk signatures from this
+    // request's (verified) signature.
+    let signer = match payload_mode(headers)? {
+        sigv4::Payload::Streaming { signed: true, .. } => {
+            Some(sigv4::ChunkSigner::new(&auth, amz_date, &cred.secret))
+        }
+        _ => None,
+    };
+    Ok((cred.principal, signer))
 }
 
 /// S3's limit on the length of an object key, in bytes of UTF-8.
@@ -403,7 +416,7 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
     let raw_query = req.uri().query().unwrap_or_default().to_owned();
     let headers = req.headers().clone();
 
-    let principal = authenticate(s, peer, &method, &path, &raw_query, &headers)?;
+    let (principal, signer) = authenticate(s, peer, &method, &path, &raw_query, &headers)?;
     let (bucket_name, key) = target(&headers, &path)?;
     let bucket = bucket_name
         .as_deref()
@@ -413,6 +426,7 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
         bucket,
         key,
         query: parse_query(&raw_query),
+        signer,
     };
 
     let Some((project, bucket)) = ctx.bucket.clone() else {
@@ -464,7 +478,8 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
             authorize(&ctx, true)?;
             if let (Some(n), Some(id)) = (ctx.query.get("partNumber"), ctx.query.get("uploadId")) {
                 let n: u32 = n.parse().map_err(|_| S3Error::bad("bad partNumber"))?;
-                return upload_part(s, &project, &bucket, &key, id, n, &headers, body).await;
+                return upload_part(s, &project, &bucket, &key, id, n, &headers, ctx.signer.clone(), body)
+                    .await;
             }
             if let Some(src) = headers
                 .get("x-amz-copy-source")
@@ -472,7 +487,7 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
             {
                 return copy_object(s, &ctx, &project, &bucket, &key, src).await;
             }
-            put_object(s, &project, &bucket, &key, &headers, body).await
+            put_object(s, &project, &bucket, &key, &headers, ctx.signer.clone(), body).await
         }
         (&Method::DELETE, Some(key)) => {
             authorize(&ctx, true)?;
@@ -538,9 +553,58 @@ fn list_buckets(s: &AppState, ctx: &Ctx) -> Response {
     ))
 }
 
+/// What `encoding-type=url` leaves unencoded in listings. The SDKs decode
+/// these fields with `unquote_plus`, so `+` and space must be encoded.
+const LISTING_URL_SAFE: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~')
+    .remove(b'/');
+
+/// Opaque v2 continuation token for "list after `marker`". Hex keeps it
+/// valid XML whatever the key contains.
+fn continuation_token(marker: &str) -> String {
+    hex::encode(marker)
+}
+
+fn parse_continuation_token(token: &str) -> Result<String, S3Error> {
+    hex::decode(token)
+        .ok()
+        .and_then(|b| String::from_utf8(b).ok())
+        .ok_or_else(|| {
+            S3Error::new(
+                StatusCode::BAD_REQUEST,
+                "InvalidArgument",
+                "The continuation token provided is incorrect",
+            )
+        })
+}
+
 async fn list_objects(s: &AppState, ctx: &Ctx, project: &str, bucket: &str) -> S3Result {
     let q = &ctx.query;
     let v2 = q.get("list-type").is_some_and(|v| v == "2");
+    // Keys may hold characters XML 1.0 can't carry, escaped or not; with
+    // `encoding-type=url` (which the AWS SDKs always send) they are
+    // percent-encoded instead.
+    let url_encoded = match q.get("encoding-type").map(String::as_str) {
+        None => false,
+        Some("url") => true,
+        Some(_) => {
+            return Err(S3Error::new(
+                StatusCode::BAD_REQUEST,
+                "InvalidArgument",
+                "Invalid Encoding Method specified in Request",
+            ));
+        }
+    };
+    let field = |v: &str| -> String {
+        if url_encoded {
+            utf8_percent_encode(v, LISTING_URL_SAFE).to_string()
+        } else {
+            esc(v).into_owned()
+        }
+    };
     let prefix = q.get("prefix").cloned().unwrap_or_default();
     let delimiter = q.get("delimiter").cloned();
     let max_keys: usize = q
@@ -548,10 +612,12 @@ async fn list_objects(s: &AppState, ctx: &Ctx, project: &str, bucket: &str) -> S
         .and_then(|v| v.parse().ok())
         .unwrap_or(1000)
         .min(1000);
+    let start_after = q.get("start-after").cloned();
     let after = if v2 {
-        q.get("continuation-token")
-            .or_else(|| q.get("start-after"))
-            .cloned()
+        match q.get("continuation-token") {
+            Some(t) => Some(parse_continuation_token(t)?),
+            None => start_after.clone(),
+        }
     } else {
         q.get("marker").cloned()
     };
@@ -576,10 +642,13 @@ async fn list_objects(s: &AppState, ctx: &Ctx, project: &str, bucket: &str) -> S
     out.push_str(&format!(
         "<Name>{}</Name><Prefix>{}</Prefix>",
         esc(bucket),
-        esc(&prefix)
+        field(&prefix)
     ));
     if let Some(d) = &delimiter {
-        out.push_str(&format!("<Delimiter>{}</Delimiter>", esc(d)));
+        out.push_str(&format!("<Delimiter>{}</Delimiter>", field(d)));
+    }
+    if url_encoded {
+        out.push_str("<EncodingType>url</EncodingType>");
     }
     out.push_str(&format!(
         "<MaxKeys>{max_keys}</MaxKeys><IsTruncated>{}</IsTruncated>",
@@ -596,25 +665,28 @@ async fn list_objects(s: &AppState, ctx: &Ctx, project: &str, bucket: &str) -> S
                 esc(t)
             ));
         }
+        if let Some(sa) = &start_after {
+            out.push_str(&format!("<StartAfter>{}</StartAfter>", field(sa)));
+        }
         if let Some(next) = &listing.next_marker {
             out.push_str(&format!(
                 "<NextContinuationToken>{}</NextContinuationToken>",
-                esc(next)
+                continuation_token(next)
             ));
         }
     } else {
         out.push_str(&format!(
             "<Marker>{}</Marker>",
-            esc(after.as_deref().unwrap_or_default())
+            field(after.as_deref().unwrap_or_default())
         ));
         if let Some(next) = &listing.next_marker {
-            out.push_str(&format!("<NextMarker>{}</NextMarker>", esc(next)));
+            out.push_str(&format!("<NextMarker>{}</NextMarker>", field(next)));
         }
     }
     for o in &listing.objects {
         out.push_str(&format!(
             "<Contents><Key>{}</Key><LastModified>{}</LastModified><ETag>{}</ETag><Size>{}</Size><StorageClass>STANDARD</StorageClass></Contents>",
-            esc(&o.key),
+            field(&o.key),
             iso8601(o.last_modified),
             esc(&o.etag),
             o.size
@@ -623,7 +695,7 @@ async fn list_objects(s: &AppState, ctx: &Ctx, project: &str, bucket: &str) -> S
     for p in &listing.common_prefixes {
         out.push_str(&format!(
             "<CommonPrefixes><Prefix>{}</Prefix></CommonPrefixes>",
-            esc(p)
+            field(p)
         ));
     }
     out.push_str(&format!("</{root}>"));
@@ -728,103 +800,153 @@ struct Received {
     md5: String,
 }
 
+/// Received body bytes: hashed, counted, and written to the staging file.
+struct BodySink {
+    file: tokio::fs::File,
+    sha: Sha256,
+    md: Md5,
+    size: u64,
+    limit: u64,
+}
+
+impl chunked::Sink for BodySink {
+    async fn write(&mut self, data: &[u8]) -> std::io::Result<()> {
+        self.size += data.len() as u64;
+        if self.size > self.limit {
+            return Err(too_large());
+        }
+        self.sha.update(data);
+        self.md.update(data);
+        self.file.write_all(data).await
+    }
+}
+
 /// Stream the body to a staging file, decoding `aws-chunked` if needed, and
-/// verify the declared payload hash.
-async fn receive(s: &AppState, headers: &HeaderMap, body: Body) -> Result<Received, S3Error> {
-    receive_limited(s, headers, body, MAX_OBJECT).await
+/// verify the declared payload hash or chunk signatures.
+async fn receive(
+    s: &AppState,
+    headers: &HeaderMap,
+    signer: Option<sigv4::ChunkSigner>,
+    body: Body,
+) -> Result<Received, S3Error> {
+    receive_limited(s, headers, signer, body, MAX_OBJECT).await
+}
+
+/// The declared payload mode. Requests from clients always sign
+/// `x-amz-content-sha256` (see [`authenticate`]), so it is present.
+fn payload_mode(headers: &HeaderMap) -> Result<sigv4::Payload<'_>, S3Error> {
+    let Some(value) = headers.get("x-amz-content-sha256") else {
+        return Ok(sigv4::Payload::Unsigned);
+    };
+    value
+        .to_str()
+        .ok()
+        .and_then(sigv4::Payload::parse)
+        .ok_or_else(|| {
+            S3Error::new(
+                StatusCode::BAD_REQUEST,
+                "InvalidArgument",
+                "unsupported x-amz-content-sha256",
+            )
+        })
 }
 
 async fn receive_limited(
     s: &AppState,
     headers: &HeaderMap,
+    signer: Option<sigv4::ChunkSigner>,
     body: Body,
     limit: u64,
 ) -> Result<Received, S3Error> {
-    let declared = headers
-        .get("x-amz-content-sha256")
+    let payload = payload_mode(headers)?;
+    let aws_chunked = headers
+        .get(header::CONTENT_ENCODING)
         .and_then(|v| v.to_str().ok())
-        .unwrap_or(sigv4::UNSIGNED_PAYLOAD)
-        .to_owned();
-    let chunked = declared.starts_with("STREAMING-")
-        || headers
-            .get(header::CONTENT_ENCODING)
-            .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| v.contains("aws-chunked"));
+        .is_some_and(|v| v.contains("aws-chunked"));
+    // The body's framing comes from the signed payload mode alone. Taking
+    // `Content-Encoding` (unsigned) into account as well would let a body
+    // declared with a hash skip the hash check.
+    let signer = match payload {
+        sigv4::Payload::Streaming { signed: true, .. } => Some(signer.ok_or_else(|| {
+            S3Error::denied("signed aws-chunked bodies need a signed request")
+        })?),
+        sigv4::Payload::Streaming { signed: false, .. } => None,
+        sigv4::Payload::Unsigned | sigv4::Payload::Sha256(_) if aws_chunked => {
+            return Err(S3Error::bad(
+                "Content-Encoding: aws-chunked needs a STREAMING-* x-amz-content-sha256",
+            ));
+        }
+        sigv4::Payload::Unsigned | sigv4::Payload::Sha256(_) => None,
+    };
+    let chunked = matches!(payload, sigv4::Payload::Streaming { .. });
+    let decoded_length = match headers.get("x-amz-decoded-content-length") {
+        None => None,
+        Some(v) => Some(
+            v.to_str()
+                .ok()
+                .and_then(|v| v.parse::<u64>().ok())
+                .ok_or_else(|| S3Error::bad("bad x-amz-decoded-content-length"))?,
+        ),
+    };
 
-    let (staged, mut file) = s.store.stage().await.map_err(S3Error::internal)?;
+    let (staged, file) = s.store.stage().await.map_err(S3Error::internal)?;
     let reader = StreamReader::new(body.into_data_stream().map_err(std::io::Error::other));
     let mut reader = BufReader::new(reader);
-    let mut sha = Sha256::new();
-    let mut md = Md5::new();
-    let mut size = 0u64;
-    let mut buf = vec![0u8; 64 * 1024];
+    let mut sink = BodySink {
+        file,
+        sha: Sha256::new(),
+        md: Md5::new(),
+        size: 0,
+        limit,
+    };
 
     let result: std::io::Result<()> = async {
         if chunked {
-            loop {
-                let mut line = String::new();
-                if reader.read_line(&mut line).await? == 0 {
-                    break;
-                }
-                let hex_len = line.trim_end().split(';').next().unwrap_or("0");
-                let mut remaining = u64::from_str_radix(hex_len.trim(), 16).map_err(|_| {
-                    std::io::Error::new(std::io::ErrorKind::InvalidData, "bad chunk header")
-                })?;
-                if remaining == 0 {
-                    break; // trailers (checksums) follow; ignored
-                }
-                while remaining > 0 {
-                    let want =
-                        usize::try_from(remaining.min(buf.len() as u64)).unwrap_or(buf.len());
-                    let n = reader.read(&mut buf[..want]).await?;
-                    if n == 0 {
-                        return Err(std::io::ErrorKind::UnexpectedEof.into());
-                    }
-                    sha.update(&buf[..n]);
-                    md.update(&buf[..n]);
-                    file.write_all(&buf[..n]).await?;
-                    remaining -= n as u64;
-                    size += n as u64;
-                    if size > limit {
-                        return Err(too_large());
-                    }
-                }
-                let mut crlf = [0u8; 2];
-                reader.read_exact(&mut crlf).await?;
+            chunked::decode(&mut reader, signer, &mut sink).await?;
+            // The decoded length catches a body cut short at a chunk
+            // boundary when the chunks aren't signed.
+            if let Some(expected) = decoded_length
+                && expected != sink.size
+            {
+                return Err(chunked::bad(&format!(
+                    "decoded {} bytes, x-amz-decoded-content-length says {expected}",
+                    sink.size
+                )));
             }
         } else {
+            let mut buf = vec![0u8; 64 * 1024];
             loop {
                 let n = reader.read(&mut buf).await?;
                 if n == 0 {
                     break;
                 }
-                sha.update(&buf[..n]);
-                md.update(&buf[..n]);
-                file.write_all(&buf[..n]).await?;
-                size += n as u64;
-                if size > limit {
-                    return Err(too_large());
-                }
+                chunked::Sink::write(&mut sink, &buf[..n]).await?;
             }
         }
-        file.flush().await?;
-        Ok(())
+        sink.file.flush().await
     }
     .await;
 
     if let Err(e) = result {
         s.store.discard(staged).await;
-        if e.kind() == std::io::ErrorKind::FileTooLarge {
-            return Err(S3Error::new(
+        return Err(match e.kind() {
+            std::io::ErrorKind::FileTooLarge => S3Error::new(
                 StatusCode::BAD_REQUEST,
                 "EntityTooLarge",
                 format!("objects and parts are limited to {limit} bytes"),
-            ));
-        }
-        return Err(S3Error::bad(format!("reading body: {e}")));
+            ),
+            std::io::ErrorKind::PermissionDenied => S3Error::new(
+                StatusCode::FORBIDDEN,
+                "SignatureDoesNotMatch",
+                e.to_string(),
+            ),
+            _ => S3Error::bad(format!("reading body: {e}")),
+        });
     }
-    let sha256 = hex::encode(sha.finalize());
-    if !chunked && declared != sigv4::UNSIGNED_PAYLOAD && !declared.eq_ignore_ascii_case(&sha256) {
+    let sha256 = hex::encode(sink.sha.finalize());
+    if let sigv4::Payload::Sha256(declared) = payload
+        && !declared.eq_ignore_ascii_case(&sha256)
+    {
         s.store.discard(staged).await;
         return Err(S3Error::new(
             StatusCode::BAD_REQUEST,
@@ -834,9 +956,9 @@ async fn receive_limited(
     }
     Ok(Received {
         staged,
-        size,
+        size: sink.size,
         sha256,
-        md5: hex::encode(md.finalize()),
+        md5: hex::encode(sink.md.finalize()),
     })
 }
 
@@ -864,9 +986,10 @@ async fn put_object(
     bucket: &str,
     key: &str,
     headers: &HeaderMap,
+    signer: Option<sigv4::ChunkSigner>,
     body: Body,
 ) -> S3Result {
-    let r = receive(s, headers, body).await?;
+    let r = receive(s, headers, signer, body).await?;
     let meta = store::ObjectMeta {
         key: key.to_owned(),
         size: r.size,
@@ -915,6 +1038,7 @@ async fn copy_object(
         bucket: Some((src_project.clone(), src_bucket.clone())),
         key: None,
         query: BTreeMap::new(),
+        signer: None,
     };
     authorize(&src_ctx, false)?;
     if !s.backend.bucket_exists(&src_project, &src_bucket) {
@@ -1071,13 +1195,14 @@ async fn upload_part(
     upload_id: &str,
     part: u32,
     headers: &HeaderMap,
+    signer: Option<sigv4::ChunkSigner>,
     body: Body,
 ) -> S3Result {
     if !(1..=10_000).contains(&part) {
         return Err(S3Error::bad("partNumber must be 1..10000"));
     }
     check_upload(s, project, bucket, key, upload_id).await?;
-    let r = receive(s, headers, body).await?;
+    let r = receive(s, headers, signer, body).await?;
     s.store
         .put_part(project, bucket, upload_id, part, r.staged)
         .await
@@ -1246,13 +1371,13 @@ mod tests {
         );
         // Two 8-byte chunks: within a limit of 16, over a limit of 10.
         let body = || Body::from("8\r\naaaaaaaa\r\n8\r\nbbbbbbbb\r\n0\r\n\r\n");
-        let r = receive_limited(&s, &chunked, body(), 16).await.unwrap();
+        let r = receive_limited(&s, &chunked, None, body(), 16).await.unwrap();
         assert_eq!(r.size, 16);
-        let e = receive_limited(&s, &chunked, body(), 10).await.unwrap_err();
+        let e = receive_limited(&s, &chunked, None, body(), 10).await.unwrap_err();
         assert_eq!(e.code, "EntityTooLarge");
 
         let plain = HeaderMap::new();
-        let e = receive_limited(&s, &plain, Body::from("x".repeat(11)), 10)
+        let e = receive_limited(&s, &plain, None, Body::from("x".repeat(11)), 10)
             .await
             .unwrap_err();
         assert_eq!(e.code, "EntityTooLarge");
@@ -1262,6 +1387,194 @@ mod tests {
             .unwrap()
             .count();
         assert_eq!(left, 1, "only the accepted body remains");
+    }
+
+    #[tokio::test]
+    async fn malformed_chunked_bodies_are_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = AppState {
+            backend: Arc::new(NoBackend),
+            store: Store::open(dir.path()).unwrap(),
+        };
+        let headers = |decoded: Option<&'static str>| {
+            let mut h = HeaderMap::new();
+            h.insert(
+                "x-amz-content-sha256",
+                HeaderValue::from_static("STREAMING-UNSIGNED-PAYLOAD-TRAILER"),
+            );
+            if let Some(d) = decoded {
+                h.insert("x-amz-decoded-content-length", HeaderValue::from_static(d));
+            }
+            h
+        };
+        let receive = |h: HeaderMap, body: Vec<u8>| {
+            let s = &s;
+            async move { receive_limited(s, &h, None, Body::from(body), 1 << 20).await }
+        };
+
+        let ok = b"4\r\nabcd\r\n0\r\n\r\n".to_vec();
+        assert_eq!(receive(headers(Some("4")), ok.clone()).await.unwrap().size, 4);
+        // The decoded length must match.
+        assert!(receive(headers(Some("5")), ok).await.is_err());
+        // Truncated at a chunk boundary, before the final chunk.
+        assert!(receive(headers(None), b"4\r\nabcd\r\n".to_vec()).await.is_err());
+        // Truncated inside a chunk, and a chunk without its CRLF.
+        assert!(receive(headers(None), b"8\r\nabcd".to_vec()).await.is_err());
+        assert!(receive(headers(None), b"4\r\nabcdXX0\r\n\r\n".to_vec()).await.is_err());
+        // An endless chunk header is cut off instead of being buffered.
+        let endless = vec![b'1'; 1 << 16];
+        let e = receive(headers(None), endless).await.unwrap_err();
+        assert!(e.message.contains("too long"), "{}", e.message);
+    }
+
+    #[tokio::test]
+    async fn payload_modes_are_enforced() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = AppState {
+            backend: Arc::new(NoBackend),
+            store: Store::open(dir.path()).unwrap(),
+        };
+        let headers = |mode: &'static str, aws_chunked: bool| {
+            let mut h = HeaderMap::new();
+            h.insert("x-amz-content-sha256", HeaderValue::from_static(mode));
+            if aws_chunked {
+                h.insert(header::CONTENT_ENCODING, HeaderValue::from_static("aws-chunked"));
+            }
+            h
+        };
+        let receive = |h: HeaderMap, signer, body: Vec<u8>| {
+            let s = &s;
+            async move { receive_limited(s, &h, signer, Body::from(body), 1 << 20).await }
+        };
+
+        // A declared hash is checked even if the client claims aws-chunked
+        // (Content-Encoding isn't signed).
+        let wrong = "0".repeat(64).leak();
+        let e = receive(headers(wrong, true), None, b"0\r\n\r\n".to_vec())
+            .await
+            .unwrap_err();
+        assert_eq!(e.status, StatusCode::BAD_REQUEST);
+        let e = receive(headers(wrong, false), None, b"x".to_vec())
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, "XAmzContentSHA256Mismatch");
+
+        // Unsupported modes (SigV4a), and signed chunks without a signer.
+        let e = receive(
+            headers("STREAMING-AWS4-ECDSA-P256-SHA256-PAYLOAD", false),
+            None,
+            Vec::new(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(e.code, "InvalidArgument");
+        let e = receive(
+            headers("STREAMING-AWS4-HMAC-SHA256-PAYLOAD", false),
+            None,
+            b"0\r\n\r\n".to_vec(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(e.code, "AccessDenied");
+
+        // A signed body (the AWS example), intact and tampered with.
+        let auth = sigv4::AuthHeader {
+            access_key: "AKIAIOSFODNN7EXAMPLE".into(),
+            date: "20130524".into(),
+            region: "us-east-1".into(),
+            service: "s3".into(),
+            signed_headers: Vec::new(),
+            signature: "4f232c4386841ef735655705268965c44a0e4690baa4adea153f7db9fa80a0a9".into(),
+        };
+        let signer = || {
+            Some(sigv4::ChunkSigner::new(
+                &auth,
+                "20130524T000000Z",
+                "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+            ))
+        };
+        let mut body = Vec::new();
+        for (size, sig) in [
+            (0x10000, "ad80c730a21e5b8d04586a2213dd63b9a0e99e0e2307b0ade35a65485a288648"),
+            (0x400, "0055627c9e194cb4542bae2aa5492e3c1575bbb81b612b7d234b86a503ef5497"),
+            (0, "b6c6ea8a5354eaf15b3cb7646744f4275b71ea724fed81ceb9323e279d449df9"),
+        ] {
+            body.extend_from_slice(format!("{size:x};chunk-signature={sig}\r\n").as_bytes());
+            body.extend(std::iter::repeat_n(b'a', size));
+            body.extend_from_slice(b"\r\n");
+        }
+        let mode = || headers("STREAMING-AWS4-HMAC-SHA256-PAYLOAD", true);
+        let r = receive(mode(), signer(), body.clone()).await.unwrap();
+        assert_eq!(r.size, 66560);
+        let first_data = body.iter().position(|&b| b == b'\n').unwrap() + 1;
+        body[first_data] = b'b';
+        let e = receive(mode(), signer(), body).await.unwrap_err();
+        assert_eq!(e.code, "SignatureDoesNotMatch");
+    }
+
+    #[tokio::test]
+    async fn listings_url_encode_keys_on_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = AppState {
+            backend: Arc::new(NoBackend),
+            store: Store::open(dir.path()).unwrap(),
+        };
+        s.store.create_bucket("p", "b").await.unwrap();
+        // A control character (not representable in XML 1.0), `+`, space.
+        for key in ["a\u{1}b", "c+d e", "f/g"] {
+            let r = receive_limited(&s, &HeaderMap::new(), None, Body::from("x"), 10)
+                .await
+                .unwrap();
+            let meta = store::ObjectMeta {
+                key: key.into(),
+                size: r.size,
+                etag: "\"x\"".into(),
+                content_type: "text/plain".into(),
+                last_modified: OffsetDateTime::now_utc(),
+                user_metadata: BTreeMap::new(),
+                data: None,
+            };
+            s.store.commit("p", "b", r.staged, &meta).await.unwrap();
+        }
+        let list = |query: &str| {
+            let ctx = Ctx {
+                principal: Principal::Admin,
+                bucket: Some(("p".into(), "b".into())),
+                key: None,
+                query: parse_query(query),
+                signer: None,
+            };
+            let s = &s;
+            async move {
+                let r = list_objects(s, &ctx, "p", "b").await?;
+                let body = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap();
+                Ok::<_, S3Error>(String::from_utf8(body.to_vec()).unwrap())
+            }
+        };
+
+        let body = list("list-type=2&encoding-type=url&delimiter=%2F")
+            .await
+            .unwrap();
+        assert!(body.contains("<EncodingType>url</EncodingType>"));
+        assert!(body.contains("<Key>a%01b</Key>"), "{body}");
+        assert!(body.contains("<Key>c%2Bd%20e</Key>"), "{body}");
+        assert!(body.contains("<Prefix>f/</Prefix>"), "{body}");
+        assert!(body.contains("<Delimiter>/</Delimiter>"), "{body}");
+        assert!(list("encoding-type=base64").await.is_err());
+
+        // v2 pagination with opaque tokens, whatever the keys contain.
+        let first = list("list-type=2&max-keys=1").await.unwrap();
+        let token = first
+            .split("<NextContinuationToken>")
+            .nth(1)
+            .and_then(|t| t.split('<').next())
+            .unwrap();
+        assert!(token.bytes().all(|b| b.is_ascii_hexdigit()), "{token}");
+        let second = list(&format!("list-type=2&max-keys=1&continuation-token={token}"))
+            .await
+            .unwrap();
+        assert!(second.contains("<Key>c+d e</Key>"), "{second}");
+        assert!(list("list-type=2&continuation-token=zz").await.is_err());
     }
 
     #[test]

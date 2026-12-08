@@ -166,6 +166,108 @@ pub fn signatures_match(a: &str, b: &str) -> bool {
     a.as_bytes().ct_eq(b.as_bytes()).into()
 }
 
+/// How the body is covered by the signature (`x-amz-content-sha256`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Payload<'a> {
+    /// `UNSIGNED-PAYLOAD`: the body is not covered.
+    Unsigned,
+    /// The hex SHA-256 of the whole body.
+    Sha256(&'a str),
+    /// `aws-chunked` body. `signed`: each chunk carries a signature chained
+    /// from the request's. `trailer`: trailing headers (checksums) follow
+    /// the last chunk, signed if the chunks are.
+    Streaming { signed: bool, trailer: bool },
+}
+
+impl<'a> Payload<'a> {
+    /// `None` for values this server doesn't support, including the SigV4a
+    /// (`STREAMING-AWS4-ECDSA-P256-SHA256-*`) modes.
+    pub fn parse(value: &'a str) -> Option<Self> {
+        Some(match value {
+            UNSIGNED_PAYLOAD => Self::Unsigned,
+            "STREAMING-UNSIGNED-PAYLOAD-TRAILER" => Self::Streaming {
+                signed: false,
+                trailer: true,
+            },
+            "STREAMING-AWS4-HMAC-SHA256-PAYLOAD" => Self::Streaming {
+                signed: true,
+                trailer: false,
+            },
+            "STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER" => Self::Streaming {
+                signed: true,
+                trailer: true,
+            },
+            v if v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()) => Self::Sha256(v),
+            _ => return None,
+        })
+    }
+}
+
+/// SHA-256 of the empty string, part of every chunk's string to sign.
+const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+/// Verifies the signatures of a `STREAMING-AWS4-HMAC-SHA256-*` body. Each
+/// chunk's signature covers the chunk and the previous signature, starting
+/// from the request's (the seed), so chunks can't be altered, dropped, or
+/// reordered.
+#[derive(Clone)]
+pub struct ChunkSigner {
+    key: Vec<u8>,
+    amz_date: String,
+    scope: String,
+    prev: String,
+}
+
+impl std::fmt::Debug for ChunkSigner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChunkSigner").finish_non_exhaustive()
+    }
+}
+
+impl ChunkSigner {
+    /// For a request whose signature `seed` has been verified.
+    pub fn new(auth: &AuthHeader, amz_date: &str, secret: &str) -> Self {
+        Self {
+            key: signing_key(secret, &auth.date, &auth.region, &auth.service),
+            amz_date: amz_date.to_owned(),
+            scope: format!(
+                "{}/{}/{}/aws4_request",
+                auth.date, auth.region, auth.service
+            ),
+            prev: auth.signature.clone(),
+        }
+    }
+
+    /// `AWS4-HMAC-SHA256-<kind>` string to sign: the scope, the previous
+    /// signature, then `hashes` (hex, one per line).
+    fn sign(&self, kind: &str, hashes: &str) -> String {
+        let string_to_sign = format!(
+            "AWS4-HMAC-SHA256-{kind}\n{}\n{}\n{}\n{hashes}",
+            self.amz_date, self.scope, self.prev
+        );
+        hex::encode(hmac(&self.key, string_to_sign.as_bytes()))
+    }
+
+    /// Check the signature of the chunk whose SHA-256 is `chunk_sha256`,
+    /// and chain it for the next chunk.
+    pub fn verify_chunk(&mut self, chunk_sha256: &[u8], signature: &str) -> bool {
+        let hashes = format!("{EMPTY_SHA256}\n{}", hex::encode(chunk_sha256));
+        let expected = self.sign("PAYLOAD", &hashes);
+        if !signatures_match(&expected, signature) {
+            return false;
+        }
+        self.prev = expected;
+        true
+    }
+
+    /// Check the signature of the trailing headers, canonicalized as sorted
+    /// `name:value\n` lines.
+    pub fn verify_trailer(&self, canonical: &[u8], signature: &str) -> bool {
+        let expected = self.sign("TRAILER", &hex::encode(Sha256::digest(canonical)));
+        signatures_match(&expected, signature)
+    }
+}
+
 /// Headers every request must sign, as AWS requires: `host` ties the
 /// signature to the bucket (virtual-host addressing), and
 /// `x-amz-content-sha256` ties it to the body.

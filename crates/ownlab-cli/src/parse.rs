@@ -28,7 +28,7 @@ pub fn port_mapping(s: &str) -> Result<PortMapping> {
                     .context("bind address")?,
             ),
         ),
-        _ => bail!("--port takes HOST:GUEST[/udp], got `{s}`"),
+        _ => bail!("--port takes [BIND:]HOST:GUEST, got `{s}`"),
     };
     Ok(PortMapping {
         host,

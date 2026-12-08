@@ -129,29 +129,28 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
                             Some(last) if last.generation != w.generation => {
                                 SlotAction::Start { restarts: 0 }
                             }
+                            // Stopped on purpose (`ownlab stop`, a scale
+                            // down), yet the slot is wanted again: the
+                            // workload was started (or scaled up) while the
+                            // instance was still stopping.
+                            Some(last) if last.stop_requested && !last.timed_out => {
+                                SlotAction::Start { restarts: 0 }
+                            }
                             Some(last) => {
-                                let ok = last.status.exit_code == Some(0)
-                                    || (last.stop_requested && !last.timed_out);
+                                let ok = last.status.exit_code == Some(0);
                                 let restart = match w.spec.restart {
                                     RestartPolicy::Always => true,
                                     RestartPolicy::OnFailure => !ok,
                                     RestartPolicy::Never => false,
                                 };
-                                // A stop requested by the operator (not a
-                                // generation change) is never undone here.
                                 let wait = ownlab_sched::backoff(last.status.restarts);
-                                if restart
-                                    && !last.stop_requested
-                                    && last.finished_at.is_some_and(|t| t.elapsed() >= wait)
+                                if restart && last.finished_at.is_some_and(|t| t.elapsed() >= wait)
                                 {
                                     SlotAction::Start {
                                         restarts: last.status.restarts + 1,
                                     }
                                 } else {
-                                    if !restart
-                                        && !last.stop_requested
-                                        && w.completed != Some(w.generation)
-                                    {
+                                    if !restart && w.completed != Some(w.generation) {
                                         completed.push((
                                             pname.clone(),
                                             wname.clone(),
@@ -179,12 +178,26 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
                             &d.cfg.data_dir.join("vms"),
                         ) {
                             Ok(name) => {
+                                // Keep the logs of the instances replaced
+                                // now (`ownlab logs --previous`), drop older
+                                // ones.
+                                let mut keep: Vec<String> = Vec::new();
                                 for old in &current {
                                     if rt.instances.get(old).is_some_and(|i| i.finished) {
                                         rt.instances.remove(old);
-                                        forget_logs(d, old);
+                                        keep.push(old.clone());
                                     }
                                 }
+                                keep.extend(
+                                    rt.instances
+                                        .values()
+                                        .filter(|i| {
+                                            i.status.project == *pname
+                                                && i.status.workload == *wname
+                                        })
+                                        .map(|i| i.status.name.clone()),
+                                );
+                                prune_logs(d, pname, wname, &keep);
                                 to_spawn.push((pname.clone(), name, w.clone()));
                             }
                             Err(e) => tracing::warn!(workload = %wname, "cannot start: {e:#}"),
@@ -206,6 +219,24 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
         tokio::spawn(crate::instance::run(d.clone(), project, name, record));
     }
     Ok(())
+}
+
+/// Remove a workload's instance log directories except `keep`.
+fn prune_logs(d: &Daemon, project: &Name, workload: &Name, keep: &[String]) {
+    let dir = d
+        .cfg
+        .data_dir
+        .join("logs")
+        .join(project.as_str())
+        .join(workload.as_str());
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in entries.flatten() {
+        if !keep.iter().any(|k| e.file_name().to_str() == Some(k)) {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
 }
 
 /// Remove the log directory of an instance that is being forgotten.

@@ -8,8 +8,8 @@
 //! does all the work on both sides and nothing here parses packets.
 //!
 //! The supervisor checks every destination again ([`resolve`]): nothing on
-//! the host itself (its loopback and its own addresses), no link-local,
-//! multicast, or broadcast addresses. Flows to [`UPSTREAM_DNS_IP`] port 53
+//! the host itself (its loopback, its own addresses, its tailscaled's
+//! service address), no link-local, multicast, or broadcast addresses. Flows to [`UPSTREAM_DNS_IP`] port 53
 //! go to the host's resolver.
 //!
 //! Protocol, one request per connection: the client sends one line,
@@ -77,9 +77,12 @@ impl Request {
     }
 }
 
-/// Addresses no flow may reach through the uplink, whatever the policy.
+/// Addresses no flow may reach through the uplink, whatever the policy:
+/// the host's loopback, link-local, multicast, and broadcast addresses, and
+/// the service address of the host's own tailscaled.
 pub fn forbidden(ip: Ipv4Addr) -> bool {
-    ip.is_loopback()
+    ip == crate::TAILSCALE_SERVICE_IP
+        || ip.is_loopback()
         || ip.is_unspecified()
         || ip.is_link_local()
         || ip.is_multicast()
@@ -390,6 +393,7 @@ mod tests {
             "0.1.2.3:80",
             "224.0.0.251:5353",
             "255.255.255.255:67",
+            "100.100.100.100:80",
         ] {
             let err = resolve(bad.parse().unwrap(), conf, &host).unwrap_err();
             assert_eq!(err.kind(), io::ErrorKind::PermissionDenied, "{bad}");

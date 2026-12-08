@@ -26,7 +26,10 @@
 //! - east-west traffic is dropped unless an `allow` rule or an open network
 //!   permits it;
 //! - egress to the uplink is dropped unless an egress rule matches; hostname
-//!   rules are resolved by [`dns`], which adds the answers to a timed set;
+//!   rules are resolved by [`dns`], which adds the answers to a timed set.
+//!   Rules for any destination (`*`) or a range that includes them never
+//!   cover [`NON_PUBLIC`] addresses (the host's LAN, its tailnet, ...): only
+//!   a rule for a range inside one of them reaches it ([`public_part`]);
 //! - the metadata service, DNS, and (for grant holders) S3 are reachable.
 //!
 //! **DNS** ([`dns`]): answers `*.ownlab.internal` from daemon state and
@@ -42,6 +45,8 @@ pub mod ns;
 pub mod uplink;
 
 use std::net::Ipv4Addr;
+
+use ipnet::Ipv4Net;
 
 /// Address of the metadata service inside the namespace.
 pub const METADATA_IP: Ipv4Addr = Ipv4Addr::new(169, 254, 169, 254);
@@ -62,6 +67,60 @@ pub const TAILNET_IF: &str = "tailscale0";
 /// Tailscale's IPv4 address range (CGNAT space).
 pub const TAILNET_V4: Ipv4Addr = Ipv4Addr::new(100, 64, 0, 0);
 pub const TAILNET_V4_PREFIX: u8 = 10;
+
+/// Tailscale's service address (Magic DNS, the local web client) on the
+/// host's own tailscaled: a service of the host, never reachable.
+pub const TAILSCALE_SERVICE_IP: Ipv4Addr = Ipv4Addr::new(100, 100, 100, 100);
+
+/// Address ranges that aren't the public internet: private networks (the
+/// host's LAN), shared address space (tailnets, carrier NAT), loopback,
+/// link-local, benchmarking, multicast, and reserved space. Egress to
+/// "anywhere" excludes them.
+pub const NON_PUBLIC: &[Ipv4Net] = &[
+    net(0, 0, 0, 0, 8),
+    net(10, 0, 0, 0, 8),
+    net(100, 64, 0, 0, 10),
+    net(127, 0, 0, 0, 8),
+    net(169, 254, 0, 0, 16),
+    net(172, 16, 0, 0, 12),
+    net(192, 0, 0, 0, 24),
+    net(192, 168, 0, 0, 16),
+    net(198, 18, 0, 0, 15),
+    net(224, 0, 0, 0, 4),
+    net(240, 0, 0, 0, 4),
+];
+
+const fn net(o1: u8, o2: u8, o3: u8, o4: u8, prefix: u8) -> Ipv4Net {
+    match Ipv4Net::new(Ipv4Addr::new(o1, o2, o3, o4), prefix) {
+        Ok(range) => range,
+        Err(_) => panic!("invalid prefix"),
+    }
+}
+
+/// The part of an egress rule's range it may reach. A range inside a
+/// [`NON_PUBLIC`] one was asked for explicitly and is kept whole; any other
+/// range loses its non-public parts, so `0.0.0.0/0` means the internet,
+/// not the host's LAN or tailnet.
+pub fn public_part(range: Ipv4Net) -> Vec<Ipv4Net> {
+    if NON_PUBLIC.iter().any(|n| n.contains(&range)) {
+        return vec![range];
+    }
+    let mut out = Vec::new();
+    let mut todo = vec![range];
+    while let Some(r) = todo.pop() {
+        if NON_PUBLIC.iter().any(|n| n.contains(&r)) {
+            continue;
+        }
+        if NON_PUBLIC.iter().any(|n| r.contains(n)) {
+            // Split until no part contains a non-public range.
+            todo.extend(r.subnets(r.prefix_len() + 1).expect("prefix < 32"));
+        } else {
+            out.push(r);
+        }
+    }
+    out.sort();
+    out
+}
 
 /// Is `ip` a Tailscale node address?
 pub fn is_tailnet(ip: Ipv4Addr) -> bool {
@@ -86,4 +145,70 @@ pub(crate) async fn run(program: &std::path::Path, args: &[&str]) -> anyhow::Res
         );
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn n(s: &str) -> Ipv4Net {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn public_part_of_everything_excludes_non_public_ranges() {
+        let parts = public_part(n("0.0.0.0/0"));
+        let covers = |ip: &str| {
+            parts
+                .iter()
+                .any(|p| p.contains(&ip.parse::<Ipv4Addr>().unwrap()))
+        };
+        for public in [
+            "1.1.1.1",
+            "8.8.8.8",
+            "100.128.0.1",
+            "172.32.0.1",
+            "223.255.255.254",
+        ] {
+            assert!(covers(public), "{public}");
+        }
+        for private in [
+            "10.1.2.3",
+            "192.168.64.1",
+            "172.16.0.1",
+            "100.100.100.100",
+            "100.64.0.1",
+            "127.0.0.1",
+            "169.254.0.53",
+            "0.1.2.3",
+            "255.255.255.255",
+            "224.0.0.1",
+        ] {
+            assert!(!covers(private), "{private}");
+        }
+        // Disjoint and reasonably few.
+        for (i, a) in parts.iter().enumerate() {
+            for b in &parts[i + 1..] {
+                assert!(!a.contains(b) && !b.contains(a));
+            }
+        }
+        assert!(parts.len() < 100, "{}", parts.len());
+    }
+
+    #[test]
+    fn explicit_non_public_ranges_are_kept() {
+        assert_eq!(
+            public_part(n("192.168.64.0/24")),
+            vec![n("192.168.64.0/24")]
+        );
+        assert_eq!(public_part(n("100.64.0.0/10")), vec![n("100.64.0.0/10")]);
+        assert_eq!(public_part(n("1.2.3.0/24")), vec![n("1.2.3.0/24")]);
+        // A range that merely includes one loses it.
+        let p = public_part(n("100.0.0.0/8"));
+        assert!(!p.iter().any(|r| r.contains(&n("100.64.0.0/10"))));
+        assert!(
+            p.iter()
+                .any(|r| r.contains(&"100.1.2.3".parse::<Ipv4Addr>().unwrap()))
+        );
+    }
 }

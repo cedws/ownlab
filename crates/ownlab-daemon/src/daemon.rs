@@ -1,7 +1,7 @@
 //! Shared daemon state.
 
 use std::collections::{BTreeMap, HashMap};
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -11,6 +11,7 @@ use anyhow::{Context, Result, bail};
 use ipnet::Ipv4Net;
 use ownlab_api::Manifest;
 use ownlab_api::api::Origin;
+use ownlab_api::error::ValidationError;
 use ownlab_api::name::Name;
 use ownlab_api::resource::{NetworkSpec, WorkloadKind, WorkloadSpec};
 use ownlab_api::status::{InstanceAddress, InstanceState, InstanceStatus};
@@ -113,6 +114,8 @@ pub struct Runtime {
     pub next_cid: u32,
     /// Round-robin counters for published ports.
     pub rr: HashMap<(std::net::IpAddr, u16), usize>,
+    /// Published ports the supervisor couldn't bind, with the reason.
+    pub publish_errors: HashMap<(std::net::IpAddr, u16), String>,
 }
 
 /// Published host ports: (bind address, port) to target.
@@ -432,7 +435,7 @@ impl Daemon {
         let mut new = old.clone();
         let out = f(&mut new)?;
         self.normalize(project, &mut new)?;
-        check_project(project, &new)?;
+        self.check_change(project, &old, &new)?;
         self.store.save_project(project, &old, &new)?;
         drop(guard);
         for e in crate::events::changes(project, &old, &new) {
@@ -525,12 +528,127 @@ impl Daemon {
     }
 }
 
-/// Validate a project's resources as a whole (references, ports, ...).
-pub fn check_project(project: &Name, p: &Project) -> Result<()> {
-    let m: Manifest = p.to_manifest(project);
-    if let Err(errs) = m.validate() {
-        bail!(ownlab_api::Error::Invalid(errs));
+impl Daemon {
+    /// Workloads that publish host port `port` on `bind`.
+    pub fn workloads_publishing(&self, bind: IpAddr, port: u16) -> Vec<(Name, Name)> {
+        let mut out = Vec::new();
+        for project in self.store.projects().unwrap_or_default() {
+            let Ok(p) = self.store.load_project(&project) else {
+                continue;
+            };
+            for w in p.workloads.values() {
+                if w.spec.ports.iter().any(|m| {
+                    m.host == port && m.bind.unwrap_or_else(|| self.cfg.default_bind()) == bind
+                }) {
+                    out.push((project.clone(), w.spec.name.clone()));
+                }
+            }
+        }
+        out
     }
+
+    /// Why `spec`'s published ports aren't, if the supervisor couldn't bind
+    /// them.
+    pub fn port_warnings(&self, spec: &WorkloadSpec) -> Vec<String> {
+        let rt = self.rt();
+        spec.ports
+            .iter()
+            .filter_map(|m| {
+                let bind = m.bind.unwrap_or_else(|| self.cfg.default_bind());
+                rt.publish_errors.get(&(bind, m.host)).map(|e| {
+                    format!(
+                        "host port {} is not published: {e}",
+                        SocketAddr::new(bind, m.host)
+                    )
+                })
+            })
+            .collect()
+    }
+
+    /// Problems with `p`'s published ports on this host: privileged, the
+    /// S3 endpoint's, or another project's.
+    fn port_problems(&self, project: &Name, p: &Project) -> Result<Vec<ValidationError>> {
+        let overlap = |a: IpAddr, b: IpAddr| a == b || a.is_unspecified() || b.is_unspecified();
+        let default_bind = self.cfg.default_bind();
+        let mut others = Vec::new();
+        for other in self.store.projects()? {
+            if other == *project {
+                continue;
+            }
+            for w in self.store.load_project(&other)?.workloads.into_values() {
+                for port in &w.spec.ports {
+                    others.push((
+                        port.bind.unwrap_or(default_bind),
+                        port.host,
+                        format!("{other}/{}", w.spec.name),
+                    ));
+                }
+            }
+        }
+        let mut problems = Vec::new();
+        for w in p.workloads.values() {
+            for (i, port) in w.spec.ports.iter().enumerate() {
+                let bind = port.bind.unwrap_or(default_bind);
+                let mut problem = |msg: String| {
+                    problems.push(ValidationError::new(
+                        format!("workload[{}].ports[{i}]", w.spec.name),
+                        format!("host port {}: {msg}", port.host),
+                    ));
+                };
+                if port.host < self.cfg.unprivileged_port_start {
+                    problem(format!(
+                        "is privileged (below {}) and the daemon runs without root; use a \
+                         higher port, or lower net.ipv4.ip_unprivileged_port_start",
+                        self.cfg.unprivileged_port_start
+                    ));
+                }
+                let s3 = self.cfg.s3_port();
+                if s3 != 0 && port.host == s3 && overlap(bind, default_bind) {
+                    problem(format!(
+                        "is the daemon's S3 endpoint (`s3_port` in {}); use another port",
+                        self.cfg.config_file.display()
+                    ));
+                }
+                if let Some((_, _, owner)) = others
+                    .iter()
+                    .find(|(b, h, _)| *h == port.host && overlap(*b, bind))
+                {
+                    problem(format!("is already published by workload `{owner}`"));
+                }
+            }
+        }
+        Ok(problems)
+    }
+
+    /// Everything wrong with a project's state.
+    fn problems(&self, project: &Name, p: &Project) -> Result<Vec<ValidationError>> {
+        let mut problems = project_problems(project, p);
+        problems.extend(self.port_problems(project, p)?);
+        Ok(problems)
+    }
+
+    /// Refuse a change from `old` to `new` that introduces problems. Ones
+    /// `old` already had (e.g. from before a check existed) don't block
+    /// it, so the change that fixes them can be made.
+    pub fn check_change(&self, project: &Name, old: &Project, new: &Project) -> Result<()> {
+        let before = self.problems(project, old)?;
+        let fresh: Vec<ValidationError> = self
+            .problems(project, new)?
+            .into_iter()
+            .filter(|e| !before.contains(e))
+            .collect();
+        if !fresh.is_empty() {
+            bail!(ownlab_api::Error::Invalid(fresh));
+        }
+        Ok(())
+    }
+}
+
+/// Problems with a project's resources as a whole (references, ports,
+/// names, schedules, ...).
+pub fn project_problems(project: &Name, p: &Project) -> Vec<ValidationError> {
+    let m: Manifest = p.to_manifest(project);
+    let mut problems = m.validate().err().unwrap_or_default();
     for w in p.workloads.values() {
         // The host end of a forwarded socket lives under the runtime dir,
         // which with long names can exceed the Unix socket path limit.
@@ -542,20 +660,26 @@ pub fn check_project(project: &Name, p: &Project) -> Result<()> {
             );
             let len = host.as_os_str().len();
             if len > ownlab_api::manifest::MAX_SOCKET_PATH {
-                bail!(
-                    "workload `{}`: socket `{}` would be forwarded to {} ({len} bytes), \
-                     longer than the Unix socket limit of {} bytes; use shorter names",
-                    w.spec.name,
-                    s.name,
-                    host.display(),
-                    ownlab_api::manifest::MAX_SOCKET_PATH,
-                );
+                problems.push(ValidationError::new(
+                    format!("workload[{}].sockets", w.spec.name),
+                    format!(
+                        "`{}` would be forwarded to {} ({len} bytes), longer than the Unix \
+                         socket limit of {} bytes; use shorter names",
+                        s.name,
+                        host.display(),
+                        ownlab_api::manifest::MAX_SOCKET_PATH,
+                    ),
+                ));
             }
         }
-        if let Some(schedule) = &w.spec.schedule {
-            ownlab_sched::validate(schedule, w.spec.timezone.as_deref())
-                .with_context(|| format!("workload `{}`: schedule", w.spec.name))?;
+        if let Some(schedule) = &w.spec.schedule
+            && let Err(e) = ownlab_sched::validate(schedule, w.spec.timezone.as_deref())
+        {
+            problems.push(ValidationError::new(
+                format!("workload[{}].schedule", w.spec.name),
+                format!("{e:#}"),
+            ));
         }
     }
-    Ok(())
+    problems
 }

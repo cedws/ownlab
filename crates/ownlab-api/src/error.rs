@@ -8,7 +8,7 @@ pub enum Error {
     #[error("failed to parse manifest: {0}")]
     Toml(toml::de::Error),
 
-    #[error("manifest is invalid:\n{}", format_all(.0))]
+    #[error("invalid configuration:\n{}", format_all(.0))]
     Invalid(Vec<ValidationError>),
 }
 

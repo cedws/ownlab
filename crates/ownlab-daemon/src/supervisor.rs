@@ -26,6 +26,10 @@ pub fn run(cfg: &Config) -> Result<()> {
     if std::os::unix::net::UnixStream::connect(&cfg.socket).is_ok() {
         bail!("a daemon is already listening on {}", cfg.socket.display());
     }
+    // Held until the process exits: two daemons sharing a runtime
+    // directory would replace each other's initramfs and sockets.
+    let _lock = cfg.lock_runtime_dir()?;
+    cfg.check_guest_artifacts()?;
     std::fs::write(
         cfg.resolv_conf(),
         format!("nameserver {}\n", ownlab_net::UPSTREAM_DNS_IP),
@@ -148,10 +152,12 @@ async fn shutdown(child: &mut tokio::process::Child) -> Result<()> {
 }
 
 /// The inner daemon sends the full set of published ports, one JSON
-/// line per change. Keep listeners in sync with it.
+/// line per change. Keep listeners in sync with it, and answer each line
+/// with the ports that couldn't be bound (`[[addr, port, error], ...]`).
 async fn serve_control(stream: UnixStream, ingress: std::path::PathBuf) {
     let mut listeners: HashMap<(IpAddr, u16), tokio::task::JoinHandle<()>> = HashMap::new();
-    let mut lines = BufReader::new(stream).lines();
+    let (reader, mut writer) = stream.into_split();
+    let mut lines = BufReader::new(reader).lines();
     while let Ok(Some(line)) = lines.next_line().await {
         let Ok(wanted) = serde_json::from_str::<Vec<(IpAddr, u16)>>(&line) else {
             continue;
@@ -164,6 +170,7 @@ async fn serve_control(stream: UnixStream, ingress: std::path::PathBuf) {
             }
             keep
         });
+        let mut failed = Vec::new();
         for key in wanted {
             if listeners.contains_key(&key) {
                 continue;
@@ -174,8 +181,19 @@ async fn serve_control(stream: UnixStream, ingress: std::path::PathBuf) {
                     tracing::info!("published {addr}");
                     listeners.insert(key, tokio::spawn(accept_loop(l, key, ingress.clone())));
                 }
-                Err(e) => tracing::error!("cannot publish {addr}: {e}"),
+                Err(e) => {
+                    tracing::error!("cannot publish {addr}: {e}");
+                    failed.push((key.0, key.1, e.to_string()));
+                }
             }
+        }
+        let reply = serde_json::to_string(&failed).unwrap_or_default();
+        if writer
+            .write_all(format!("{reply}\n").as_bytes())
+            .await
+            .is_err()
+        {
+            break;
         }
     }
     for (_, t) in listeners {

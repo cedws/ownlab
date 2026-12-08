@@ -181,7 +181,11 @@ async fn dispatch(cli: Cli) -> Result<u8> {
         Command::Tailscale => observe::tailscale(&ctx).await?,
         Command::Run(args) => return run_container(&ctx, args).await,
         Command::Ls => ls(&ctx).await?,
-        Command::Logs { name: n, follow } => logs(&ctx, &n, follow).await?,
+        Command::Logs {
+            name: n,
+            follow,
+            previous,
+        } => logs(&ctx, &n, follow, previous).await?,
         Command::Exec { name: n, command } => return exec(&ctx, &n, command).await,
         Command::Console { name: n } => console(&ctx, &n).await?,
         Command::Socket { workload, name: n } => {
@@ -204,16 +208,17 @@ async fn dispatch(cli: Cli) -> Result<u8> {
                 .await?;
             println!("stopping {n}");
         }
-        Command::Rm { name: n, force } => {
-            let path = ctx.p(&format!("/workloads/{}", name(&n)?));
-            if !force {
-                let w: WorkloadView = ctx.client.get(&path).await?;
-                if w.instances.iter().any(|i| is_live(i.state)) {
-                    bail!("`{n}` is running; stop it first or use --force");
+        Command::Rm { names, force } => {
+            let mut failed = 0;
+            for n in &names {
+                if let Err(e) = rm(&ctx, n, force).await {
+                    eprintln!("error: {e:#}");
+                    failed += 1;
                 }
             }
-            ctx.client.delete(&path).await?;
-            println!("deleted {n}");
+            if failed > 0 {
+                return Ok(1);
+            }
         }
         Command::Vm(VmCommand::Create {
             name: n,
@@ -278,10 +283,13 @@ async fn dispatch(cli: Cli) -> Result<u8> {
         Command::Bucket(cmd) => bucket(&ctx, cmd).await?,
         Command::Secret(cmd) => secret(&ctx, cmd).await?,
         Command::Job(cmd) => job(&ctx, cmd).await?,
-        Command::Diff { file } => {
-            let resp = apply(&ctx, &file, false, true).await?;
+        Command::Diff { file, prune } => {
+            let resp = apply(&ctx, &file, prune, true).await?;
             if !ctx.json(&resp)? {
                 print_plan(&resp);
+                if !prune {
+                    prune_note(&ctx, &file).await;
+                }
             }
             // Like diff(1): exit 1 when there are changes.
             return Ok(u8::from(!resp.changes.is_empty()));
@@ -290,9 +298,15 @@ async fn dispatch(cli: Cli) -> Result<u8> {
             let plan = apply(&ctx, &file, prune, true).await?;
             if plan.changes.is_empty() {
                 println!("no changes");
+                if !prune {
+                    prune_note(&ctx, &file).await;
+                }
                 return Ok(0);
             }
             print_plan(&plan);
+            if !prune {
+                prune_note(&ctx, &file).await;
+            }
             if !yes {
                 if !std::io::stdin().is_terminal() {
                     bail!("refusing to apply without confirmation; pass --yes");
@@ -424,7 +438,7 @@ async fn run_container(ctx: &Ctx, args: RunArgs) -> Result<u8> {
 
     let path = ctx.p(&format!("/workloads/{}", w.spec.name));
     tokio::select! {
-        r = logs(ctx, w.spec.name.as_str(), true) => r?,
+        r = logs(ctx, w.spec.name.as_str(), true, false) => r?,
         _ = tokio::signal::ctrl_c() => {
             eprintln!("\ndetached; `{}` keeps running (stop it with `ownlab stop {}`)", w.spec.name, w.spec.name);
             return Ok(130);
@@ -433,7 +447,8 @@ async fn run_container(ctx: &Ctx, args: RunArgs) -> Result<u8> {
     let view: WorkloadView = ctx.client.get(&path).await?;
     let inst = view.instances.first();
     let code = inst.and_then(|i| i.exit_code);
-    if code.is_none() {
+    // A failed instance has already said why in its output.
+    if code.is_none() && inst.is_none_or(|i| i.state != InstanceState::Failed) {
         eprintln!("ownlab: {} did not report an exit code", w.spec.name);
     }
     if args.rm {
@@ -543,6 +558,24 @@ async fn ls(ctx: &Ctx) -> Result<()> {
         }
     }
     table(&rows);
+    for w in &ws {
+        for warning in &w.warnings {
+            eprintln!("warning: {}: {warning}", w.spec.name);
+        }
+    }
+    Ok(())
+}
+
+async fn rm(ctx: &Ctx, n: &str, force: bool) -> Result<()> {
+    let path = ctx.p(&format!("/workloads/{}", name(n)?));
+    if !force {
+        let w: WorkloadView = ctx.client.get(&path).await?;
+        if w.instances.iter().any(|i| is_live(i.state)) {
+            bail!("`{n}` is running; stop it first or use --force");
+        }
+    }
+    ctx.client.delete(&path).await?;
+    println!("deleted {n}");
     Ok(())
 }
 
@@ -567,8 +600,11 @@ fn table(rows: &[Vec<String>]) {
     }
 }
 
-async fn logs(ctx: &Ctx, n: &str, follow: bool) -> Result<()> {
-    let path = ctx.p(&format!("/workloads/{}/logs?follow={follow}", name(n)?));
+async fn logs(ctx: &Ctx, n: &str, follow: bool, previous: bool) -> Result<()> {
+    let path = ctx.p(&format!(
+        "/workloads/{}/logs?follow={follow}&previous={previous}",
+        name(n)?
+    ));
     let mut body = ctx.client.stream(&path).await?;
     let mut out = std::io::stdout();
     while let Some(frame) = body.frame().await {
@@ -958,6 +994,26 @@ async fn apply(
         dry_run,
     };
     ctx.client.post("/v1/apply", &req).await
+}
+
+/// Mention resources that only `--prune` would delete, so a plan without
+/// it doesn't look like the project matches the manifest.
+async fn prune_note(ctx: &Ctx, file: &std::path::Path) {
+    let Ok(plan) = apply(ctx, file, true, true).await else {
+        return;
+    };
+    let extra: Vec<String> = plan
+        .changes
+        .iter()
+        .filter(|c| c.action == ChangeAction::Delete)
+        .map(|c| format!("{} {}", c.kind, c.name))
+        .collect();
+    if !extra.is_empty() {
+        eprintln!(
+            "note: not in the manifest, so kept (pass --prune to delete): {}",
+            extra.join(", ")
+        );
+    }
 }
 
 fn print_plan(resp: &ApplyResponse) {

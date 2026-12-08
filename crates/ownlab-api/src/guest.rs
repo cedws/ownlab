@@ -16,6 +16,9 @@ pub const CONFIG_DISK_SERIAL: &str = "ownlab-config";
 pub const AGENT_PORT: u32 = 1024;
 /// Line the init prints on the serial console when the workload exits.
 pub const EXIT_MARKER: &str = "OWNLAB_EXIT_CODE=";
+/// Exit code the guest init reports when it fails itself (rather than the
+/// workload), after logging `fatal: <reason>` on the serial console.
+pub const INIT_FAILED: i32 = 125;
 
 /// Everything the guest init needs to start a container.
 #[derive(Debug, Clone, Serialize, Deserialize)]

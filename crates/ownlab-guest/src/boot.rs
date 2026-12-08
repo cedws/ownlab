@@ -175,7 +175,16 @@ fn assemble_root(disks: &HashMap<String, PathBuf>) -> Result<()> {
     let root_dev = disks[ROOT_DISK_SERIAL].to_string_lossy().into_owned();
     let scratch_dev = disks[SCRATCH_DISK_SERIAL].to_string_lossy().into_owned();
 
-    mount_fs(&root_dev, "/mnt/lower", "erofs", MountFlags::RDONLY, "")?;
+    mount_fs(&root_dev, "/mnt/lower", "erofs", MountFlags::RDONLY, "").map_err(|e| {
+        if e.root_cause().downcast_ref::<rustix::io::Errno>() == Some(&rustix::io::Errno::NODEV) {
+            e.context(
+                "the guest kernel has no erofs support; build it in, or set `kernel_modules` \
+                 in the daemon's config.toml to the kernel's /lib/modules/<version>",
+            )
+        } else {
+            e
+        }
+    })?;
     mount_fs(
         &scratch_dev,
         "/mnt/scratch",

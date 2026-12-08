@@ -53,6 +53,10 @@ pub struct WorkloadView {
     /// Next scheduled run, for jobs.
     #[serde(default, with = "time::serde::rfc3339::option")]
     pub next_run: Option<OffsetDateTime>,
+    /// Problems that don't stop the workload, e.g. a published port the
+    /// host couldn't bind.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 /// Incremental changes to a workload, used by imperative commands such as
@@ -92,6 +96,10 @@ pub struct LogParams {
     /// Show the serial console (kernel + init) instead of application output.
     #[serde(default)]
     pub serial: bool,
+    /// The instance before the newest one (e.g. one that crashed and was
+    /// replaced).
+    #[serde(default)]
+    pub previous: bool,
 }
 
 // ---------------------------------------------------------------------------

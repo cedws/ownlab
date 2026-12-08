@@ -665,6 +665,9 @@ pub async fn vsock_connect(socket: &Path, port: u32) -> Result<UnixStream> {
     let mut reader = BufReader::with_capacity(1, &mut stream);
     let mut line = String::new();
     reader.read_line(&mut line).await?;
+    if line.trim().is_empty() {
+        bail!("nothing in the guest is listening on vsock port {port} (yet)");
+    }
     if !line.starts_with("OK ") {
         bail!("vsock connect to port {port} failed: {}", line.trim());
     }

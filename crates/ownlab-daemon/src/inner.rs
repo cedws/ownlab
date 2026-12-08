@@ -245,10 +245,12 @@ async fn build_initrd(cfg: &Config) -> Option<std::path::PathBuf> {
 async fn publisher(d: Arc<Daemon>) {
     let mut rx = d.publish.subscribe();
     loop {
-        let Ok(mut stream) = UnixStream::connect(d.cfg.host_socket()).await else {
+        let Ok(stream) = UnixStream::connect(d.cfg.host_socket()).await else {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             continue;
         };
+        let (reader, mut stream) = stream.into_split();
+        let failures = tokio::spawn(publish_failures(d.clone(), reader));
         loop {
             let keys: Vec<(IpAddr, u16)> = rx.borrow_and_update().keys().copied().collect();
             let line = serde_json::to_string(&keys).unwrap_or_default();
@@ -259,8 +261,55 @@ async fn publisher(d: Arc<Daemon>) {
             {
                 break;
             }
-            if rx.changed().await.is_err() {
-                return;
+            // Ports that couldn't be bound are retried now and then (their
+            // holder may have gone away).
+            let retry = !d.rt().publish_errors.is_empty();
+            tokio::select! {
+                r = rx.changed() => if r.is_err() {
+                    failures.abort();
+                    return;
+                },
+                () = tokio::time::sleep(std::time::Duration::from_secs(30)), if retry => {}
+            }
+        }
+        failures.abort();
+    }
+}
+
+/// The supervisor answers every publish map with the ports it couldn't
+/// bind: remember them (`ownlab ls` shows them) and report new ones.
+async fn publish_failures(d: Arc<Daemon>, reader: tokio::net::unix::OwnedReadHalf) {
+    use tokio::io::AsyncBufReadExt as _;
+    let mut lines = tokio::io::BufReader::new(reader).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        let Ok(failed) = serde_json::from_str::<Vec<(IpAddr, u16, String)>>(&line) else {
+            continue;
+        };
+        let failed: std::collections::HashMap<_, _> = failed
+            .into_iter()
+            .map(|(ip, port, e)| ((ip, port), e))
+            .collect();
+        let new: Vec<_> = {
+            let mut rt = d.rt();
+            let new = failed
+                .iter()
+                .filter(|(k, e)| rt.publish_errors.get(*k) != Some(*e))
+                .map(|(k, e)| (*k, e.clone()))
+                .collect();
+            rt.publish_errors = failed;
+            new
+        };
+        for ((bind, port), error) in new {
+            tracing::warn!("cannot publish {}: {error}", SocketAddr::new(bind, port));
+            for (project, workload) in d.workloads_publishing(bind, port) {
+                d.events.emit(crate::events::event(
+                    &project,
+                    "workload",
+                    workload.as_str(),
+                    None,
+                    "port-failed",
+                    Some(format!("host port {port} is not published: {error}")),
+                ));
             }
         }
     }

@@ -113,6 +113,24 @@ pub async fn run(d: Arc<Daemon>, project: Name, name: String, record: WorkloadRe
     let _ = tokio::fs::remove_file(d.cfg.scratch_dir().join(format!("{}.ext4", plan.name))).await;
 
     let (exit_code, error) = match result {
+        // The guest init itself failed; its reason is on the serial console.
+        Ok(Some(code))
+            if code == guest::INIT_FAILED && plan.spec.kind == WorkloadKind::Container =>
+        {
+            match guest_fatal(&plan.log_dir.join("serial.log")).await {
+                Some(reason) => {
+                    let e = anyhow::anyhow!("guest init failed: {reason}");
+                    tracing::warn!(instance = %plan.name, "instance failed: {e:#}");
+                    append_log(
+                        &plan.log_dir.join("console.log"),
+                        &format!("ownlab: error: {e:#}\n"),
+                    )
+                    .await;
+                    (Some(code), Some(e))
+                }
+                None => (Some(code), None),
+            }
+        }
         Ok(code) => (code, None),
         Err(e) => {
             tracing::warn!(instance = %plan.name, "instance failed: {e:#}");
@@ -530,15 +548,29 @@ async fn graceful_stop(
     child.wait().await.ok()
 }
 
-/// The last `OWNLAB_EXIT_CODE=<n>` printed by the guest init.
-async fn exit_code_from_serial(path: &Path) -> Option<i32> {
+/// Why the guest init gave up: its last `fatal:` line.
+async fn guest_fatal(path: &Path) -> Option<String> {
+    let text = read_tail(path).await?;
+    let marker = "ownlab-init: fatal: ";
+    let pos = text.rfind(marker)?;
+    let reason = text[pos + marker.len()..].lines().next()?.trim();
+    (!reason.is_empty()).then(|| reason.to_owned())
+}
+
+/// The last 64 KiB of a log file.
+async fn read_tail(path: &Path) -> Option<String> {
     let mut f = tokio::fs::File::open(path).await.ok()?;
     let len = f.metadata().await.ok()?.len();
     let start = len.saturating_sub(64 * 1024);
     let _ = tokio::io::AsyncSeekExt::seek(&mut f, std::io::SeekFrom::Start(start)).await;
     let mut buf = Vec::new();
     f.read_to_end(&mut buf).await.ok()?;
-    let text = String::from_utf8_lossy(&buf);
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// The last `OWNLAB_EXIT_CODE=<n>` printed by the guest init.
+async fn exit_code_from_serial(path: &Path) -> Option<i32> {
+    let text = read_tail(path).await?;
     let pos = text.rfind(guest::EXIT_MARKER)?;
     text[pos + guest::EXIT_MARKER.len()..]
         .chars()

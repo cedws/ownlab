@@ -14,7 +14,7 @@ use anyhow::{Context, Result};
 use ipnet::Ipv4Net;
 use tokio::io::AsyncWriteExt;
 
-use crate::{METADATA_IP, S3_IP, TAILNET_IF, TAP_PREFIX, UPLINK};
+use crate::{METADATA_IP, NON_PUBLIC, S3_IP, TAILNET_IF, TAP_PREFIX, UPLINK};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Proto {
@@ -46,9 +46,11 @@ pub struct Policy {
     pub allow: Vec<(Ipv4Addr, Ipv4Addr, Proto, u16)>,
     /// Networks with `policy = "open"`.
     pub open_networks: Vec<Ipv4Net>,
-    /// Egress to address ranges: (src, dst range, proto, port).
+    /// Egress to address ranges: (src, dst range, proto, port). Callers
+    /// pass ranges through [`crate::public_part`].
     pub egress: Vec<(Ipv4Addr, Ipv4Net, Proto, u16)>,
-    /// Egress to any destination: (src, proto, port).
+    /// Egress to any public destination (never [`NON_PUBLIC`] ranges):
+    /// (src, proto, port).
     pub egress_any: Vec<(Ipv4Addr, Proto, u16)>,
     /// Instances allowed to reach the S3 endpoint.
     pub s3_clients: Vec<Ipv4Addr>,
@@ -205,9 +207,24 @@ impl Policy {
             s,
             "    iifname {taps} oifname \"{UPLINK}\" ip saddr . ip daddr . meta l4proto . th dport @egress_dns4 accept"
         );
+        let non_public = NON_PUBLIC
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
         let _ = writeln!(
             s,
-            "    iifname {taps} oifname \"{UPLINK}\" ip saddr . meta l4proto . th dport @egress_any4 accept"
+            "    iifname {taps} oifname \"{UPLINK}\" ip daddr != {{ {non_public} }} ip saddr . meta l4proto . th dport @egress_any4 accept"
+        );
+        // Refuse what instances may not send rather than dropping it, so
+        // clients fail at once ("connection refused") instead of timing out.
+        let _ = writeln!(
+            s,
+            "    iifname {taps} meta l4proto tcp counter reject with tcp reset"
+        );
+        let _ = writeln!(
+            s,
+            "    iifname {taps} counter reject with icmpx admin-prohibited"
         );
         let _ = writeln!(s, "    counter drop");
         let _ = writeln!(s, "  }}");
@@ -321,6 +338,12 @@ mod tests {
         assert!(r.contains("type filter hook forward priority filter; policy drop;"));
         assert!(r.contains("iifname \"ti*\" oifname \"ownlab0\" ip saddr . ip daddr . meta l4proto . th dport @egress4 accept"));
         assert!(!r.contains("masquerade"));
+        // "Anywhere" never includes the host's LAN or tailnet.
+        assert!(r.contains("ip daddr != { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10,"));
+        assert!(r.contains("192.168.0.0/16"));
+        // Denied instance traffic is refused, after every accept rule.
+        let fwd = &r[r.find("chain forward").unwrap()..];
+        assert!(fwd.find("reject with tcp reset").unwrap() > fwd.find("@egress_any4").unwrap());
         assert!(r.contains("set tailnet4 { type ipv4_addr . inet_proto . inet_service; elements = { 10.80.0.2 . tcp . 80 }; }"));
         assert!(r.contains("iifname \"tailscale0\" oifname \"ti*\" ip daddr . meta l4proto . th dport @tailnet4 accept"));
         // The tailnet only reaches the daemon's DNS server.

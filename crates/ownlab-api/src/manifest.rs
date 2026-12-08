@@ -13,12 +13,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ValidationError};
 use crate::name::Name;
+use crate::net::{EgressTarget, Protocol};
 use crate::resource::{
     BucketSpec, ConcurrencyPolicy, NetworkSpec, SecretSpec, VolumeSpec, WorkloadKind, WorkloadSpec,
 };
 
 /// Smallest amount of memory a workload may request.
 pub const MIN_MEMORY: ByteSize = ByteSize::mib(64);
+/// Smallest accepted volume (it gets an ext4 filesystem).
+pub const MIN_VOLUME: ByteSize = ByteSize::mib(16);
 /// Largest accepted `user_data`, in bytes.
 pub const MAX_USER_DATA: usize = 64 * 1024;
 /// Longest path a Unix socket can be bound or connected to (`sun_path`
@@ -111,10 +114,19 @@ impl Manifest {
             self.workloads.iter().map(|w| &w.name),
         );
 
+        for v in &self.volumes {
+            if v.size < MIN_VOLUME {
+                errs.push(ValidationError::new(
+                    format!("volume[{}].size", v.name),
+                    format!("must be at least {MIN_VOLUME}"),
+                ));
+            }
+        }
+
         let workloads: BTreeMap<&Name, &WorkloadSpec> =
             self.workloads.iter().map(|w| (&w.name, w)).collect();
         let mut volume_users: BTreeMap<&Name, &Name> = BTreeMap::new();
-        let mut host_ports = BTreeSet::new();
+        let mut host_ports = BTreeMap::new();
 
         for w in &self.workloads {
             let at = |field: &str| format!("workload[{}].{field}", w.name);
@@ -161,11 +173,16 @@ impl Manifest {
                 }
             }
             for (i, p) in w.ports.iter().enumerate() {
-                if !host_ports.insert((p.host, p.protocol)) {
-                    err(
-                        &format!("ports[{i}]"),
-                        format!("host port {}/{} is already published", p.host, p.protocol),
-                    );
+                if let Some(other) = host_ports.insert((p.host, p.protocol), &w.name) {
+                    let msg = if other == &w.name {
+                        format!("host port {}/{} is listed twice", p.host, p.protocol)
+                    } else {
+                        format!(
+                            "host port {}/{} is published by both `{other}` and `{}`",
+                            p.host, p.protocol, w.name
+                        )
+                    };
+                    err(&format!("ports[{i}]"), msg);
                 }
             }
             for (i, rule) in w.allow.iter().enumerate() {
@@ -205,6 +222,23 @@ fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
             "replicas",
             "must be at least 1 (delete the workload to stop it)".into(),
         );
+    }
+
+    for (i, p) in w.ports.iter().enumerate() {
+        if p.protocol != Protocol::Tcp {
+            err(
+                &format!("ports[{i}]"),
+                format!("{}: only TCP ports can be published", p.host),
+            );
+        }
+    }
+    for (i, rule) in w.egress.iter().enumerate() {
+        if matches!(rule.target, EgressTarget::Cidr(ipnet::IpNet::V6(_))) {
+            err(
+                &format!("egress[{i}]"),
+                format!("`{rule}`: instances only have IPv4 addresses, so IPv6 rules never match"),
+            );
+        }
     }
 
     let mut socket_names = std::collections::BTreeSet::new();
@@ -356,7 +390,6 @@ fn unique<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::net::EgressTarget;
     use crate::resource::{Access, EnvValue, Limits};
 
     const EXAMPLE: &str = include_str!("../../../examples/ownlab.toml");

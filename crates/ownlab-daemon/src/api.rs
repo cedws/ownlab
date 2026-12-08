@@ -255,6 +255,7 @@ fn view(d: &Daemon, project: &Name, rec: &WorkloadRecord) -> WorkloadView {
         } else {
             None
         },
+        warnings: d.port_warnings(&rec.spec),
     }
 }
 
@@ -551,6 +552,24 @@ async fn patch_workload(
 // Logs, exec, console
 // ---------------------------------------------------------------------------
 
+/// The most recent instance whose logs are kept, other than `current`.
+fn previous_instance(workload_logs: &std::path::Path, current: Option<&str>) -> Option<String> {
+    std::fs::read_dir(workload_logs)
+        .ok()?
+        .flatten()
+        .filter(|e| e.file_name().to_str() != current)
+        .filter_map(|e| {
+            let modified = std::fs::metadata(e.path().join("console.log"))
+                .or_else(|_| e.metadata())
+                .ok()?
+                .modified()
+                .ok()?;
+            Some((modified, e.file_name().into_string().ok()?))
+        })
+        .max()
+        .map(|(_, name)| name)
+}
+
 /// Pick the instance a command refers to: the named one, or the newest
 /// (preferring live instances).
 fn pick_instance(
@@ -577,6 +596,32 @@ async fn logs(
 ) -> R<Response> {
     let (project, wname) = (name(&project)?, name(&wname)?);
     load_workload(&d, &project, &wname)?;
+
+    let workload_logs = d
+        .cfg
+        .data_dir
+        .join("logs")
+        .join(project.as_str())
+        .join(wname.as_str());
+    if q.previous {
+        let current = pick_instance(&d, &project, &wname, None).map(|(n, _)| n);
+        let Some(instance) = previous_instance(&workload_logs, current.as_deref()) else {
+            return Err(ApiError::not_found(format!(
+                "logs of an earlier instance of `{wname}`"
+            )));
+        };
+        let file = workload_logs.join(&instance).join(if q.serial {
+            "serial.log"
+        } else {
+            "console.log"
+        });
+        let body = tokio::fs::read(&file).await.unwrap_or_default();
+        return Ok((
+            [("x-ownlab-instance", HeaderSafe(&instance).to_string())],
+            body,
+        )
+            .into_response());
+    }
 
     // With --follow, wait for the first instance to appear.
     let mut picked = pick_instance(&d, &project, &wname, q.instance.as_deref());
@@ -721,9 +766,27 @@ async fn exec(
         )));
     }
     let socket = d.cfg.instance_dir(&instance).join("vsock.sock");
-    let mut agent = ownlab_vmm::vsock_connect(&socket, ownlab_api::guest::AGENT_PORT)
-        .await
-        .map_err(|e| ApiError::conflict(format!("cannot reach the guest agent: {e:#}")))?;
+    // Right after boot the instance is running before its agent listens:
+    // wait for it a little.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    let mut agent = loop {
+        match ownlab_vmm::vsock_connect(&socket, ownlab_api::guest::AGENT_PORT).await {
+            Ok(agent) => break agent,
+            Err(_)
+                if tokio::time::Instant::now() < deadline
+                    && d.rt().instances.get(&instance).is_some_and(|i| {
+                        i.status.state == ownlab_api::status::InstanceState::Running
+                    }) =>
+            {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            Err(e) => {
+                return Err(ApiError::conflict(format!(
+                    "cannot reach the guest agent of {instance}: {e:#}"
+                )));
+            }
+        }
+    };
     let mut env = Vec::new();
     if q.tty {
         env.push("TERM=xterm-256color".to_owned());

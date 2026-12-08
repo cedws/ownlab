@@ -33,8 +33,11 @@ impl Engine {
     fn env(self, socket: &Path) -> Vec<(&'static str, String)> {
         let url = format!("unix://{}", socket.display());
         match self {
-            // Also covers `docker compose` and `docker buildx`.
-            Self::Docker => vec![("DOCKER_HOST", url)],
+            // Also covers `docker compose` and `docker buildx`. Podman's
+            // `docker` emulation ignores DOCKER_HOST and would otherwise
+            // run containers on the host itself; CONTAINER_HOST keeps it
+            // pointed at the workload too.
+            Self::Docker => vec![("DOCKER_HOST", url.clone()), ("CONTAINER_HOST", url)],
             // CONTAINER_HOST makes podman a remote client. `podman compose`
             // runs docker-compose (or podman-compose), which read
             // DOCKER_HOST, so set that too.
@@ -69,8 +72,29 @@ fn socket(engine: Engine, project: &str, args: &EngineArgs) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// Is `docker` on PATH really Podman (a symlink to it, as podman-docker
+/// and NixOS install it)? It speaks Podman's API, not Docker's.
+fn docker_is_podman() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    let docker = std::env::split_paths(&path)
+        .map(|d| d.join("docker"))
+        .find(|p| p.is_file())?;
+    let target = std::fs::canonicalize(&docker).ok()?;
+    (target.file_name()? == "podman").then_some(docker)
+}
+
 /// Replace this process with the engine's CLI. Returns only on failure.
 pub fn exec(engine: Engine, project: &str, args: &EngineArgs) -> Result<u8> {
+    if engine == Engine::Docker
+        && let Some(docker) = docker_is_podman()
+    {
+        bail!(
+            "`docker` here ({}) is Podman's Docker emulation, which can't drive a Docker \
+             daemon; install the Docker CLI, or run Podman in the workload and use \
+             `ownlab podman`",
+            docker.display()
+        );
+    }
     let path = socket(engine, project, args)?;
     let err = std::process::Command::new(engine.name())
         .args(&args.args)
@@ -101,7 +125,10 @@ mod tests {
         );
         assert_eq!(
             Engine::Docker.env(Path::new("/x.sock")),
-            [("DOCKER_HOST", "unix:///x.sock".to_owned())]
+            [
+                ("DOCKER_HOST", "unix:///x.sock".to_owned()),
+                ("CONTAINER_HOST", "unix:///x.sock".to_owned())
+            ]
         );
     }
 

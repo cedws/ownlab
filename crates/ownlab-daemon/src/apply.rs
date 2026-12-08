@@ -192,10 +192,18 @@ pub async fn apply(d: &Daemon, mut req: ApplyRequest) -> Result<ApplyResponse> {
                 action: ChangeAction::Create,
                 details: vec![],
             }),
-            (None, None) => bail!(
-                "secret `{}` has no value (set it with `from_env`/`from_file`, or `ownlab secret set`)",
-                s.name
-            ),
+            (None, None) => match &s.from_env {
+                Some(var) => bail!(
+                    "secret `{}`: environment variable `{var}` is not set (it is read by \
+                     `ownlab apply`, and the daemon has no value yet)",
+                    s.name
+                ),
+                None => bail!(
+                    "secret `{}` has no value (set it with `from_env`/`from_file`, or \
+                     `ownlab secret set`)",
+                    s.name
+                ),
+            },
             (Some(o), Some(v)) if o.value != *v => changes.push(PlannedChange {
                 kind: ResourceKind::Secret,
                 name: s.name.clone(),
@@ -355,7 +363,7 @@ pub async fn apply(d: &Daemon, mut req: ApplyRequest) -> Result<ApplyResponse> {
         new.workloads.insert(w.name.clone(), rec);
     }
     d.normalize(&project, &mut new)?;
-    crate::daemon::check_project(&project, &new)?;
+    d.check_change(&project, &old, &new)?;
 
     // Side effects on storage before committing.
     for name in new.buckets.keys() {

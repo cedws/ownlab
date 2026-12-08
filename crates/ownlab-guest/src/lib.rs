@@ -61,8 +61,7 @@ pub fn run() -> ! {
         Ok(code) => code,
         Err(e) => {
             log!("fatal: {e:#}");
-            // 128 + SIGABRT-ish: distinguishes init failures from app exits.
-            125
+            ownlab_api::guest::INIT_FAILED
         }
     };
     shutdown(code)

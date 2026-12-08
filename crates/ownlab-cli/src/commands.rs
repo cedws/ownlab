@@ -22,6 +22,10 @@ pub enum Command {
         /// Keep streaming new output.
         #[arg(long, short)]
         follow: bool,
+        /// Show the output of the instance before the current one, e.g.
+        /// why a restarting workload crashed.
+        #[arg(long, conflicts_with = "follow")]
+        previous: bool,
     },
     /// Run a command inside a running instance.
     Exec {
@@ -76,7 +80,9 @@ pub enum Command {
     Stop { name: String },
     /// Delete a workload and its ephemeral storage.
     Rm {
-        name: String,
+        #[arg(required = true)]
+        names: Vec<String>,
+        /// Delete running workloads too.
         #[arg(long, short)]
         force: bool,
     },
@@ -108,6 +114,9 @@ pub enum Command {
     Diff {
         #[arg(long, short, default_value = "ownlab.toml")]
         file: PathBuf,
+        /// Also show deletions of resources the manifest doesn't mention.
+        #[arg(long)]
+        prune: bool,
     },
     /// Converge a project to the state described in a manifest.
     Apply {
@@ -201,7 +210,7 @@ pub struct InstanceArgs {
     /// Join a network (repeatable).
     #[arg(long = "network")]
     pub networks: Vec<String>,
-    /// Publish a port: `HOST:GUEST[/udp]` (repeatable).
+    /// Publish a TCP port: `[BIND:]HOST:GUEST` (repeatable).
     #[arg(long = "port")]
     pub ports: Vec<String>,
     /// Allow egress: `host:port`, `cidr:port` (repeatable).

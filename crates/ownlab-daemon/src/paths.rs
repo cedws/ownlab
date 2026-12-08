@@ -12,6 +12,7 @@
 //!   logs/<project>/<workload>/<instance>/{console,serial}.log
 //! $XDG_RUNTIME_DIR/ownlab/        (runtime_dir)
 //!   ownlab.sock                   API socket
+//!   daemon.lock                 held by the running daemon
 //!   host.sock, ingress.sock     supervisor <-> daemon (published ports)
 //!   initrd.cpio, resolv.conf
 //!   instances/<name>/           cloud-hypervisor sockets
@@ -114,6 +115,9 @@ pub struct Config {
     pub socket: PathBuf,
     pub settings: Settings,
     pub tools: Tools,
+    /// Lowest host port the supervisor may bind
+    /// (`net.ipv4.ip_unprivileged_port_start` of the host's namespace).
+    pub unprivileged_port_start: u16,
 }
 
 fn which(name: &str) -> Option<PathBuf> {
@@ -153,15 +157,25 @@ impl Config {
 
         let data_dir = data_dir.unwrap_or_else(|| xdg("XDG_DATA_HOME", &home.join(".local/share")));
         let runtime_dir = ownlab_client::default_runtime_dir();
+        let explicit_config = config_file.is_some();
         let config_file = config_file
             .unwrap_or_else(|| xdg("XDG_CONFIG_HOME", &home.join(".config")).join("config.toml"));
         let socket = socket.unwrap_or_else(|| runtime_dir.join("ownlab.sock"));
 
         let settings: Settings = match std::fs::read_to_string(&config_file) {
-            Ok(s) => {
-                toml::from_str(&s).with_context(|| format!("parsing {}", config_file.display()))?
+            Ok(s) => toml::from_str(&s).map_err(|e| {
+                let hint = if e.message().contains("unknown field `pasta`") {
+                    "\nownlab no longer uses pasta (it has a built-in egress relay); delete the \
+                     `pasta` line"
+                } else {
+                    ""
+                };
+                anyhow::anyhow!("parsing {}: {e}{hint}", config_file.display())
+            })?,
+            // Only the default location is optional.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !explicit_config => {
+                Settings::default()
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings::default(),
             Err(e) => return Err(e).with_context(|| format!("reading {}", config_file.display())),
         };
         let t = &settings.tools;
@@ -180,6 +194,13 @@ impl Config {
             tailscaled: tool(t.tailscaled.as_ref(), &["tailscaled"]),
         };
 
+        // Read before the daemon enters namespaces of its own.
+        let unprivileged_port_start =
+            std::fs::read_to_string("/proc/sys/net/ipv4/ip_unprivileged_port_start")
+                .ok()
+                .and_then(|s| s.trim().parse().ok())
+                .unwrap_or(1024);
+
         Ok(Self {
             data_dir,
             runtime_dir,
@@ -187,6 +208,7 @@ impl Config {
             socket,
             settings,
             tools,
+            unprivileged_port_start,
         })
     }
 
@@ -196,6 +218,56 @@ impl Config {
     pub fn ensure_private_dirs(&self) -> Result<()> {
         ensure_private_dir(&self.runtime_dir)?;
         ensure_private_dir(&self.data_dir)
+    }
+
+    /// Take the runtime directory for this daemon. The lock lasts as long
+    /// as the returned file is open.
+    pub fn lock_runtime_dir(&self) -> Result<std::fs::File> {
+        let path = self.runtime_dir.join("daemon.lock");
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .with_context(|| format!("opening {}", path.display()))?;
+        match rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive) {
+            Ok(()) => Ok(file),
+            Err(rustix::io::Errno::WOULDBLOCK) => bail!(
+                "another ownlab daemon is using {} (its API socket may be elsewhere); \
+                 stop it, or give this daemon its own XDG_RUNTIME_DIR",
+                self.runtime_dir.display()
+            ),
+            Err(e) => Err(e).with_context(|| format!("locking {}", path.display())),
+        }
+    }
+
+    /// Fail early on configured guest files that don't exist, rather than
+    /// when the first instance boots.
+    pub fn check_guest_artifacts(&self) -> Result<()> {
+        let s = &self.settings;
+        for (key, path, dir) in [
+            ("kernel", &s.kernel, false),
+            ("kernel_modules", &s.kernel_modules, true),
+            ("firmware", &s.firmware, false),
+        ] {
+            let Some(path) = path else { continue };
+            let ok = if dir { path.is_dir() } else { path.is_file() };
+            if !ok {
+                bail!(
+                    "`{key}` in {} is {}, which is not {}",
+                    self.config_file.display(),
+                    path.display(),
+                    if dir { "a directory" } else { "a file" }
+                );
+            }
+        }
+        if s.kernel.is_none() {
+            tracing::warn!(
+                "no guest kernel configured: containers can't start until `kernel` is set in {}",
+                self.config_file.display()
+            );
+        }
+        Ok(())
     }
 
     /// Every cloud-hypervisor process is sandboxed with Landlock, so it can

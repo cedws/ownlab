@@ -34,6 +34,8 @@ const SERVER2: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 6);
 const INTRUDER: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
 const LEARNED: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 9);
 const NAMESERVER: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 53);
+/// A server on the host's LAN (a private address).
+const LAN_SERVER: Ipv4Addr = Ipv4Addr::new(192, 168, 77, 5);
 const GATEWAY: Ipv4Addr = Ipv4Addr::new(10, 80, 0, 1);
 const INSTANCE: Ipv4Addr = Ipv4Addr::new(10, 80, 0, 2);
 
@@ -42,6 +44,7 @@ const ECHO: u16 = 8080; // allowed
 const CLOSED: u16 = 8081; // allowed, nothing listens
 const LEARNED_PORT: u16 = 8083; // allowed through the DNS-learned set
 const DENIED: u16 = 9090; // listening, not allowed
+const ANY_PORT: u16 = 8090; // allowed to any (public) destination
 const UDP_ECHO: u16 = 5353; // allowed
 const UDP_DENIED: u16 = 5399; // listening, not allowed
 // Allowed, and held in ownlab's namespace by an unconnected wildcard
@@ -200,6 +203,10 @@ async fn host() -> Result<()> {
         "route add local 203.0.113.0/24 dev lo src {HOST_IP}"
     ))
     .await?;
+    ip(&format!(
+        "route add local 192.168.77.0/24 dev lo src {HOST_IP}"
+    ))
+    .await?;
 
     let dir = std::env::temp_dir().join(format!("ownlab-egress-{}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
@@ -212,6 +219,9 @@ async fn host() -> Result<()> {
         SocketAddrV4::new(SERVER, DENIED),
         SocketAddrV4::new(LEARNED, LEARNED_PORT),
         SocketAddrV4::new(HOST_IP, ECHO),
+        SocketAddrV4::new(SERVER, ANY_PORT),
+        SocketAddrV4::new(LAN_SERVER, ANY_PORT),
+        SocketAddrV4::new(LAN_SERVER, ECHO),
     ] {
         tokio::spawn(tcp_echo(TcpListener::bind(addr).await?, ""));
     }
@@ -323,7 +333,10 @@ async fn ownlab() -> Result<()> {
                 (INSTANCE, any_server, Proto::Udp, UDP_HELD),
                 // Allowed by policy, refused by the uplink.
                 (INSTANCE, host_net, Proto::Tcp, ECHO),
+                // A private range named explicitly.
+                (INSTANCE, "192.168.77.0/24".parse()?, Proto::Tcp, ECHO),
             ],
+            egress_any: vec![(INSTANCE, Proto::Tcp, ANY_PORT)],
             ..Policy::default()
         })
         .await
@@ -487,8 +500,23 @@ async fn instance() -> Result<()> {
         })
         .await;
     checks
-        .run("TCP without an egress rule is dropped", async {
-            dropped_tcp(SocketAddrV4::new(SERVER, DENIED)).await
+        .run("TCP without an egress rule is refused", async {
+            denied_tcp(SocketAddrV4::new(SERVER, DENIED)).await
+        })
+        .await;
+    checks
+        .run("TCP to any destination reaches public servers", async {
+            echo_tcp(SocketAddrV4::new(SERVER, ANY_PORT), b"any").await
+        })
+        .await;
+    checks
+        .run("TCP to any destination excludes the host's LAN", async {
+            denied_tcp(SocketAddrV4::new(LAN_SERVER, ANY_PORT)).await
+        })
+        .await;
+    checks
+        .run("TCP to an explicitly allowed LAN range", async {
+            echo_tcp(SocketAddrV4::new(LAN_SERVER, ECHO), b"lan").await
         })
         .await;
     checks
@@ -668,10 +696,12 @@ async fn refused_tcp(dst: SocketAddrV4) -> Result<()> {
     }
 }
 
-/// No connection at all: the firewall drops the SYN.
-async fn dropped_tcp(dst: SocketAddrV4) -> Result<()> {
+/// No connection at all: the firewall answers the SYN with a reset (the
+/// server is listening, so a connection would mean the SYN got through).
+async fn denied_tcp(dst: SocketAddrV4) -> Result<()> {
     match tokio::time::timeout(Duration::from_secs(2), TcpStream::connect(dst)).await {
-        Err(_) => Ok(()),
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => Ok(()),
+        Err(_) => bail!("connect timed out instead of being refused"),
         Ok(r) => bail!("connect returned {r:?}"),
     }
 }

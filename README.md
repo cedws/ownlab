@@ -197,6 +197,7 @@ Inspect and interact with running workloads:
 ```sh
 ownlab ls
 ownlab logs api -f
+ownlab logs api --previous   # output of the instance before (e.g. a crash)
 ownlab exec api -- sh
 ```
 
@@ -329,7 +330,8 @@ ownlab docker compose up -d        # or: export DOCKER_HOST=unix://$(ownlab sock
 ```
 
 `ownlab docker …` and `ownlab podman …` run the engine's own CLI (which must
-be installed) with `DOCKER_HOST` / `CONTAINER_HOST` pointing at the forwarded
+be installed; `ownlab docker` refuses Podman's `docker` emulation, which
+can't talk to a Docker daemon) with `DOCKER_HOST` / `CONTAINER_HOST` pointing at the forwarded
 socket of the `docker` / `podman` workload; everything after the subcommand
 is passed through. Pick another workload with `-w NAME` (before the engine's
 arguments) or `$OWNLAB_DOCKER_WORKLOAD` / `$OWNLAB_PODMAN_WORKLOAD`, and
@@ -393,8 +395,19 @@ reach each other or the internet unless permitted.
   manifest or via `ownlab workload egress`. Hostname rules (including wildcards
   such as `*.amazonaws.com:443`) are learned dynamically from DNS answers for
   their TTL. Workloads with no egress rules have external DNS queries refused.
-- **Published ports**: Host ports bind to `127.0.0.1` by default unless `bind`
-  is set in `config.toml` or on the port mapping.
+  Denied traffic is refused (TCP reset or ICMP), so clients fail fast.
+- **Private destinations**: `*:port` and ranges such as `0.0.0.0/0:port` mean
+  the public internet. They never include private, shared (tailnet, carrier
+  NAT), loopback, link-local, or other non-public ranges, so a workload can't
+  reach the host's LAN or tailnet by accident. To allow one, name a range
+  inside it, e.g. `192.168.1.0/24:5432` or `100.64.0.0/10:443`. The host's
+  own addresses and its tailscaled's `100.100.100.100` are never reachable.
+- **Published ports**: TCP only. Host ports bind to `127.0.0.1` by default
+  unless `bind` is set in `config.toml` or on the port mapping. Ports below
+  `net.ipv4.ip_unprivileged_port_start` (usually 1024), the S3 port, and
+  ports another project publishes are refused; a port the host can't bind
+  (already in use) is reported by `ownlab ls` and `ownlab events`, and
+  retried every 30 seconds.
 - **Internal DNS**: Every instance resolves names under `ownlab.internal`:
   - `<workload>.<network>.ownlab.internal` (and search-domain shorthand
     `<workload>`)

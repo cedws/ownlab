@@ -100,11 +100,10 @@ pub struct VmSpec {
     /// Lifecycle events (boot, reboot, guest panic, ...) as a stream of
     /// JSON objects, read with [`EventReader`].
     pub event_monitor: Option<PathBuf>,
-    /// Confine the VMM with Landlock to the files in this spec plus
-    /// `extra_read_paths` (see [`landlock_supported`]).
-    pub landlock: bool,
     /// Files the VMM may read that aren't named in the spec, such as the
-    /// backing files of qcow2 disks.
+    /// backing files of qcow2 disks. The VMM is always confined with
+    /// Landlock to the files in the spec plus these (see
+    /// [`landlock_supported`]).
     pub extra_read_paths: Vec<PathBuf>,
     /// A virtio-watchdog device: a guest whose watchdog daemon stops
     /// petting it is reset.
@@ -411,15 +410,12 @@ impl VmSpec {
                 .map(|system_serial_number| PlatformConfig {
                     system_serial_number,
                 }),
-            landlock_enable: self.landlock,
-            landlock_rules: if self.landlock {
-                self.extra_read_paths
-                    .iter()
-                    .map(|path| LandlockConfig { path, access: "r" })
-                    .collect()
-            } else {
-                Vec::new()
-            },
+            landlock_enable: true,
+            landlock_rules: self
+                .extra_read_paths
+                .iter()
+                .map(|path| LandlockConfig { path, access: "r" })
+                .collect(),
         })
     }
 
@@ -710,7 +706,6 @@ mod tests {
             api_socket: "/run/api.sock".into(),
             platform_serial: Some("ownlab:p/vm".into()),
             event_monitor: Some("/run/events.json".into()),
-            landlock: true,
             extra_read_paths: vec!["/images/base.img".into()],
             watchdog: true,
             limits: IoLimits {
@@ -786,11 +781,11 @@ mod tests {
     #[test]
     fn plain_spec_has_no_optional_fields() {
         let s = VmSpec {
-            landlock: false,
             watchdog: false,
             limits: IoLimits::default(),
             hotplug: None,
             platform_serial: None,
+            extra_read_paths: Vec::new(),
             ..spec()
         };
         let c = config(&s);
@@ -799,7 +794,8 @@ mod tests {
         for field in ["rate_limit_groups", "landlock_rules", "platform", "vsock"] {
             assert!(c.get(field).is_none(), "{field}");
         }
-        assert_eq!(c["landlock_enable"], json!(false));
+        // Landlock is never optional.
+        assert_eq!(c["landlock_enable"], json!(true));
         assert!(
             c["disks"]
                 .as_array()

@@ -47,7 +47,9 @@ from a single binary.
 ## Requirements
 
 - Linux (`x86_64` or `aarch64`) with `/dev/kvm` read/write access (for example,
-  membership in the `kvm` group) and unprivileged user namespaces enabled.
+  membership in the `kvm` group), unprivileged user namespaces enabled, and
+  Landlock enabled (Linux 5.13+ with `landlock` in
+  `/sys/kernel/security/lsm`).
 - Required external tools in `PATH` (or configured under `[tools]`):
   - `cloud-hypervisor`
   - `pasta`
@@ -111,11 +113,6 @@ s3_port = 9000
 
 # Default host bind address for published ports (defaults to 127.0.0.1)
 bind = "127.0.0.1"
-
-# Sandbox each cloud-hypervisor process with Landlock so it can only open
-# its own VM's files. Defaults to on when the kernel supports it (Linux 5.13+);
-# `true` makes the daemon refuse to start without it.
-# landlock = true
 
 [tailscale]
 enabled = false
@@ -298,8 +295,8 @@ support hotplug, it is replaced instead.
 ### VM sandboxing and guest health
 
 Every instance runs in its own `cloud-hypervisor` process with its seccomp
-filter enabled and, when available, a Landlock sandbox that limits the process
-to its own VM's files. The daemon also follows each VMM's lifecycle events:
+filter enabled and a Landlock sandbox that limits the process to its own VM's
+files. The daemon also follows each VMM's lifecycle events:
 
 - A container whose guest reboots or panics (which means its init or kernel
   crashed) is marked as failed instead of silently booting its workload again.

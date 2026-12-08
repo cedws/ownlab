@@ -43,10 +43,6 @@ pub struct Settings {
     pub s3_port: Option<u16>,
     /// Host address published ports bind to by default.
     pub bind: Option<IpAddr>,
-    /// Sandbox each cloud-hypervisor process with Landlock, so it can only
-    /// open the files of its own VM. Defaults to on when the kernel
-    /// supports Landlock; `true` makes the daemon refuse to start without it.
-    pub landlock: Option<bool>,
     /// Explicit paths of external tools (otherwise looked up in `PATH`).
     pub tools: ToolSettings,
     pub tailscale: TailscaleSettings,
@@ -205,25 +201,14 @@ impl Config {
         ensure_private_dir(&self.data_dir)
     }
 
-    /// Whether cloud-hypervisor processes are sandboxed with Landlock.
-    pub fn landlock(&self) -> bool {
-        self.settings
-            .landlock
-            .unwrap_or_else(ownlab_vmm::landlock_supported)
-    }
-
-    /// Fail early if `landlock = true` but the kernel can't provide it.
-    pub fn check_landlock(&self) -> Result<()> {
-        if self.settings.landlock == Some(true) && !ownlab_vmm::landlock_supported() {
+    /// Every cloud-hypervisor process is sandboxed with Landlock, so it can
+    /// only open the files of its own VM. Fail early if the kernel can't.
+    pub fn check_landlock() -> Result<()> {
+        if !ownlab_vmm::landlock_supported() {
             bail!(
-                "`landlock = true` is set, but Landlock is not enabled in this kernel \
-                 (needs Linux 5.13+ with `landlock` in /sys/kernel/security/lsm)"
-            );
-        }
-        if !self.landlock() {
-            tracing::warn!(
-                "cloud-hypervisor runs without Landlock: a VMM compromised by a guest \
-                 could read any of your files"
+                "Landlock is not enabled in this kernel (needs Linux 5.13+ with \
+                 `landlock` in /sys/kernel/security/lsm); ownlab sandboxes every \
+                 cloud-hypervisor process with it"
             );
         }
         Ok(())

@@ -590,7 +590,7 @@ fn workload_env(d: &Daemon, plan: &Plan, image_env: &[String]) -> Result<Vec<Str
     Ok(env.into_iter().map(|(k, v)| format!("{k}={v}")).collect())
 }
 
-fn base_vm(d: &Daemon, plan: &Plan, boot: Boot) -> VmSpec {
+fn base_vm(plan: &Plan, boot: Boot) -> VmSpec {
     let limits = &plan.spec.limits;
     VmSpec {
         cpus: plan.spec.cpus,
@@ -611,7 +611,6 @@ fn base_vm(d: &Daemon, plan: &Plan, boot: Boot) -> VmSpec {
         api_socket: plan.dir.join("api.sock"),
         platform_serial: Some(format!("ownlab:{}/{}", plan.project, plan.name)),
         event_monitor: Some(plan.dir.join("events.json")),
-        landlock: d.cfg.landlock(),
         extra_read_paths: Vec::new(),
         // Full OSes run a watchdog daemon; the container init doesn't.
         watchdog: plan.spec.kind == WorkloadKind::Vm,
@@ -708,7 +707,6 @@ async fn prepare_container(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<St
     d.set_state(&plan.name, InstanceState::Starting);
 
     let mut vm = base_vm(
-        d,
         plan,
         Boot::Kernel {
             kernel,
@@ -848,7 +846,7 @@ async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)>
             .await?;
     }
 
-    let mut vm = base_vm(d, plan, Boot::Firmware(firmware));
+    let mut vm = base_vm(plan, Boot::Firmware(firmware));
     // The per-VM disk is a qcow2 overlay; with Landlock, the VMM may only
     // read the base image it is backed by if that is granted explicitly.
     vm.extra_read_paths.push(base.path.clone());

@@ -14,7 +14,7 @@ use crate::paths::Config;
 
 pub fn run(cfg: &Config) -> Result<()> {
     cfg.check_required_tools()?;
-    cfg.check_landlock()?;
+    Config::check_landlock()?;
     if let Err(e) = std::fs::OpenOptions::new()
         .read(true)
         .write(true)

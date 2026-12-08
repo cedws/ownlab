@@ -58,10 +58,13 @@ from a single binary.
 - Optional tools:
   - `qemu-img` and `genisoimage` (or `mkisofs` / `xorrisofs`) for full VMs.
   - `tailscale` and `tailscaled` for Tailscale integration.
-- Guest boot artefacts configured in `config.toml`:
+- Guest boot artefacts:
   - An uncompressed Linux kernel (`vmlinux` or `Image`, plus optional
-    `kernel_modules`) to run containers.
-  - UEFI firmware (`CLOUDHV_EFI.fd` or `CLOUDHV.fd`) to run full VMs.
+    `kernel_modules`) to run containers, configured in `config.toml`.
+  - UEFI firmware to run full VMs. By default the daemon downloads a pinned
+    release of cloud-hypervisor's edk2 build (`CLOUDHV.fd` on `x86_64`,
+    `CLOUDHV_EFI.fd` on `aarch64`) the first time a VM starts, checks its
+    SHA-256, and caches it. Set `firmware` in `config.toml` to use your own.
 
 ## Installation
 
@@ -96,8 +99,9 @@ kernel = "/path/to/vmlinux"
 # Optional /lib/modules/<version> matching the kernel
 kernel_modules = "/lib/modules/6.12.0"
 
-# UEFI firmware for full VMs
-firmware = "/path/to/CLOUDHV_EFI.fd"
+# UEFI firmware for full VMs (default: a pinned cloud-hypervisor edk2
+# release, downloaded and verified on first use)
+# firmware = "/path/to/CLOUDHV_EFI.fd"
 
 # OIDC issuer URL placed into workload identity tokens
 issuer = "http://metadata.ownlab.internal"

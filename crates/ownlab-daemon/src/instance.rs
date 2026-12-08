@@ -826,12 +826,14 @@ fn search_domains(plan: &Plan) -> Vec<String> {
 }
 
 async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)> {
-    let firmware = d
-        .cfg
-        .settings
-        .firmware
-        .clone()
-        .context("no UEFI firmware configured: set `firmware` in config.toml")?;
+    let firmware = match d.cfg.settings.firmware.clone() {
+        Some(path) => path,
+        None => d
+            .images
+            .firmware()
+            .await
+            .context("fetching UEFI firmware (or set `firmware` in config.toml)")?,
+    };
     let base = d.images.fetch_vm_image(&plan.spec.image).await?;
     d.set_state(&plan.name, InstanceState::Starting);
 

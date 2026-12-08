@@ -33,7 +33,9 @@ pub struct Settings {
     /// `/lib/modules/<version>` matching the kernel (for erofs, overlay,
     /// vsock if they are modules).
     pub kernel_modules: Option<PathBuf>,
-    /// UEFI firmware for full VMs (`CLOUDHV_EFI.fd` / `CLOUDHV.fd`).
+    /// UEFI firmware for full VMs (`CLOUDHV_EFI.fd` / `CLOUDHV.fd`). When
+    /// unset, a pinned cloud-hypervisor edk2 release is downloaded on first
+    /// use.
     pub firmware: Option<PathBuf>,
     /// OIDC issuer URL put into identity tokens.
     pub issuer: Option<String>,

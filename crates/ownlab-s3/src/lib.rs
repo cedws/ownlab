@@ -478,8 +478,18 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
             authorize(&ctx, true)?;
             if let (Some(n), Some(id)) = (ctx.query.get("partNumber"), ctx.query.get("uploadId")) {
                 let n: u32 = n.parse().map_err(|_| S3Error::bad("bad partNumber"))?;
-                return upload_part(s, &project, &bucket, &key, id, n, &headers, ctx.signer.clone(), body)
-                    .await;
+                return upload_part(
+                    s,
+                    &project,
+                    &bucket,
+                    &key,
+                    id,
+                    n,
+                    &headers,
+                    ctx.signer.clone(),
+                    body,
+                )
+                .await;
             }
             if let Some(src) = headers
                 .get("x-amz-copy-source")
@@ -487,7 +497,16 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
             {
                 return copy_object(s, &ctx, &project, &bucket, &key, src).await;
             }
-            put_object(s, &project, &bucket, &key, &headers, ctx.signer.clone(), body).await
+            put_object(
+                s,
+                &project,
+                &bucket,
+                &key,
+                &headers,
+                ctx.signer.clone(),
+                body,
+            )
+            .await
         }
         (&Method::DELETE, Some(key)) => {
             authorize(&ctx, true)?;
@@ -866,18 +885,20 @@ async fn receive_limited(
     // The body's framing comes from the signed payload mode alone. Taking
     // `Content-Encoding` (unsigned) into account as well would let a body
     // declared with a hash skip the hash check.
-    let signer = match payload {
-        sigv4::Payload::Streaming { signed: true, .. } => Some(signer.ok_or_else(|| {
-            S3Error::denied("signed aws-chunked bodies need a signed request")
-        })?),
-        sigv4::Payload::Streaming { signed: false, .. } => None,
-        sigv4::Payload::Unsigned | sigv4::Payload::Sha256(_) if aws_chunked => {
-            return Err(S3Error::bad(
-                "Content-Encoding: aws-chunked needs a STREAMING-* x-amz-content-sha256",
-            ));
-        }
-        sigv4::Payload::Unsigned | sigv4::Payload::Sha256(_) => None,
-    };
+    let signer =
+        match payload {
+            sigv4::Payload::Streaming { signed: true, .. } => Some(signer.ok_or_else(|| {
+                S3Error::denied("signed aws-chunked bodies need a signed request")
+            })?),
+            sigv4::Payload::Unsigned | sigv4::Payload::Sha256(_) if aws_chunked => {
+                return Err(S3Error::bad(
+                    "Content-Encoding: aws-chunked needs a STREAMING-* x-amz-content-sha256",
+                ));
+            }
+            sigv4::Payload::Streaming { signed: false, .. }
+            | sigv4::Payload::Unsigned
+            | sigv4::Payload::Sha256(_) => None,
+        };
     let chunked = matches!(payload, sigv4::Payload::Streaming { .. });
     let decoded_length = match headers.get("x-amz-decoded-content-length") {
         None => None,
@@ -1371,9 +1392,13 @@ mod tests {
         );
         // Two 8-byte chunks: within a limit of 16, over a limit of 10.
         let body = || Body::from("8\r\naaaaaaaa\r\n8\r\nbbbbbbbb\r\n0\r\n\r\n");
-        let r = receive_limited(&s, &chunked, None, body(), 16).await.unwrap();
+        let r = receive_limited(&s, &chunked, None, body(), 16)
+            .await
+            .unwrap();
         assert_eq!(r.size, 16);
-        let e = receive_limited(&s, &chunked, None, body(), 10).await.unwrap_err();
+        let e = receive_limited(&s, &chunked, None, body(), 10)
+            .await
+            .unwrap_err();
         assert_eq!(e.code, "EntityTooLarge");
 
         let plain = HeaderMap::new();
@@ -1413,14 +1438,25 @@ mod tests {
         };
 
         let ok = b"4\r\nabcd\r\n0\r\n\r\n".to_vec();
-        assert_eq!(receive(headers(Some("4")), ok.clone()).await.unwrap().size, 4);
+        assert_eq!(
+            receive(headers(Some("4")), ok.clone()).await.unwrap().size,
+            4
+        );
         // The decoded length must match.
         assert!(receive(headers(Some("5")), ok).await.is_err());
         // Truncated at a chunk boundary, before the final chunk.
-        assert!(receive(headers(None), b"4\r\nabcd\r\n".to_vec()).await.is_err());
+        assert!(
+            receive(headers(None), b"4\r\nabcd\r\n".to_vec())
+                .await
+                .is_err()
+        );
         // Truncated inside a chunk, and a chunk without its CRLF.
         assert!(receive(headers(None), b"8\r\nabcd".to_vec()).await.is_err());
-        assert!(receive(headers(None), b"4\r\nabcdXX0\r\n\r\n".to_vec()).await.is_err());
+        assert!(
+            receive(headers(None), b"4\r\nabcdXX0\r\n\r\n".to_vec())
+                .await
+                .is_err()
+        );
         // An endless chunk header is cut off instead of being buffered.
         let endless = vec![b'1'; 1 << 16];
         let e = receive(headers(None), endless).await.unwrap_err();
@@ -1438,7 +1474,10 @@ mod tests {
             let mut h = HeaderMap::new();
             h.insert("x-amz-content-sha256", HeaderValue::from_static(mode));
             if aws_chunked {
-                h.insert(header::CONTENT_ENCODING, HeaderValue::from_static("aws-chunked"));
+                h.insert(
+                    header::CONTENT_ENCODING,
+                    HeaderValue::from_static("aws-chunked"),
+                );
             }
             h
         };
@@ -1495,9 +1534,18 @@ mod tests {
         };
         let mut body = Vec::new();
         for (size, sig) in [
-            (0x10000, "ad80c730a21e5b8d04586a2213dd63b9a0e99e0e2307b0ade35a65485a288648"),
-            (0x400, "0055627c9e194cb4542bae2aa5492e3c1575bbb81b612b7d234b86a503ef5497"),
-            (0, "b6c6ea8a5354eaf15b3cb7646744f4275b71ea724fed81ceb9323e279d449df9"),
+            (
+                0x10000,
+                "ad80c730a21e5b8d04586a2213dd63b9a0e99e0e2307b0ade35a65485a288648",
+            ),
+            (
+                0x400,
+                "0055627c9e194cb4542bae2aa5492e3c1575bbb81b612b7d234b86a503ef5497",
+            ),
+            (
+                0,
+                "b6c6ea8a5354eaf15b3cb7646744f4275b71ea724fed81ceb9323e279d449df9",
+            ),
         ] {
             body.extend_from_slice(format!("{size:x};chunk-signature={sig}\r\n").as_bytes());
             body.extend(std::iter::repeat_n(b'a', size));
@@ -1570,9 +1618,11 @@ mod tests {
             .and_then(|t| t.split('<').next())
             .unwrap();
         assert!(token.bytes().all(|b| b.is_ascii_hexdigit()), "{token}");
-        let second = list(&format!("list-type=2&max-keys=1&continuation-token={token}"))
-            .await
-            .unwrap();
+        let second = list(&format!(
+            "list-type=2&max-keys=1&continuation-token={token}"
+        ))
+        .await
+        .unwrap();
         assert!(second.contains("<Key>c+d e</Key>"), "{second}");
         assert!(list("list-type=2&continuation-token=zz").await.is_err());
     }

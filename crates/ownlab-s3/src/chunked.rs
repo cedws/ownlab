@@ -202,9 +202,9 @@ mod tests {
     struct Collect(Vec<u8>);
 
     impl Sink for Collect {
-        async fn write(&mut self, data: &[u8]) -> std::io::Result<()> {
+        fn write(&mut self, data: &[u8]) -> impl Future<Output = std::io::Result<()>> {
             self.0.extend_from_slice(data);
-            Ok(())
+            std::future::ready(Ok(()))
         }
     }
 
@@ -238,7 +238,9 @@ mod tests {
     async fn run(body: &[u8], signer: Option<ChunkSigner>) -> std::io::Result<Vec<u8>> {
         let mut sink = Collect::default();
         let mut reader = tokio::io::BufReader::new(body);
-        decode(&mut reader, signer, &mut sink).await.map(|()| sink.0)
+        decode(&mut reader, signer, &mut sink)
+            .await
+            .map(|()| sink.0)
     }
 
     // Test vectors from the AWS documentation ("Signature Calculations
@@ -300,10 +302,7 @@ mod tests {
         let trailers = b"x-amz-checksum-crc32c:sOO8/Q==\r\n\
             x-amz-trailer-signature:d81f82fc3505edab99d459891051a732e8730629a2e4a59689829ca17fe2e435";
         let body = example_body(sigs, trailers);
-        assert_eq!(
-            run(&body, Some(signer(seed))).await.unwrap().len(),
-            66560
-        );
+        assert_eq!(run(&body, Some(signer(seed))).await.unwrap().len(), 66560);
 
         // An altered checksum, and a missing trailer signature.
         let mut altered_trailers = trailers.to_vec();
@@ -343,7 +342,12 @@ mod tests {
             b"4;chunk-signature=00\r\n",
             b"4;other=1\r\n",
         ] {
-            assert_eq!(parse_chunk_meta(bad), None, "{:?}", String::from_utf8_lossy(bad));
+            assert_eq!(
+                parse_chunk_meta(bad),
+                None,
+                "{:?}",
+                String::from_utf8_lossy(bad)
+            );
         }
     }
 }

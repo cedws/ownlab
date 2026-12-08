@@ -180,7 +180,7 @@ pub enum Payload<'a> {
 }
 
 impl<'a> Payload<'a> {
-    /// `None` for values this server doesn't support, including the SigV4a
+    /// `None` for values this server doesn't support, including the `SigV4a`
     /// (`STREAMING-AWS4-ECDSA-P256-SHA256-*`) modes.
     pub fn parse(value: &'a str) -> Option<Self> {
         Some(match value {

@@ -21,6 +21,9 @@ pub fn boot() -> Result<GuestConfig> {
 
     let disks = wait_for_disks(&[CONFIG_DISK_SERIAL, ROOT_DISK_SERIAL, SCRATCH_DISK_SERIAL])?;
     let config = read_config(&disks[CONFIG_DISK_SERIAL])?;
+    if config.nested_containers {
+        load_module_list("nested-order");
+    }
     log!(
         "instance {} ({}/{})",
         config.instance,
@@ -83,7 +86,12 @@ fn mount_early() -> Result<()> {
 
 /// Load the modules listed (in dependency order) in `/lib/modules/order`.
 fn load_modules() {
-    let Ok(order) = fs::read_to_string("/lib/modules/order") else {
+    load_module_list("order");
+}
+
+/// Load the modules listed in `/lib/modules/<list>` (in the initramfs).
+fn load_module_list(list: &str) {
+    let Ok(order) = fs::read_to_string(Path::new("/lib/modules").join(list)) else {
         return;
     };
     for name in order.lines().filter(|l| !l.is_empty()) {
@@ -248,6 +256,17 @@ fn mount_api_filesystems() -> Result<()> {
         MountFlags::NOSUID | MountFlags::NODEV,
         "mode=0755",
     )?;
+    // The unified cgroup hierarchy: container engines in the guest need it,
+    // and tools read limits from it. Not fatal if the kernel lacks it.
+    if let Err(e) = mount_fs(
+        "cgroup2",
+        &in_root("/sys/fs/cgroup"),
+        "cgroup2",
+        nosuid,
+        "nsdelegate",
+    ) {
+        log!("cgroup2 not mounted: {e:#}");
+    }
     Ok(())
 }
 

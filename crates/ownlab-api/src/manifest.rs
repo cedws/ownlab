@@ -21,6 +21,9 @@ use crate::resource::{
 pub const MIN_MEMORY: ByteSize = ByteSize::mib(64);
 /// Largest accepted `user_data`, in bytes.
 pub const MAX_USER_DATA: usize = 64 * 1024;
+/// Longest path a Unix socket can be bound or connected to (`sun_path`
+/// holds 108 bytes, including the terminating NUL).
+pub const MAX_SOCKET_PATH: usize = 107;
 
 /// A parsed `ownlab.toml`.
 ///
@@ -204,6 +207,34 @@ fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
         );
     }
 
+    let mut socket_names = std::collections::BTreeSet::new();
+    for s in &w.sockets {
+        if !socket_names.insert(&s.name) {
+            err("sockets", format!("`{}` is listed twice", s.name));
+        }
+        if !s.path.starts_with('/') {
+            err("sockets", format!("`{}`: path must be absolute", s.name));
+        }
+        if s.path.contains('\0') {
+            err("sockets", format!("`{}`: path contains a NUL byte", s.name));
+        }
+        if s.path.len() > MAX_SOCKET_PATH {
+            err(
+                "sockets",
+                format!(
+                    "`{}`: path is longer than {MAX_SOCKET_PATH} bytes (the Unix socket limit)",
+                    s.name
+                ),
+            );
+        }
+    }
+    if !w.sockets.is_empty() && w.replicas > 1 {
+        err(
+            "sockets",
+            "need replicas = 1 (each socket leads to one instance)".into(),
+        );
+    }
+
     if let Some(ud) = &w.user_data
         && ud.len() > MAX_USER_DATA
     {
@@ -229,6 +260,8 @@ fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
             for (set, field) in [
                 (w.entrypoint.is_some(), "entrypoint"),
                 (w.command.is_some(), "command"),
+                (w.nested_containers, "nested_containers"),
+                (!w.sockets.is_empty(), "sockets"),
             ] {
                 if set {
                     err(field, "only valid for kind = \"container\"".into());
@@ -480,6 +513,42 @@ mod tests {
             ..w.clone()
         };
         assert!(!w.same_except_size(&limited));
+    }
+
+    #[test]
+    fn nested_containers_and_sockets() {
+        let src = |extra: &str| {
+            format!(
+                r#"
+                [[workload]]
+                name = "docker"
+                kind = "container"
+                image = "docker:dind"
+                nested_containers = true
+                {extra}
+                [[workload.sockets]]
+                name = "docker"
+                path = "/var/run/docker.sock"
+                "#
+            )
+        };
+        let m = Manifest::from_toml(&src("")).unwrap();
+        let w = &m.workloads[0];
+        assert!(w.nested_containers);
+        assert_eq!(w.sockets[0].path, "/var/run/docker.sock");
+        assert_eq!(Manifest::from_toml(&m.to_toml().unwrap()).unwrap(), m);
+
+        let Err(Error::Invalid(errs)) = Manifest::from_toml(&src("replicas = 2")) else {
+            panic!("expected validation errors");
+        };
+        assert_eq!(errs[0].path, "workload[docker].sockets");
+
+        let relative = src("").replace("/var/run/docker.sock", "docker.sock");
+        assert!(Manifest::from_toml(&relative).is_err());
+        let long = src("").replace("/var/run/docker.sock", &format!("/{}", "a".repeat(107)));
+        assert!(Manifest::from_toml(&long).is_err());
+        let vm = src("").replace("kind = \"container\"", "kind = \"vm\"");
+        assert!(Manifest::from_toml(&vm).is_err());
     }
 
     #[test]

@@ -57,6 +57,8 @@ async fn main(cfg: Config) -> Result<()> {
     }
     // Instances don't survive a restart: clear leftovers.
     let _ = std::fs::remove_dir_all(cfg.runtime_dir.join("instances"));
+    // Forwarded guest sockets of instances that no longer run.
+    let _ = std::fs::remove_dir_all(cfg.runtime_dir.join("sockets"));
     let _ = std::fs::remove_dir_all(cfg.scratch_dir());
     std::fs::create_dir_all(cfg.scratch_dir())?;
 

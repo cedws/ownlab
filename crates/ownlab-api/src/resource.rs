@@ -188,6 +188,16 @@ pub struct WorkloadSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub buckets: Vec<BucketGrant>,
 
+    // --- nested containers (containers only) ---
+    /// Prepare the guest for running containers itself (Docker, Podman,
+    /// ...): load the bridge, veth, and netfilter kernel modules they need.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub nested_containers: bool,
+    /// Unix sockets inside the guest made available on the host, e.g. a
+    /// Docker daemon's API socket.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sockets: Vec<SocketSpec>,
+
     // --- scheduling ---
     /// Cron expression. If set, the workload is a job that runs to completion.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -300,6 +310,16 @@ pub struct Mount {
     pub path: String,
     #[serde(default)]
     pub read_only: bool,
+}
+
+/// A Unix socket in the guest, forwarded to
+/// `$XDG_RUNTIME_DIR/ownlab/sockets/<project>/<workload>/<name>.sock`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SocketSpec {
+    pub name: Name,
+    /// Absolute path of the socket in the guest.
+    pub path: String,
 }
 
 /// I/O limits of each instance. Rates are per second.

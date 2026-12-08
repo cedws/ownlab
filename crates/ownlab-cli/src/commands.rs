@@ -31,6 +31,17 @@ pub enum Command {
     },
     /// Attach to an instance's serial console.
     Console { name: String },
+    /// Print the host path of a workload's forwarded guest socket, e.g.
+    /// `export DOCKER_HOST=unix://$(ownlab socket docker docker)`.
+    Socket { workload: String, name: String },
+    /// Run `docker` (and `docker compose`) against the Docker daemon in a
+    /// workload, through its forwarded socket.
+    #[command(disable_help_flag = true, disable_version_flag = true)]
+    Docker(EngineArgs),
+    /// Run `podman` (remote mode) against the Podman service in a workload,
+    /// through its forwarded socket.
+    #[command(disable_help_flag = true, disable_version_flag = true)]
+    Podman(EngineArgs),
     /// Show daemon information.
     Info,
     /// Live CPU, memory, network, and disk usage of running instances.
@@ -123,6 +134,9 @@ impl Command {
             Self::Logs { .. } => "logs",
             Self::Exec { .. } => "exec",
             Self::Console { .. } => "console",
+            Self::Socket { .. } => "socket",
+            Self::Docker(_) => "docker",
+            Self::Podman(_) => "podman",
             Self::Info => "info",
             Self::Top { .. } => "top",
             Self::Events { .. } => "events",
@@ -152,6 +166,24 @@ pub struct DaemonArgs {
     /// Config file. Defaults to `$XDG_CONFIG_HOME/ownlab/config.toml`.
     #[arg(long, env = "OWNLAB_CONFIG")]
     pub config: Option<PathBuf>,
+}
+
+/// `ownlab docker` / `ownlab podman`. Options go before the engine's own
+/// arguments, which are passed through untouched (`--help` included; see
+/// `ownlab help docker` for these options).
+#[derive(Debug, Args)]
+pub struct EngineArgs {
+    /// Workload running the engine. Defaults to `docker` or `podman`, or
+    /// `$OWNLAB_DOCKER_WORKLOAD` / `$OWNLAB_PODMAN_WORKLOAD`.
+    #[arg(long, short = 'w')]
+    pub workload: Option<String>,
+    /// Name of the workload's forwarded socket (`--expose-socket NAME=...`).
+    /// Defaults to the engine's name.
+    #[arg(long = "socket-name")]
+    pub socket_name: Option<String>,
+    /// Arguments for the engine's CLI.
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    pub args: Vec<String>,
 }
 
 /// Options shared by `run` and `vm create`.
@@ -210,6 +242,13 @@ pub struct RunArgs {
     /// Command to run instead of the image's default.
     #[arg(last = true)]
     pub command: Vec<String>,
+    /// Prepare the guest to run containers itself (Docker, Podman).
+    #[arg(long)]
+    pub nested_containers: bool,
+    /// Make a guest Unix socket available on the host: `NAME=/guest/path`
+    /// (repeatable). `ownlab socket <workload> <NAME>` prints its path.
+    #[arg(long = "expose-socket", value_name = "NAME=PATH")]
+    pub sockets: Vec<String>,
 }
 
 #[derive(Debug, Subcommand)]

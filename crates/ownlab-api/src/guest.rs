@@ -39,6 +39,9 @@ pub struct GuestConfig {
     pub mounts: Vec<GuestMount>,
     /// Grace period between SIGTERM and SIGKILL on stop.
     pub stop_timeout_secs: u64,
+    /// Load the kernel modules nested container engines need.
+    #[serde(default)]
+    pub nested_containers: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -73,6 +76,9 @@ pub enum AgentRequest {
     },
     /// Gracefully stop the workload and power off.
     Stop,
+    /// Connect to a Unix socket in the guest. The connection then carries
+    /// the socket's bytes both ways.
+    Forward { path: String },
 }
 
 /// Framing for exec streams: `[kind: u8][len: u32 BE][payload]`.

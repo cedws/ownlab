@@ -56,7 +56,32 @@ fn handle(guest: &Arc<Guest>, stream: VsockStream) -> Result<()> {
             Ok(())
         }
         AgentRequest::Exec { argv, env, tty } => exec(guest, reader, &stream, &argv, &env, tty),
+        AgentRequest::Forward { path } => forward(reader, stream, &path),
     }
+}
+
+/// Splice the connection to a Unix socket in the guest.
+fn forward(reader: BufReader<VsockStream>, stream: VsockStream, path: &str) -> Result<()> {
+    let unix = std::os::unix::net::UnixStream::connect(path)
+        .with_context(|| format!("connecting to {path}"))?;
+    // Anything the daemon sent after the request line is already buffered.
+    let buffered = reader.buffer().to_vec();
+    let mut vsock_in = reader.into_inner();
+    let mut unix_out = unix.try_clone()?;
+    let to_guest = std::thread::spawn(move || {
+        let r = unix_out
+            .write_all(&buffered)
+            .and_then(|()| std::io::copy(&mut vsock_in, &mut unix_out));
+        let _ = unix_out.shutdown(std::net::Shutdown::Write);
+        r
+    });
+    let mut unix_in = unix;
+    let mut vsock_out = stream;
+    let r = std::io::copy(&mut unix_in, &mut vsock_out);
+    let _ = vsock_out.shutdown(std::net::Shutdown::Write);
+    let _ = to_guest.join();
+    r?;
+    Ok(())
 }
 
 /// SIGTERM the workload, then SIGKILL after the grace period. The main

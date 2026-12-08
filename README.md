@@ -304,6 +304,79 @@ to its own VM's files. The daemon also follows each VMM's lifecycle events:
   stops responding.
 - Guests return freed memory to the host (virtio-balloon free page reporting).
 
+### Docker and Podman in a microVM (experimental)
+
+A container workload can run its own container engine, and its API socket
+can be forwarded to the host. Ordinary `docker` / `docker compose` commands
+then work against a Docker daemon that is isolated in its own microVM, with
+its own kernel:
+
+```sh
+ownlab volume create dockerdata --size 20GiB
+ownlab run -d --name docker --cpus 2 --memory 2GiB \
+  --nested-containers \
+  --expose-socket docker=/var/run/docker.sock \
+  --volume dockerdata:/var/lib/docker \
+  --egress 0.0.0.0/0:443 --port 8080:8080 \
+  -e DOCKER_TLS_CERTDIR= \
+  docker.io/library/docker:dind -- dockerd -H unix:///var/run/docker.sock
+
+ownlab docker compose up -d        # or: export DOCKER_HOST=unix://$(ownlab socket docker docker)
+```
+
+`ownlab docker …` and `ownlab podman …` run the engine's own CLI (which must
+be installed) with `DOCKER_HOST` / `CONTAINER_HOST` pointing at the forwarded
+socket of the `docker` / `podman` workload; everything after the subcommand
+is passed through. Pick another workload with `-w NAME` (before the engine's
+arguments) or `$OWNLAB_DOCKER_WORKLOAD` / `$OWNLAB_PODMAN_WORKLOAD`, and
+another socket with `--socket-name`. `ownlab help docker` shows these
+options; `ownlab docker --help` is Docker's help.
+
+Podman works the same way. The `quay.io/podman/stable` image is built to run
+unprivileged inside another engine and turns off container networking,
+namespaces, and cgroups; in a microVM Podman is root on its own kernel, so
+turn them back on:
+
+```sh
+ownlab volume create podmandata --size 20GiB
+ownlab run -d --name podman --cpus 2 --memory 2GiB \
+  --nested-containers \
+  --expose-socket podman=/run/podman/podman.sock \
+  --volume podmandata:/var/lib/containers \
+  --egress 0.0.0.0/0:443 \
+  quay.io/podman/stable -- sh -c 'mkdir -p /run/podman &&
+    printf "[containers]\nnetns=\"bridge\"\nipcns=\"shareable\"\nutsns=\"private\"\ncgroupns=\"private\"\ncgroups=\"enabled\"\n" \
+      > /etc/containers/containers.conf.d/99-ownlab.conf &&
+    exec podman system service --time=0 unix:///run/podman/podman.sock'
+
+ownlab podman run --rm -p 9090:80 docker.io/library/nginx:alpine
+ownlab podman compose up -d        # runs docker-compose against Podman
+```
+
+Without systemd in the guest, Podman doesn't schedule healthchecks, so
+compose services that wait for `condition: service_healthy` wait forever;
+use Docker for such stacks.
+
+- `nested_containers = true` loads the bridge, veth, netfilter (nftables,
+  iptables-nft, NAT, conntrack, ipset), and FUSE modules container engines
+  need; the
+  guest kernel must provide them (a stock distribution kernel does). Every
+  guest also gets the cgroup v2 hierarchy at `/sys/fs/cgroup`.
+- `[[workload.sockets]]` (`--expose-socket NAME=/guest/path`) forwards a guest
+  Unix socket to `$XDG_RUNTIME_DIR/ownlab/sockets/<project>/<workload>/<NAME>.sock`
+  (mode 0600 in a 0700 directory) while the instance runs. `ownlab socket
+  <workload> <NAME>` prints the path. The socket gives root inside the VM,
+  not on the host.
+- Keep `/var/lib/docker` on a volume: images and named volumes survive
+  restarts, and the engine needs a real filesystem rather than the overlay
+  root.
+- Ports published by compose bind inside the VM; publish them from the
+  workload as well (`--port`). Bind mounts refer to paths inside the VM, so
+  use named volumes or `COPY` files into images.
+- Nested containers reach the metadata service and S3 through the VM's
+  address, so they all act as the engine's workload: its secrets, bucket
+  grants, and identity. Grant it only what every container may have.
+
 ## Networking and DNS
 
 Networks are isolated by default (`policy = "isolated"`): instances cannot

@@ -242,6 +242,7 @@ async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
     if plan.spec.kind == WorkloadKind::Vm {
         start_console_hub(d, plan, plan.dir.join("serial.sock"));
     }
+    let _forwarders = forward_sockets(plan);
 
     let timeout = plan
         .spec
@@ -409,6 +410,91 @@ pub async fn resize_workload(d: &Daemon, project: &Name, workload: &Name) {
             tracing::warn!(%project, %workload, "replacing instances after a failed resize: {e:#}");
         }
     }
+}
+
+/// Host sockets forwarding to guest sockets; closed and removed on drop.
+struct Forwarders(Vec<(tokio::task::JoinHandle<()>, PathBuf, u64)>);
+
+impl Drop for Forwarders {
+    fn drop(&mut self) {
+        use std::os::unix::fs::MetadataExt;
+        for (task, path, ino) in &self.0 {
+            task.abort();
+            // A replacement instance may already have bound the same path;
+            // remove only the socket this instance created.
+            if std::fs::symlink_metadata(path).is_ok_and(|m| m.ino() == *ino) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+}
+
+/// Make the workload's `sockets` available on the host. Each connection to
+/// a host socket is relayed through the guest agent to the guest socket.
+fn forward_sockets(plan: &Plan) -> Forwarders {
+    let mut out = Vec::new();
+    for s in &plan.spec.sockets {
+        let host = ownlab_client::forwarded_socket(
+            plan.project.as_str(),
+            plan.spec.name.as_str(),
+            s.name.as_str(),
+        );
+        let (listener, ino) = match bind_private(&host) {
+            Ok(l) => l,
+            Err(e) => {
+                tracing::warn!(instance = %plan.name, "socket `{}`: {e:#}", s.name);
+                continue;
+            }
+        };
+        tracing::info!(instance = %plan.name, host = %host.display(), guest = %s.path, "forwarding socket");
+        let vsock = plan.dir.join("vsock.sock");
+        let request = serde_json::to_string(&AgentRequest::Forward {
+            path: s.path.clone(),
+        })
+        .unwrap_or_default();
+        let task = tokio::spawn(async move {
+            loop {
+                let Ok((mut conn, _)) = listener.accept().await else {
+                    return;
+                };
+                let vsock = vsock.clone();
+                let request = request.clone();
+                tokio::spawn(async move {
+                    let mut guest = match ownlab_vmm::vsock_connect(&vsock, guest::AGENT_PORT).await
+                    {
+                        Ok(g) => g,
+                        Err(e) => {
+                            tracing::debug!("socket forward: {e:#}");
+                            return;
+                        }
+                    };
+                    if guest
+                        .write_all(format!("{request}\n").as_bytes())
+                        .await
+                        .is_ok()
+                    {
+                        let _ = tokio::io::copy_bidirectional(&mut conn, &mut guest).await;
+                    }
+                });
+            }
+        });
+        out.push((task, host, ino));
+    }
+    Forwarders(out)
+}
+
+/// Bind a Unix socket only the daemon's user can reach: its directory is
+/// private, and so is the socket.
+fn bind_private(path: &Path) -> Result<(tokio::net::UnixListener, u64)> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    if let Some(parent) = path.parent() {
+        crate::paths::ensure_private_dir(parent)?;
+    }
+    let _ = std::fs::remove_file(path);
+    let listener = tokio::net::UnixListener::bind(path)
+        .with_context(|| format!("binding {}", path.display()))?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    Ok((listener, std::fs::symlink_metadata(path)?.ino()))
 }
 
 /// Stop the guest, escalating to the VMM and then to SIGKILL. Returns the
@@ -721,6 +807,7 @@ async fn prepare_container(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<St
             .collect(),
         mounts,
         stop_timeout_secs: STOP_GRACE.as_secs(),
+        nested_containers: plan.spec.nested_containers,
     };
     let config_disk = plan.dir.join("config.img");
     ownlab_storage::write_config_disk(&config_disk, &config).await?;

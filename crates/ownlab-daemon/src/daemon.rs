@@ -532,6 +532,26 @@ pub fn check_project(project: &Name, p: &Project) -> Result<()> {
         bail!(ownlab_api::Error::Invalid(errs));
     }
     for w in p.workloads.values() {
+        // The host end of a forwarded socket lives under the runtime dir,
+        // which with long names can exceed the Unix socket path limit.
+        for s in &w.spec.sockets {
+            let host = ownlab_client::forwarded_socket(
+                project.as_str(),
+                w.spec.name.as_str(),
+                s.name.as_str(),
+            );
+            let len = host.as_os_str().len();
+            if len > ownlab_api::manifest::MAX_SOCKET_PATH {
+                bail!(
+                    "workload `{}`: socket `{}` would be forwarded to {} ({len} bytes), \
+                     longer than the Unix socket limit of {} bytes; use shorter names",
+                    w.spec.name,
+                    s.name,
+                    host.display(),
+                    ownlab_api::manifest::MAX_SOCKET_PATH,
+                );
+            }
+        }
         if let Some(schedule) = &w.spec.schedule {
             ownlab_sched::validate(schedule, w.spec.timezone.as_deref())
                 .with_context(|| format!("workload `{}`: schedule", w.spec.name))?;

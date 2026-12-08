@@ -19,6 +19,16 @@ pub fn default_runtime_dir() -> std::path::PathBuf {
         )
 }
 
+/// Where the daemon makes a workload's guest socket (`[[workload.sockets]]`)
+/// available on the host.
+pub fn forwarded_socket(project: &str, workload: &str, name: &str) -> std::path::PathBuf {
+    default_runtime_dir()
+        .join("sockets")
+        .join(project)
+        .join(workload)
+        .join(format!("{name}.sock"))
+}
+
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};

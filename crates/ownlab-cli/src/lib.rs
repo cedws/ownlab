@@ -7,6 +7,7 @@
 //! `ownlab-daemon`, which keeps this crate free of daemon dependencies.
 
 mod commands;
+mod engine;
 mod observe;
 mod parse;
 mod term;
@@ -93,6 +94,12 @@ pub fn default_socket() -> PathBuf {
 /// Run a client command and return the process exit code.
 /// `Command::Daemon` must be handled by the caller.
 pub fn run(cli: Cli) -> Result<u8> {
+    // These replace this process; they need no runtime.
+    match &cli.command {
+        Command::Docker(a) => return engine::exec(engine::Engine::Docker, &cli.project, a),
+        Command::Podman(a) => return engine::exec(engine::Engine::Podman, &cli.project, a),
+        _ => {}
+    }
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -140,6 +147,7 @@ async fn dispatch(cli: Cli) -> Result<u8> {
 
     match cli.command {
         Command::Daemon(_) => unreachable!("`ownlab daemon` is dispatched by the binary"),
+        Command::Docker(_) | Command::Podman(_) => unreachable!("handled in `run`"),
         Command::Info => {
             let info: DaemonInfo = ctx.client.get("/v1/info").await?;
             if !ctx.json(&info)? {
@@ -176,6 +184,14 @@ async fn dispatch(cli: Cli) -> Result<u8> {
         Command::Logs { name: n, follow } => logs(&ctx, &n, follow).await?,
         Command::Exec { name: n, command } => return exec(&ctx, &n, command).await,
         Command::Console { name: n } => console(&ctx, &n).await?,
+        Command::Socket { workload, name: n } => {
+            let path = ownlab_client::forwarded_socket(
+                ctx.project.as_str(),
+                name(&workload)?.as_str(),
+                name(&n)?.as_str(),
+            );
+            println!("{}", path.display());
+        }
         Command::Start { name: n } => {
             ctx.client
                 .post_no_content(&ctx.p(&format!("/workloads/{}/start", name(&n)?)))
@@ -385,6 +401,20 @@ async fn run_container(ctx: &Ctx, args: RunArgs) -> Result<u8> {
         None => RestartPolicy::OnFailure,
     };
     spec.schedule.clone_from(&args.schedule);
+    spec.nested_containers = args.nested_containers;
+    spec.sockets = args
+        .sockets
+        .iter()
+        .map(|s| {
+            let (n, path) = s
+                .split_once('=')
+                .context("--expose-socket takes NAME=/guest/path")?;
+            Ok(ownlab_api::resource::SocketSpec {
+                name: name(n).with_context(|| format!("--expose-socket {s}"))?,
+                path: path.to_owned(),
+            })
+        })
+        .collect::<Result<_>>()?;
 
     let w: WorkloadView = ctx.client.post(&ctx.p("/workloads"), &spec).await?;
     if !attached {

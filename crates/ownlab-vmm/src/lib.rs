@@ -1,9 +1,11 @@
 //! cloud-hypervisor driver.
 //!
-//! One `cloud-hypervisor` process per instance. The VM is described by a
-//! [`VmSpec`] and passed on the command line; the process is then controlled
-//! through its REST API socket ([`Api`]) and talks to the guest over hybrid
-//! vsock ([`vsock_connect`]): a unix socket where the host writes
+//! One `cloud-hypervisor` process per instance. The process is started with
+//! only its VMM-level options (the REST API socket and the event monitor);
+//! the VM itself is described by a [`VmSpec`], sent as JSON to `vm.create`
+//! and booted with `vm.boot`. After that the process is controlled through
+//! the same API ([`Api`]) and talks to the guest over hybrid vsock
+//! ([`vsock_connect`]): a unix socket where the host writes
 //! `CONNECT <port>\n` and the VMM answers `OK <port>\n`.
 //!
 //! The daemon starts cloud-hypervisor inside its network namespace, so it
@@ -15,6 +17,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use http::Method;
+use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::process::{Child, Command};
@@ -79,16 +82,6 @@ pub enum Output {
     Socket(PathBuf),
 }
 
-impl Output {
-    fn arg(&self) -> Result<String> {
-        Ok(match self {
-            Self::Off => "off".into(),
-            Self::File(p) => format!("file={}", path_value(p)?),
-            Self::Socket(p) => format!("socket={}", path_value(p)?),
-        })
-    }
-}
-
 /// Everything needed to start a VM.
 #[derive(Debug, Clone)]
 pub struct VmSpec {
@@ -121,14 +114,16 @@ pub struct VmSpec {
 }
 
 /// Is Landlock enabled in the running kernel? cloud-hypervisor refuses to
-/// start with `--landlock` otherwise.
+/// create a VM with Landlock otherwise.
 pub fn landlock_supported() -> bool {
     std::fs::read_to_string("/sys/kernel/security/lsm")
         .is_ok_and(|lsms| lsms.trim().split(',').any(|l| l == "landlock"))
 }
 
-/// A path as a cloud-hypervisor option value. Options are comma-separated
-/// `key=value` lists, so a comma in a path would be read as another option.
+/// A path as a cloud-hypervisor command-line option value. Options are
+/// comma-separated `key=value` lists, so a comma in a path would be read as
+/// another option. Only the VMM-level options are passed this way; the VM
+/// config goes over the API as JSON, where any path is fine.
 fn path_value(p: &Path) -> Result<String> {
     let s = p
         .to_str()
@@ -139,159 +134,350 @@ fn path_value(p: &Path) -> Result<String> {
     Ok(s.to_owned())
 }
 
-/// Token-bucket options refilling `rate` units every second.
-fn bucket(prefix: &str, rate: u64) -> String {
-    format!("{prefix}_size={rate},{prefix}_refill_time=1000")
+// ---------------------------------------------------------------------------
+// The `vm.create` request body.
+//
+// A subset of cloud-hypervisor's `VmConfig` (see the OpenAPI spec in its
+// `vmm/src/api/openapi/cloud-hypervisor.yaml`). Fields left out take
+// cloud-hypervisor's defaults; `serial` and `console` are always set,
+// because their defaults write to the VMM's terminal.
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+struct VmConfig<'a> {
+    cpus: CpusConfig,
+    memory: MemoryConfig,
+    payload: PayloadConfig<'a>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    rate_limit_groups: Vec<RateLimitGroupConfig>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    disks: Vec<DiskConfig<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    net: Vec<NetConfig<'a>>,
+    rng: RngConfig,
+    balloon: BalloonConfig,
+    serial: ConsoleConfig<'a>,
+    console: ConsoleConfig<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vsock: Option<VsockConfig<'a>>,
+    pvpanic: bool,
+    watchdog: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    platform: Option<PlatformConfig<'a>>,
+    landlock_enable: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    landlock_rules: Vec<LandlockConfig<'a>>,
+}
+
+#[derive(Debug, Serialize)]
+struct CpusConfig {
+    boot_vcpus: u32,
+    max_vcpus: u32,
+}
+
+#[derive(Debug, Serialize)]
+struct MemoryConfig {
+    /// Bytes.
+    size: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hotplug_method: Option<&'static str>,
+    /// Bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hotplug_size: Option<u64>,
+}
+
+#[derive(Debug, Default, Serialize)]
+struct PayloadConfig<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    firmware: Option<&'a Path>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kernel: Option<&'a Path>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    initramfs: Option<&'a Path>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cmdline: Option<&'a str>,
+}
+
+#[derive(Debug, Serialize)]
+struct TokenBucket {
+    size: u64,
+    /// Milliseconds.
+    refill_time: u64,
+}
+
+impl TokenBucket {
+    /// Refills `rate` units every second.
+    fn per_second(rate: u64) -> Self {
+        Self {
+            size: rate,
+            refill_time: 1000,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct RateLimiterConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bandwidth: Option<TokenBucket>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ops: Option<TokenBucket>,
+}
+
+#[derive(Debug, Serialize)]
+struct RateLimitGroupConfig {
+    id: &'static str,
+    rate_limiter_config: RateLimiterConfig,
+}
+
+#[derive(Debug, Serialize)]
+struct DiskConfig<'a> {
+    path: &'a Path,
+    image_type: &'static str,
+    readonly: bool,
+    backing_files: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    serial: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rate_limit_group: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+struct NetConfig<'a> {
+    tap: &'a str,
+    mac: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rate_limiter_config: Option<RateLimiterConfig>,
+}
+
+#[derive(Debug, Serialize)]
+struct RngConfig {
+    src: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+struct BalloonConfig {
+    size: u64,
+    free_page_reporting: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "mode")]
+enum ConsoleConfig<'a> {
+    Off,
+    File { file: &'a Path },
+    Socket { socket: &'a Path },
+}
+
+impl<'a> From<&'a Output> for ConsoleConfig<'a> {
+    fn from(o: &'a Output) -> Self {
+        match o {
+            Output::Off => Self::Off,
+            Output::File(file) => Self::File { file },
+            Output::Socket(socket) => Self::Socket { socket },
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct VsockConfig<'a> {
+    cid: u32,
+    socket: &'a Path,
+}
+
+#[derive(Debug, Serialize)]
+struct PlatformConfig<'a> {
+    system_serial_number: &'a str,
+}
+
+#[derive(Debug, Serialize)]
+struct LandlockConfig<'a> {
+    path: &'a Path,
+    access: &'static str,
+}
+
+/// cloud-hypervisor's name for a disk image format.
+fn image_type(format: &str) -> Result<&'static str> {
+    Ok(match format {
+        "raw" => "Raw",
+        "qcow2" => "Qcow2",
+        other => bail!("unsupported disk image type `{other}`"),
+    })
 }
 
 impl VmSpec {
-    /// Command-line arguments for `cloud-hypervisor`.
-    pub fn args(&self) -> Result<Vec<String>> {
-        let cpus = match self.hotplug {
-            Some(h) => format!("boot={},max={}", self.cpus, h.max_cpus.max(self.cpus)),
-            None => format!("boot={}", self.cpus),
+    /// The `vm.create` request body.
+    fn config(&self) -> Result<VmConfig<'_>> {
+        let cpus = CpusConfig {
+            boot_vcpus: self.cpus,
+            max_vcpus: self
+                .hotplug
+                .map_or(self.cpus, |h| h.max_cpus.max(self.cpus)),
         };
-        let memory = match self.hotplug {
-            Some(h) => {
-                let room = h.max_memory_mib.saturating_sub(self.memory_mib);
-                let room = room - room % HOTPLUG_ALIGN_MIB;
-                if room == 0 {
-                    format!("size={}M", self.memory_mib)
-                } else {
-                    format!(
-                        "size={}M,hotplug_method=virtio-mem,hotplug_size={room}M",
-                        self.memory_mib
-                    )
-                }
-            }
-            None => format!("size={}M", self.memory_mib),
+        let room = self.hotplug.map_or(0, |h| {
+            let room = h.max_memory_mib.saturating_sub(self.memory_mib);
+            room - room % HOTPLUG_ALIGN_MIB
+        });
+        let memory = MemoryConfig {
+            size: self.memory_mib << 20,
+            hotplug_method: (room > 0).then_some("VirtioMem"),
+            hotplug_size: (room > 0).then_some(room << 20),
         };
-        let mut a: Vec<String> = vec![
-            "--api-socket".into(),
-            format!("path={}", path_value(&self.api_socket)?),
-            "--cpus".into(),
-            cpus,
-            "--memory".into(),
-            memory,
-            "--rng".into(),
-            "src=/dev/urandom".into(),
-            "--serial".into(),
-            self.serial.arg()?,
-            "--console".into(),
-            self.console.arg()?,
-            // Guests return freed memory to the host.
-            "--balloon".into(),
-            "size=0,free_page_reporting=on".into(),
-            // Guest kernel panics are reported as events.
-            "--pvpanic".into(),
-        ];
-        match &self.boot {
+        let payload = match &self.boot {
             Boot::Kernel {
                 kernel,
                 initramfs,
                 cmdline,
-            } => {
-                a.extend([
-                    "--kernel".into(),
-                    path_value(kernel)?,
-                    "--initramfs".into(),
-                    path_value(initramfs)?,
-                    "--cmdline".into(),
-                    cmdline.clone(),
-                ]);
-            }
-            Boot::Firmware(fw) => a.extend(["--firmware".into(), path_value(fw)?]),
-        }
-        let disk_limit = [
-            self.limits.disk_bandwidth.map(|r| bucket("bw", r)),
-            self.limits.disk_iops.map(|r| bucket("ops", r)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>();
-        let disk_group = (!disk_limit.is_empty() && !self.disks.is_empty()).then_some("disks");
-        if let Some(group) = disk_group {
-            a.extend([
-                "--rate-limit-group".into(),
-                format!("{},id={group}", disk_limit.join(",")),
-            ]);
-        }
-        if !self.disks.is_empty() {
-            a.push("--disk".into());
-            for d in &self.disks {
-                let mut s = format!("path={},image_type={}", path_value(&d.path)?, d.image_type);
-                if d.readonly {
-                    s.push_str(",readonly=on");
-                }
-                if d.image_type == "qcow2" {
-                    s.push_str(",backing_files=on");
-                }
-                if let Some(serial) = &d.serial {
-                    s.push_str(&format!(",serial={serial}"));
-                }
-                if let Some(group) = disk_group {
-                    s.push_str(&format!(",rate_limit_group={group}"));
-                }
-                a.push(s);
-            }
-        }
-        if !self.nets.is_empty() {
-            a.push("--net".into());
-            for n in &self.nets {
-                let mut s = format!("tap={},mac={}", n.tap, n.mac);
-                if let Some(rate) = self.limits.net_bandwidth {
-                    s.push(',');
-                    s.push_str(&bucket("bw", rate));
-                }
-                a.push(s);
-            }
-        }
-        if let Some((cid, socket)) = &self.vsock {
-            a.extend([
-                "--vsock".into(),
-                format!("cid={cid},socket={}", path_value(socket)?),
-            ]);
-        }
-        if let Some(serial) = &self.platform_serial {
-            a.extend([
-                "--platform".into(),
-                format!("system_serial_number={serial}"),
-            ]);
-        }
+            } => PayloadConfig {
+                kernel: Some(kernel),
+                initramfs: Some(initramfs),
+                cmdline: Some(cmdline),
+                ..PayloadConfig::default()
+            },
+            Boot::Firmware(fw) => PayloadConfig {
+                firmware: Some(fw),
+                ..PayloadConfig::default()
+            },
+        };
+
+        let disk_limit = RateLimiterConfig {
+            bandwidth: self.limits.disk_bandwidth.map(TokenBucket::per_second),
+            ops: self.limits.disk_iops.map(TokenBucket::per_second),
+        };
+        let disk_group = ((disk_limit.bandwidth.is_some() || disk_limit.ops.is_some())
+            && !self.disks.is_empty())
+        .then_some("disks");
+        let rate_limit_groups = disk_group
+            .map(|id| RateLimitGroupConfig {
+                id,
+                rate_limiter_config: disk_limit,
+            })
+            .into_iter()
+            .collect();
+        let disks = self
+            .disks
+            .iter()
+            .map(|d| {
+                let image_type = image_type(&d.image_type)?;
+                Ok(DiskConfig {
+                    path: &d.path,
+                    image_type,
+                    readonly: d.readonly,
+                    backing_files: image_type == "Qcow2",
+                    serial: d.serial.as_deref(),
+                    rate_limit_group: disk_group,
+                })
+            })
+            .collect::<Result<_>>()?;
+        let net = self
+            .nets
+            .iter()
+            .map(|n| NetConfig {
+                tap: &n.tap,
+                mac: &n.mac,
+                rate_limiter_config: self.limits.net_bandwidth.map(|rate| RateLimiterConfig {
+                    bandwidth: Some(TokenBucket::per_second(rate)),
+                    ops: None,
+                }),
+            })
+            .collect();
+
+        Ok(VmConfig {
+            cpus,
+            memory,
+            payload,
+            rate_limit_groups,
+            disks,
+            net,
+            rng: RngConfig {
+                src: "/dev/urandom",
+            },
+            // Guests return freed memory to the host.
+            balloon: BalloonConfig {
+                size: 0,
+                free_page_reporting: true,
+            },
+            serial: (&self.serial).into(),
+            console: (&self.console).into(),
+            vsock: self
+                .vsock
+                .as_ref()
+                .map(|(cid, socket)| VsockConfig { cid: *cid, socket }),
+            // Guest kernel panics are reported as events.
+            pvpanic: true,
+            watchdog: self.watchdog,
+            platform: self
+                .platform_serial
+                .as_deref()
+                .map(|system_serial_number| PlatformConfig {
+                    system_serial_number,
+                }),
+            landlock_enable: self.landlock,
+            landlock_rules: if self.landlock {
+                self.extra_read_paths
+                    .iter()
+                    .map(|path| LandlockConfig { path, access: "r" })
+                    .collect()
+            } else {
+                Vec::new()
+            },
+        })
+    }
+
+    /// Command-line arguments for `cloud-hypervisor`: only the VMM-level
+    /// options that the API doesn't cover.
+    fn vmm_args(&self) -> Result<Vec<String>> {
+        let mut a = vec![
+            "--api-socket".into(),
+            format!("path={}", path_value(&self.api_socket)?),
+        ];
         if let Some(path) = &self.event_monitor {
             a.extend([
                 "--event-monitor".into(),
                 format!("path={}", path_value(path)?),
             ]);
         }
-        if self.watchdog {
-            a.push("--watchdog".into());
-        }
-        if self.landlock {
-            a.push("--landlock".into());
-            if !self.extra_read_paths.is_empty() {
-                a.push("--landlock-rules".into());
-                for p in &self.extra_read_paths {
-                    a.push(format!("path={},access=r", path_value(p)?));
-                }
-            }
-        }
         Ok(a)
     }
 }
 
-/// Start cloud-hypervisor. Its own diagnostics go to `log_file`.
-pub fn spawn(binary: &Path, spec: &VmSpec, log_file: &Path) -> Result<Child> {
+/// How long cloud-hypervisor gets to open its API socket.
+const API_READY_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Start cloud-hypervisor, then create and boot the VM through its API.
+/// Its own diagnostics go to `log_file`. If any step fails, the process is
+/// killed and the error returned.
+pub async fn start(binary: &Path, spec: &VmSpec, log_file: &Path) -> Result<Child> {
+    // Build the config first: a bad spec fails before anything is started.
+    let config = serde_json::to_vec(&spec.config()?).context("encoding the VM config")?;
     let log = std::fs::File::create(log_file)
         .with_context(|| format!("creating {}", log_file.display()))?;
-    let child = Command::new(binary)
-        .args(spec.args()?)
+    let mut child = Command::new(binary)
+        .args(spec.vmm_args()?)
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log)
         .kill_on_drop(false)
         .spawn()
         .with_context(|| format!("starting {}", binary.display()))?;
+
+    let api = Api::new(&spec.api_socket);
+    let boot = async {
+        api.wait_ready(API_READY_TIMEOUT).await?;
+        api.put_json("vm.create", config).await?;
+        api.put("vm.boot").await
+    };
+    let booted = tokio::select! {
+        r = boot => r,
+        // Don't wait out the timeout for a VMM that has already died.
+        s = child.wait() => match s {
+            Ok(s) => Err(anyhow::anyhow!("cloud-hypervisor exited during startup ({s})")),
+            Err(e) => Err(anyhow::Error::new(e).context("waiting for cloud-hypervisor")),
+        },
+    };
+    if let Err(e) = booted {
+        let _ = child.kill().await;
+        return Err(e);
+    }
     Ok(child)
 }
 
@@ -308,28 +494,43 @@ impl Api {
         }
     }
 
-    async fn put(&self, endpoint: &str) -> Result<()> {
-        let (status, body) = ownlab_client::unix::request(
+    async fn request(
+        &self,
+        method: Method,
+        endpoint: &str,
+        body: Option<Vec<u8>>,
+    ) -> Result<Vec<u8>> {
+        let (status, resp) = ownlab_client::unix::request(
             &self.socket,
-            Method::PUT,
+            method,
             &format!("/api/v1/{endpoint}"),
-            None,
+            body,
         )
         .await?;
         if !status.is_success() {
-            bail!("{endpoint}: {status} {}", String::from_utf8_lossy(&body));
+            bail!(
+                "{endpoint}: {status} {}",
+                String::from_utf8_lossy(&resp).trim()
+            );
         }
-        Ok(())
+        Ok(resp.to_vec())
+    }
+
+    async fn put(&self, endpoint: &str) -> Result<()> {
+        self.request(Method::PUT, endpoint, None).await.map(drop)
+    }
+
+    async fn put_json(&self, endpoint: &str, body: Vec<u8>) -> Result<()> {
+        self.request(Method::PUT, endpoint, Some(body))
+            .await
+            .map(drop)
     }
 
     /// Wait until the API socket accepts connections.
     pub async fn wait_ready(&self, timeout: Duration) -> Result<()> {
         let deadline = tokio::time::Instant::now() + timeout;
         loop {
-            if ownlab_client::unix::request(&self.socket, Method::GET, "/api/v1/vmm.ping", None)
-                .await
-                .is_ok()
-            {
+            if self.request(Method::GET, "vmm.ping", None).await.is_ok() {
                 return Ok(());
             }
             if tokio::time::Instant::now() > deadline {
@@ -342,12 +543,7 @@ impl Api {
     /// Device I/O counters (`vm.counters`): per device, e.g.
     /// `{"_disk0": {"read_bytes": ..}, "_net3": {"rx_bytes": ..}}`.
     pub async fn counters(&self) -> Result<serde_json::Value> {
-        let (status, body) =
-            ownlab_client::unix::request(&self.socket, Method::GET, "/api/v1/vm.counters", None)
-                .await?;
-        if !status.is_success() {
-            bail!("vm.counters: {status} {}", String::from_utf8_lossy(&body));
-        }
+        let body = self.request(Method::GET, "vm.counters", None).await?;
         Ok(serde_json::from_slice(&body)?)
     }
 
@@ -358,17 +554,7 @@ impl Api {
             "desired_vcpus": cpus,
             "desired_ram": memory_mib << 20,
         });
-        let (status, resp) = ownlab_client::unix::request(
-            &self.socket,
-            Method::PUT,
-            "/api/v1/vm.resize",
-            Some(serde_json::to_vec(&body)?),
-        )
-        .await?;
-        if !status.is_success() {
-            bail!("vm.resize: {status} {}", String::from_utf8_lossy(&resp));
-        }
-        Ok(())
+        self.put_json("vm.resize", serde_json::to_vec(&body)?).await
     }
 
     /// ACPI/GPIO power button: a full OS shuts down cleanly.
@@ -491,6 +677,8 @@ pub async fn vsock_connect(socket: &Path, port: u32) -> Result<UnixStream> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{Value, json};
+
     use super::*;
 
     fn spec() -> VmSpec {
@@ -517,10 +705,10 @@ mod tests {
                 mac: "52:54:00:00:00:01".into(),
             }],
             vsock: None,
-            serial: Output::Off,
+            serial: Output::Socket("/run/serial.sock".into()),
             console: Output::Off,
             api_socket: "/run/api.sock".into(),
-            platform_serial: None,
+            platform_serial: Some("ownlab:p/vm".into()),
             event_monitor: Some("/run/events.json".into()),
             landlock: true,
             extra_read_paths: vec!["/images/base.img".into()],
@@ -537,84 +725,148 @@ mod tests {
         }
     }
 
-    /// The value following `flag`, or every value up to the next flag.
-    fn values(args: &[String], flag: &str) -> Vec<String> {
-        let i = args.iter().position(|a| a == flag).expect(flag);
-        args[i + 1..]
-            .iter()
-            .take_while(|a| !a.starts_with("--"))
-            .cloned()
-            .collect()
+    fn config(s: &VmSpec) -> Value {
+        serde_json::to_value(s.config().unwrap()).unwrap()
     }
 
     #[test]
     fn renders_limits_hotplug_and_sandbox() {
-        let a = spec().args().unwrap();
-        assert_eq!(values(&a, "--cpus"), ["boot=2,max=8"]);
+        let c = config(&spec());
+        assert_eq!(c["cpus"], json!({"boot_vcpus": 2, "max_vcpus": 8}));
         // 4196 - 512 = 3684 MiB of room, aligned down to 128 MiB.
         assert_eq!(
-            values(&a, "--memory"),
-            ["size=512M,hotplug_method=virtio-mem,hotplug_size=3584M"]
+            c["memory"],
+            json!({"size": 512u64 << 20, "hotplug_method": "VirtioMem", "hotplug_size": 3584u64 << 20})
+        );
+        assert_eq!(c["payload"], json!({"firmware": "/fw/CLOUDHV.fd"}));
+        assert_eq!(
+            c["rate_limit_groups"],
+            json!([{"id": "disks", "rate_limiter_config": {
+                "bandwidth": {"size": 50u64 << 20, "refill_time": 1000},
+                "ops": {"size": 1000, "refill_time": 1000},
+            }}])
         );
         assert_eq!(
-            values(&a, "--rate-limit-group"),
-            ["bw_size=52428800,bw_refill_time=1000,ops_size=1000,ops_refill_time=1000,id=disks"]
-        );
-        let disks = values(&a, "--disk");
-        assert!(
-            disks.iter().all(|d| d.ends_with(",rate_limit_group=disks")),
-            "{disks:?}"
-        );
-        assert_eq!(
-            values(&a, "--net"),
-            ["tap=olt0,mac=52:54:00:00:00:01,bw_size=10485760,bw_refill_time=1000"]
+            c["disks"],
+            json!([
+                {"path": "/vms/disk.qcow2", "image_type": "Qcow2", "readonly": false,
+                 "backing_files": true, "serial": "d0", "rate_limit_group": "disks"},
+                {"path": "/vols/v.raw", "image_type": "Raw", "readonly": true,
+                 "backing_files": false, "rate_limit_group": "disks"},
+            ])
         );
         assert_eq!(
-            values(&a, "--landlock-rules"),
-            ["path=/images/base.img,access=r"]
+            c["net"],
+            json!([{"tap": "olt0", "mac": "52:54:00:00:00:01", "rate_limiter_config": {
+                "bandwidth": {"size": 10u64 << 20, "refill_time": 1000},
+            }}])
         );
-        for flag in ["--landlock", "--watchdog", "--pvpanic"] {
-            assert!(a.iter().any(|x| x == flag), "{flag}");
-        }
-        assert_eq!(values(&a, "--event-monitor"), ["path=/run/events.json"]);
+        assert_eq!(
+            c["serial"],
+            json!({"mode": "Socket", "socket": "/run/serial.sock"})
+        );
+        assert_eq!(c["console"], json!({"mode": "Off"}));
+        assert_eq!(
+            c["platform"],
+            json!({"system_serial_number": "ownlab:p/vm"})
+        );
+        assert_eq!(c["landlock_enable"], json!(true));
+        assert_eq!(
+            c["landlock_rules"],
+            json!([{"path": "/images/base.img", "access": "r"}])
+        );
+        assert_eq!(c["watchdog"], json!(true));
+        assert_eq!(c["pvpanic"], json!(true));
+        assert_eq!(
+            c["balloon"],
+            json!({"size": 0, "free_page_reporting": true})
+        );
     }
 
     #[test]
-    fn plain_spec_has_no_optional_flags() {
+    fn plain_spec_has_no_optional_fields() {
         let s = VmSpec {
             landlock: false,
             watchdog: false,
             limits: IoLimits::default(),
             hotplug: None,
-            event_monitor: None,
+            platform_serial: None,
             ..spec()
         };
-        let a = s.args().unwrap();
-        assert_eq!(values(&a, "--cpus"), ["boot=2"]);
-        assert_eq!(values(&a, "--memory"), ["size=512M"]);
-        for flag in [
-            "--landlock",
-            "--landlock-rules",
-            "--watchdog",
-            "--rate-limit-group",
-        ] {
-            assert!(!a.iter().any(|x| x == flag), "{flag}");
+        let c = config(&s);
+        assert_eq!(c["cpus"], json!({"boot_vcpus": 2, "max_vcpus": 2}));
+        assert_eq!(c["memory"], json!({"size": 512u64 << 20}));
+        for field in ["rate_limit_groups", "landlock_rules", "platform", "vsock"] {
+            assert!(c.get(field).is_none(), "{field}");
         }
+        assert_eq!(c["landlock_enable"], json!(false));
         assert!(
-            values(&a, "--disk")
+            c["disks"]
+                .as_array()
+                .unwrap()
                 .iter()
-                .all(|d| !d.contains("rate_limit"))
+                .all(|d| d.get("rate_limit_group").is_none())
+        );
+        assert!(c["net"][0].get("rate_limiter_config").is_none());
+    }
+
+    #[test]
+    fn kernel_boot_and_vsock() {
+        let s = VmSpec {
+            boot: Boot::Kernel {
+                kernel: "/k/vmlinux".into(),
+                initramfs: "/k/initrd".into(),
+                cmdline: "console=ttyS0 quiet".into(),
+            },
+            vsock: Some((42, "/run/vsock.sock".into())),
+            serial: Output::File("/log/serial.log".into()),
+            ..spec()
+        };
+        let c = config(&s);
+        assert_eq!(
+            c["payload"],
+            json!({"kernel": "/k/vmlinux", "initramfs": "/k/initrd", "cmdline": "console=ttyS0 quiet"})
+        );
+        assert_eq!(c["vsock"], json!({"cid": 42, "socket": "/run/vsock.sock"}));
+        assert_eq!(
+            c["serial"],
+            json!({"mode": "File", "file": "/log/serial.log"})
         );
     }
 
     #[test]
-    fn paths_with_commas_are_rejected() {
+    fn vm_paths_may_contain_commas() {
+        // VM paths travel as JSON strings now; only VMM-level options are
+        // comma-separated command-line values.
         let mut s = spec();
         s.disks[0].path = "/vms/a,backing_files=on".into();
-        assert!(s.args().is_err());
+        assert_eq!(
+            config(&s)["disks"][0]["path"],
+            json!("/vms/a,backing_files=on")
+        );
         let mut s = spec();
-        s.extra_read_paths = vec!["/x,access=rw".into()];
-        assert!(s.args().is_err());
+        s.api_socket = "/run/a,b.sock".into();
+        assert!(s.vmm_args().is_err());
+    }
+
+    #[test]
+    fn vmm_args_are_only_api_socket_and_event_monitor() {
+        assert_eq!(
+            spec().vmm_args().unwrap(),
+            [
+                "--api-socket",
+                "path=/run/api.sock",
+                "--event-monitor",
+                "path=/run/events.json"
+            ]
+        );
+    }
+
+    #[test]
+    fn unknown_image_types_are_rejected() {
+        let mut s = spec();
+        s.disks[0].image_type = "vmdk".into();
+        assert!(s.config().is_err());
     }
 
     #[test]

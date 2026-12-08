@@ -213,19 +213,17 @@ async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
     crate::network::refresh(d).await;
 
     let hotplug = vm.hotplug;
-    let mut child = ownlab_vmm::spawn(
-        &d.cfg.tools.cloud_hypervisor,
-        &vm,
-        &plan.log_dir.join("vmm.log"),
-    )?;
+    let vmm_log = plan.log_dir.join("vmm.log");
+    let mut child = match ownlab_vmm::start(&d.cfg.tools.cloud_hypervisor, &vm, &vmm_log).await {
+        Ok(child) => child,
+        Err(e) => {
+            let log = tokio::fs::read_to_string(&vmm_log)
+                .await
+                .unwrap_or_default();
+            bail!("{e:#}: {}", log.trim());
+        }
+    };
     let api = ownlab_vmm::Api::new(&vm.api_socket);
-    if let Err(e) = api.wait_ready(Duration::from_secs(10)).await {
-        let _ = child.kill().await;
-        let log = tokio::fs::read_to_string(plan.log_dir.join("vmm.log"))
-            .await
-            .unwrap_or_default();
-        bail!("{e}: {}", log.trim());
-    }
     {
         let mut rt = d.rt();
         if let Some(i) = rt.instances.get_mut(&plan.name) {

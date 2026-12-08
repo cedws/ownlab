@@ -296,30 +296,64 @@ fn authenticate(
     Ok(cred.principal)
 }
 
+/// S3's limit on the length of an object key, in bytes of UTF-8.
+const MAX_KEY_LEN: usize = 1024;
+
+/// Percent-decode part of a request. S3 names are UTF-8; decoding invalid
+/// sequences lossily would map different keys onto the same object.
+fn decode(s: &str) -> Result<String, S3Error> {
+    percent_decode_str(s)
+        .decode_utf8()
+        .map(std::borrow::Cow::into_owned)
+        .map_err(|_| {
+            S3Error::new(
+                StatusCode::BAD_REQUEST,
+                "InvalidURI",
+                "Couldn't parse the specified URI: it is not valid UTF-8.",
+            )
+        })
+}
+
+/// Check an object key, as S3 does.
+fn check_key(key: &str) -> Result<(), S3Error> {
+    if key.len() > MAX_KEY_LEN {
+        return Err(S3Error::new(
+            StatusCode::BAD_REQUEST,
+            "KeyTooLongError",
+            "Your key is too long",
+        ));
+    }
+    Ok(())
+}
+
 /// Split the request into bucket and key (virtual-host or path style).
-fn target(headers: &HeaderMap, path: &str) -> (Option<String>, Option<String>) {
-    let decoded = percent_decode_str(path).decode_utf8_lossy().into_owned();
+/// Only the `/` separating the key from the host or bucket is removed:
+/// further slashes belong to the key (`/b//k` is the key `/k`).
+fn target(headers: &HeaderMap, path: &str) -> Result<(Option<String>, Option<String>), S3Error> {
+    let decoded = decode(path)?;
     let host = headers
         .get(header::HOST)
         .and_then(|h| h.to_str().ok())
         .unwrap_or_default();
     let host = host.split(':').next().unwrap_or_default();
-    if let Some(bucket) = host
+    let rest = decoded.strip_prefix('/').unwrap_or(&decoded);
+    let (bucket, key) = if let Some(bucket) = host
         .strip_suffix(VIRTUAL_HOST_SUFFIX)
         .filter(|b| !b.is_empty())
     {
-        let key = decoded.trim_start_matches('/');
-        return (
-            Some(bucket.to_owned()),
-            (!key.is_empty()).then(|| key.to_owned()),
-        );
+        (Some(bucket), rest)
+    } else {
+        match rest.split_once('/') {
+            Some((b, k)) => (Some(b), k),
+            None if rest.is_empty() => (None, ""),
+            None => (Some(rest), ""),
+        }
+    };
+    let key = (!key.is_empty()).then(|| key.to_owned());
+    if let Some(k) = &key {
+        check_key(k)?;
     }
-    let trimmed = decoded.trim_start_matches('/');
-    match trimmed.split_once('/') {
-        Some((b, k)) => (Some(b.to_owned()), (!k.is_empty()).then(|| k.to_owned())),
-        None if trimmed.is_empty() => (None, None),
-        None => (Some(trimmed.to_owned()), None),
-    }
+    Ok((bucket.map(str::to_owned), key))
 }
 
 fn resolve_bucket(principal: &Principal, name: &str) -> (String, String) {
@@ -370,7 +404,7 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
     let headers = req.headers().clone();
 
     let principal = authenticate(s, peer, &method, &path, &raw_query, &headers)?;
-    let (bucket_name, key) = target(&headers, &path);
+    let (bucket_name, key) = target(&headers, &path)?;
     let bucket = bucket_name
         .as_deref()
         .map(|b| resolve_bucket(&principal, b));
@@ -850,6 +884,21 @@ async fn put_object(
     Ok(([(header::ETAG, meta.etag)], StatusCode::OK).into_response())
 }
 
+/// Parse `x-amz-copy-source`: `[/]bucket/key[?versionId=...]`,
+/// percent-encoded. The query is split off before decoding, since an
+/// encoded `?` (`%3F`) belongs to the key.
+fn copy_source(source: &str) -> Result<(String, String), S3Error> {
+    let raw = source.split('?').next().unwrap_or_default();
+    let decoded = decode(raw)?;
+    let decoded = decoded.strip_prefix('/').unwrap_or(&decoded);
+    let (bucket, key) = decoded
+        .split_once('/')
+        .filter(|(b, k)| !b.is_empty() && !k.is_empty())
+        .ok_or_else(|| S3Error::bad("bad x-amz-copy-source"))?;
+    check_key(key)?;
+    Ok((bucket.to_owned(), key.to_owned()))
+}
+
 async fn copy_object(
     s: &AppState,
     ctx: &Ctx,
@@ -858,16 +907,9 @@ async fn copy_object(
     key: &str,
     source: &str,
 ) -> S3Result {
-    let decoded = percent_decode_str(source).decode_utf8_lossy().into_owned();
-    let decoded = decoded
-        .split('?')
-        .next()
-        .unwrap_or_default()
-        .trim_start_matches('/');
-    let (src_bucket, src_key) = decoded
-        .split_once('/')
-        .ok_or_else(|| S3Error::bad("bad x-amz-copy-source"))?;
-    let (src_project, src_bucket) = resolve_bucket(&ctx.principal, src_bucket);
+    let (src_bucket, src_key) = copy_source(source)?;
+    let src_key = src_key.as_str();
+    let (src_project, src_bucket) = resolve_bucket(&ctx.principal, &src_bucket);
     let src_ctx = Ctx {
         principal: ctx.principal.clone(),
         bucket: Some((src_project.clone(), src_bucket.clone())),
@@ -1090,17 +1132,57 @@ mod tests {
     fn targets() {
         let mut h = HeaderMap::new();
         h.insert(header::HOST, HeaderValue::from_static("s3.ownlab.internal"));
+        let t = |h: &HeaderMap, p: &str| target(h, p).ok();
         assert_eq!(
-            target(&h, "/b/a/key%20x"),
-            (Some("b".into()), Some("a/key x".into()))
+            t(&h, "/b/a/key%20x"),
+            Some((Some("b".into()), Some("a/key x".into())))
         );
-        assert_eq!(target(&h, "/b"), (Some("b".into()), None));
-        assert_eq!(target(&h, "/"), (None, None));
+        assert_eq!(t(&h, "/b"), Some((Some("b".into()), None)));
+        assert_eq!(t(&h, "/b/"), Some((Some("b".into()), None)));
+        assert_eq!(t(&h, "/"), Some((None, None)));
+        // Slashes after the separator are part of the key.
+        assert_eq!(t(&h, "/b//k"), Some((Some("b".into()), Some("/k".into()))));
         h.insert(
             header::HOST,
             HeaderValue::from_static("uploads.s3.ownlab.internal:80"),
         );
-        assert_eq!(target(&h, "/k"), (Some("uploads".into()), Some("k".into())));
+        assert_eq!(
+            t(&h, "/k"),
+            Some((Some("uploads".into()), Some("k".into())))
+        );
+        // ... in both addressing styles.
+        assert_eq!(
+            t(&h, "//k"),
+            Some((Some("uploads".into()), Some("/k".into())))
+        );
+    }
+
+    #[test]
+    fn copy_sources() {
+        let ok = |s: &str| copy_source(s).ok();
+        let pair = |b: &str, k: &str| Some((b.to_owned(), k.to_owned()));
+        assert_eq!(ok("/b/dir/k%20x"), pair("b", "dir/k x"));
+        assert_eq!(ok("b/k?versionId=3"), pair("b", "k"));
+        // An encoded `?` is part of the key, not the start of a query.
+        assert_eq!(ok("b/what%3Fnow?versionId=3"), pair("b", "what?now"));
+        assert_eq!(ok("b//k"), pair("b", "/k"));
+        assert_eq!(ok("b"), None);
+        assert_eq!(ok("b/"), None);
+        assert_eq!(ok("b/%FF"), None);
+    }
+
+    #[test]
+    fn rejects_keys_s3_rejects() {
+        let h = HeaderMap::new();
+        // Invalid UTF-8 must not be replaced by U+FFFD: `%FF` and `%FE`
+        // would otherwise both be the key `\u{FFFD}`.
+        let err = target(&h, "/b/%FF").unwrap_err();
+        assert_eq!(err.code, "InvalidURI");
+
+        let longest = format!("/b/{}", "k".repeat(MAX_KEY_LEN));
+        assert!(target(&h, &longest).is_ok());
+        let err = target(&h, &format!("{longest}k")).unwrap_err();
+        assert_eq!(err.code, "KeyTooLongError");
     }
 
     #[test]

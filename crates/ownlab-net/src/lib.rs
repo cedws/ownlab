@@ -3,8 +3,14 @@
 //! **Namespace** ([`ns`]): at startup the daemon unshares a user, network,
 //! and mount namespace, mapping the invoking user to root. Inside it the
 //! daemon has `CAP_NET_ADMIN` over *its own* network stack only; the host is
-//! never modified. [`pasta`] connects the namespace to the host stack for
-//! the daemon's own traffic (registry pulls) and for allowed egress.
+//! never modified.
+//!
+//! **Uplink** ([`uplink`], [`egress`]): the namespace has no device
+//! connected to the host. Its default route leads to the egress relay, in a
+//! network namespace of its own, which terminates every flow (`TPROXY`) and
+//! has the supervisor, still in the host's namespaces, open the matching
+//! TCP or UDP socket on the host. This carries the daemon's own traffic
+//! (registry pulls, DNS) and allowed instance egress.
 //!
 //! **Routed TAPs** ([`links`]): there are no bridges. Each instance gets one
 //! TAP per network with a host route to its address, and the network's
@@ -28,11 +34,12 @@
 //! a workload without egress can't even use DNS to exfiltrate data.
 
 pub mod dns;
+pub mod egress;
 pub mod firewall;
 pub mod ipam;
 pub mod links;
 pub mod ns;
-pub mod pasta;
+pub mod uplink;
 
 use std::net::Ipv4Addr;
 
@@ -40,10 +47,16 @@ use std::net::Ipv4Addr;
 pub const METADATA_IP: Ipv4Addr = Ipv4Addr::new(169, 254, 169, 254);
 /// Address of the S3 endpoint inside the namespace.
 pub const S3_IP: Ipv4Addr = Ipv4Addr::new(169, 254, 169, 253);
-/// Address pasta forwards DNS queries from (to the host's resolver).
+/// Upstream DNS server of the namespace: the supervisor connects flows to
+/// port 53 here to the host's resolver instead.
 pub const UPSTREAM_DNS_IP: Ipv4Addr = Ipv4Addr::new(169, 254, 0, 53);
-/// Name of the uplink interface pasta creates in the namespace.
+/// The namespace's end of the link to the egress relay, which holds its
+/// default route.
 pub const UPLINK: &str = "ownlab0";
+/// The namespace's address on [`UPLINK`] (source of its own traffic).
+pub const UPLINK_IP: Ipv4Addr = Ipv4Addr::new(169, 254, 0, 1);
+/// The relay's address on the link: the namespace's default gateway.
+pub const RELAY_IP: Ipv4Addr = Ipv4Addr::new(169, 254, 0, 2);
 /// tailscaled's TUN device inside the namespace (when Tailscale is enabled).
 pub const TAILNET_IF: &str = "tailscale0";
 /// Tailscale's IPv4 address range (CGNAT space).

@@ -57,6 +57,11 @@ async fn supervise(cfg: &Config) -> Result<()> {
     let _ = std::fs::remove_file(cfg.host_socket());
     let control =
         UnixListener::bind(cfg.host_socket()).context("binding the host control socket")?;
+    // Host sockets for the egress relay; bound before the inner daemon
+    // starts, so its first flows don't race the listener.
+    let _ = std::fs::remove_file(cfg.uplink_socket());
+    let uplink = UnixListener::bind(cfg.uplink_socket()).context("binding the uplink socket")?;
+    tokio::spawn(ownlab_net::uplink::serve(uplink, "/etc/resolv.conf".into()));
 
     let exe = std::env::current_exe()?;
     let mut child = Command::new(exe)
@@ -79,8 +84,6 @@ async fn supervise(cfg: &Config) -> Result<()> {
             bail!("inner daemon failed to start ({status})");
         }
     }
-    let mut pasta = ownlab_net::pasta::spawn(&cfg.tools.pasta, pid)?;
-
     let ingress = cfg.ingress_socket();
     tokio::spawn(async move {
         loop {
@@ -103,7 +106,6 @@ async fn supervise(cfg: &Config) -> Result<()> {
             let status = status?;
             if status.success() { Ok(()) } else { Err(anyhow::anyhow!("inner daemon exited: {status}")) }
         }
-        status = pasta.wait() => Err(anyhow::anyhow!("pasta exited: {}", status?)),
         _ = term.recv() => shutdown(&mut child).await,
         _ = int.recv() => shutdown(&mut child).await,
     };
@@ -111,8 +113,8 @@ async fn supervise(cfg: &Config) -> Result<()> {
     // started. If it crashed, or left anything behind on shutdown, those
     // processes would keep running with their disks open; end them all.
     kill_process_group(pid);
-    let _ = pasta.kill().await;
     let _ = std::fs::remove_file(cfg.host_socket());
+    let _ = std::fs::remove_file(cfg.uplink_socket());
     result
 }
 

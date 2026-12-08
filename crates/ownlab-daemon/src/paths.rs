@@ -81,7 +81,6 @@ pub struct TailscaleSettings {
 #[serde(default, deny_unknown_fields)]
 pub struct ToolSettings {
     pub cloud_hypervisor: Option<PathBuf>,
-    pub pasta: Option<PathBuf>,
     pub nft: Option<PathBuf>,
     pub ip: Option<PathBuf>,
     pub mkfs_erofs: Option<PathBuf>,
@@ -96,7 +95,6 @@ pub struct ToolSettings {
 #[derive(Debug, Clone)]
 pub struct Tools {
     pub cloud_hypervisor: PathBuf,
-    pub pasta: PathBuf,
     pub nft: PathBuf,
     pub ip: PathBuf,
     pub mkfs_erofs: PathBuf,
@@ -169,7 +167,6 @@ impl Config {
         let t = &settings.tools;
         let tools = Tools {
             cloud_hypervisor: tool(t.cloud_hypervisor.as_ref(), &["cloud-hypervisor"]),
-            pasta: tool(t.pasta.as_ref(), &["pasta"]),
             nft: tool(t.nft.as_ref(), &["nft"]),
             ip: tool(t.ip.as_ref(), &["ip"]),
             mkfs_erofs: tool(t.mkfs_erofs.as_ref(), &["mkfs.erofs"]),
@@ -219,7 +216,6 @@ impl Config {
         let t = &self.tools;
         let mut required = vec![
             ("cloud-hypervisor", &t.cloud_hypervisor),
-            ("pasta", &t.pasta),
             ("nft", &t.nft),
             ("ip", &t.ip),
             ("mkfs.erofs", &t.mkfs_erofs),
@@ -287,6 +283,10 @@ impl Config {
     }
     pub fn ingress_socket(&self) -> PathBuf {
         self.runtime_dir.join("ingress.sock")
+    }
+    /// The supervisor opens host sockets for the egress relay here.
+    pub fn uplink_socket(&self) -> PathBuf {
+        self.runtime_dir.join("uplink.sock")
     }
     pub fn initrd(&self) -> PathBuf {
         self.runtime_dir.join("initrd.cpio")

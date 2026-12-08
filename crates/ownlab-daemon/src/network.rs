@@ -35,7 +35,6 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
 
     for proj in projects.values() {
         for net in proj.networks.values() {
-            policy.subnets.push(net.subnet);
             if net.spec.policy == NetworkPolicy::Open {
                 policy.open_networks.push(net.subnet);
             }
@@ -128,8 +127,6 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
     policy.allow.dedup();
     policy.tailnet.sort();
     policy.tailnet.dedup();
-    policy.subnets.sort();
-    policy.subnets.dedup();
     Ok((policy, publish))
 }
 

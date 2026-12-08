@@ -11,7 +11,8 @@ use rustix::thread::UnshareFlags;
 /// (before starting the async runtime).
 ///
 /// `resolv_conf` replaces `/etc/resolv.conf` in the new mount namespace so
-/// that the daemon's own lookups go through pasta's DNS forwarder.
+/// that the daemon's own lookups go to [`UPSTREAM_DNS_IP`](crate::UPSTREAM_DNS_IP),
+/// which the uplink connects to the host's resolver.
 pub fn enter(resolv_conf: &Path) -> Result<()> {
     let uid = rustix::process::getuid().as_raw();
     let gid = rustix::process::getgid().as_raw();

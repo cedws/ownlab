@@ -87,7 +87,7 @@ impl fmt::Display for PortSpec {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PortMapping {
-    /// Port on the host side (via pasta).
+    /// Port on the host side.
     pub host: u16,
     /// Port inside the workload.
     pub guest: u16,

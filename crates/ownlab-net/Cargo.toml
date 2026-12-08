@@ -1,6 +1,6 @@
 [package]
 name = "ownlab-net"
-description = "Rootless networking: namespaces, TAPs, nftables policy, DNS, pasta"
+description = "Rootless networking: namespaces, TAPs, nftables policy, DNS, egress relay"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,7 @@ anyhow.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 rustix.workspace = true
+nix.workspace = true
 ipnet.workspace = true
 sha2.workspace = true
 hex.workspace = true
@@ -31,3 +32,12 @@ missing_panics_doc = "allow"
 too_many_lines = "allow"
 format_push_string = "allow"
 module_name_repetitions = "allow"
+
+[[test]]
+name = "egress"
+# Runs in its own namespaces: needs a single-threaded start.
+harness = false
+
+[dev-dependencies]
+tracing-subscriber.workspace = true
+ipnet.workspace = true

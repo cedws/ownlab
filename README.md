@@ -22,8 +22,11 @@ from a single binary.
   `cloud-hypervisor` microVMs (read-only EROFS rootfs with an ephemeral ext4
   overlay) alongside full UEFI cloud-image VMs configured via `cloud-init`.
 - **Rootless, deny-by-default networking**: The daemon runs inside an
-  unprivileged user, network, and mount namespace bridged to the host with
-  `pasta`. Workloads use routed TAP devices with atomic `nftables` rules,
+  unprivileged user, network, and mount namespace. Its only way out is a
+  built-in egress relay in a namespace of its own: it terminates each allowed
+  flow (`TPROXY`), and the host-side supervisor opens the matching TCP or UDP
+  socket on the host, so the kernel's own TCP/IP stack carries every flow. Workloads use routed TAP
+  devices with atomic `nftables` rules,
   source-address anti-spoofing, explicit east-west `allow` rules, and
   hostname-aware egress filtering.
 - **Declarative and imperative workflows**: Manage a project with an
@@ -49,10 +52,11 @@ from a single binary.
 - Linux (`x86_64` or `aarch64`) with `/dev/kvm` read/write access (for example,
   membership in the `kvm` group), unprivileged user namespaces enabled, and
   Landlock enabled (Linux 5.13+ with `landlock` in
-  `/sys/kernel/security/lsm`).
+  `/sys/kernel/security/lsm`). The kernel must also provide `veth` links and
+  the nftables `tproxy` and `socket` expressions (built in or
+  loadable as modules; stock distribution kernels have them).
 - Required external tools in `PATH` (or configured under `[tools]`):
   - `cloud-hypervisor`
-  - `pasta`
   - `nft`
   - `ip`
   - `mkfs.erofs`
@@ -130,7 +134,6 @@ hostname = "ownlab"
 [tools]
 # Override tool paths if they are not in PATH
 # cloud_hypervisor = "/usr/bin/cloud-hypervisor"
-# pasta = "/usr/bin/pasta"
 # nft = "/usr/sbin/nft"
 # ip = "/usr/sbin/ip"
 # mkfs_erofs = "/usr/bin/mkfs.erofs"

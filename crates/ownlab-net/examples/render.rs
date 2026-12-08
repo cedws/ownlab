@@ -24,7 +24,6 @@ fn main() {
         )],
         egress_any: vec![(ip("10.80.0.3"), Proto::Udp, 53)],
         s3_clients: vec![ip("10.80.0.2")],
-        subnets: vec!["10.80.0.0/24".parse().unwrap()],
         tailnet: vec![("10.80.0.2".parse().unwrap(), Proto::Tcp, 80)],
     };
     print!("{}", p.render());

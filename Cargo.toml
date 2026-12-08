@@ -75,6 +75,7 @@ croner = "5.0"
 chrono = "0.4"
 chrono-tz = "0.10"
 libc = "0.2"
+nix = { version = "0.31", default-features = false, features = ["socket", "net", "uio"] }
 rustix = { version = "1.1", features = ["fs", "mount", "process", "system", "thread", "net", "pty", "termios", "stdio"] }
 vsock = "0.5"
 uuid = { version = "1.29", features = ["v4", "v7", "serde"] }

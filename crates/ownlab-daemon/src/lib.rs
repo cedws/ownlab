@@ -3,9 +3,10 @@
 //! `ownlab daemon` runs as two processes:
 //!
 //! - The **supervisor** stays in the host namespaces. It starts the inner
-//!   daemon, connects its network namespace to the host with `pasta`, and
-//!   listens on published host ports, handing each connection to the inner
-//!   daemon over a unix socket ([`supervisor`]).
+//!   daemon, opens host sockets for its egress relay (the namespace's only
+//!   way out, see [`ownlab_net::uplink`]), and listens on published host
+//!   ports, handing each connection to the inner daemon over a unix socket
+//!   ([`supervisor`]).
 //! - The **inner daemon** runs in a private user + network + mount
 //!   namespace where it is "root" without any host privileges. It owns the
 //!   TAP devices, nftables rules, cloud-hypervisor processes, and serves the

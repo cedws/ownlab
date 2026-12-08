@@ -19,6 +19,7 @@ use crate::store::Store;
 pub fn run(cfg: &Config) -> Result<()> {
     // Must happen while single-threaded.
     ownlab_net::ns::enter(&cfg.resolv_conf())?;
+    raise_fd_limit();
     {
         let mut out = std::io::stdout();
         writeln!(out, "ns-ready")?;
@@ -28,6 +29,21 @@ pub fn run(cfg: &Config) -> Result<()> {
         .enable_all()
         .build()?
         .block_on(main(cfg.clone()))
+}
+
+/// Each relayed flow and each VM hold file descriptors; the default soft
+/// limit (often 1024) is too low for a busy host.
+fn raise_fd_limit() {
+    let limit = rustix::process::getrlimit(rustix::process::Resource::Nofile);
+    if limit.current < limit.maximum {
+        let raised = rustix::process::Rlimit {
+            current: limit.maximum,
+            maximum: limit.maximum,
+        };
+        if let Err(e) = rustix::process::setrlimit(rustix::process::Resource::Nofile, raised) {
+            tracing::warn!("raising the file descriptor limit: {e}");
+        }
+    }
 }
 
 fn load_admin_keys(cfg: &Config) -> Result<AdminKeys> {
@@ -70,6 +86,15 @@ async fn main(cfg: Config) -> Result<()> {
         .apply(&ownlab_net::firewall::Policy::default())
         .await
         .context("installing firewall rules")?;
+    // Everything that reaches the host network goes through the relay:
+    // start it before anything needs it.
+    ownlab_net::egress::start(
+        ownlab_net::uplink::Uplink::new(cfg.uplink_socket()),
+        &cfg.tools.ip,
+        &cfg.tools.nft,
+    )
+    .await
+    .context("starting the egress relay")?;
 
     let initrd = build_initrd(&cfg).await;
     let signer =

@@ -52,8 +52,6 @@ pub struct Policy {
     pub egress_any: Vec<(Ipv4Addr, Proto, u16)>,
     /// Instances allowed to reach the S3 endpoint.
     pub s3_clients: Vec<Ipv4Addr>,
-    /// Every subnet in use (for NAT).
-    pub subnets: Vec<Ipv4Net>,
     /// Reachable from the tailnet: (instance address, proto, port).
     pub tailnet: Vec<(Ipv4Addr, Proto, u16)>,
 }
@@ -175,7 +173,9 @@ impl Policy {
         let _ = writeln!(s, "    counter drop");
         let _ = writeln!(s, "  }}");
 
-        // Routed traffic: east-west and egress.
+        // Routed traffic: east-west and egress. Egress leaves through the
+        // uplink to the relay (see `crate::egress`), with source addresses
+        // intact: the relay attributes flows by them.
         let _ = writeln!(s, "  chain forward {{");
         let _ = writeln!(
             s,
@@ -210,22 +210,6 @@ impl Policy {
             "    iifname {taps} oifname \"{UPLINK}\" ip saddr . meta l4proto . th dport @egress_any4 accept"
         );
         let _ = writeln!(s, "    counter drop");
-        let _ = writeln!(s, "  }}");
-
-        // Masquerade instance traffic leaving through pasta.
-        let _ = writeln!(s, "  chain postrouting {{");
-        let _ = writeln!(
-            s,
-            "    type nat hook postrouting priority srcnat; policy accept;"
-        );
-        if !self.subnets.is_empty() {
-            let nets: Vec<String> = self.subnets.iter().map(ToString::to_string).collect();
-            let _ = writeln!(
-                s,
-                "    oifname \"{UPLINK}\" ip saddr {{ {} }} masquerade",
-                nets.join(", ")
-            );
-        }
         let _ = writeln!(s, "  }}");
 
         let _ = writeln!(s, "}}");
@@ -327,7 +311,6 @@ mod tests {
             )],
             s3_clients: vec![ip("10.80.0.2")],
             tailnet: vec![(ip("10.80.0.2"), Proto::Tcp, 80)],
-            subnets: vec!["10.80.0.0/24".parse().unwrap()],
             ..Policy::default()
         };
         let r = p.render();
@@ -336,7 +319,8 @@ mod tests {
         assert!(r.contains("10.80.0.2 . 10.80.0.3 . tcp . 5432"));
         assert!(r.contains("10.80.0.2 . 1.2.3.0/24 . tcp . 443"));
         assert!(r.contains("type filter hook forward priority filter; policy drop;"));
-        assert!(r.contains("masquerade"));
+        assert!(r.contains("iifname \"ti*\" oifname \"ownlab0\" ip saddr . ip daddr . meta l4proto . th dport @egress4 accept"));
+        assert!(!r.contains("masquerade"));
         assert!(r.contains("set tailnet4 { type ipv4_addr . inet_proto . inet_service; elements = { 10.80.0.2 . tcp . 80 }; }"));
         assert!(r.contains("iifname \"tailscale0\" oifname \"ti*\" ip daddr . meta l4proto . th dport @tailnet4 accept"));
         // The tailnet only reaches the daemon's DNS server.

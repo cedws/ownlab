@@ -46,6 +46,9 @@ from a single binary.
 - **Tailscale subnet routing**: Optional isolated `tailscaled` inside ownlab's
   namespace so workloads can expose selected ports and split DNS to a tailnet
   without touching the host network or the host's own Tailscale node.
+- **Agent control over MCP**: `ownlab mcp` serves the Model Context Protocol
+  on stdio, so an AI agent can run and manage everything the CLI can, or only
+  inspect with `--read-only`.
 
 ## Requirements
 
@@ -516,6 +519,31 @@ instance metric carries `ownlab.project`, `ownlab.workload`,
 | `ownlab.instance.disk.io` | counter | By | `disk.io.direction` = `read`/`write` |
 | `ownlab.instance.restarts` | gauge | {restart} | Restarts of the replica slot |
 | `ownlab.instances` | gauge | {instance} | Live instances by workload and `ownlab.instance.state` |
+
+## Agent Control (MCP)
+
+`ownlab mcp` is a [Model Context Protocol](https://modelcontextprotocol.io)
+server on stdin/stdout. It is off unless an agent starts it, and it is just
+another client of the daemon's socket: the agent can do what the user who
+runs it can do, nothing more. Register it with your agent, for example Claude
+Code:
+
+```sh
+claude mcp add ownlab -- ownlab mcp                # full control
+claude mcp add ownlab -- ownlab mcp --read-only    # inspect only
+claude mcp add ownlab -- ownlab -p shop mcp        # default project `shop`
+```
+
+Tools take an optional `project` (defaulting to `--project`) and cover the
+whole API: workloads (`create_workload`, `start_workload`, `stop_workload`,
+`delete_workload`, `update_workload` for egress, allow, bucket, and tailnet
+rules), `exec` (captured output and exit code), VM `console` input and
+output, `logs`, jobs (`list_runs`, `trigger_job`), networks, volumes, buckets,
+secrets, `stats`, `events`, `tailnet_status`, the declarative `export`,
+`diff`, and `apply`, and `s3_credentials`. `--read-only` offers only the tools
+that inspect: no `exec`, `console`, `apply`, creation, deletion, or
+credentials. Tools carry MCP read-only and destructive hints, so clients that
+ask before destructive actions can do so.
 
 ## Development
 

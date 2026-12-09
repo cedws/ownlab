@@ -8,6 +8,7 @@
 
 mod commands;
 mod engine;
+mod mcp;
 mod observe;
 mod parse;
 mod term;
@@ -360,6 +361,7 @@ async fn dispatch(cli: Cli) -> Result<u8> {
             let resp = apply(&ctx, &file, prune, false).await?;
             println!("applied {} change(s)", resp.changes.len());
         }
+        Command::Mcp(a) => mcp::serve(ctx, a.read_only).await?,
         Command::Export => {
             let m: Manifest = ctx.client.get(&ctx.p("/export")).await?;
             if !ctx.json(&m)? {
@@ -1202,6 +1204,20 @@ async fn apply(
         std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
     let manifest = Manifest::from_toml(&src)?;
     let base = file.parent().unwrap_or(std::path::Path::new("."));
+    let secrets = resolve_secrets(&manifest, base)?;
+    let req = ApplyRequest {
+        manifest,
+        secrets,
+        prune,
+        dry_run,
+    };
+    ctx.client.post("/v1/apply", &req).await
+}
+
+/// Read the values of a manifest's secrets from their sources: environment
+/// variables, or files relative to `base`. Secrets without a source, or
+/// whose variable is unset, keep the value the daemon has.
+fn resolve_secrets(manifest: &Manifest, base: &std::path::Path) -> Result<BTreeMap<Name, String>> {
     let mut secrets = BTreeMap::new();
     for s in &manifest.secrets {
         let value = if let Some(var) = &s.from_env {
@@ -1220,13 +1236,7 @@ async fn apply(
         };
         secrets.insert(s.name.clone(), value);
     }
-    let req = ApplyRequest {
-        manifest,
-        secrets,
-        prune,
-        dry_run,
-    };
-    ctx.client.post("/v1/apply", &req).await
+    Ok(secrets)
 }
 
 /// Mention resources that only `--prune` would delete, so a plan without

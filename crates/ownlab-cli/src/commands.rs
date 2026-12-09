@@ -120,6 +120,12 @@ pub enum Command {
     },
     /// Print a project's current desired state as a manifest.
     Export,
+
+    // ----- agents -----
+    /// Serve the Model Context Protocol on stdin/stdout, so an AI agent can
+    /// drive ownlab through the daemon, e.g.
+    /// `claude mcp add ownlab -- ownlab mcp`.
+    Mcp(McpArgs),
 }
 
 impl Command {
@@ -154,6 +160,7 @@ impl Command {
             Self::Diff { .. } => "diff",
             Self::Apply { .. } => "apply",
             Self::Export => "export",
+            Self::Mcp(_) => "mcp",
         }
     }
 }
@@ -166,6 +173,14 @@ pub struct DaemonArgs {
     /// Config file. Defaults to `$XDG_CONFIG_HOME/ownlab/config.toml`.
     #[arg(long, env = "OWNLAB_CONFIG")]
     pub config: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct McpArgs {
+    /// Offer only tools that inspect, never ones that change anything (no
+    /// exec, console, apply, create, delete, or S3 credentials).
+    #[arg(long)]
+    pub read_only: bool,
 }
 
 #[derive(Debug, Args)]

@@ -1,7 +1,7 @@
 //! cloud-init user-data for VMs.
 //!
 //! The user's own user-data is passed through unchanged. What ownlab sets
-//! up itself ([`Ownlab`]: SSH keys, volume mounts, environment) is a small
+//! up itself ([`Ownlab`]: SSH keys, volume mounts) is a small
 //! cloud-config; with user-data too, both are combined into a MIME
 //! multipart document, which cloud-init processes part by part: the user's
 //! data first, then ownlab's, which *appends* to (rather than replaces) any
@@ -35,21 +35,13 @@ pub struct Ownlab<'a> {
     pub ssh_keys: &'a [String],
     /// Volumes: disk serial, mount path, read-only.
     pub mounts: Vec<(String, String, bool)>,
-    /// Variables for `/etc/environment`.
-    pub env: Vec<(String, String)>,
 }
 
 impl Ownlab<'_> {
     fn is_empty(&self) -> bool {
-        self.ssh_keys.is_empty() && self.mounts.is_empty() && self.env.is_empty()
+        self.ssh_keys.is_empty() && self.mounts.is_empty()
     }
 }
-
-/// Rewrites ownlab's block of `/etc/environment` (its lines are the
-/// arguments) on every boot, before logins, keeping everything else.
-const ENV_SCRIPT: &str = "f=/etc/environment; touch $f; \
-sed -i '/^# ownlab-begin$/,/^# ownlab-end$/d' $f; \
-{ echo '# ownlab-begin'; printf '%s\\n' \"$@\"; echo '# ownlab-end'; } >> $f";
 
 /// A JSON string, which is also a YAML scalar that escapes everything.
 fn quoted(s: &str) -> String {
@@ -84,20 +76,6 @@ fn ownlab_config(o: &Ownlab, merge: bool) -> String {
                 quoted(opts),
             );
         }
-    }
-    if !o.env.is_empty() {
-        s.push_str("bootcmd:\n");
-        let _ = write!(s, "  - [sh, -c, {}, sh", quoted(ENV_SCRIPT));
-        for (k, v) in &o.env {
-            // pam_env takes `KEY=value`, or `KEY="value"` to keep spaces.
-            let line = if v.chars().any(char::is_whitespace) {
-                format!("{k}=\"{v}\"")
-            } else {
-                format!("{k}={v}")
-            };
-            let _ = write!(s, ", {}", quoted(&line));
-        }
-        s.push_str("]\n");
     }
     s
 }
@@ -152,13 +130,12 @@ mod tests {
     }
 
     #[test]
-    fn mounts_and_env() {
+    fn mounts() {
         let o = Ownlab {
             mounts: vec![
                 ("ownlab-vol-0".into(), "/srv/data".into(), false),
                 ("ownlab-vol-1".into(), "/srv/ro".into(), true),
             ],
-            env: vec![("A".into(), "1".into()), ("B".into(), "two words".into())],
             ..Ownlab::default()
         };
         let ud = user_data(None, &o);
@@ -166,8 +143,6 @@ mod tests {
             "  - [\"/dev/disk/by-id/virtio-ownlab-vol-0\", \"/srv/data\", ext4, \"defaults,nofail\", \"0\", \"2\"]\n"
         ));
         assert!(ud.contains("\"/srv/ro\", ext4, \"ro,nofail\","));
-        assert!(ud.contains("bootcmd:\n  - [sh, -c, \""));
-        assert!(ud.ends_with(", sh, \"A=1\", \"B=\\\"two words\\\"\"]\n"));
     }
 
     #[test]

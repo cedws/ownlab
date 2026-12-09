@@ -468,13 +468,6 @@ fn base_spec(n: &str, kind: WorkloadKind, image: &str, a: &InstanceArgs) -> Resu
         .iter()
         .map(|v| parse::mount(v))
         .collect::<Result<_>>()?;
-    for e in &a.env {
-        let (k, v) = parse::env(e)?;
-        if let ownlab_api::resource::EnvValue::Secret { secret } = &v {
-            spec.secrets.retain(|s| s != secret);
-        }
-        spec.env.insert(k, v);
-    }
     Ok(spec)
 }
 
@@ -498,6 +491,13 @@ async fn run_container(ctx: &Ctx, args: RunArgs) -> Result<u8> {
         None => parse::generated_name(&args.image),
     };
     let mut spec = base_spec(&n, WorkloadKind::Container, &args.image, &args.instance)?;
+    for e in &args.env {
+        let (k, v) = parse::env(e)?;
+        if let ownlab_api::resource::EnvValue::Secret { secret } = &v {
+            spec.secrets.retain(|s| s != secret);
+        }
+        spec.env.insert(k, v);
+    }
     if !args.command.is_empty() {
         spec.command = Some(args.command.clone());
     }

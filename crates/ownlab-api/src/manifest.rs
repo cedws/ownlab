@@ -298,21 +298,12 @@ fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
                 (w.command.is_some(), "command"),
                 (w.nested_containers, "nested_containers"),
                 (!w.sockets.is_empty(), "sockets"),
+                // A VM runs a whole OS: setting up its environment is up to
+                // its user-data.
+                (!w.env.is_empty(), "env"),
             ] {
                 if set {
                     err(field, "only valid for kind = \"container\"".into());
-                }
-            }
-            for (k, v) in &w.env {
-                if let crate::resource::EnvValue::Secret { secret } = v {
-                    err(
-                        &format!("env.{k}"),
-                        format!(
-                            "a VM's environment is readable by every user in it; grant the \
-                             secret with `secrets = [\"{secret}\"]` and read it from the \
-                             metadata service (`/v1/secrets/{secret}`)"
-                        ),
-                    );
                 }
             }
         }

@@ -225,9 +225,6 @@ pub struct InstanceArgs {
     /// Attach a volume: `VOLUME:/path[:ro]` (repeatable).
     #[arg(long = "volume")]
     pub volumes: Vec<String>,
-    /// Set an env var: `KEY=value` or `KEY@secret=NAME` (repeatable).
-    #[arg(long = "env", short = 'e')]
-    pub env: Vec<String>,
 }
 
 #[derive(Debug, Args)]
@@ -237,6 +234,9 @@ pub struct RunArgs {
     pub name: Option<String>,
     #[command(flatten)]
     pub instance: InstanceArgs,
+    /// Set an env var: `KEY=value` or `KEY@secret=NAME` (repeatable).
+    #[arg(long = "env", short = 'e')]
+    pub env: Vec<String>,
     /// Run on a cron schedule instead of immediately.
     #[arg(long)]
     pub schedule: Option<String>,

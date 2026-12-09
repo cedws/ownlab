@@ -217,13 +217,10 @@ ownlab vm create box \
 ownlab console box
 ```
 
-VMs are set up through `cloud-init`: besides your `--user-data` and SSH keys,
-volumes are mounted at their paths (through `/etc/fstab`), and `--env`
-variables, with `OWNLAB_PROJECT`, `OWNLAB_WORKLOAD`, `OWNLAB_INSTANCE`, and
-`OWNLAB_METADATA_URL`, go into `/etc/environment`. As every user in the VM can
-read that file, a VM can't take secrets as environment variables; it reads
-them from the metadata service instead. The cloud image must run `cloud-init`
-(the usual cloud images do).
+VMs are set up through `cloud-init` (the usual cloud images run it): besides
+your `--user-data` and SSH keys, volumes are mounted at their paths (through
+`/etc/fstab`). A VM runs a whole OS, so it has no workload `env`; set up its
+environment in its user-data, and read secrets from the metadata service.
 
 ### Declarative workflow
 

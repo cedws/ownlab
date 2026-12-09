@@ -29,20 +29,26 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::io::{self, Write as _};
+use std::io;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::path::Path;
-use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use nix::sys::socket::{ControlMessageOwned, MsgFlags, SockaddrIn, setsockopt, sockopt};
+use ownlab_nft::{
+    BaseChain, Element, Family, Field, Hook, Interface, KeyType, L4Proto, Nft, Rule, Ruleset,
+    SetSpec, Value, Verdict,
+};
 use rustix::net::{AddressFamily, SocketFlags, SocketType};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::sync::Semaphore;
 
+use rtnetlink::RouteMessageBuilder;
+use rtnetlink::packet_route::route::{RouteScope, RouteType};
+
+use crate::links::Links;
 use crate::uplink::Uplink;
 use crate::{RELAY_IP, UPLINK, UPLINK_IP};
 
@@ -53,6 +59,9 @@ const PORT: u16 = 15001;
 /// Firewall mark of diverted packets, and the routing table that delivers
 /// them locally.
 const MARK: u32 = 0x6f6c;
+/// Where `mangle` sits among a hook's chains: after routing decisions
+/// that need the packet unmarked, before filtering.
+const MANGLE_PRIORITY: i32 = -150;
 /// Concurrent TCP connections.
 const MAX_TCP: usize = 4096;
 /// Concurrent UDP flows (each holds two file descriptors).
@@ -66,17 +75,35 @@ const BATCH: usize = 64;
 
 /// Start the relay and connect the calling thread's network namespace to
 /// it: afterwards [`UPLINK`] holds the default route. Runs until the
-/// process exits. `ip` and `nft` are the tools' paths.
-pub async fn start(uplink: Uplink, ip: &Path, nft: &Path) -> Result<()> {
+/// process exits. `links` is the caller's netlink connection.
+pub async fn start(uplink: Uplink, links: &Links) -> Result<()> {
     let ns_pid = std::process::id();
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let tools = (ip.to_owned(), nft.to_owned());
     std::thread::Builder::new()
         .name("egress-relay".into())
         .spawn(move || {
-            let (ip, nft) = tools;
-            match setup(&ip, &nft, ns_pid, uplink) {
-                Ok((rt, relay)) => {
+            // SAFETY: a new network namespace only affects this thread (and
+            // what it spawns); FILES is not among the flags.
+            let unshared =
+                unsafe { rustix::thread::unshare_unsafe(rustix::thread::UnshareFlags::NEWNET) }
+                    .context("creating the relay's network namespace");
+            let rt = unshared.and_then(|()| {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .context("starting the relay's runtime")
+            });
+            let rt = match rt {
+                Ok(rt) => rt,
+                Err(e) => {
+                    let _ = tx.send(Err(e));
+                    return;
+                }
+            };
+            // Netlink sockets opened from here on belong to the new
+            // namespace, as does everything this thread binds.
+            match rt.block_on(setup(ns_pid, uplink)) {
+                Ok(relay) => {
                     let _ = tx.send(Ok(()));
                     rt.block_on(relay.run());
                 }
@@ -88,116 +115,107 @@ pub async fn start(uplink: Uplink, ip: &Path, nft: &Path) -> Result<()> {
         .context("starting the relay thread")?;
     rx.await.context("relay thread failed")??;
 
-    let (addr, relay, src) = (
-        format!("{UPLINK_IP}/30"),
-        RELAY_IP.to_string(),
-        UPLINK_IP.to_string(),
-    );
-    for args in [
-        &["addr", "add", &addr, "dev", UPLINK][..],
-        &["link", "set", UPLINK, "up"],
-        &[
-            "route", "replace", "default", "via", &relay, "dev", UPLINK, "src", &src,
-        ],
-    ] {
-        crate::run(ip, args).await?;
-    }
-    Ok(())
+    let uplink_index = links.require(UPLINK).await?;
+    links.add_address(uplink_index, UPLINK_IP, 30).await?;
+    links.up(uplink_index).await?;
+    links
+        .route_replace(
+            RouteMessageBuilder::<Ipv4Addr>::new()
+                .destination_prefix(Ipv4Addr::UNSPECIFIED, 0)
+                .gateway(RELAY_IP)
+                .output_interface(uplink_index)
+                .pref_source(UPLINK_IP)
+                .build(),
+        )
+        .await
+        .context("routing through the relay")
 }
 
-/// On the relay's thread: enter a new network namespace, link it to the
+/// On the relay's thread, in its new network namespace: link it to the
 /// namespace of `ns_pid`, divert everything arriving to the listeners.
-fn setup(
-    ip: &Path,
-    nft: &Path,
-    ns_pid: u32,
-    uplink: Uplink,
-) -> Result<(tokio::runtime::Runtime, Relay)> {
-    // SAFETY: a new network namespace only affects this thread (and what it
-    // spawns); FILES is not among the flags.
-    unsafe { rustix::thread::unshare_unsafe(rustix::thread::UnshareFlags::NEWNET) }
-        .context("creating the relay's network namespace")?;
-    // Commands started from this thread run in its namespace.
-    let ip = |args: &[&str]| command(ip, args, None);
-    ip(&["link", "set", "lo", "up"])?;
-    ip(&[
-        "link",
-        "add",
-        RELAY_IF,
-        "type",
-        "veth",
-        "peer",
-        "name",
-        UPLINK,
-        "netns",
-        &ns_pid.to_string(),
-    ])?;
-    ip(&["addr", "add", &format!("{RELAY_IP}/30"), "dev", RELAY_IF])?;
-    ip(&["link", "set", RELAY_IF, "up"])?;
+async fn setup(ns_pid: u32, uplink: Uplink) -> Result<Relay> {
+    let links = Links::new()?;
+    let lo = links.require("lo").await?;
+    links.up(lo).await?;
+    links
+        .create_veth(RELAY_IF, UPLINK, ns_pid)
+        .await
+        .context("linking the relay to ownlab's namespace")?;
+    let relay_if = links.require(RELAY_IF).await?;
+    links.add_address(relay_if, RELAY_IP, 30).await?;
+    links.up(relay_if).await?;
     // Replies to every client (instances, ownlab itself) go back over the link.
-    ip(&["route", "add", "default", "via", &UPLINK_IP.to_string()])?;
-    let mark = format!("0x{MARK:x}");
-    ip(&["rule", "add", "fwmark", &mark, "lookup", &mark])?;
-    ip(&[
-        "route",
-        "add",
-        "local",
-        "0.0.0.0/0",
-        "dev",
-        "lo",
-        "table",
-        &mark,
-    ])?;
-    command(
-        nft,
-        &["-f", "-"],
-        Some(&format!(
-            "table ip relay {{
-  chain prerouting {{
-    type filter hook prerouting priority mangle; policy accept;
-    # Later packets of a flow belong to its socket.
-    meta l4proto {{ tcp, udp }} socket transparent 1 meta mark set {mark} accept
-    iifname \"{RELAY_IF}\" meta l4proto tcp tproxy to 127.0.0.1:{PORT} meta mark set {mark} accept
-    iifname \"{RELAY_IF}\" meta l4proto udp tproxy to 127.0.0.1:{PORT} meta mark set {mark} accept
-  }}
-}}
-"
-        )),
-    )?;
-
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    let relay = {
-        let _guard = rt.enter();
-        Relay::bind(uplink)?
-    };
-    Ok((rt, relay))
+    links
+        .route_replace(
+            RouteMessageBuilder::<Ipv4Addr>::new()
+                .destination_prefix(Ipv4Addr::UNSPECIFIED, 0)
+                .gateway(UPLINK_IP)
+                .build(),
+        )
+        .await
+        .context("routing replies")?;
+    links
+        .add_fwmark_rule(MARK, MARK)
+        .await
+        .context("adding the fwmark rule")?;
+    // Everything marked is delivered locally, wherever it was going.
+    links
+        .route_replace(
+            RouteMessageBuilder::<Ipv4Addr>::new()
+                .destination_prefix(Ipv4Addr::UNSPECIFIED, 0)
+                .output_interface(lo)
+                .table_id(MARK)
+                .kind(RouteType::Local)
+                .scope(RouteScope::Host)
+                .build(),
+        )
+        .await
+        .context("routing diverted packets locally")?;
+    load_relay_rules()?;
+    Ok(Relay::bind(uplink)?)
 }
 
-fn command(program: &Path, args: &[&str], stdin: Option<&str>) -> Result<()> {
-    let mut child = Command::new(program)
-        .args(args)
-        .stdin(if stdin.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .with_context(|| format!("running {}", program.display()))?;
-    if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
-        pipe.write_all(input.as_bytes())?;
-    }
-    let out = child.wait_with_output()?;
-    anyhow::ensure!(
-        out.status.success(),
-        "{} {}: {}",
-        program.display(),
-        args.join(" "),
-        String::from_utf8_lossy(&out.stderr).trim()
+/// The relay's table: diverts what arrives over the link to its listeners,
+/// without rewriting the packets (so it sees the instances' own addresses).
+fn load_relay_rules() -> Result<()> {
+    let rule = || Rule::new(Family::Ip);
+    let mut table = Ruleset::replace(Family::Ip, "relay");
+    table.chain(
+        "prerouting",
+        Some(BaseChain::new(
+            Hook::Prerouting,
+            MANGLE_PRIORITY,
+            Verdict::Accept,
+        )),
     );
+    // Later packets of a flow belong to its socket.
+    let l4 = table.set(
+        &SetSpec::anonymous(&[KeyType::InetProto]),
+        &[
+            Element::new(vec![Value::Proto(6)]),
+            Element::new(vec![Value::Proto(17)]),
+        ],
+    );
+    table.rule(
+        "prerouting",
+        &rule()
+            .lookup(&[Field::L4Proto], &l4, false)
+            .transparent_socket()
+            .set_mark(MARK)
+            .accept(),
+    );
+    for proto in [L4Proto::Tcp, L4Proto::Udp] {
+        table.rule(
+            "prerouting",
+            &rule()
+                .iif(Interface::Is(RELAY_IF))
+                .l4proto(proto)
+                .tproxy(Ipv4Addr::LOCALHOST, PORT)
+                .set_mark(MARK)
+                .accept(),
+        );
+    }
+    Nft::new()?.apply(&table.into_batch())?;
     Ok(())
 }
 

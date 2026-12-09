@@ -129,24 +129,6 @@ pub fn is_tailnet(ip: Ipv4Addr) -> bool {
 /// Prefix of instance TAP device names.
 pub const TAP_PREFIX: &str = "ti";
 
-/// Run an external command, failing with its stderr.
-pub(crate) async fn run(program: &std::path::Path, args: &[&str]) -> anyhow::Result<String> {
-    let out = tokio::process::Command::new(program)
-        .args(args)
-        .output()
-        .await
-        .map_err(|e| anyhow::anyhow!("running {}: {e}", program.display()))?;
-    if !out.status.success() {
-        anyhow::bail!(
-            "{} {} failed: {}",
-            program.display(),
-            args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
-        );
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -28,6 +28,7 @@ ownlab-guest = { path = "crates/ownlab-guest" }
 tokio = { version = "1.54", features = ["full"] }
 tokio-util = { version = "0.7", features = ["io"] }
 futures-util = "0.3"
+rtnetlink = { version = "0.24", default-features = false, features = ["tokio_socket"] }
 bytes = "1.12"
 http = "1.5"
 axum = { version = "0.8", features = ["macros"] }

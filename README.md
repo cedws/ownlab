@@ -57,8 +57,6 @@ from a single binary.
   loadable as modules; stock distribution kernels have them).
 - Required external tools in `PATH` (or configured under `[tools]`):
   - `cloud-hypervisor`
-  - `nft`
-  - `ip`
   - `mkfs.erofs`
   - `mkfs.ext4`
 - Optional tools:
@@ -137,8 +135,6 @@ hostname = "ownlab"
 [tools]
 # Override tool paths if they are not in PATH
 # cloud_hypervisor = "/usr/bin/cloud-hypervisor"
-# nft = "/usr/sbin/nft"
-# ip = "/usr/sbin/ip"
 # mkfs_erofs = "/usr/bin/mkfs.erofs"
 # mkfs_ext4 = "/usr/sbin/mkfs.ext4"
 # qemu_img = "/usr/bin/qemu-img"

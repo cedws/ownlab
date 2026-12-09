@@ -11,8 +11,8 @@
 //! - **instance**: a stand-in for a VM, behind a veth named like a TAP.
 //!
 //! The test re-executes itself for each namespace (`OWNLAB_EGRESS_STAGE`).
-//! Without unprivileged user namespaces, `ip`, or `nft` it is skipped,
-//! unless `OWNLAB_REQUIRE_NETNS_TESTS` is set.
+//! Without unprivileged user namespaces or `ip` (which only sets up its
+//! fixture namespaces) it is skipped, unless `OWNLAB_REQUIRE_NETNS_TESTS` is set.
 
 use std::io::{BufRead, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
@@ -79,9 +79,7 @@ enum Stage {
 
 fn outer() -> ExitCode {
     let required = std::env::var_os("OWNLAB_REQUIRE_NETNS_TESTS").is_some();
-    let ready = which("ip")
-        .and_then(|()| which("nft"))
-        .and_then(|()| enter_user_and_net_ns());
+    let ready = which("ip").and_then(|()| enter_user_and_net_ns());
     if let Err(e) = ready {
         eprintln!("egress test skipped: {e:#}");
         return if required {
@@ -305,10 +303,61 @@ fn udp_server(ip: Ipv4Addr, port: u16) -> Result<impl Future<Output = ()>> {
 
 // -------------------------------------------------------------- ownlab --
 
+/// Create, replace, and delete TAPs.
+async fn taps(links: &ownlab_net::links::Links) -> Result<()> {
+    let show = |args: &'static str| async move {
+        let out = tokio::process::Command::new("ip")
+            .args(args.split(' '))
+            .output()
+            .await?;
+        Ok::<_, anyhow::Error>(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let tap = ownlab_net::links::tap_name("inst", "net");
+    let other = ownlab_net::links::tap_name("inst", "other");
+    let (gw, vm) = (Ipv4Addr::new(10, 90, 0, 1), Ipv4Addr::new(10, 90, 0, 2));
+    links.create_tap(&tap, gw, vm).await?;
+    // Creating it again replaces it.
+    links.create_tap(&tap, gw, vm).await?;
+    links
+        .create_tap(&other, gw, Ipv4Addr::new(10, 90, 0, 3))
+        .await?;
+    let link = show("-o addr show").await?;
+    ensure!(
+        link.contains(&tap) && link.contains("10.90.0.1/32"),
+        "no address on the TAP: {link}"
+    );
+    let routes = show("route show").await?;
+    ensure!(
+        routes.contains(&format!("{vm} dev {tap}")),
+        "no route: {routes}"
+    );
+    let listing = show("-o link show").await?;
+    ensure!(
+        listing
+            .lines()
+            .any(|l| l.contains(&tap) && l.contains('<') && l.contains("UP")),
+        "TAP is not up: {listing}"
+    );
+
+    links.delete_tap(&other).await;
+    ensure!(
+        !show("link show").await?.contains(&other),
+        "TAP not deleted"
+    );
+    links.delete_tap("tinothere").await; // deleting nothing is fine
+    links.delete_all_taps().await?;
+    let remaining = show("link show").await?;
+    ensure!(!remaining.contains(&tap), "leftover TAP: {remaining}");
+    ensure!(remaining.contains("lo:"), "deleted too much: {remaining}");
+    println!("  ok    [ownlab] TAPs are created, replaced, and deleted");
+    Ok(())
+}
+
 async fn ownlab() -> Result<()> {
     let dir = PathBuf::from(std::env::var_os(DIR).context("no test dir")?);
-    let links = ownlab_net::links::Links::new("ip");
+    let links = ownlab_net::links::Links::new()?;
     links.init().await.context("namespace setup")?;
+    taps(&links).await.context("TAP management")?;
 
     // The instance's "TAP".
     ip("link add titest type veth peer name vinst").await?;
@@ -317,7 +366,7 @@ async fn ownlab() -> Result<()> {
     ip(&format!("route add {INSTANCE}/32 dev titest")).await?;
     std::fs::write("/proc/sys/net/ipv4/conf/titest/proxy_arp", "1")?;
 
-    let firewall = Firewall::new("nft");
+    let firewall = Firewall::new()?;
     let any_server: ipnet::Ipv4Net = "203.0.113.0/24".parse()?;
     let host_net: ipnet::Ipv4Net = format!("{HOST_IP}/32").parse()?;
     firewall
@@ -347,8 +396,7 @@ async fn ownlab() -> Result<()> {
 
     ownlab_net::egress::start(
         ownlab_net::uplink::Uplink::new(dir.join("uplink.sock")),
-        Path::new("ip"),
-        Path::new("nft"),
+        &links,
     )
     .await
     .context("starting the relay")?;

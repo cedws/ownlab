@@ -1,34 +1,149 @@
-//! Interfaces and routes inside the namespace, managed with `ip`.
+//! Interfaces and routes inside the namespace, managed over rtnetlink.
 
-use std::net::Ipv4Addr;
-use std::path::PathBuf;
+use std::net::{IpAddr, Ipv4Addr};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
+use futures_util::TryStreamExt;
+use rtnetlink::packet_route::link::{InfoData, InfoVeth, LinkAttribute};
+use rtnetlink::packet_route::route::RouteMessage;
+use rtnetlink::packet_route::rule::RuleAction;
+use rtnetlink::{Handle, LinkMessageBuilder, LinkUnspec, LinkVeth, RouteMessageBuilder};
 use sha2::{Digest, Sha256};
 
-use crate::{METADATA_IP, S3_IP, TAP_PREFIX, run};
+use crate::{METADATA_IP, S3_IP, TAP_PREFIX};
 
+/// The netlink connection of the calling thread's network namespace.
 #[derive(Debug, Clone)]
 pub struct Links {
-    ip: PathBuf,
+    handle: Handle,
+}
+
+/// The errno of a failed netlink request, if the kernel answered with one.
+pub(crate) fn errno(e: &rtnetlink::Error) -> Option<i32> {
+    match e {
+        rtnetlink::Error::NetlinkError(m) => m.code.map(|c| -c.get()),
+        _ => None,
+    }
+}
+
+/// Treat `EEXIST` (the thing is already there) as success.
+pub(crate) fn exists_ok(r: Result<(), rtnetlink::Error>) -> Result<(), rtnetlink::Error> {
+    match r {
+        Err(e) if errno(&e) == Some(libc::EEXIST) => Ok(()),
+        r => r,
+    }
+}
+
+/// Connect to the kernel's routing netlink in the namespace of the calling
+/// thread; the socket stays in it whatever the thread does afterwards.
+/// Must be called within a tokio runtime, which drives the connection.
+pub(crate) fn connect() -> Result<Handle> {
+    let (connection, handle, _) = rtnetlink::new_connection().context("opening rtnetlink")?;
+    tokio::spawn(connection);
+    Ok(handle)
 }
 
 impl Links {
-    pub fn new(ip: impl Into<PathBuf>) -> Self {
-        Self { ip: ip.into() }
+    /// Connect in the current namespace. Must be called within a tokio
+    /// runtime.
+    pub fn new() -> Result<Self> {
+        Ok(Self { handle: connect()? })
     }
 
-    async fn ip(&self, args: &[&str]) -> Result<String> {
-        run(&self.ip, args).await
+    /// The index of the interface called `name`, if there is one.
+    pub(crate) async fn index(&self, name: &str) -> Result<Option<u32>> {
+        let mut links = self
+            .handle
+            .link()
+            .get()
+            .match_name(name.to_owned())
+            .execute();
+        match links.try_next().await {
+            Ok(link) => Ok(link.map(|l| l.header.index)),
+            Err(e) if errno(&e) == Some(libc::ENODEV) => Ok(None),
+            Err(e) => Err(e).with_context(|| format!("looking up {name}")),
+        }
+    }
+
+    pub(crate) async fn require(&self, name: &str) -> Result<u32> {
+        self.index(name)
+            .await?
+            .with_context(|| format!("interface {name} does not exist"))
+    }
+
+    pub(crate) async fn up(&self, index: u32) -> Result<()> {
+        self.handle
+            .link()
+            .set(LinkUnspec::new_with_index(index).up().build())
+            .execute()
+            .await
+            .context("bringing a link up")
+    }
+
+    pub(crate) async fn add_address(&self, index: u32, ip: Ipv4Addr, prefix: u8) -> Result<()> {
+        self.handle
+            .address()
+            .add(index, IpAddr::V4(ip), prefix)
+            .execute()
+            .await
+            .with_context(|| format!("adding {ip}/{prefix}"))
+    }
+
+    pub(crate) async fn route_replace(&self, route: RouteMessage) -> Result<()> {
+        self.handle
+            .route()
+            .add(route)
+            .replace()
+            .execute()
+            .await
+            .map_err(Into::into)
+    }
+
+    /// `ip rule add fwmark <mark> lookup <table>`.
+    pub(crate) async fn add_fwmark_rule(&self, mark: u32, table: u32) -> Result<()> {
+        self.handle
+            .rule()
+            .add()
+            .v4()
+            .fw_mark(mark)
+            .table_id(table)
+            .action(RuleAction::ToTable)
+            .execute()
+            .await
+            .map_err(Into::into)
+    }
+
+    /// A veth pair: `name` here, `peer` in the network namespace of the
+    /// process `peer_pid`.
+    pub(crate) async fn create_veth(&self, name: &str, peer: &str, peer_pid: u32) -> Result<()> {
+        let peer = LinkMessageBuilder::<LinkUnspec>::new()
+            .name(peer.to_owned())
+            .setns_by_pid(peer_pid)
+            .build();
+        let veth = LinkVeth::new(name, "")
+            .set_info_data(InfoData::Veth(InfoVeth::Peer(peer)))
+            .build();
+        self.handle
+            .link()
+            .add(veth)
+            .execute()
+            .await
+            .map_err(Into::into)
     }
 
     /// One-time namespace setup: loopback, service addresses, forwarding.
     pub async fn init(&self) -> Result<()> {
-        self.ip(&["link", "set", "lo", "up"]).await?;
+        let lo = self.require("lo").await?;
+        self.up(lo).await?;
         for addr in [METADATA_IP, S3_IP] {
-            let _ = self
-                .ip(&["addr", "add", &format!("{addr}/32"), "dev", "lo"])
-                .await;
+            exists_ok(
+                self.handle
+                    .address()
+                    .add(lo, IpAddr::V4(addr), 32)
+                    .execute()
+                    .await,
+            )
+            .with_context(|| format!("adding {addr} to lo"))?;
         }
         sysctl("net/ipv4/ip_forward", "1")?;
         // Don't answer ARP for loopback service addresses on TAPs with the
@@ -44,33 +159,45 @@ impl Links {
         gateway: Ipv4Addr,
         instance_ip: Ipv4Addr,
     ) -> Result<()> {
-        let _ = self.ip(&["link", "del", tap]).await;
-        self.ip(&["tuntap", "add", "dev", tap, "mode", "tap"])
-            .await?;
+        self.delete_tap(tap).await;
+        create_persistent_tap(tap)?;
+        let index = self.require(tap).await?;
         sysctl(&format!("net/ipv4/conf/{tap}/proxy_arp"), "1")?;
         sysctl(&format!("net/ipv6/conf/{tap}/disable_ipv6"), "1").ok();
-        self.ip(&["addr", "add", &format!("{gateway}/32"), "dev", tap])
-            .await?;
-        self.ip(&["link", "set", tap, "up"]).await?;
-        self.ip(&["route", "replace", &format!("{instance_ip}/32"), "dev", tap])
-            .await?;
-        Ok(())
+        self.add_address(index, gateway, 32)
+            .await
+            .with_context(|| format!("addressing {tap}"))?;
+        self.up(index).await?;
+        let route = RouteMessageBuilder::<Ipv4Addr>::new()
+            .destination_prefix(instance_ip, 32)
+            .output_interface(index)
+            .build();
+        self.route_replace(route)
+            .await
+            .with_context(|| format!("routing {instance_ip} to {tap}"))
     }
 
     pub async fn delete_tap(&self, tap: &str) {
-        let _ = self.ip(&["link", "del", tap]).await;
+        if let Ok(Some(index)) = self.index(tap).await {
+            let _ = self.handle.link().del(index).execute().await;
+        }
     }
 
     /// Delete every ownlab TAP (used at startup to clear leftovers).
     pub async fn delete_all_taps(&self) -> Result<()> {
-        let out = self.ip(&["-o", "link", "show"]).await?;
-        for line in out.lines() {
-            if let Some(name) = line.split(": ").nth(1) {
-                let name = name.split('@').next().unwrap_or(name);
-                if name.starts_with(TAP_PREFIX) {
-                    self.delete_tap(name).await;
-                }
+        let mut links = self.handle.link().get().execute();
+        let mut taps = Vec::new();
+        while let Some(link) = links.try_next().await.context("listing links")? {
+            let name = link.attributes.iter().find_map(|a| match a {
+                LinkAttribute::IfName(n) => Some(n.as_str()),
+                _ => None,
+            });
+            if name.is_some_and(|n| n.starts_with(TAP_PREFIX)) {
+                taps.push(link.header.index);
             }
+        }
+        for index in taps {
+            let _ = self.handle.link().del(index).execute().await;
         }
         Ok(())
     }
@@ -94,4 +221,56 @@ pub fn mac_for(instance: &str, network: &str) -> String {
 fn sysctl(key: &str, value: &str) -> Result<()> {
     std::fs::write(format!("/proc/sys/{key}"), value)
         .map_err(|e| anyhow::anyhow!("sysctl {key}={value}: {e}"))
+}
+
+/// `struct ifreq` as `TUNSETIFF` reads it: the name and the flags.
+#[repr(C)]
+struct TunRequest {
+    name: [u8; libc::IFNAMSIZ],
+    flags: libc::c_short,
+    /// The rest of the union (`struct ifreq` is 40 bytes).
+    pad: [u8; 22],
+}
+
+/// `_IOW('T', 202, int)` and `_IOW('T', 203, int)`.
+const TUNSETIFF: libc::c_ulong = 0x4004_54ca;
+const TUNSETPERSIST: libc::c_ulong = 0x4004_54cb;
+
+/// Create a TAP device that outlives the file descriptor that made it. The
+/// kernel can't create TUN/TAP devices over rtnetlink, only through
+/// `/dev/net/tun`.
+fn create_persistent_tap(name: &str) -> Result<()> {
+    use std::os::fd::AsRawFd;
+
+    anyhow::ensure!(
+        name.len() < libc::IFNAMSIZ && !name.contains('\0'),
+        "bad interface name {name}"
+    );
+    let tun = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/net/tun")
+        .context("opening /dev/net/tun")?;
+    let mut req = TunRequest {
+        name: [0; libc::IFNAMSIZ],
+        // IFF_TAP | IFF_NO_PI: both fit in the field's 16 bits.
+        flags: libc::c_short::try_from(libc::IFF_TAP | libc::IFF_NO_PI)
+            .expect("interface flags fit in a short"),
+        pad: [0; 22],
+    };
+    req.name[..name.len()].copy_from_slice(name.as_bytes());
+    // SAFETY: `req` is a valid `struct ifreq` for the duration of the call,
+    // and the fd is open.
+    let created = unsafe { libc::ioctl(tun.as_raw_fd(), TUNSETIFF, &raw mut req) };
+    if created < 0 {
+        return Err(std::io::Error::last_os_error())
+            .with_context(|| format!("creating TAP {name}"));
+    }
+    // SAFETY: TUNSETPERSIST takes an int argument.
+    let persisted = unsafe { libc::ioctl(tun.as_raw_fd(), TUNSETPERSIST, 1 as libc::c_int) };
+    if persisted < 0 {
+        return Err(std::io::Error::last_os_error())
+            .with_context(|| format!("making TAP {name} persistent"));
+    }
+    Ok(())
 }

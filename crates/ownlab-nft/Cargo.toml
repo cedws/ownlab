@@ -1,0 +1,16 @@
+[package]
+name = "ownlab-nft"
+description = "A typed nf_tables client: rulesets built as netlink messages, not nft scripts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+netlink-sys = "0.9"
+ipnet.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -82,6 +82,8 @@ pub struct TailscaleSettings {
 #[serde(default, deny_unknown_fields)]
 pub struct ToolSettings {
     pub cloud_hypervisor: Option<PathBuf>,
+    /// `ip` and `nft` are no longer used (ownlab talks to the kernel
+    /// directly); accepted so that existing config files keep working.
     pub nft: Option<PathBuf>,
     pub ip: Option<PathBuf>,
     pub mkfs_erofs: Option<PathBuf>,
@@ -96,8 +98,6 @@ pub struct ToolSettings {
 #[derive(Debug, Clone)]
 pub struct Tools {
     pub cloud_hypervisor: PathBuf,
-    pub nft: PathBuf,
-    pub ip: PathBuf,
     pub mkfs_erofs: PathBuf,
     pub mkfs_ext4: PathBuf,
     pub qemu_img: PathBuf,
@@ -181,8 +181,6 @@ impl Config {
         let t = &settings.tools;
         let tools = Tools {
             cloud_hypervisor: tool(t.cloud_hypervisor.as_ref(), &["cloud-hypervisor"]),
-            nft: tool(t.nft.as_ref(), &["nft"]),
-            ip: tool(t.ip.as_ref(), &["ip"]),
             mkfs_erofs: tool(t.mkfs_erofs.as_ref(), &["mkfs.erofs"]),
             mkfs_ext4: tool(t.mkfs_ext4.as_ref(), &["mkfs.ext4"]),
             qemu_img: tool(t.qemu_img.as_ref(), &["qemu-img"]),
@@ -288,8 +286,6 @@ impl Config {
         let t = &self.tools;
         let mut required = vec![
             ("cloud-hypervisor", &t.cloud_hypervisor),
-            ("nft", &t.nft),
-            ("ip", &t.ip),
             ("mkfs.erofs", &t.mkfs_erofs),
             ("mkfs.ext4", &t.mkfs_ext4),
         ];

@@ -78,23 +78,19 @@ async fn main(cfg: Config) -> Result<()> {
     let _ = std::fs::remove_dir_all(cfg.scratch_dir());
     std::fs::create_dir_all(cfg.scratch_dir())?;
 
-    let links = ownlab_net::links::Links::new(&cfg.tools.ip);
+    let links = ownlab_net::links::Links::new()?;
     links.init().await.context("setting up the namespace")?;
     links.delete_all_taps().await?;
-    let firewall = ownlab_net::firewall::Firewall::new(&cfg.tools.nft);
+    let firewall = ownlab_net::firewall::Firewall::new().context("connecting to nf_tables")?;
     firewall
         .apply(&ownlab_net::firewall::Policy::default())
         .await
         .context("installing firewall rules")?;
     // Everything that reaches the host network goes through the relay:
     // start it before anything needs it.
-    ownlab_net::egress::start(
-        ownlab_net::uplink::Uplink::new(cfg.uplink_socket()),
-        &cfg.tools.ip,
-        &cfg.tools.nft,
-    )
-    .await
-    .context("starting the egress relay")?;
+    ownlab_net::egress::start(ownlab_net::uplink::Uplink::new(cfg.uplink_socket()), &links)
+        .await
+        .context("starting the egress relay")?;
 
     let initrd = build_initrd(&cfg).await;
     let signer =

@@ -1,34 +1,33 @@
 //! The nftables ruleset.
 //!
 //! The daemon computes a [`Policy`] from desired state and running
-//! instances; [`Firewall::apply`] renders it and replaces ownlab's table in a
-//! single `nft -f` transaction, so there is never a moment with partial
-//! rules. DNS-learned egress addresses live in a timed set that is updated
-//! incrementally ([`Firewall::learn_egress`]).
+//! instances; [`Firewall::apply`] builds it as typed `nf_tables` messages and
+//! replaces ownlab's table in a single netlink transaction, so there is
+//! never a moment with partial rules. DNS-learned egress addresses live in
+//! a timed set that is updated incrementally ([`Firewall::learn_egress`]).
 
-use std::fmt::Write as _;
 use std::net::Ipv4Addr;
-use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use ipnet::Ipv4Net;
-use tokio::io::AsyncWriteExt;
+use ownlab_nft::{
+    BaseChain, Batch, CtState, Element, Family, Field, Hook, Interface, KeyType, L4Proto, Nft,
+    Reject, Rule, Ruleset, SetSpec, Value, Verdict,
+};
 
 use crate::{METADATA_IP, NON_PUBLIC, S3_IP, TAILNET_IF, TAP_PREFIX, UPLINK};
+
+/// ownlab's table, and the sets other code refers to by name.
+const TABLE: &str = "ownlab";
+const EGRESS_SET: &str = "egress4";
+const LEARNED_SET: &str = "egress_dns4";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Proto {
     Tcp,
     Udp,
-}
-
-impl Proto {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Tcp => "tcp",
-            Self::Udp => "udp",
-        }
-    }
 }
 
 /// An instance's interface on one network.
@@ -58,179 +57,288 @@ pub struct Policy {
     pub tailnet: Vec<(Ipv4Addr, Proto, u16)>,
 }
 
-fn elements(items: impl IntoIterator<Item = String>) -> String {
-    let v: Vec<String> = items.into_iter().collect();
-    if v.is_empty() {
-        String::new()
-    } else {
-        format!(" elements = {{ {} }};", v.join(", "))
+impl Proto {
+    fn l4(self) -> L4Proto {
+        match self {
+            Self::Tcp => L4Proto::Tcp,
+            Self::Udp => L4Proto::Udp,
+        }
+    }
+
+    fn number(self) -> u8 {
+        self.l4() as u8
     }
 }
 
+/// The fields of a `src . dst . proto . port` key.
+const FLOW_KEY: [KeyType; 4] = [
+    KeyType::Ipv4Addr,
+    KeyType::Ipv4Addr,
+    KeyType::InetProto,
+    KeyType::InetService,
+];
+/// The fields of a `dst . proto . port` or `src . proto . port` key.
+const SERVICE_KEY: [KeyType; 3] = [KeyType::Ipv4Addr, KeyType::InetProto, KeyType::InetService];
+/// The packet fields of a `src . dst . proto . port` key.
+const FLOW_FIELDS: [Field; 4] = [
+    Field::SourceAddr,
+    Field::DestAddr,
+    Field::L4Proto,
+    Field::DestPort,
+];
+const SERVICE_FIELDS: [Field; 3] = [Field::DestAddr, Field::L4Proto, Field::DestPort];
+
+fn ip(a: Ipv4Addr) -> Value {
+    Value::Ip(a)
+}
+
+fn flow(src: Ipv4Addr, dst: Ipv4Addr, proto: Proto, port: u16) -> Vec<Value> {
+    vec![
+        ip(src),
+        ip(dst),
+        Value::Proto(proto.number()),
+        Value::Port(port),
+    ]
+}
+
+fn service(addr: Ipv4Addr, proto: Proto, port: u16) -> Vec<Value> {
+    vec![ip(addr), Value::Proto(proto.number()), Value::Port(port)]
+}
+
 impl Policy {
-    /// The complete nft script (destroys and recreates `table inet ownlab`).
-    pub fn render(&self) -> String {
-        let mut s = String::new();
-        let _ = writeln!(s, "destroy table inet ownlab");
-        let _ = writeln!(s, "table inet ownlab {{");
+    /// The complete ruleset, which replaces ownlab's table when applied.
+    pub fn build(&self) -> Batch {
+        let mut t = Ruleset::replace(Family::Inet, TABLE);
+        let rule = || Rule::new(Family::Inet);
 
-        let _ = writeln!(
-            s,
-            "  set endpoints {{ type ifname . ipv4_addr;{} }}",
-            elements(
-                self.endpoints
-                    .iter()
-                    .map(|e| format!("\"{}\" . {}", e.tap, e.ip))
-            )
+        let endpoints = t.set(
+            &SetSpec::new("endpoints", &[KeyType::Ifname, KeyType::Ipv4Addr]),
+            &self
+                .endpoints
+                .iter()
+                .map(|e| Element::new(vec![Value::Ifname(e.tap.clone()), ip(e.ip)]))
+                .collect::<Vec<_>>(),
         );
-        let _ = writeln!(
-            s,
-            "  set allow4 {{ type ipv4_addr . ipv4_addr . inet_proto . inet_service;{} }}",
-            elements(
-                self.allow
-                    .iter()
-                    .map(|(a, b, p, port)| format!("{a} . {b} . {} . {port}", p.as_str()))
-            )
+        let allow4 = t.set(
+            &SetSpec::new("allow4", &FLOW_KEY),
+            &self
+                .allow
+                .iter()
+                .map(|&(a, b, p, port)| Element::new(flow(a, b, p, port)))
+                .collect::<Vec<_>>(),
         );
-        let _ = writeln!(
-            s,
-            "  set egress4 {{ type ipv4_addr . ipv4_addr . inet_proto . inet_service; flags interval;{} }}",
-            elements(
-                self.egress
-                    .iter()
-                    .map(|(a, n, p, port)| format!("{a} . {n} . {} . {port}", p.as_str()))
-            )
+        let egress4 = t.set(
+            &SetSpec::new(EGRESS_SET, &FLOW_KEY).interval(),
+            &self
+                .egress
+                .iter()
+                .map(|&(src, net, p, port)| {
+                    Element::new(flow(src, net.network(), p, port)).to(flow(
+                        src,
+                        net.broadcast(),
+                        p,
+                        port,
+                    ))
+                })
+                .collect::<Vec<_>>(),
         );
-        let _ = writeln!(
-            s,
-            "  set egress_dns4 {{ type ipv4_addr . ipv4_addr . inet_proto . inet_service; flags timeout; }}"
+        let egress_dns4 = t.set(&SetSpec::new(LEARNED_SET, &FLOW_KEY).timeout(), &[]);
+        let egress_any4 = t.set(
+            &SetSpec::new("egress_any4", &SERVICE_KEY),
+            &self
+                .egress_any
+                .iter()
+                .map(|&(src, p, port)| Element::new(service(src, p, port)))
+                .collect::<Vec<_>>(),
         );
-        let _ = writeln!(
-            s,
-            "  set egress_any4 {{ type ipv4_addr . inet_proto . inet_service;{} }}",
-            elements(
-                self.egress_any
-                    .iter()
-                    .map(|(a, p, port)| format!("{a} . {} . {port}", p.as_str()))
-            )
+        let s3_clients = t.set(
+            &SetSpec::new("s3_clients", &[KeyType::Ipv4Addr]),
+            &self
+                .s3_clients
+                .iter()
+                .map(|&a| Element::new(vec![ip(a)]))
+                .collect::<Vec<_>>(),
         );
-        let _ = writeln!(
-            s,
-            "  set s3_clients {{ type ipv4_addr;{} }}",
-            elements(self.s3_clients.iter().map(ToString::to_string))
+        let tailnet4 = t.set(
+            &SetSpec::new("tailnet4", &SERVICE_KEY),
+            &self
+                .tailnet
+                .iter()
+                .map(|&(a, p, port)| Element::new(service(a, p, port)))
+                .collect::<Vec<_>>(),
         );
 
-        let _ = writeln!(
-            s,
-            "  set tailnet4 {{ type ipv4_addr . inet_proto . inet_service;{} }}",
-            elements(
-                self.tailnet
-                    .iter()
-                    .map(|(a, p, port)| format!("{a} . {} . {port}", p.as_str()))
-            )
-        );
-
-        let taps = format!("\"{TAP_PREFIX}*\"");
-        let ts = format!("\"{TAILNET_IF}\"");
+        let taps = Interface::Prefix(TAP_PREFIX);
+        let not_taps = Interface::NotPrefix(TAP_PREFIX);
+        let ts = Interface::Is(TAILNET_IF);
+        let uplink = Interface::Is(UPLINK);
+        let tcp_or_udp = || SetSpec::anonymous(&[KeyType::InetProto]).clone();
+        let tcp_udp_elements = [
+            Element::new(vec![Value::Proto(6)]),
+            Element::new(vec![Value::Proto(17)]),
+        ];
 
         // Anti-spoofing, before anything else (and before conntrack).
-        let _ = writeln!(s, "  chain prerouting {{");
-        let _ = writeln!(
-            s,
-            "    type filter hook prerouting priority raw; policy accept;"
+        t.chain(
+            "prerouting",
+            Some(BaseChain::new(Hook::Prerouting, -300, Verdict::Accept)),
         );
-        let _ = writeln!(s, "    iifname {taps} meta nfproto ipv6 drop");
-        let _ = writeln!(
-            s,
-            "    iifname {taps} meta protocol ip iifname . ip saddr != @endpoints drop"
+        t.rule("prerouting", &rule().iif(taps).ipv6().drop());
+        t.rule(
+            "prerouting",
+            &rule()
+                .iif(taps)
+                .ethertype_ipv4()
+                .lookup(&[Field::InterfaceIn, Field::SourceAddr], &endpoints, true)
+                .drop(),
         );
-        let _ = writeln!(s, "  }}");
 
         // Traffic to the daemon itself.
-        let _ = writeln!(s, "  chain input {{");
-        let _ = writeln!(
-            s,
-            "    type filter hook input priority filter; policy accept;"
+        t.chain(
+            "input",
+            Some(BaseChain::new(Hook::Input, 0, Verdict::Accept)),
         );
         // From the tailnet: DNS only.
-        let _ = writeln!(s, "    iifname {ts} ct state established,related accept");
-        let _ = writeln!(
-            s,
-            "    iifname {ts} meta l4proto {{ tcp, udp }} th dport 53 accept"
+        t.rule(
+            "input",
+            &rule()
+                .iif(ts)
+                .ct_state(&[CtState::Established, CtState::Related])
+                .accept(),
         );
-        let _ = writeln!(s, "    iifname {ts} icmp type echo-request accept");
-        let _ = writeln!(s, "    iifname {ts} counter drop");
-        let _ = writeln!(s, "    iifname != {taps} accept");
-        let _ = writeln!(s, "    ct state established,related accept");
-        let _ = writeln!(s, "    ip daddr {METADATA_IP} tcp dport 80 accept");
-        let _ = writeln!(
-            s,
-            "    ip daddr {S3_IP} tcp dport 80 ip saddr @s3_clients accept"
+        let l4 = t.set(&tcp_or_udp(), &tcp_udp_elements);
+        t.rule(
+            "input",
+            &rule()
+                .iif(ts)
+                .lookup(&[Field::L4Proto], &l4, false)
+                .dest_port(53)
+                .accept(),
         );
-        let _ = writeln!(
-            s,
-            "    ip daddr != {{ {METADATA_IP}, {S3_IP} }} meta l4proto {{ tcp, udp }} th dport 53 accept"
+        t.rule("input", &rule().iif(ts).icmp_echo_request().accept());
+        t.rule("input", &rule().iif(ts).count().drop());
+        t.rule("input", &rule().iif(not_taps).accept());
+        t.rule(
+            "input",
+            &rule()
+                .ct_state(&[CtState::Established, CtState::Related])
+                .accept(),
         );
-        let _ = writeln!(s, "    icmp type echo-request accept");
-        let _ = writeln!(s, "    counter drop");
-        let _ = writeln!(s, "  }}");
+        t.rule(
+            "input",
+            &rule()
+                .dest(METADATA_IP)
+                .l4proto(L4Proto::Tcp)
+                .dest_port(80)
+                .accept(),
+        );
+        t.rule(
+            "input",
+            &rule()
+                .dest(S3_IP)
+                .l4proto(L4Proto::Tcp)
+                .dest_port(80)
+                .lookup(&[Field::SourceAddr], &s3_clients, false)
+                .accept(),
+        );
+        let services = t.set(
+            &SetSpec::anonymous(&[KeyType::Ipv4Addr]),
+            &[
+                Element::new(vec![ip(METADATA_IP)]),
+                Element::new(vec![ip(S3_IP)]),
+            ],
+        );
+        let l4 = t.set(&tcp_or_udp(), &tcp_udp_elements);
+        t.rule(
+            "input",
+            &rule()
+                .lookup(&[Field::DestAddr], &services, true)
+                .lookup(&[Field::L4Proto], &l4, false)
+                .dest_port(53)
+                .accept(),
+        );
+        t.rule("input", &rule().icmp_echo_request().accept());
+        t.rule("input", &rule().count().drop());
 
         // Routed traffic: east-west and egress. Egress leaves through the
         // uplink to the relay (see `crate::egress`), with source addresses
         // intact: the relay attributes flows by them.
-        let _ = writeln!(s, "  chain forward {{");
-        let _ = writeln!(
-            s,
-            "    type filter hook forward priority filter; policy drop;"
+        t.chain(
+            "forward",
+            Some(BaseChain::new(Hook::Forward, 0, Verdict::Drop)),
         );
-        let _ = writeln!(s, "    ct state established,related accept");
-        let _ = writeln!(s, "    ct state invalid drop");
-        let _ = writeln!(
-            s,
-            "    iifname {taps} oifname {taps} ip saddr . ip daddr . meta l4proto . th dport @allow4 accept"
+        t.rule(
+            "forward",
+            &rule()
+                .ct_state(&[CtState::Established, CtState::Related])
+                .accept(),
         );
-        for net in &self.open_networks {
-            let _ = writeln!(
-                s,
-                "    iifname {taps} oifname {taps} ip saddr {net} ip daddr {net} accept"
+        t.rule("forward", &rule().ct_state(&[CtState::Invalid]).drop());
+        t.rule(
+            "forward",
+            &rule()
+                .iif(taps)
+                .oif(taps)
+                .lookup(&FLOW_FIELDS, &allow4, false)
+                .accept(),
+        );
+        for &net in &self.open_networks {
+            t.rule(
+                "forward",
+                &rule().iif(taps).oif(taps).source(net).dest_in(net).accept(),
             );
         }
-        let _ = writeln!(
-            s,
-            "    iifname {ts} oifname {taps} ip daddr . meta l4proto . th dport @tailnet4 accept"
+        t.rule(
+            "forward",
+            &rule()
+                .iif(ts)
+                .oif(taps)
+                .lookup(&SERVICE_FIELDS, &tailnet4, false)
+                .accept(),
         );
-        let _ = writeln!(
-            s,
-            "    iifname {taps} oifname \"{UPLINK}\" ip saddr . ip daddr . meta l4proto . th dport @egress4 accept"
+        for set in [&egress4, &egress_dns4] {
+            t.rule(
+                "forward",
+                &rule()
+                    .iif(taps)
+                    .oif(uplink)
+                    .lookup(&FLOW_FIELDS, set, false)
+                    .accept(),
+            );
+        }
+        let non_public = t.set(
+            &SetSpec::anonymous(&[KeyType::Ipv4Addr]).interval(),
+            &ownlab_nft::ranges(NON_PUBLIC),
         );
-        let _ = writeln!(
-            s,
-            "    iifname {taps} oifname \"{UPLINK}\" ip saddr . ip daddr . meta l4proto . th dport @egress_dns4 accept"
-        );
-        let non_public = NON_PUBLIC
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join(", ");
-        let _ = writeln!(
-            s,
-            "    iifname {taps} oifname \"{UPLINK}\" ip daddr != {{ {non_public} }} ip saddr . meta l4proto . th dport @egress_any4 accept"
+        t.rule(
+            "forward",
+            &rule()
+                .iif(taps)
+                .oif(uplink)
+                .lookup(&[Field::DestAddr], &non_public, true)
+                .lookup(
+                    &[Field::SourceAddr, Field::L4Proto, Field::DestPort],
+                    &egress_any4,
+                    false,
+                )
+                .accept(),
         );
         // Refuse what instances may not send rather than dropping it, so
         // clients fail at once ("connection refused") instead of timing out.
-        let _ = writeln!(
-            s,
-            "    iifname {taps} meta l4proto tcp counter reject with tcp reset"
+        t.rule(
+            "forward",
+            &rule()
+                .iif(taps)
+                .l4proto(L4Proto::Tcp)
+                .count()
+                .reject(Reject::TcpReset),
         );
-        let _ = writeln!(
-            s,
-            "    iifname {taps} counter reject with icmpx admin-prohibited"
+        t.rule(
+            "forward",
+            &rule().iif(taps).count().reject(Reject::AdminProhibited),
         );
-        let _ = writeln!(s, "    counter drop");
-        let _ = writeln!(s, "  }}");
-
-        let _ = writeln!(s, "}}");
-        s
+        t.rule("forward", &rule().count().drop());
+        t.into_batch()
     }
 }
 
@@ -247,45 +355,34 @@ fn public_addresses(addrs: &[(Ipv4Addr, u32)]) -> Vec<(Ipv4Addr, u32)> {
         .collect()
 }
 
-/// Applies policies with `nft`.
+/// Applies policies through `nf_tables` netlink.
 #[derive(Debug, Clone)]
 pub struct Firewall {
-    nft: PathBuf,
+    nft: Arc<Nft>,
 }
 
 impl Firewall {
-    pub fn new(nft: impl Into<PathBuf>) -> Self {
-        Self { nft: nft.into() }
+    /// Connect to `nf_tables` in the current network namespace.
+    pub fn new() -> Result<Self> {
+        Ok(Self {
+            nft: Arc::new(Nft::new().context("connecting to nf_tables")?),
+        })
     }
 
-    async fn script(&self, script: &str) -> Result<()> {
-        let mut child = tokio::process::Command::new(&self.nft)
-            .args(["-f", "-"])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .context("running nft")?;
-        child
-            .stdin
-            .take()
-            .expect("stdin")
-            .write_all(script.as_bytes())
-            .await?;
-        let out = child.wait_with_output().await?;
-        if !out.status.success() {
-            anyhow::bail!(
-                "nft failed: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            );
-        }
-        Ok(())
+    async fn apply_batch(&self, batch: Batch) -> Result<()> {
+        let nft = Arc::clone(&self.nft);
+        tokio::task::spawn_blocking(move || nft.apply(&batch))
+            .await
+            .context("nf_tables task failed")?
+            .map_err(Into::into)
     }
 
     /// Atomically replace the ruleset. DNS-learned egress entries are
     /// dropped and relearned on the next lookup.
     pub async fn apply(&self, policy: &Policy) -> Result<()> {
-        self.script(&policy.render()).await
+        self.apply_batch(policy.build())
+            .await
+            .context("loading the firewall rules")
     }
 
     /// Allow `src` to reach `addrs` on `ports` for `ttl` seconds (from DNS).
@@ -299,22 +396,25 @@ impl Firewall {
         if public.is_empty() || ports.is_empty() {
             return Ok(());
         }
-        let elems: Vec<String> = public
+        let elements: Vec<Element> = public
             .iter()
-            .flat_map(|(ip, ttl)| {
+            .flat_map(|&(addr, ttl)| {
                 // Keep entries a little longer than the record's TTL so
                 // connections opened right before expiry still work.
-                let ttl = (*ttl).clamp(60, 86_400) + 30;
-                ports.iter().map(move |(p, port)| {
-                    format!("{src} . {ip} . {} . {port} timeout {ttl}s", p.as_str())
-                })
+                let ttl = Duration::from_secs(u64::from(ttl.clamp(60, 86_400) + 30));
+                ports
+                    .iter()
+                    .map(move |&(p, port)| Element::new(flow(src, addr, p, port)).expires_in(ttl))
             })
             .collect();
-        self.script(&format!(
-            "add element inet ownlab egress_dns4 {{ {} }}\n",
-            elems.join(", ")
+        self.apply_batch(ownlab_nft::elements_batch(
+            Family::Inet,
+            TABLE,
+            LEARNED_SET,
+            &elements,
         ))
         .await
+        .context("learning egress addresses")
     }
 }
 
@@ -327,7 +427,9 @@ mod tests {
     }
 
     #[test]
-    fn renders_default_deny_with_rules() {
+    fn policies_build_into_one_transaction() {
+        // What the rules mean is checked against the kernel, by
+        // `tests/egress.rs`; this covers building at all.
         let p = Policy {
             endpoints: vec![Endpoint {
                 tap: "tiabc".into(),
@@ -340,30 +442,13 @@ mod tests {
                 Proto::Tcp,
                 443,
             )],
-            s3_clients: vec![ip("10.80.0.2")],
-            tailnet: vec![(ip("10.80.0.2"), Proto::Tcp, 80)],
             ..Policy::default()
         };
-        let r = p.render();
-        assert!(r.starts_with("destroy table inet ownlab\n"));
-        assert!(r.contains("\"tiabc\" . 10.80.0.2"));
-        assert!(r.contains("10.80.0.2 . 10.80.0.3 . tcp . 5432"));
-        assert!(r.contains("10.80.0.2 . 1.2.3.0/24 . tcp . 443"));
-        assert!(r.contains("type filter hook forward priority filter; policy drop;"));
-        assert!(r.contains("iifname \"ti*\" oifname \"ownlab0\" ip saddr . ip daddr . meta l4proto . th dport @egress4 accept"));
-        assert!(!r.contains("masquerade"));
-        // "Anywhere" never includes the host's LAN or tailnet.
-        assert!(r.contains("ip daddr != { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10,"));
-        assert!(r.contains("192.168.0.0/16"));
-        // Denied instance traffic is refused, after every accept rule.
-        let fwd = &r[r.find("chain forward").unwrap()..];
-        assert!(fwd.find("reject with tcp reset").unwrap() > fwd.find("@egress_any4").unwrap());
-        assert!(r.contains("set tailnet4 { type ipv4_addr . inet_proto . inet_service; elements = { 10.80.0.2 . tcp . 80 }; }"));
-        assert!(r.contains("iifname \"tailscale0\" oifname \"ti*\" ip daddr . meta l4proto . th dport @tailnet4 accept"));
-        // The tailnet only reaches the daemon's DNS server.
-        let input = &r[r.find("chain input").unwrap()..r.find("chain forward").unwrap()];
-        let ts_drop = input.find("iifname \"tailscale0\" counter drop").unwrap();
-        assert!(ts_drop < input.find("iifname != \"ti*\" accept").unwrap());
+        let full = p.build();
+        let empty = Policy::default().build();
+        assert!(!empty.is_empty());
+        // Elements are separate messages, so more policy is more messages.
+        assert!(full.len() > empty.len());
     }
 
     #[test]
@@ -389,12 +474,5 @@ mod tests {
         assert!(crate::is_tailnet(ip("100.127.255.254")));
         assert!(!crate::is_tailnet(ip("100.128.0.1")));
         assert!(!crate::is_tailnet(ip("10.80.0.2")));
-    }
-
-    #[test]
-    fn empty_policy_has_no_elements_or_nat() {
-        let r = Policy::default().render();
-        assert!(!r.contains("elements"));
-        assert!(!r.contains("masquerade"));
     }
 }

@@ -1,7 +1,10 @@
-//! Print a sample ruleset (for checking against `nft -c`).
+//! Load a sample ruleset into the current network namespace, for comparing
+//! `nft list ruleset` with what the same policy looked like as text. Run it
+//! in a throwaway one: `unshare -Urn cargo run --example render`.
 use ownlab_net::firewall::{Endpoint, Policy, Proto};
 
-fn main() {
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
     let ip = |s: &str| s.parse().unwrap();
     let p = Policy {
         endpoints: vec![
@@ -26,5 +29,6 @@ fn main() {
         s3_clients: vec![ip("10.80.0.2")],
         tailnet: vec![("10.80.0.2".parse().unwrap(), Proto::Tcp, 80)],
     };
-    print!("{}", p.render());
+    let firewall = ownlab_net::firewall::Firewall::new().unwrap();
+    firewall.apply(&p).await.unwrap();
 }

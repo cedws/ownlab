@@ -14,8 +14,12 @@ tracing.workspace = true
 rustix.workspace = true
 nix.workspace = true
 ipnet.workspace = true
+ownlab-nft = { path = "../ownlab-nft" }
 sha2.workspace = true
 hex.workspace = true
+rtnetlink.workspace = true
+libc.workspace = true
+futures-util.workspace = true
 
 
 [lints.rust]
@@ -40,4 +44,3 @@ harness = false
 
 [dev-dependencies]
 tracing-subscriber.workspace = true
-ipnet.workspace = true

@@ -1040,8 +1040,42 @@ async fn write_seed(d: &Daemon, plan: &Plan, iso: &Path) -> Result<()> {
         ),
     )
     .await?;
-    let user_data =
-        crate::cloudinit::user_data(plan.spec.user_data.as_deref(), &plan.spec.ssh_keys);
+    // Volumes are attached with these serials ([`attach_volumes`]).
+    let mounts = plan
+        .spec
+        .mounts
+        .iter()
+        .enumerate()
+        .map(|(i, m)| (format!("ownlab-vol-{i}"), m.path.clone(), m.read_only))
+        .collect();
+    // Secrets aren't allowed in a VM's env (validation): /etc/environment
+    // is readable by every user.
+    let mut env: Vec<(String, String)> = plan
+        .spec
+        .env
+        .iter()
+        .filter_map(|(k, v)| match v {
+            EnvValue::Literal(s) => Some((k.clone(), s.clone())),
+            EnvValue::Secret { .. } => None,
+        })
+        .collect();
+    env.extend([
+        ("OWNLAB_PROJECT".into(), plan.project.to_string()),
+        ("OWNLAB_WORKLOAD".into(), plan.spec.name.to_string()),
+        ("OWNLAB_INSTANCE".into(), plan.name.clone()),
+        (
+            "OWNLAB_METADATA_URL".into(),
+            format!("http://{}", ownlab_net::METADATA_IP),
+        ),
+    ]);
+    let user_data = crate::cloudinit::user_data(
+        plan.spec.user_data.as_deref(),
+        &crate::cloudinit::Ownlab {
+            ssh_keys: &plan.spec.ssh_keys,
+            mounts,
+            env,
+        },
+    );
     tokio::fs::write(dir.join("user-data"), user_data).await?;
 
     let mut net = String::from("version: 2\nethernets:\n");

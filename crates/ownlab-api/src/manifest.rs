@@ -303,6 +303,18 @@ fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
                     err(field, "only valid for kind = \"container\"".into());
                 }
             }
+            for (k, v) in &w.env {
+                if let crate::resource::EnvValue::Secret { secret } = v {
+                    err(
+                        &format!("env.{k}"),
+                        format!(
+                            "a VM's environment is readable by every user in it; grant the \
+                             secret with `secrets = [\"{secret}\"]` and read it from the \
+                             metadata service (`/v1/secrets/{secret}`)"
+                        ),
+                    );
+                }
+            }
         }
     }
 

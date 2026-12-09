@@ -38,6 +38,14 @@ pub fn apply(cmd: &mut Command, uid: u32, gid: u32) {
     }
 }
 
+/// The home directory of `uid` per `/etc/passwd`, or `/` (as Docker does).
+pub fn home(uid: u32) -> String {
+    passwd_entries()
+        .into_iter()
+        .find(|f| f.len() >= 6 && f[2].parse() == Ok(uid))
+        .map_or_else(|| "/".to_owned(), |f| f[5].clone())
+}
+
 fn passwd_entries() -> Vec<Vec<String>> {
     std::fs::read_to_string("/etc/passwd")
         .unwrap_or_default()

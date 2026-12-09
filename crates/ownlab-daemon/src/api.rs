@@ -248,6 +248,7 @@ fn view(d: &Daemon, project: &Name, rec: &WorkloadRecord) -> WorkloadView {
         project: project.clone(),
         spec: rec.spec.clone(),
         stopped: rec.stopped,
+        completed: rec.completed == Some(rec.generation),
         origin: rec.origin,
         instances: d.instances_of(project, &rec.spec.name),
         next_run: if rec.spec.is_job() && !rec.stopped {

@@ -54,7 +54,14 @@ pub struct ContainerImage {
     /// The EROFS root filesystem.
     pub rootfs: PathBuf,
     pub config: ImageConfig,
+    /// How the rootfs was built ([`IMAGE_FORMAT`] when current).
+    #[serde(default)]
+    pub format: u32,
 }
+
+/// Bumped when cached root filesystems should be rebuilt on the next pull:
+/// 1 keeps the files' modification times (0 set them all to 1970).
+pub const IMAGE_FORMAT: u32 = 1;
 
 /// On-disk image cache under `<data_dir>/images`.
 #[derive(Debug, Clone)]

@@ -436,6 +436,67 @@ impl VmSpec {
     }
 }
 
+/// Have the kernel send the child `signal` when the daemon dies, however it
+/// dies: a VMM outliving its daemon would keep its guest (and the guest's
+/// volumes) running next to the instance that replaces it.
+///
+/// The signal fires when the spawning *thread* exits; VMMs are spawned
+/// from the async runtime's worker threads, which live as long as the
+/// daemon.
+#[allow(unsafe_code)] // `pre_exec` is unsafe; the closure only makes syscalls.
+pub fn die_with_parent(cmd: &mut Command, signal: rustix::process::Signal) {
+    let parent = rustix::process::getpid();
+    // SAFETY: prctl and getppid are async-signal-safe raw syscalls.
+    unsafe {
+        cmd.pre_exec(move || {
+            rustix::process::set_parent_process_death_signal(Some(signal))?;
+            // The parent may have died before the signal was armed.
+            if rustix::process::getppid() != Some(parent) {
+                return Err(std::io::Error::other("parent exited"));
+            }
+            Ok(())
+        });
+    }
+}
+
+/// Kill cloud-hypervisor processes whose API socket is under `instances`:
+/// VMMs a previous daemon left running. Returns how many there were.
+pub fn kill_leftover_vmms(instances: &Path) -> usize {
+    let needle = format!("path={}/", instances.display());
+    let mut pids = Vec::new();
+    for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|n| n.parse::<i32>().ok())
+        else {
+            continue;
+        };
+        let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else {
+            continue;
+        };
+        let args: Vec<&[u8]> = cmdline.split(|b| *b == 0).collect();
+        let is_vmm = args
+            .windows(2)
+            .any(|w| w[0] == b"--api-socket" && w[1].starts_with(needle.as_bytes()));
+        if is_vmm && let Some(pid) = rustix::process::Pid::from_raw(pid) {
+            let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
+            pids.push(pid);
+        }
+    }
+    // Wait (briefly) until they're gone, so their files and devices are free.
+    for _ in 0..50 {
+        if pids
+            .iter()
+            .all(|p| !Path::new(&format!("/proc/{}", p.as_raw_nonzero())).exists())
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    pids.len()
+}
+
 /// How long cloud-hypervisor gets to open its API socket.
 const API_READY_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -447,12 +508,14 @@ pub async fn start(binary: &Path, spec: &VmSpec, log_file: &Path) -> Result<Chil
     let config = serde_json::to_vec(&spec.config()?).context("encoding the VM config")?;
     let log = std::fs::File::create(log_file)
         .with_context(|| format!("creating {}", log_file.display()))?;
-    let mut child = Command::new(binary)
-        .args(spec.vmm_args()?)
+    let mut cmd = Command::new(binary);
+    cmd.args(spec.vmm_args()?)
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log)
-        .kill_on_drop(false)
+        .kill_on_drop(false);
+    die_with_parent(&mut cmd, rustix::process::Signal::KILL);
+    let mut child = cmd
         .spawn()
         .with_context(|| format!("starting {}", binary.display()))?;
 
@@ -654,6 +717,9 @@ impl EventReader {
 
 /// Connect to a guest vsock port through cloud-hypervisor's hybrid vsock
 /// socket.
+/// How long the guest gets to accept a vsock connection.
+const VSOCK_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
 pub async fn vsock_connect(socket: &Path, port: u32) -> Result<UnixStream> {
     let mut stream = UnixStream::connect(socket)
         .await
@@ -662,9 +728,19 @@ pub async fn vsock_connect(socket: &Path, port: u32) -> Result<UnixStream> {
         .write_all(format!("CONNECT {port}\n").as_bytes())
         .await?;
     // Read the "OK <port>\n" reply byte by byte so no payload is consumed.
+    // A guest that never set up vsock (still booting, or hung) leaves the
+    // request unanswered rather than refusing it.
     let mut reader = BufReader::with_capacity(1, &mut stream);
     let mut line = String::new();
-    reader.read_line(&mut line).await?;
+    tokio::time::timeout(VSOCK_CONNECT_TIMEOUT, reader.read_line(&mut line))
+        .await
+        .map_err(|_| {
+            anyhow::anyhow!(
+                "the guest did not answer on vsock port {port} within {}s (is it still \
+                 booting, or hung?)",
+                VSOCK_CONNECT_TIMEOUT.as_secs()
+            )
+        })??;
     if line.trim().is_empty() {
         bail!("nothing in the guest is listening on vsock port {port} (yet)");
     }

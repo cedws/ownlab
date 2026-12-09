@@ -618,6 +618,8 @@ async fn ls(ctx: &Ctx) -> Result<()> {
         if w.instances.is_empty() {
             let state = if w.stopped {
                 "stopped".to_owned()
+            } else if w.completed {
+                "completed".to_owned()
             } else {
                 next.clone().unwrap_or_else(|| "pending".into())
             };

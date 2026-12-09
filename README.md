@@ -104,6 +104,9 @@ with `--config` or `OWNLAB_CONFIG`). Every field is optional:
 kernel = "/path/to/vmlinux"
 # Optional /lib/modules/<version> matching the kernel
 kernel_modules = "/lib/modules/6.12.0"
+# Container guests get at least enough memory to boot this kernel and the
+# initramfs (logged at startup; about 192 MiB for a 70 MB distro kernel), even
+# if a workload asks for less. A smaller kernel lowers that floor.
 
 # UEFI firmware for full VMs (default: a pinned cloud-hypervisor edk2
 # release, downloaded and verified on first use)
@@ -483,7 +486,9 @@ Admin credentials address buckets as `<project>.<bucket>`, or `<bucket>` in the
   `-n <secs>`).
 - `ownlab events` — stream lifecycle and desired-state events (`--all`,
   `--no-follow`, `--tail <n>`).
-- `ownlab job runs <name>` — inspect run history for a scheduled workload.
+- `ownlab job runs <name>` — inspect run history for a scheduled workload
+  (`succeeded`, `failed`, `timed-out`, `skipped` by `concurrency = "forbid"`,
+  or `cancelled` by `concurrency = "replace"` or `ownlab stop`).
 - `ownlab job trigger <name>` — trigger a scheduled workload immediately.
 
 ### OpenTelemetry metrics

@@ -48,6 +48,10 @@ pub struct WorkloadView {
     pub spec: WorkloadSpec,
     /// Stopped by `ownlab stop`: desired replicas are ignored until `start`.
     pub stopped: bool,
+    /// Ran to completion (its restart policy doesn't restart it); it is not
+    /// started again until it changes or is started.
+    #[serde(default)]
+    pub completed: bool,
     pub origin: Origin,
     pub instances: Vec<InstanceStatus>,
     /// Next scheduled run, for jobs.
@@ -185,6 +189,9 @@ pub enum RunStatus {
     TimedOut,
     /// Skipped because the previous run was still going (`forbid`).
     Skipped,
+    /// Stopped before it finished: replaced by a newer run (`replace`) or
+    /// stopped by hand.
+    Cancelled,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

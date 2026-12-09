@@ -68,8 +68,22 @@ pub fn run() -> ! {
 }
 
 fn boot_and_run() -> Result<i32> {
-    let config = boot::boot().context("boot")?;
+    let mut config = boot::boot().context("boot")?;
     let (uid, gid) = user::resolve(&config.user).context("resolving user")?;
+    // What programs expect of a container, unless the image or workload
+    // set them.
+    for (k, v) in [
+        ("HOME", user::home(uid)),
+        ("HOSTNAME", config.hostname.clone()),
+    ] {
+        if !config
+            .env
+            .iter()
+            .any(|e| e.split_once('=').is_some_and(|(n, _)| n == k))
+        {
+            config.env.push(format!("{k}={v}"));
+        }
+    }
 
     let guest = Arc::new(Guest {
         config,

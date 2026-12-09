@@ -31,8 +31,35 @@ fn kernel_cmdline() -> &'static str {
     }
 }
 
+/// The least memory a container guest boots with, in MiB: enough for the
+/// kernel and initramfs ([`set_container_memory_floor`]).
+static CONTAINER_MEMORY_FLOOR: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(128);
+
+/// Size the container memory floor for this kernel and initramfs. Booting
+/// needs the kernel image, the initramfs twice (archive and unpacked) and
+/// room for the kernel and init to run; with less, the guest dies before
+/// printing anything.
+pub fn set_container_memory_floor(kernel: &Path, initrd: &Path) {
+    let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
+    let mib = (size(kernel) + 2 * size(initrd)).div_ceil(1024 * 1024) + 64;
+    let floor = mib.div_ceil(32).max(4) * 32;
+    CONTAINER_MEMORY_FLOOR.store(floor, std::sync::atomic::Ordering::Relaxed);
+    tracing::info!(
+        "container guests get at least {floor} MiB of memory (for the kernel and initramfs)"
+    );
+}
+
+/// Memory to boot the workload with, in MiB: what it asked for, but at
+/// least enough to boot.
 fn memory_mib(spec: &WorkloadSpec) -> u64 {
-    (spec.memory.as_u64() / (1024 * 1024)).max(128)
+    let floor = match spec.kind {
+        WorkloadKind::Container => {
+            CONTAINER_MEMORY_FLOOR.load(std::sync::atomic::Ordering::Relaxed)
+        }
+        WorkloadKind::Vm => 128,
+    };
+    (spec.memory.as_u64() / (1024 * 1024)).max(floor)
 }
 
 /// Room to resize instances live: up to the host's CPUs and memory. Only on
@@ -163,6 +190,8 @@ pub async fn run(d: Arc<Daemon>, project: Name, name: String, record: WorkloadRe
                     RunStatus::TimedOut
                 } else if exit_code == Some(0) {
                     RunStatus::Succeeded
+                } else if inst.stop_requested && error.is_none() {
+                    RunStatus::Cancelled
                 } else {
                     RunStatus::Failed
                 };
@@ -281,6 +310,17 @@ async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
     // now rather than accepting ones the guest can no longer serve.
     drop(forwarders);
     let status = match ended {
+        Ended::Exited(s) if plan.spec.kind == WorkloadKind::Container => {
+            // The guest init reports an exit code before powering off; an
+            // exit without one means the guest or the VMM died.
+            if exit_code_from_serial(&plan.log_dir.join("serial.log"))
+                .await
+                .is_none()
+            {
+                bail!("{}", unexpected_exit(plan, s).await);
+            }
+            Some(s)
+        }
         Ended::Exited(s) => Some(s),
         Ended::StopRequested => graceful_stop(plan, &api, &mut child).await,
         Ended::TimedOut => {
@@ -320,6 +360,43 @@ async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
     })
 }
 
+/// Why a container's VMM exited although the guest init never reported an
+/// exit code.
+async fn unexpected_exit(plan: &Plan, status: std::process::ExitStatus) -> String {
+    let events = tokio::fs::read_to_string(plan.dir.join("events.json"))
+        .await
+        .unwrap_or_default();
+    let crashed = events.contains("\"panic\"") || events.contains("\"rebooting\"");
+    let serial = read_tail(&plan.log_dir.join("serial.log"))
+        .await
+        .unwrap_or_default();
+    let vmm_error = read_tail(&plan.log_dir.join("vmm.log"))
+        .await
+        .unwrap_or_default()
+        .lines()
+        .rev()
+        .find_map(|l| {
+            l.split_once("Fatal error: ")
+                .map(|(_, e)| e.trim().to_owned())
+        });
+    if crashed && !serial.contains("ownlab-init:") {
+        return format!(
+            "the guest kernel crashed while booting, before ownlab's init started; \
+             this usually means too little memory ({} MiB) for the kernel and initramfs",
+            memory_mib(&plan.spec)
+        );
+    }
+    if crashed {
+        return "the guest init or kernel crashed (see `ownlab logs --previous` and the \
+                serial log)"
+            .into();
+    }
+    match vmm_error {
+        Some(e) => format!("cloud-hypervisor failed: {e}"),
+        None => format!("the guest stopped without reporting an exit code (VMM {status})"),
+    }
+}
+
 /// Follow cloud-hypervisor's lifecycle events for the instance. Returns
 /// (with a reason) only when the instance has failed; otherwise reports
 /// notable guest events and keeps waiting.
@@ -339,6 +416,16 @@ async fn watch_guest(d: &Daemon, plan: &Plan, events: &mut ownlab_vmm::EventRead
         };
         match plan.spec.kind {
             WorkloadKind::Container => {
+                let serial = read_tail(&plan.log_dir.join("serial.log"))
+                    .await
+                    .unwrap_or_default();
+                if !serial.contains("ownlab-init:") {
+                    return format!(
+                        "{what} while booting, before ownlab's init started; this usually \
+                         means too little memory ({} MiB) for the kernel and initramfs",
+                        memory_mib(&plan.spec)
+                    );
+                }
                 return format!("{what}: the guest init or kernel crashed (see the serial log)");
             }
             WorkloadKind::Vm => {

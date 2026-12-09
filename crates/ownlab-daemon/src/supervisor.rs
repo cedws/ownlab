@@ -67,16 +67,26 @@ async fn supervise(cfg: &Config) -> Result<()> {
     let uplink = UnixListener::bind(cfg.uplink_socket()).context("binding the uplink socket")?;
     tokio::spawn(ownlab_net::uplink::serve(uplink, "/etc/resolv.conf".into()));
 
+    // Instances don't survive a daemon: if the last one died without
+    // stopping its VMs, they still run (and hold their volumes).
+    let leftover = ownlab_vmm::kill_leftover_vmms(&cfg.runtime_dir.join("instances"));
+    if leftover > 0 {
+        tracing::warn!(
+            "killed {leftover} VM process(es) left running by a daemon that did not shut down cleanly"
+        );
+    }
+
     let exe = std::env::current_exe()?;
-    let mut child = Command::new(exe)
-        .args(std::env::args_os().skip(1))
+    let mut cmd = Command::new(exe);
+    cmd.args(std::env::args_os().skip(1))
         .env(crate::INNER_ENV, "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .process_group(0)
-        .kill_on_drop(true)
-        .spawn()
-        .context("starting the inner daemon")?;
+        .kill_on_drop(true);
+    // If the supervisor dies, the inner daemon stops its VMs and exits.
+    ownlab_vmm::die_with_parent(&mut cmd, rustix::process::Signal::TERM);
+    let mut child = cmd.spawn().context("starting the inner daemon")?;
     let pid = child.id().context("inner daemon exited immediately")?;
 
     // Wait until the child has entered its namespaces.

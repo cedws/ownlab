@@ -70,6 +70,7 @@ impl ImageStore {
         if fresh
             && let Ok(digest) = tokio::fs::read_to_string(&ref_file).await
             && let Ok(image) = self.load(digest.trim()).await
+            && image.format >= crate::IMAGE_FORMAT
         {
             return Ok(image);
         }
@@ -119,7 +120,11 @@ impl ImageStore {
             .await
             .with_context(|| format!("fetching manifest of {reference}"))?;
 
-        if let Ok(image) = self.load(&digest).await {
+        // Reuse the cached build unless it was built in an older way (the
+        // stale build still serves as the offline fallback until replaced).
+        if let Ok(image) = self.load(&digest).await
+            && image.format >= crate::IMAGE_FORMAT
+        {
             return Ok(image);
         }
         tracing::info!(%reference, %digest, layers = manifest.layers.len(), "pulling image");
@@ -154,7 +159,10 @@ impl ImageStore {
         let output = Command::new(&self.tools.mkfs_erofs)
             .arg("-d0")
             .arg("--tar=f")
+            // A fixed build time keeps images reproducible; files keep their
+            // own mtimes (servers derive ETag/Last-Modified from them).
             .arg("-T0")
+            .arg("--mkfs-time")
             .arg(&rootfs)
             .arg(&merged)
             .output()
@@ -187,6 +195,7 @@ impl ImageStore {
                 workdir: rc.working_dir.unwrap_or_default(),
                 user: rc.user.unwrap_or_default(),
             },
+            format: crate::IMAGE_FORMAT,
         };
         tokio::fs::write(work.join("image.json"), serde_json::to_vec_pretty(&image)?).await?;
         let _ = tokio::fs::remove_dir_all(&image_dir).await;

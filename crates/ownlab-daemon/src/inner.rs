@@ -229,7 +229,12 @@ async fn build_initrd(cfg: &Config) -> Option<std::path::PathBuf> {
     })
     .await;
     match result {
-        Ok(Ok(())) => Some(out),
+        Ok(Ok(())) => {
+            if let Some(kernel) = &cfg.settings.kernel {
+                crate::instance::set_container_memory_floor(kernel, &out);
+            }
+            Some(out)
+        }
         Ok(Err(e)) => {
             tracing::error!("building the guest initramfs: {e:#}");
             None

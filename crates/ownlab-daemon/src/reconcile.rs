@@ -49,6 +49,7 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
     let mut to_spawn = Vec::new();
     let mut to_stop = Vec::new();
     let mut completed = Vec::new();
+    let mut start_errors = std::collections::HashMap::new();
     {
         let mut rt = d.rt();
 
@@ -57,9 +58,10 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
             .instances
             .values()
             .filter(|i| {
-                projects
-                    .get(&i.status.project)
-                    .is_none_or(|p| !p.workloads.contains_key(&i.status.workload))
+                i.orphaned
+                    || projects
+                        .get(&i.status.project)
+                        .is_none_or(|p| !p.workloads.contains_key(&i.status.workload))
             })
             .map(|i| i.status.name.clone())
             .collect();
@@ -81,11 +83,7 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
                 let mine: Vec<String> = rt
                     .instances
                     .values()
-                    .filter(|i| {
-                        i.status.project == *pname
-                            && i.status.workload == *wname
-                            && i.run_id.is_none()
-                    })
+                    .filter(|i| i.belongs_to(pname, wname) && i.run_id.is_none())
                     .map(|i| i.status.name.clone())
                     .collect();
 
@@ -200,12 +198,26 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
                                 prune_logs(d, pname, wname, &keep);
                                 to_spawn.push((pname.clone(), name, w.clone()));
                             }
-                            Err(e) => tracing::warn!(workload = %wname, "cannot start: {e:#}"),
+                            Err(e) => {
+                                start_errors
+                                    .insert((pname.clone(), wname.clone()), format!("{e:#}"));
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    {
+        // Said once, not every pass; `ownlab ls` shows them too.
+        let mut rt = d.rt();
+        for (key, e) in &start_errors {
+            if rt.start_errors.get(key) != Some(e) {
+                tracing::warn!(project = %key.0, workload = %key.1, "cannot start: {e}");
+            }
+        }
+        rt.start_errors = start_errors;
     }
 
     for (project, workload, generation) in completed {

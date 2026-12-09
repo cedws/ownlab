@@ -256,7 +256,17 @@ fn view(d: &Daemon, project: &Name, rec: &WorkloadRecord) -> WorkloadView {
         } else {
             None
         },
-        warnings: d.port_warnings(&rec.spec),
+        warnings: {
+            let mut w = d.port_warnings(&rec.spec);
+            if let Some(e) = d
+                .rt()
+                .start_errors
+                .get(&(project.clone(), rec.spec.name.clone()))
+            {
+                w.push(format!("a replica cannot start: {e}"));
+            }
+            w
+        },
     }
 }
 
@@ -390,9 +400,32 @@ async fn delete_workload(
     })
     .await
     .map_err(conflict_or)?;
-    d.store.delete_runs(&project, &wname)?;
-    tokio::spawn(remove_workload_files(d.clone(), project, wname));
+    workload_deleted(&d, &project, &wname)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// After a workload is deleted from the store: disown its instances (the
+/// reconciler stops them), forget its runs, and remove its files once the
+/// instances are gone. Call it before answering, so a workload recreated
+/// under the same name never adopts the old instances.
+pub(crate) fn workload_deleted(
+    d: &Arc<Daemon>,
+    project: &Name,
+    wname: &Name,
+) -> anyhow::Result<()> {
+    for i in d.rt().instances.values_mut() {
+        if i.status.project == *project && i.status.workload == *wname {
+            i.orphaned = true;
+        }
+    }
+    d.reconcile.notify_one();
+    d.store.delete_runs(project, wname)?;
+    tokio::spawn(remove_workload_files(
+        d.clone(),
+        project.clone(),
+        wname.clone(),
+    ));
+    Ok(())
 }
 
 /// Remove a deleted workload's VM disks and logs once its instances are
@@ -491,7 +524,7 @@ async fn stop_workload(
         .rt()
         .instances
         .values()
-        .filter(|i| i.live() && i.status.project == project && i.status.workload == wname)
+        .filter(|i| i.live() && i.belongs_to(&project, &wname))
         .map(|i| i.status.name.clone())
         .collect();
     for n in names {
@@ -609,7 +642,7 @@ fn pick_instance(
     let mut candidates: Vec<_> = rt
         .instances
         .values()
-        .filter(|i| i.status.project == *project && i.status.workload == *wname)
+        .filter(|i| i.belongs_to(project, wname))
         .filter(|i| wanted.is_none_or(|w| w == i.status.name))
         .collect();
     candidates.sort_by_key(|i| (i.live(), i.status.id));

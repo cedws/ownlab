@@ -60,7 +60,7 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
         for rule in &spec.allow {
             for dst in live
                 .iter()
-                .filter(|o| o.status.project == inst.status.project && o.status.workload == rule.to)
+                .filter(|o| o.belongs_to(&inst.status.project, &rule.to))
             {
                 for a in &inst.nets {
                     if let Some(b) = dst.nets.iter().find(|b| b.network == a.network) {

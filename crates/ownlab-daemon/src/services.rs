@@ -64,6 +64,7 @@ impl Services {
             .values()
             .filter(|i| {
                 i.live()
+                    && !i.orphaned
                     && i.status.project == project
                     && i.status.workload == workload
                     && instance.is_none_or(|n| n == i.status.name)

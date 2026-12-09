@@ -535,7 +535,14 @@ async fn run_container(ctx: &Ctx, args: RunArgs) -> Result<u8> {
     tokio::select! {
         r = logs(ctx, w.spec.name.as_str(), true, false) => r?,
         _ = tokio::signal::ctrl_c() => {
-            eprintln!("\ndetached; `{}` keeps running (stop it with `ownlab stop {}`)", w.spec.name, w.spec.name);
+            if args.rm {
+                // Nothing would remove it once it exits: remove it now
+                // (its instance is stopped gracefully).
+                ctx.client.delete(&path).await?;
+                eprintln!("\nremoved `{}`", w.spec.name);
+            } else {
+                eprintln!("\ndetached; `{}` keeps running (stop it with `ownlab stop {}`)", w.spec.name, w.spec.name);
+            }
             return Ok(130);
         }
     }
@@ -697,10 +704,36 @@ fn table(rows: &[Vec<String>]) {
     }
 }
 
+/// A workload, or one of its instances: `api` or `api-7f3k2`.
+async fn workload_or_instance(ctx: &Ctx, n: &str) -> Result<(Name, Option<String>)> {
+    let Err(err) = ctx
+        .client
+        .get::<WorkloadView>(&ctx.p(&format!("/workloads/{}", name(n)?)))
+        .await
+    else {
+        return Ok((name(n)?, None));
+    };
+    if let Some((w, _)) = n.rsplit_once('-')
+        && let Ok(w) = w.parse::<Name>()
+        && let Ok(view) = ctx
+            .client
+            .get::<WorkloadView>(&ctx.p(&format!("/workloads/{w}")))
+            .await
+        && view.instances.iter().any(|i| i.name == n)
+    {
+        return Ok((w, Some(n.to_owned())));
+    }
+    Err(err)
+}
+
 async fn logs(ctx: &Ctx, n: &str, follow: bool, previous: bool) -> Result<()> {
+    let (workload, instance) = workload_or_instance(ctx, n).await?;
+    if previous && instance.is_some() {
+        bail!("--previous takes a workload, not an instance");
+    }
+    let instance = instance.map_or(String::new(), |i| format!("&instance={}", q(&i)));
     let path = ctx.p(&format!(
-        "/workloads/{}/logs?follow={follow}&previous={previous}",
-        name(n)?
+        "/workloads/{workload}/logs?follow={follow}&previous={previous}{instance}"
     ));
     let mut body = ctx.client.stream(&path).await?;
     let mut out = std::io::stdout();
@@ -715,16 +748,20 @@ async fn logs(ctx: &Ctx, n: &str, follow: bool, previous: bool) -> Result<()> {
 
 async fn exec(ctx: &Ctx, n: &str, command: Vec<String>) -> Result<u8> {
     let tty = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+    let (workload, instance) = workload_or_instance(ctx, n).await?;
     let params = ExecParams {
         argv: serde_json::to_string(&command)?,
         tty,
-        instance: None,
+        instance,
     };
     let path = ctx.p(&format!(
-        "/workloads/{}/exec?argv={}&tty={}",
-        name(n)?,
+        "/workloads/{workload}/exec?argv={}&tty={}{}",
         q(&params.argv),
-        params.tty
+        params.tty,
+        params
+            .instance
+            .as_ref()
+            .map_or(String::new(), |i| format!("&instance={}", q(i)))
     ));
     let io = ctx.client.upgrade(&path, "ownlab-exec").await?;
     term::exec_session(io, tty).await
@@ -1045,7 +1082,12 @@ async fn job(ctx: &Ctx, cmd: JobCommand) -> Result<()> {
                 .await?;
             match run.instance {
                 Some(i) => println!("started run {} as {i}", run.id),
-                None => println!("run {} was {}", run.id, kebab(&run.status)),
+                // Nothing ran: `concurrency = "forbid"` and a run is active.
+                None => bail!(
+                    "run {} was {}: the previous run is still active (`concurrency = \"forbid\"`)",
+                    run.id,
+                    kebab(&run.status)
+                ),
             }
         }
     }

@@ -469,7 +469,7 @@ pub async fn resize_workload(d: &Daemon, project: &Name, workload: &Name) {
         .rt()
         .instances
         .values()
-        .filter(|i| i.live() && i.status.project == *project && i.status.workload == *workload)
+        .filter(|i| i.live() && i.belongs_to(project, workload))
         .map(|i| (i.status.name.clone(), i.status.state, i.hotplug))
         .collect();
     let mut failed = None;

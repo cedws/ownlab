@@ -63,6 +63,7 @@ pub struct ConsoleHub {
 
 /// One instance, from creation until its record is dropped.
 #[derive(Debug)]
+#[allow(clippy::struct_excessive_bools)] // independent facts, not states of one machine
 pub struct Instance {
     pub status: InstanceStatus,
     /// Replica slot (services) or `None` for job runs.
@@ -75,6 +76,9 @@ pub struct Instance {
     /// Volumes in use (for exclusivity).
     pub volumes: Vec<Name>,
     pub stop_requested: bool,
+    /// Its workload was deleted: it is stopping and belongs to no workload,
+    /// even one recreated under the same name.
+    pub orphaned: bool,
     pub timed_out: bool,
     pub stop: Arc<Notify>,
     /// The instance task has finished and released all resources.
@@ -91,6 +95,12 @@ pub struct Instance {
 impl Instance {
     pub fn live(&self) -> bool {
         !self.finished
+    }
+
+    /// Whether it is an instance of this workload (not of a deleted one of
+    /// the same name).
+    pub fn belongs_to(&self, project: &Name, workload: &Name) -> bool {
+        !self.orphaned && self.status.project == *project && self.status.workload == *workload
     }
 
     pub fn ips(&self) -> impl Iterator<Item = Ipv4Addr> + '_ {
@@ -116,6 +126,9 @@ pub struct Runtime {
     pub rr: HashMap<(std::net::IpAddr, u16), usize>,
     /// Published ports the supervisor couldn't bind, with the reason.
     pub publish_errors: HashMap<(std::net::IpAddr, u16), String>,
+    /// Workloads (project, name) with replicas the reconciler couldn't
+    /// start, with the reason.
+    pub start_errors: HashMap<(Name, Name), String>,
 }
 
 /// Published host ports: (bind address, port) to target.
@@ -221,7 +234,7 @@ impl Daemon {
         let mut v: Vec<InstanceStatus> = rt
             .instances
             .values()
-            .filter(|i| i.status.project == *project && i.status.workload == *workload)
+            .filter(|i| i.belongs_to(project, workload))
             .map(|i| i.status.clone())
             .collect();
         v.sort_by(|a, b| b.started_at.cmp(&a.started_at).then(a.name.cmp(&b.name)));
@@ -409,6 +422,7 @@ impl Daemon {
                 image_digest: None,
                 volumes: spec.mounts.iter().map(|m| m.volume.clone()).collect(),
                 stop_requested: false,
+                orphaned: false,
                 timed_out: false,
                 stop: Arc::new(Notify::new()),
                 finished: false,

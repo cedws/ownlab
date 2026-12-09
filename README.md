@@ -202,6 +202,7 @@ ownlab ls
 ownlab logs api -f
 ownlab logs api --previous   # output of the instance before (e.g. a crash)
 ownlab exec api -- sh
+ownlab exec api-7f3k2 -- sh  # one replica: instance names as `ownlab ls` lists them
 ```
 
 Boot a full VM from a cloud image and attach to its serial console (detach with

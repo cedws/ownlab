@@ -127,7 +127,7 @@ pub fn start_run(
         let running: Vec<String> = rt
             .instances
             .values()
-            .filter(|i| i.live() && i.status.project == *project && i.status.workload == *workload)
+            .filter(|i| i.live() && i.belongs_to(project, workload))
             .map(|i| i.status.name.clone())
             .collect();
         if !running.is_empty() && w.spec.concurrency == ConcurrencyPolicy::Forbid {

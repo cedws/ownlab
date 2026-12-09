@@ -122,7 +122,7 @@ fn normalize_manifest(m: &mut Manifest) {
     }
 }
 
-pub async fn apply(d: &Daemon, mut req: ApplyRequest) -> Result<ApplyResponse> {
+pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<ApplyResponse> {
     normalize_manifest(&mut req.manifest);
     if let Err(errs) = req.manifest.validate() {
         bail!(ownlab_api::Error::Invalid(errs));
@@ -389,13 +389,15 @@ pub async fn apply(d: &Daemon, mut req: ApplyRequest) -> Result<ApplyResponse> {
             d.volumes.delete(project.as_str(), name.as_str()).await?;
         }
     }
-    for name in old.workloads.keys() {
-        if !new.workloads.contains_key(name) {
-            let _ = tokio::fs::remove_dir_all(d.cfg.vm_dir(project.as_str(), name.as_str())).await;
-            d.store.delete_runs(&project, name)?;
-        }
-    }
+    let deleted: Vec<&Name> = old
+        .workloads
+        .keys()
+        .filter(|n| !new.workloads.contains_key(*n))
+        .collect();
     drop(guard);
+    for name in deleted {
+        crate::api::workload_deleted(d, &project, name)?;
+    }
     d.reconcile.notify_one();
     crate::network::refresh(d).await;
     for name in &resized {

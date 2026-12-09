@@ -18,6 +18,7 @@ pub enum Command {
     Ls,
     /// Show a workload's logs.
     Logs {
+        /// Workload, or one of its instances (as `ownlab ls` lists them).
         name: String,
         /// Keep streaming new output.
         #[arg(long, short)]
@@ -29,6 +30,8 @@ pub enum Command {
     },
     /// Run a command inside a running instance.
     Exec {
+        /// Workload (its newest running instance), or one of its instances
+        /// (as `ownlab ls` lists them).
         name: String,
         #[arg(last = true, required = true)]
         command: Vec<String>,

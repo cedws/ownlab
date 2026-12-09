@@ -102,7 +102,8 @@ pub struct PortMapping {
 /// Destination of an egress rule.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum EgressTarget {
-    /// A DNS name. ownlab's resolver pins resolved addresses into the firewall.
+    /// A DNS name, or `*.` and a name for its subdomains. ownlab's resolver
+    /// pins resolved addresses into the firewall.
     Host(String),
     /// An address range, e.g. `10.0.0.0/8`.
     Cidr(IpNet),
@@ -138,7 +139,8 @@ impl FromStr for EgressRule {
             EgressTarget::Cidr(net)
         } else if let Ok(ip) = target.parse::<IpAddr>() {
             EgressTarget::Cidr(IpNet::from(ip))
-        } else if is_hostname(target) {
+        } else if is_hostname(target.strip_prefix("*.").unwrap_or(target)) {
+            // `*.example.com` matches subdomains of example.com.
             EgressTarget::Host(target.to_ascii_lowercase())
         } else {
             return Err(format!("`{target}` is not a hostname, IP address, or CIDR"));
@@ -219,6 +221,7 @@ mod tests {
             "10.0.0.0/8:5432/tcp",
             "[2001:db8::/32]:443/tcp",
             "*:53/udp",
+            "*.docker.io:443/tcp",
         ] {
             let rule: EgressRule = s.parse().unwrap();
             assert_eq!(rule.to_string(), s);
@@ -229,5 +232,12 @@ mod tests {
         ));
         assert!("no-port".parse::<EgressRule>().is_err());
         assert!("bad host!:443".parse::<EgressRule>().is_err());
+        assert_eq!(
+            "*.Docker.IO:443".parse::<EgressRule>().unwrap().target,
+            EgressTarget::Host("*.docker.io".into())
+        );
+        for bad in ["*.:443", "*example.com:443", "a.*.com:443", "*.*.com:443"] {
+            assert!(bad.parse::<EgressRule>().is_err(), "{bad}");
+        }
     }
 }

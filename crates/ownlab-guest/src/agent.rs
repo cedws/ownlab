@@ -60,10 +60,34 @@ fn handle(guest: &Arc<Guest>, stream: VsockStream) -> Result<()> {
     }
 }
 
+/// How long a forwarded connection waits for its guest socket to appear
+/// (an engine that is still starting) before giving up.
+const FORWARD_WAIT: Duration = Duration::from_secs(30);
+
+/// Connect to a guest Unix socket, waiting while it doesn't exist yet or
+/// nothing listens on it, so clients that connect while the workload is
+/// starting are served once it's up instead of being reset.
+fn connect_waiting(path: &str) -> Result<std::os::unix::net::UnixStream> {
+    let deadline = std::time::Instant::now() + FORWARD_WAIT;
+    loop {
+        match std::os::unix::net::UnixStream::connect(path) {
+            Ok(s) => return Ok(s),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+                ) && std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Err(e) => return Err(e).with_context(|| format!("connecting to {path}")),
+        }
+    }
+}
+
 /// Splice the connection to a Unix socket in the guest.
 fn forward(reader: BufReader<VsockStream>, stream: VsockStream, path: &str) -> Result<()> {
-    let unix = std::os::unix::net::UnixStream::connect(path)
-        .with_context(|| format!("connecting to {path}"))?;
+    let unix = connect_waiting(path)?;
     // Anything the daemon sent after the request line is already buffered.
     let buffered = reader.buffer().to_vec();
     let mut vsock_in = reader.into_inner();

@@ -95,18 +95,93 @@ pub fn default_socket() -> PathBuf {
 /// `Command::Daemon` must be handled by the caller.
 pub fn run(cli: Cli) -> Result<u8> {
     // These replace this process; they need no runtime.
-    match &cli.command {
-        Command::Docker(a) => return engine::exec(engine::Engine::Docker, &cli.project, a),
-        Command::Podman(a) => return engine::exec(engine::Engine::Podman, &cli.project, a),
-        _ => {}
+    let engine = match &cli.command {
+        Command::Docker(a) => Some((engine::Engine::Docker, a)),
+        Command::Podman(a) => Some((engine::Engine::Podman, a)),
+        _ => None,
+    };
+    let rt = || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+    };
+    if let Some((e, a)) = engine {
+        let err = match engine::exec(e, &cli.project, a) {
+            Ok(code) => return Ok(code),
+            Err(err) => err,
+        };
+        let Some(missing) = err.downcast_ref::<engine::MissingSocket>() else {
+            return Err(err);
+        };
+        let socket = cli.socket.clone().unwrap_or_else(default_socket);
+        let why = rt()?.block_on(explain_missing_socket(&socket, &cli.project, missing));
+        bail!("{missing}\n{why}");
     }
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
+    let rt = rt()?;
     let result = rt.block_on(dispatch(cli));
     // Don't wait for a blocked stdin reader.
     rt.shutdown_background();
     result
+}
+
+/// Why an engine socket is missing, and what to do, according to the
+/// daemon.
+async fn explain_missing_socket(
+    api_socket: &std::path::Path,
+    project: &str,
+    m: &engine::MissingSocket,
+) -> String {
+    let engine = m.engine.name();
+    let client = Client::new(api_socket.to_owned());
+    let path = format!("/v1/projects/{project}/workloads/{}", m.workload);
+    let w: WorkloadView = match client.get(&path).await {
+        Ok(w) => w,
+        Err(e) if e.to_string().contains("not found") => {
+            return format!(
+                "There is no workload `{}` in project `{project}`; pick one with \
+                 `ownlab {engine} -w <workload>` (see `ownlab ls`).",
+                m.workload
+            );
+        }
+        Err(e) => return format!("(could not ask the daemon why: {e:#})"),
+    };
+    if !w.spec.sockets.iter().any(|s| s.name == m.socket_name) {
+        let names: Vec<&str> = w.spec.sockets.iter().map(|s| s.name.as_str()).collect();
+        return if names.is_empty() {
+            format!(
+                "`{}` exposes no sockets; run it with \
+                 `--expose-socket {engine}=/path/to/{engine}.sock`.",
+                m.workload
+            )
+        } else {
+            format!(
+                "`{}` exposes {}; pass `--socket-name {}`.",
+                m.workload,
+                names
+                    .iter()
+                    .map(|n| format!("`{n}`"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                names[0]
+            )
+        };
+    }
+    match w.instances.iter().find(|i| is_live(i.state)) {
+        None => format!(
+            "`{}` is not running; start it with `ownlab start {}`.",
+            m.workload, m.workload
+        ),
+        Some(i) if i.state == InstanceState::Running => format!(
+            "`{}` is running, but its engine doesn't answer; if it just started, wait \
+             a moment, or check `ownlab logs {}`.",
+            m.workload, m.workload
+        ),
+        Some(i) => format!(
+            "`{}` is {}; try again once it is running (`ownlab ls`).",
+            m.workload,
+            state_str(i)
+        ),
+    }
 }
 
 struct Ctx {
@@ -189,10 +264,30 @@ async fn dispatch(cli: Cli) -> Result<u8> {
         Command::Exec { name: n, command } => return exec(&ctx, &n, command).await,
         Command::Console { name: n } => console(&ctx, &n).await?,
         Command::Socket { workload, name: n } => {
+            let (workload, n) = (name(&workload)?, name(&n)?);
+            let w: WorkloadView = ctx
+                .client
+                .get(&ctx.p(&format!("/workloads/{workload}")))
+                .await?;
+            if !w.spec.sockets.iter().any(|s| s.name == n) {
+                let names: Vec<String> = w
+                    .spec
+                    .sockets
+                    .iter()
+                    .map(|s| format!("`{}`", s.name))
+                    .collect();
+                if names.is_empty() {
+                    bail!("`{workload}` exposes no sockets (see `--expose-socket`)");
+                }
+                bail!(
+                    "`{workload}` has no socket `{n}`; it exposes {}",
+                    names.join(", ")
+                );
+            }
             let path = ownlab_client::forwarded_socket(
                 ctx.project.as_str(),
-                name(&workload)?.as_str(),
-                name(&n)?.as_str(),
+                workload.as_str(),
+                n.as_str(),
             );
             println!("{}", path.display());
         }

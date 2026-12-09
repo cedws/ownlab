@@ -15,7 +15,7 @@ pub enum Engine {
 }
 
 impl Engine {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Docker => "docker",
             Self::Podman => "podman",
@@ -46,12 +46,37 @@ impl Engine {
     }
 }
 
+/// The engine's socket isn't there: which workload and socket were meant.
+/// The caller asks the daemon why ([`crate::explain_missing_socket`]).
+#[derive(Debug)]
+pub struct MissingSocket {
+    pub engine: Engine,
+    pub workload: ownlab_api::name::Name,
+    pub socket_name: ownlab_api::name::Name,
+    pub path: PathBuf,
+}
+
+impl std::fmt::Display for MissingSocket {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "nothing is listening on {} (socket `{}` of workload `{}`)",
+            self.path.display(),
+            self.socket_name,
+            self.workload
+        )
+    }
+}
+
+impl std::error::Error for MissingSocket {}
+
 /// The forwarded socket the engine CLI should use.
 fn socket(engine: Engine, project: &str, args: &EngineArgs) -> Result<PathBuf> {
     let workload = args
         .workload
         .clone()
-        .or_else(|| std::env::var(engine.workload_var()).ok())
+        // An empty variable means unset (e.g. `OWNLAB_DOCKER_WORKLOAD=`).
+        .or_else(|| std::env::var(engine.workload_var()).ok().filter(|w| !w.is_empty()))
         .unwrap_or_else(|| engine.name().to_owned());
     let socket_name = args.socket_name.as_deref().unwrap_or(engine.name());
     let project: ownlab_api::name::Name = project.parse().context("project")?;
@@ -60,14 +85,13 @@ fn socket(engine: Engine, project: &str, args: &EngineArgs) -> Result<PathBuf> {
     let path =
         ownlab_client::forwarded_socket(project.as_str(), workload.as_str(), socket_name.as_str());
     if std::os::unix::net::UnixStream::connect(&path).is_err() {
-        bail!(
-            "workload `{workload}` (project `{project}`) has no running `{socket_name}` socket \
-             at {}.\nIs it running, with `--expose-socket {socket_name}=/path/to/{}.sock`? \
-             Pick another workload with `ownlab {} -w <workload>`.",
-            path.display(),
-            engine.name(),
-            engine.name(),
-        );
+        return Err(MissingSocket {
+            engine,
+            workload,
+            socket_name,
+            path,
+        }
+        .into());
     }
     Ok(path)
 }

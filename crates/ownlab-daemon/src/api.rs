@@ -356,9 +356,35 @@ async fn delete_workload(
 ) -> R<StatusCode> {
     let (project, wname) = (name(&project)?, name(&wname)?);
     d.mutate(&project, |p| {
-        p.workloads
+        let removed = p
+            .workloads
             .remove(&wname)
             .ok_or_else(|| NotFoundError(format!("workload `{wname}`")))?;
+        // Rules that lead to it would dangle; say which, and how to drop them.
+        let rules: Vec<String> = p
+            .workloads
+            .values()
+            .flat_map(|w| {
+                w.spec.allow.iter().filter(|r| r.to == wname).map(|r| {
+                    let net = w
+                        .spec
+                        .networks
+                        .iter()
+                        .find(|n| removed.spec.networks.contains(n))
+                        .map_or("<network>", |n| n.as_str());
+                    format!(
+                        "  ownlab network deny {net} --from {} --to {wname} --port {}",
+                        w.spec.name, r.port
+                    )
+                })
+            })
+            .collect();
+        if !rules.is_empty() {
+            anyhow::bail!(
+                "other workloads have allow rules to `{wname}`; remove them first:\n{}",
+                rules.join("\n")
+            );
+        }
         Ok(())
     })
     .await

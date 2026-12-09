@@ -258,7 +258,7 @@ async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
     if plan.spec.kind == WorkloadKind::Vm {
         start_console_hub(d, plan, plan.dir.join("serial.sock"));
     }
-    let _forwarders = forward_sockets(plan);
+    let forwarders = forward_sockets(plan);
 
     let timeout = plan
         .spec
@@ -277,6 +277,9 @@ async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
         } => Ended::TimedOut,
         reason = watch_guest(d, plan, &mut events) => Ended::GuestFault(reason),
     };
+    // The workload is going away: stop taking connections on its sockets
+    // now rather than accepting ones the guest can no longer serve.
+    drop(forwarders);
     let status = match ended {
         Ended::Exited(s) => Some(s),
         Ended::StopRequested => graceful_stop(plan, &api, &mut child).await,
@@ -428,6 +431,9 @@ pub async fn resize_workload(d: &Daemon, project: &Name, workload: &Name) {
     }
 }
 
+/// How long a connection to a forwarded socket waits for the guest agent.
+const SOCKET_WAIT: Duration = Duration::from_secs(30);
+
 /// Host sockets forwarding to guest sockets; closed and removed on drop.
 struct Forwarders(Vec<(tokio::task::JoinHandle<()>, PathBuf, u64)>);
 
@@ -476,12 +482,19 @@ fn forward_sockets(plan: &Plan) -> Forwarders {
                 let vsock = vsock.clone();
                 let request = request.clone();
                 tokio::spawn(async move {
-                    let mut guest = match ownlab_vmm::vsock_connect(&vsock, guest::AGENT_PORT).await
-                    {
-                        Ok(g) => g,
-                        Err(e) => {
-                            tracing::debug!("socket forward: {e:#}");
-                            return;
+                    // Right after boot the agent may not listen yet: wait
+                    // for it rather than resetting the client.
+                    let deadline = tokio::time::Instant::now() + SOCKET_WAIT;
+                    let mut guest = loop {
+                        match ownlab_vmm::vsock_connect(&vsock, guest::AGENT_PORT).await {
+                            Ok(g) => break g,
+                            Err(_) if tokio::time::Instant::now() < deadline => {
+                                tokio::time::sleep(Duration::from_millis(200)).await;
+                            }
+                            Err(e) => {
+                                tracing::debug!("socket forward: {e:#}");
+                                return;
+                            }
                         }
                     };
                     if guest

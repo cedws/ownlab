@@ -239,10 +239,24 @@ fn stop_requested(d: &Daemon, name: &str) -> bool {
 
 /// Returns the exit code if known.
 async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
+    let mut console = None;
+    let result = boot_and_wait_inner(d, plan, &mut console).await;
+    // All the output is in the log before anything is appended to it.
+    if let Some(console) = console {
+        console.finish().await;
+    }
+    result
+}
+
+async fn boot_and_wait_inner(
+    d: &Arc<Daemon>,
+    plan: &Plan,
+    console: &mut Option<crate::logfile::FifoLog>,
+) -> Result<Option<i32>> {
     tokio::fs::create_dir_all(&plan.dir).await?;
     d.set_state(&plan.name, InstanceState::Pulling);
 
-    let (vm, digest) = match plan.spec.kind {
+    let (mut vm, digest) = match plan.spec.kind {
         WorkloadKind::Container => prepare_container(d, plan).await?,
         WorkloadKind::Vm => prepare_vm(d, plan).await?,
     };
@@ -262,9 +276,23 @@ async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
     }
     crate::network::refresh(d).await;
 
+    if plan.spec.kind == WorkloadKind::Container {
+        // The workload's output, capped (the VMM writes files unbounded).
+        let fifo = plan.dir.join("console.fifo");
+        *console = Some(crate::logfile::FifoLog::start(
+            &fifo,
+            plan.log_dir.join("console.log"),
+        )?);
+        vm.console = Output::File(fifo);
+    }
+
     let hotplug = vm.hotplug;
     let vmm_log = plan.log_dir.join("vmm.log");
-    let mut child = match ownlab_vmm::start(&d.cfg.tools.cloud_hypervisor, &vm, &vmm_log).await {
+    let started = ownlab_vmm::start(&d.cfg.tools.cloud_hypervisor, &vm, &vmm_log).await;
+    if let Some(console) = console {
+        console.vmm_started();
+    }
+    let mut child = match started {
         Ok(child) => child,
         Err(e) => {
             let log = tokio::fs::read_to_string(&vmm_log)
@@ -862,6 +890,7 @@ async fn prepare_container(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<St
         },
     );
     vm.serial = Output::File(plan.log_dir.join("serial.log"));
+    // Replaced by a FIFO into a capped log when the instance starts.
     vm.console = Output::File(plan.log_dir.join("console.log"));
     vm.vsock = Some((plan.cid, plan.dir.join("vsock.sock")));
 
@@ -1151,20 +1180,13 @@ fn start_console_hub(d: &Arc<Daemon>, plan: &Plan, socket: PathBuf) {
                 }
             }
         });
-        let Ok(mut file) = tokio::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&log)
-            .await
-        else {
-            return;
-        };
+        let mut file = crate::logfile::CappedLog::new(log, crate::logfile::MAX_LOG);
         let mut buf = vec![0u8; 8192];
         loop {
             match r.read(&mut buf).await {
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
-                    let _ = file.write_all(&buf[..n]).await;
+                    let _ = file.write(&buf[..n]).await;
                     let _ = out_tx.send(bytes::Bytes::copy_from_slice(&buf[..n]));
                 }
             }

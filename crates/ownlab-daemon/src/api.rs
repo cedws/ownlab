@@ -738,6 +738,14 @@ async fn logs(
                 s.offset += chunk.len() as u64;
                 return Some((Ok::<Bytes, std::io::Error>(Bytes::from(chunk)), s));
             }
+            // Rotated (see `logfile`): go on from the new file's start.
+            if tokio::fs::metadata(&s.file)
+                .await
+                .is_ok_and(|m| m.len() < s.offset)
+            {
+                s.offset = 0;
+                continue;
+            }
             if !s.follow || finished {
                 // One last read after the instance finished, then stop.
                 s.done = true;

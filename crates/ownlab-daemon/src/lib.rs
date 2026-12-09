@@ -29,6 +29,7 @@ mod daemon;
 mod events;
 mod inner;
 mod instance;
+mod logfile;
 mod network;
 mod paths;
 mod reconcile;

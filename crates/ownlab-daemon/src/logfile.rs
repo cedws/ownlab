@@ -1,0 +1,165 @@
+//! Instance output logs with a size cap.
+//!
+//! A workload that prints without pause would otherwise fill the disk: its
+//! `console.log` is rotated to `console.log.1` (replacing the previous one)
+//! once it reaches [`MAX_LOG`], so an instance keeps at most twice that.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::task::JoinHandle;
+
+/// Size at which a log is rotated.
+pub const MAX_LOG: u64 = 64 * 1024 * 1024;
+
+/// An append-only log file, rotated at `max` bytes.
+pub struct CappedLog {
+    path: PathBuf,
+    file: Option<tokio::fs::File>,
+    size: u64,
+    max: u64,
+}
+
+impl CappedLog {
+    pub fn new(path: PathBuf, max: u64) -> Self {
+        Self {
+            path,
+            file: None,
+            size: 0,
+            max,
+        }
+    }
+
+    pub async fn write(&mut self, mut data: &[u8]) -> std::io::Result<()> {
+        while !data.is_empty() {
+            if self.file.is_none() {
+                let file = tokio::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .mode(0o600)
+                    .open(&self.path)
+                    .await?;
+                self.size = file.metadata().await?.len();
+                self.file = Some(file);
+            }
+            if self.size >= self.max {
+                self.file = None;
+                let mut rotated = self.path.clone().into_os_string();
+                rotated.push(".1");
+                tokio::fs::rename(&self.path, rotated).await?;
+                continue;
+            }
+            let room = usize::try_from(self.max - self.size).unwrap_or(usize::MAX);
+            let (now, rest) = data.split_at(data.len().min(room));
+            if let Some(f) = &mut self.file {
+                f.write_all(now).await?;
+                // tokio writes in the background: make it land now.
+                f.flush().await?;
+            }
+            self.size += now.len() as u64;
+            data = rest;
+        }
+        Ok(())
+    }
+}
+
+/// A FIFO the VMM writes an instance's output to, copied into a
+/// [`CappedLog`] (the VMM writes plain files without a limit).
+pub struct FifoLog {
+    /// Held until the VMM has opened the FIFO, so the copy doesn't see
+    /// end-of-file before the VMM starts writing.
+    writer: Option<tokio::net::unix::pipe::Sender>,
+    copy: JoinHandle<()>,
+}
+
+impl FifoLog {
+    /// Create the FIFO at `fifo` and start copying it into `log`.
+    pub fn start(fifo: &Path, log: PathBuf) -> Result<Self> {
+        let _ = std::fs::remove_file(fifo);
+        rustix::fs::mknodat(
+            rustix::fs::CWD,
+            fifo,
+            rustix::fs::FileType::Fifo,
+            rustix::fs::Mode::from_raw_mode(0o600),
+            0,
+        )
+        .with_context(|| format!("creating {}", fifo.display()))?;
+        let mut reader = tokio::net::unix::pipe::OpenOptions::new()
+            .open_receiver(fifo)
+            .with_context(|| format!("opening {}", fifo.display()))?;
+        let writer = tokio::net::unix::pipe::OpenOptions::new()
+            .open_sender(fifo)
+            .with_context(|| format!("opening {}", fifo.display()))?;
+        let copy = tokio::spawn(async move {
+            let mut log = CappedLog::new(log, MAX_LOG);
+            let mut buf = vec![0u8; 64 * 1024];
+            loop {
+                match reader.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if let Err(e) = log.write(&buf[..n]).await {
+                            tracing::warn!("writing {}: {e}", log.path.display());
+                        }
+                    }
+                }
+            }
+        });
+        Ok(Self {
+            writer: Some(writer),
+            copy,
+        })
+    }
+
+    /// The VMM has opened the FIFO (or failed to start): the copy ends
+    /// when the VMM exits.
+    pub fn vmm_started(&mut self) {
+        self.writer = None;
+    }
+
+    /// Wait for the copy to take in everything the VMM wrote.
+    pub async fn finish(mut self) {
+        self.writer = None;
+        if tokio::time::timeout(std::time::Duration::from_secs(5), &mut self.copy)
+            .await
+            .is_err()
+        {
+            self.copy.abort();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn rotates_at_the_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("console.log");
+        let mut log = CappedLog::new(path.clone(), 10);
+        log.write(b"0123456").await.unwrap();
+        log.write(b"789abcdef").await.unwrap();
+        log.write(b"ghijklmnopq").await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("console.log.1")).unwrap(),
+            "abcdefghij"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "klmnopq");
+    }
+
+    #[tokio::test]
+    async fn fifo_copies_until_the_writer_closes() {
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("console.fifo");
+        let log = dir.path().join("console.log");
+        let mut f = FifoLog::start(&fifo, log.clone()).unwrap();
+        // Like the VMM: open the FIFO for writing, write, exit.
+        let mut vmm = std::fs::OpenOptions::new().write(true).open(&fifo).unwrap();
+        f.vmm_started();
+        std::io::Write::write_all(&mut vmm, b"hello\n").unwrap();
+        drop(vmm);
+        f.finish().await;
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "hello\n");
+    }
+}

@@ -30,8 +30,15 @@ fn rate(bytes: u64) -> String {
 fn render(prev: &[InstanceStats], cur: &[InstanceStats], dt: f64, all: bool) -> Vec<Vec<String>> {
     let before: HashMap<&str, &InstanceStats> =
         prev.iter().map(|s| (s.instance.as_str(), s)).collect();
-    let mut rows: Vec<(f64, Vec<String>)> = cur
-        .iter()
+    // A fixed order (by project, workload, instance) keeps rows where the
+    // eye left them: sorting by live CPU made near-idle rows swap places on
+    // every refresh.
+    let mut cur: Vec<&InstanceStats> = cur.iter().collect();
+    cur.sort_by(|a, b| {
+        (&a.project, &a.workload, &a.instance).cmp(&(&b.project, &b.workload, &b.instance))
+    });
+    let rows: Vec<Vec<String>> = cur
+        .into_iter()
         .map(|s| {
             let p = before.get(s.instance.as_str()).copied();
             let d = |f: fn(&InstanceStats) -> u64| {
@@ -66,10 +73,9 @@ fn render(prev: &[InstanceStats], cur: &[InstanceStats], dt: f64, all: bool) -> 
                 rate(d(|s| s.disk_read)),
                 rate(d(|s| s.disk_write)),
             ]);
-            (cpu, row)
+            row
         })
         .collect();
-    rows.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1[0].cmp(&b.1[0])));
     let mut header: Vec<String> = vec!["INSTANCE".into(), "WORKLOAD".into()];
     if all {
         header.push("PROJECT".into());
@@ -87,9 +93,7 @@ fn render(prev: &[InstanceStats], cur: &[InstanceStats], dt: f64, all: bool) -> 
         ]
         .map(String::from),
     );
-    std::iter::once(header)
-        .chain(rows.into_iter().map(|(_, r)| r))
-        .collect()
+    std::iter::once(header).chain(rows).collect()
 }
 
 fn ownlab_api_state(s: &InstanceStats) -> String {
@@ -269,5 +273,20 @@ mod tests {
         assert_eq!(r[3], "25.0%"); // 0.5 s of CPU in 2 s
         assert_eq!(r[6], "1.0 KiB/s");
         assert_eq!(r[7], "-");
+    }
+
+    #[test]
+    fn row_order_does_not_depend_on_load() {
+        let named = |name: &str, cpu: f64| InstanceStats {
+            instance: name.into(),
+            cpu_seconds: cpu,
+            ..sample(0.0, 0)
+        };
+        let before = [named("api-a", 0.0), named("api-b", 0.0)];
+        // Whichever is busier, the order stays the same.
+        for (a, b) in [(2.0, 0.1), (0.1, 2.0)] {
+            let rows = render(&before, &[named("api-b", b), named("api-a", a)], 1.0, false);
+            assert_eq!([&rows[1][0], &rows[2][0]], ["api-a", "api-b"]);
+        }
     }
 }

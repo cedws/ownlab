@@ -21,13 +21,16 @@ use crate::store::WorkloadRecord;
 const STOP_GRACE: Duration = Duration::from_secs(10);
 const VM_STOP_GRACE: Duration = Duration::from_secs(60);
 
-/// Kernel command line for container microVMs. Memory hot-plugged by a
-/// live resize is onlined automatically.
+/// Kernel command line for container microVMs. The initramfs is unpacked
+/// into ramfs: the default tmpfs is capped at half the guest's memory, which a
+/// large init binary outgrows (the unpack fails and the guest dies) well
+/// before memory runs out. No CMA area, which only takes memory from a guest
+/// this small. Memory hot-plugged by a live resize is onlined automatically.
 fn kernel_cmdline() -> &'static str {
     if cfg!(target_arch = "x86_64") {
-        "console=ttyS0 reboot=k panic=-1 quiet memhp_default_state=online"
+        "console=ttyS0 reboot=k panic=-1 quiet rootfstype=ramfs cma=0 memhp_default_state=online"
     } else {
-        "console=ttyAMA0 panic=-1 quiet"
+        "console=ttyAMA0 panic=-1 quiet rootfstype=ramfs cma=0"
     }
 }
 
@@ -622,15 +625,27 @@ async fn graceful_stop(
 ) -> Option<std::process::ExitStatus> {
     let grace = match plan.spec.kind {
         WorkloadKind::Container => {
-            // Ask the guest init to stop the workload.
-            let vsock = plan.dir.join("vsock.sock");
-            if let Ok(mut s) = ownlab_vmm::vsock_connect(&vsock, guest::AGENT_PORT).await {
-                let req = serde_json::to_string(&AgentRequest::Stop).unwrap_or_default();
-                let _ = s.write_all(format!("{req}\n").as_bytes()).await;
-            } else {
-                let _ = api.power_button().await;
+            // Ask the guest init to stop the workload. Its agent starts
+            // before the workload, so a guest that is still booting is
+            // asked once the agent is up (container init ignores the power
+            // button).
+            let grace = STOP_GRACE + Duration::from_secs(5);
+            let ask = async {
+                let vsock = plan.dir.join("vsock.sock");
+                loop {
+                    if let Ok(mut s) = ownlab_vmm::vsock_connect(&vsock, guest::AGENT_PORT).await {
+                        let req = serde_json::to_string(&AgentRequest::Stop).unwrap_or_default();
+                        let _ = s.write_all(format!("{req}\n").as_bytes()).await;
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+            };
+            tokio::select! {
+                () = ask => grace,
+                status = child.wait() => return status.ok(),
+                () = tokio::time::sleep(grace) => Duration::ZERO,
             }
-            STOP_GRACE + Duration::from_secs(5)
         }
         WorkloadKind::Vm => {
             let _ = api.power_button().await;

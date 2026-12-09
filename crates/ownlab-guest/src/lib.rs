@@ -51,8 +51,18 @@ pub(crate) struct Guest {
     pub uid: u32,
     pub gid: u32,
     pub reaper: reaper::Reaper,
-    /// PID of the main workload process.
-    pub main_pid: std::sync::Mutex<Option<Pid>>,
+    /// The main workload process.
+    pub main: std::sync::Mutex<Main>,
+}
+
+/// Where the main workload process is in its life.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Main {
+    /// Not started yet.
+    Starting,
+    /// Asked to stop before it started: it is stopped as soon as it is.
+    StopRequested,
+    Running(Pid),
 }
 
 /// Enter guest-init mode. Never returns.
@@ -90,7 +100,7 @@ fn boot_and_run() -> Result<i32> {
         uid,
         gid,
         reaper: reaper::Reaper::start(),
-        main_pid: std::sync::Mutex::new(None),
+        main: std::sync::Mutex::new(Main::Starting),
     });
 
     agent::start(Arc::clone(&guest));
@@ -120,12 +130,15 @@ fn boot_and_run() -> Result<i32> {
         .reaper
         .spawn(&mut cmd)
         .with_context(|| format!("starting {program}"))?;
-    *guest.main_pid.lock().expect("lock") = Some(pid);
+    let previous = std::mem::replace(&mut *guest.main.lock().expect("lock"), Main::Running(pid));
     log!(
         "started {:?} as pid {}",
         guest.config.argv,
         pid.as_raw_nonzero()
     );
+    if matches!(previous, Main::StopRequested) {
+        agent::terminate(&guest, pid);
+    }
 
     let code = exited.recv().unwrap_or(255);
     log!("workload exited with code {code}");

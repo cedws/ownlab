@@ -982,9 +982,34 @@ async fn create_network(
     }))
 }
 
+/// Refuse to delete a resource that workloads still reference, naming them
+/// (deleting it would leave the project invalid).
+fn refuse_if_used(
+    p: &crate::store::Project,
+    kind: &str,
+    n: &Name,
+    uses: impl Fn(&WorkloadSpec) -> bool,
+) -> anyhow::Result<()> {
+    let users: Vec<_> = p
+        .workloads
+        .values()
+        .filter(|w| uses(&w.spec))
+        .map(|w| format!("`{}`", w.spec.name))
+        .collect();
+    if users.is_empty() {
+        return Ok(());
+    }
+    let s = if users.len() == 1 { "" } else { "s" };
+    anyhow::bail!(ConflictError(format!(
+        "{kind} `{n}` is used by workload{s} {}",
+        users.join(", ")
+    )))
+}
+
 async fn delete_network(State(d): D, Path((project, n)): Path<(String, String)>) -> R<StatusCode> {
     let (project, n) = (name(&project)?, name(&n)?);
     d.mutate(&project, |p| {
+        refuse_if_used(p, "network", &n, |w| w.networks.contains(&n))?;
         p.networks
             .remove(&n)
             .ok_or_else(|| NotFoundError(format!("network `{n}`")))?;
@@ -1061,6 +1086,7 @@ async fn delete_volume(State(d): D, Path((project, n)): Path<(String, String)>) 
                 "volume `{n}` is attached to a running instance"
             )));
         }
+        refuse_if_used(p, "volume", &n, |w| w.mounts.iter().any(|m| m.volume == n))?;
         p.volumes
             .remove(&n)
             .ok_or_else(|| NotFoundError(format!("volume `{n}`")))?;
@@ -1138,6 +1164,7 @@ async fn create_bucket(
 async fn delete_bucket(State(d): D, Path((project, n)): Path<(String, String)>) -> R<StatusCode> {
     let (project, n) = (name(&project)?, name(&n)?);
     d.mutate(&project, |p| {
+        refuse_if_used(p, "bucket", &n, |w| w.buckets.iter().any(|g| g.bucket == n))?;
         p.buckets
             .remove(&n)
             .ok_or_else(|| NotFoundError(format!("bucket `{n}`")))?;
@@ -1190,6 +1217,7 @@ async fn set_secret(
 async fn delete_secret(State(d): D, Path((project, n)): Path<(String, String)>) -> R<StatusCode> {
     let (project, n) = (name(&project)?, name(&n)?);
     d.mutate(&project, |p| {
+        refuse_if_used(p, "secret", &n, |w| w.granted_secrets().any(|s| *s == n))?;
         p.secrets
             .remove(&n)
             .ok_or_else(|| NotFoundError(format!("secret `{n}`")))?;

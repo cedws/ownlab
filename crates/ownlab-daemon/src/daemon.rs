@@ -681,5 +681,28 @@ pub fn project_problems(project: &Name, p: &Project) -> Vec<ValidationError> {
             ));
         }
     }
+    // Every replica takes an address; one that finds none never starts.
+    for (name, net) in &p.networks {
+        let users: Vec<_> = p
+            .workloads
+            .values()
+            .filter(|w| !w.spec.is_job() && w.spec.networks.contains(name))
+            .collect();
+        let wanted: u64 = users.iter().map(|w| u64::from(w.spec.replicas)).sum();
+        let room = ownlab_net::ipam::capacity(net.subnet);
+        if wanted > room {
+            let names: Vec<_> = users.iter().map(|w| format!("`{}`", w.spec.name)).collect();
+            problems.push(ValidationError::new(
+                format!("network[{name}]"),
+                format!(
+                    "subnet {} has addresses for {room} instances, but workload{} {} want \
+                     {wanted} replicas",
+                    net.subnet,
+                    if names.len() == 1 { "" } else { "s" },
+                    names.join(", "),
+                ),
+            ));
+        }
+    }
     problems
 }

@@ -16,7 +16,7 @@ use ownlab_api::guest::{AGENT_PORT, AgentRequest, frame};
 use rustix::process::Signal;
 use vsock::{VMADDR_CID_ANY, VsockListener, VsockStream};
 
-use crate::{Guest, log};
+use crate::{Guest, Main, log};
 
 pub fn start(guest: Arc<Guest>) {
     std::thread::Builder::new()
@@ -108,12 +108,26 @@ fn forward(reader: BufReader<VsockStream>, stream: VsockStream, path: &str) -> R
     Ok(())
 }
 
-/// SIGTERM the workload, then SIGKILL after the grace period. The main
-/// thread notices the exit and powers off.
+/// Stop the workload ([`terminate`]), now or as soon as it has started. The
+/// main thread notices the exit and powers off.
 fn stop(guest: &Guest) {
-    let Some(pid) = *guest.main_pid.lock().expect("lock") else {
-        return;
+    let pid = {
+        let mut main = guest.main.lock().expect("lock");
+        match *main {
+            Main::Running(pid) => pid,
+            Main::Starting | Main::StopRequested => {
+                // The workload is stopped as soon as it has started.
+                *main = Main::StopRequested;
+                log!("stop requested before the workload started");
+                return;
+            }
+        }
     };
+    terminate(guest, pid);
+}
+
+/// `SIGTERM` the workload, then `SIGKILL` it after the stop timeout.
+pub(crate) fn terminate(guest: &Guest, pid: rustix::process::Pid) {
     log!("stop requested");
     let _ = rustix::process::kill_process(pid, Signal::TERM);
     let grace = Duration::from_secs(guest.config.stop_timeout_secs);

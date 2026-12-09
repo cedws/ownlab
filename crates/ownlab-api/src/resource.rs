@@ -230,13 +230,16 @@ pub struct WorkloadSpec {
 
 impl WorkloadSpec {
     /// Equal apart from network policy and bucket grants, which apply to
-    /// running instances without replacing them.
+    /// running instances without replacing them, and the replica count and
+    /// job history, which only change how many instances or runs are kept.
     pub fn same_runtime(&self, other: &Self) -> bool {
         let strip = |s: &Self| Self {
             allow: Vec::new(),
             egress: Vec::new(),
             tailnet: Vec::new(),
             buckets: Vec::new(),
+            replicas: 0,
+            history: None,
             ..s.clone()
         };
         strip(self) == strip(other)

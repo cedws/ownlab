@@ -82,17 +82,19 @@ impl Manifest {
         toml::to_string_pretty(self)
     }
 
-    /// Check that every secret names exactly one value source. Only
-    /// meaningful client-side: the daemon stores values, not sources.
+    /// Check that no secret names two value sources. A secret with none
+    /// keeps the value the daemon already has (as `ownlab export` writes
+    /// it). Only meaningful client-side: the daemon stores values, not
+    /// sources.
     pub fn check_secret_sources(&self) -> Result<(), Vec<ValidationError>> {
         let errs: Vec<_> = self
             .secrets
             .iter()
-            .filter(|s| s.from_env.is_some() == s.from_file.is_some())
+            .filter(|s| s.from_env.is_some() && s.from_file.is_some())
             .map(|s| {
                 ValidationError::new(
                     format!("secret[{}]", s.name),
-                    "exactly one of `from_env` or `from_file` must be set",
+                    "set at most one of `from_env` and `from_file`",
                 )
             })
             .collect();
@@ -432,6 +434,20 @@ mod tests {
     }
 
     #[test]
+    fn secret_sources() {
+        // `ownlab export` writes secrets without a source: apply keeps the
+        // daemon's value.
+        let m = Manifest::from_toml("[[secret]]\nname = \"s\"\n").unwrap();
+        assert!(m.secrets[0].from_env.is_none() && m.secrets[0].from_file.is_none());
+
+        let both = "[[secret]]\nname = \"s\"\nfrom_env = \"S\"\nfrom_file = \"s.txt\"\n";
+        let Err(Error::Invalid(errs)) = Manifest::from_toml(both) else {
+            panic!("two sources accepted");
+        };
+        assert_eq!(errs[0].path, "secret[s]");
+    }
+
+    #[test]
     fn reports_bad_references() {
         let src = r#"
             [[network]]
@@ -546,6 +562,12 @@ mod tests {
             ..w.clone()
         };
         assert!(!w.same_except_size(&limited));
+        // Scaling keeps the running replicas.
+        let scaled = WorkloadSpec {
+            replicas: w.replicas + 2,
+            ..w.clone()
+        };
+        assert!(w.same_runtime(&scaled));
     }
 
     #[test]

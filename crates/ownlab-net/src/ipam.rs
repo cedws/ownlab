@@ -17,6 +17,17 @@ pub fn gateway(subnet: Ipv4Net) -> Ipv4Addr {
     subnet.hosts().next().unwrap_or(subnet.network())
 }
 
+/// How many instances `subnet` has addresses for: its hosts but the
+/// gateway.
+pub fn capacity(subnet: Ipv4Net) -> u64 {
+    let hosts = match subnet.prefix_len() {
+        32 => 1,
+        31 => 2,
+        p => (1u64 << (32 - p)) - 2,
+    };
+    hosts - 1
+}
+
 /// Pick the first free address in `subnet` (skipping the gateway).
 pub fn allocate(subnet: Ipv4Net, used: &BTreeSet<Ipv4Addr>) -> Result<Ipv4Addr> {
     let gw = gateway(subnet);
@@ -55,6 +66,24 @@ mod tests {
         assert_eq!(a, Ipv4Addr::new(10, 80, 0, 2));
         used.insert(a);
         assert_eq!(allocate(net, &used).unwrap(), Ipv4Addr::new(10, 80, 0, 3));
+    }
+
+    #[test]
+    fn capacity_counts_allocatable_addresses() {
+        for net in [
+            "10.80.0.0/24",
+            "10.80.0.0/29",
+            "10.80.0.0/30",
+            "10.80.0.0/31",
+            "10.80.0.0/32",
+        ] {
+            let net: Ipv4Net = net.parse().unwrap();
+            let mut used = BTreeSet::new();
+            while let Ok(a) = allocate(net, &used) {
+                used.insert(a);
+            }
+            assert_eq!(capacity(net), used.len() as u64, "{net}");
+        }
     }
 
     #[test]

@@ -384,7 +384,7 @@ async fn delete_workload(
                         .find(|n| removed.spec.networks.contains(n))
                         .map_or("<network>", |n| n.as_str());
                     format!(
-                        "  ownlab network deny {net} --from {} --to {wname} --port {}",
+                        "  ownlab network deny {net} {} {wname}:{}",
                         w.spec.name, r.port
                     )
                 })

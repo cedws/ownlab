@@ -71,7 +71,7 @@ pub struct TailscaleSettings {
     pub enabled: bool,
     /// Node name on the tailnet. Defaults to `ownlab`.
     pub hostname: Option<String>,
-    /// File holding a Tailscale auth key. Without one, `ownlab tailscale`
+    /// File holding a Tailscale auth key. Without one, `ownlab tailnet status`
     /// shows a login URL.
     pub auth_key_file: Option<PathBuf>,
     /// Coordination server (e.g. Headscale). Defaults to Tailscale's.

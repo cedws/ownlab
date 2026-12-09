@@ -34,8 +34,8 @@ use ownlab_client::{Client, QUERY, utf8_percent_encode};
 use serde::Serialize;
 
 use commands::{
-    BucketCommand, InstanceArgs, JobCommand, NetworkCommand, RunArgs, SecretCommand, VmCommand,
-    VolumeCommand, WorkloadCommand,
+    BucketCommand, EgressCommand, InstanceArgs, JobCommand, NetworkCommand, RmArgs, RunArgs,
+    SecretCommand, TailnetCommand, VmCommand, VolumeCommand, WorkloadCommand,
 };
 pub use commands::{Command, DaemonArgs};
 
@@ -256,13 +256,9 @@ async fn dispatch(cli: Cli) -> Result<u8> {
         Command::Tailscale => observe::tailscale(&ctx).await?,
         Command::Run(args) => return run_container(&ctx, args).await,
         Command::Ls => ls(&ctx).await?,
-        Command::Logs {
-            name: n,
-            follow,
-            previous,
-        } => logs(&ctx, &n, follow, previous).await?,
-        Command::Exec { name: n, command } => return exec(&ctx, &n, command).await,
-        Command::Console { name: n } => console(&ctx, &n).await?,
+        Command::Logs(a) => logs(&ctx, &a.name, a.follow, a.previous).await?,
+        Command::Exec(a) => return exec(&ctx, &a.name, a.command).await,
+        Command::Console(a) => console(&ctx, &a.name).await?,
         Command::Socket { workload, name: n } => {
             let (workload, n) = (name(&workload)?, name(&n)?);
             let w: WorkloadView = ctx
@@ -291,30 +287,9 @@ async fn dispatch(cli: Cli) -> Result<u8> {
             );
             println!("{}", path.display());
         }
-        Command::Start { name: n } => {
-            ctx.client
-                .post_no_content(&ctx.p(&format!("/workloads/{}/start", name(&n)?)))
-                .await?;
-            println!("started {n}");
-        }
-        Command::Stop { name: n } => {
-            ctx.client
-                .post_no_content(&ctx.p(&format!("/workloads/{}/stop", name(&n)?)))
-                .await?;
-            println!("stopping {n}");
-        }
-        Command::Rm { names, force } => {
-            let mut failed = 0;
-            for n in &names {
-                if let Err(e) = rm(&ctx, n, force).await {
-                    eprintln!("error: {e:#}");
-                    failed += 1;
-                }
-            }
-            if failed > 0 {
-                return Ok(1);
-            }
-        }
+        Command::Start(a) => start(&ctx, &a.name).await?,
+        Command::Stop(a) => stop(&ctx, &a.name).await?,
+        Command::Rm(a) => return rm_all(&ctx, a).await,
         Command::Vm(VmCommand::Create {
             name: n,
             image,
@@ -339,40 +314,9 @@ async fn dispatch(cli: Cli) -> Result<u8> {
                 w.spec.name, w.spec.name
             );
         }
-        Command::Workload(WorkloadCommand::Egress {
-            name: n,
-            allow,
-            deny,
-        }) => {
-            let path = ctx.p(&format!("/workloads/{}", name(&n)?));
-            for a in allow {
-                let rule = a.parse().map_err(anyhow::Error::msg)?;
-                patch(&ctx, &path, &WorkloadPatch::AddEgress { rule }).await?;
-                println!("{n}: allowed egress to {a}");
-            }
-            for d in deny {
-                let rule = d.parse().map_err(anyhow::Error::msg)?;
-                patch(&ctx, &path, &WorkloadPatch::RemoveEgress { rule }).await?;
-                println!("{n}: removed egress to {d}");
-            }
-        }
-        Command::Workload(WorkloadCommand::Tailnet {
-            name: n,
-            allow,
-            deny,
-        }) => {
-            let path = ctx.p(&format!("/workloads/{}", name(&n)?));
-            for a in allow {
-                let port = a.parse().map_err(anyhow::Error::msg)?;
-                patch(&ctx, &path, &WorkloadPatch::AddTailnet { port }).await?;
-                println!("{n}: exposed {a} to the tailnet");
-            }
-            for d in deny {
-                let port = d.parse().map_err(anyhow::Error::msg)?;
-                patch(&ctx, &path, &WorkloadPatch::RemoveTailnet { port }).await?;
-                println!("{n}: stopped exposing {d} to the tailnet");
-            }
-        }
+        Command::Workload(cmd) => return workload(&ctx, cmd).await,
+        Command::Egress(cmd) => egress(&ctx, cmd).await?,
+        Command::Tailnet(cmd) => tailnet(&ctx, cmd).await?,
         Command::Network(cmd) => network(&ctx, cmd).await?,
         Command::Volume(cmd) => volume(&ctx, cmd).await?,
         Command::Bucket(cmd) => bucket(&ctx, cmd).await?,
@@ -670,6 +614,166 @@ async fn ls(ctx: &Ctx) -> Result<()> {
     Ok(())
 }
 
+/// `ownlab workload ...`: the same verbs as the top level, and the old
+/// spellings of `egress` and `tailnet`.
+async fn workload(ctx: &Ctx, cmd: WorkloadCommand) -> Result<u8> {
+    match cmd {
+        WorkloadCommand::Ls => ls(ctx).await?,
+        WorkloadCommand::Logs(a) => logs(ctx, &a.name, a.follow, a.previous).await?,
+        WorkloadCommand::Exec(a) => return exec(ctx, &a.name, a.command).await,
+        WorkloadCommand::Console(a) => console(ctx, &a.name).await?,
+        WorkloadCommand::Start(a) => start(ctx, &a.name).await?,
+        WorkloadCommand::Stop(a) => stop(ctx, &a.name).await?,
+        WorkloadCommand::Rm(a) => return rm_all(ctx, a).await,
+        WorkloadCommand::Egress { name, allow, deny } => {
+            egress_change(ctx, &name, allow, deny).await?;
+        }
+        WorkloadCommand::Tailnet { name, allow, deny } => {
+            tailnet_change(ctx, &name, allow, deny).await?;
+        }
+    }
+    Ok(0)
+}
+
+async fn start(ctx: &Ctx, n: &str) -> Result<()> {
+    ctx.client
+        .post_no_content(&ctx.p(&format!("/workloads/{}/start", name(n)?)))
+        .await?;
+    println!("started {n}");
+    Ok(())
+}
+
+async fn stop(ctx: &Ctx, n: &str) -> Result<()> {
+    ctx.client
+        .post_no_content(&ctx.p(&format!("/workloads/{}/stop", name(n)?)))
+        .await?;
+    println!("stopping {n}");
+    Ok(())
+}
+
+/// Delete each workload, reporting failures and carrying on.
+async fn rm_all(ctx: &Ctx, args: RmArgs) -> Result<u8> {
+    let mut failed = false;
+    for n in &args.names {
+        if let Err(e) = rm(ctx, n, args.force).await {
+            eprintln!("error: {e:#}");
+            failed = true;
+        }
+    }
+    Ok(u8::from(failed))
+}
+
+async fn egress(ctx: &Ctx, cmd: EgressCommand) -> Result<()> {
+    match cmd {
+        EgressCommand::Allow {
+            workload,
+            destinations,
+        } => egress_change(ctx, &workload, destinations, Vec::new()).await,
+        EgressCommand::Deny {
+            workload,
+            destinations,
+        } => egress_change(ctx, &workload, Vec::new(), destinations).await,
+        EgressCommand::Ls { workload } => {
+            let ws = workloads(ctx, workload.as_deref()).await?;
+            if ctx.json(
+                &ws.iter()
+                    .map(|w| (&w.spec.name, &w.spec.egress))
+                    .collect::<BTreeMap<_, _>>(),
+            )? {
+                return Ok(());
+            }
+            let mut rows = vec![["WORKLOAD", "DESTINATION"].map(String::from).to_vec()];
+            for w in &ws {
+                rows.extend(
+                    w.spec
+                        .egress
+                        .iter()
+                        .map(|r| vec![w.spec.name.to_string(), r.to_string()]),
+                );
+            }
+            table(&rows);
+            Ok(())
+        }
+    }
+}
+
+async fn egress_change(ctx: &Ctx, n: &str, allow: Vec<String>, deny: Vec<String>) -> Result<()> {
+    let path = ctx.p(&format!("/workloads/{}", name(n)?));
+    for a in allow {
+        let rule = a.parse().map_err(anyhow::Error::msg)?;
+        patch(ctx, &path, &WorkloadPatch::AddEgress { rule }).await?;
+        println!("{n}: allowed egress to {a}");
+    }
+    for d in deny {
+        let rule = d.parse().map_err(anyhow::Error::msg)?;
+        patch(ctx, &path, &WorkloadPatch::RemoveEgress { rule }).await?;
+        println!("{n}: removed egress to {d}");
+    }
+    Ok(())
+}
+
+async fn tailnet(ctx: &Ctx, cmd: TailnetCommand) -> Result<()> {
+    match cmd {
+        TailnetCommand::Status => observe::tailscale(ctx).await,
+        TailnetCommand::Expose { workload, ports } => {
+            tailnet_change(ctx, &workload, ports, Vec::new()).await
+        }
+        TailnetCommand::Unexpose { workload, ports } => {
+            tailnet_change(ctx, &workload, Vec::new(), ports).await
+        }
+        TailnetCommand::Ls { workload } => {
+            let ws = workloads(ctx, workload.as_deref()).await?;
+            if ctx.json(
+                &ws.iter()
+                    .map(|w| (&w.spec.name, &w.spec.tailnet))
+                    .collect::<BTreeMap<_, _>>(),
+            )? {
+                return Ok(());
+            }
+            let mut rows = vec![["WORKLOAD", "PORT"].map(String::from).to_vec()];
+            for w in &ws {
+                rows.extend(
+                    w.spec
+                        .tailnet
+                        .iter()
+                        .map(|p| vec![w.spec.name.to_string(), p.to_string()]),
+                );
+            }
+            table(&rows);
+            Ok(())
+        }
+    }
+}
+
+async fn tailnet_change(ctx: &Ctx, n: &str, expose: Vec<String>, hide: Vec<String>) -> Result<()> {
+    let path = ctx.p(&format!("/workloads/{}", name(n)?));
+    for a in expose {
+        let port = a.parse().map_err(anyhow::Error::msg)?;
+        patch(ctx, &path, &WorkloadPatch::AddTailnet { port }).await?;
+        println!("{n}: exposed {a} to the tailnet");
+    }
+    for d in hide {
+        let port = d.parse().map_err(anyhow::Error::msg)?;
+        patch(ctx, &path, &WorkloadPatch::RemoveTailnet { port }).await?;
+        println!("{n}: stopped exposing {d} to the tailnet");
+    }
+    Ok(())
+}
+
+/// One workload, or all of them, in name order.
+async fn workloads(ctx: &Ctx, only: Option<&str>) -> Result<Vec<WorkloadView>> {
+    let mut ws: Vec<WorkloadView> = match only {
+        Some(n) => vec![
+            ctx.client
+                .get(&ctx.p(&format!("/workloads/{}", name(n)?)))
+                .await?,
+        ],
+        None => ctx.client.get(&ctx.p("/workloads")).await?,
+    };
+    ws.sort_by(|a, b| a.spec.name.cmp(&b.spec.name));
+    Ok(ws)
+}
+
 async fn rm(ctx: &Ctx, n: &str, force: bool) -> Result<()> {
     let path = ctx.p(&format!("/workloads/{}", name(n)?));
     if !force {
@@ -818,30 +922,20 @@ async fn network(ctx: &Ctx, cmd: NetworkCommand) -> Result<()> {
                 .await?;
             println!("deleted network {n}");
         }
-        NetworkCommand::Allow {
-            network,
-            from,
-            to,
-            port,
-        } => network_rule(ctx, true, &network, &from, &to, &port).await?,
-        NetworkCommand::Deny {
-            network,
-            from,
-            to,
-            port,
-        } => network_rule(ctx, false, &network, &from, &to, &port).await?,
+        NetworkCommand::Allow { network, from, to } => {
+            network_rule(ctx, true, &network, &from, &to).await?;
+        }
+        NetworkCommand::Deny { network, from, to } => {
+            network_rule(ctx, false, &network, &from, &to).await?;
+        }
     }
     Ok(())
 }
 
-async fn network_rule(
-    ctx: &Ctx,
-    add: bool,
-    network: &str,
-    from: &str,
-    to: &str,
-    port: &str,
-) -> Result<()> {
+async fn network_rule(ctx: &Ctx, add: bool, network: &str, from: &str, target: &str) -> Result<()> {
+    let (to, port) = target
+        .split_once(':')
+        .with_context(|| format!("`{target}` should be WORKLOAD:PORT[/tcp|udp]"))?;
     let path = ctx.p(&format!("/workloads/{}", name(from)?));
     let network = name(network)?;
     for w in [from, to] {

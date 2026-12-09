@@ -17,27 +17,11 @@ pub enum Command {
     #[command(alias = "list")]
     Ls,
     /// Show a workload's logs.
-    Logs {
-        /// Workload, or one of its instances (as `ownlab ls` lists them).
-        name: String,
-        /// Keep streaming new output.
-        #[arg(long, short)]
-        follow: bool,
-        /// Show the output of the instance before the current one, e.g.
-        /// why a restarting workload crashed.
-        #[arg(long, conflicts_with = "follow")]
-        previous: bool,
-    },
+    Logs(LogsArgs),
     /// Run a command inside a running instance.
-    Exec {
-        /// Workload (its newest running instance), or one of its instances
-        /// (as `ownlab ls` lists them).
-        name: String,
-        #[arg(last = true, required = true)]
-        command: Vec<String>,
-    },
+    Exec(ExecArgs),
     /// Attach to an instance's serial console.
-    Console { name: String },
+    Console(InstanceName),
     /// Print the host path of a workload's forwarded guest socket, e.g.
     /// `export DOCKER_HOST=unix://$(ownlab socket docker docker)`.
     Socket { workload: String, name: String },
@@ -75,28 +59,30 @@ pub enum Command {
         #[arg(long, default_value_t = 10)]
         tail: usize,
     },
-    /// Show the daemon's Tailscale node (login URL, routes, DNS).
+    /// Show the daemon's Tailscale node (now `ownlab tailnet status`).
+    #[command(hide = true)]
     Tailscale,
     /// Start a stopped workload.
-    Start { name: String },
+    Start(WorkloadName),
     /// Stop a workload without deleting it.
-    Stop { name: String },
+    Stop(WorkloadName),
     /// Delete a workload and its ephemeral storage.
-    Rm {
-        #[arg(required = true)]
-        names: Vec<String>,
-        /// Delete running workloads too.
-        #[arg(long, short)]
-        force: bool,
-    },
+    Rm(RmArgs),
 
     /// Manage full virtual machines.
     #[command(subcommand)]
     Vm(VmCommand),
-    /// Change a workload's network policy.
+    /// Everything about workloads (`ls`, `logs`, `exec`, ... also work
+    /// without the `workload` prefix).
     #[command(subcommand)]
     Workload(WorkloadCommand),
-    /// Manage networks.
+    /// Which destinations a workload may reach outside its networks.
+    #[command(subcommand)]
+    Egress(EgressCommand),
+    /// The daemon's Tailscale node, and which workload ports it exposes.
+    #[command(subcommand)]
+    Tailnet(TailnetCommand),
+    /// Manage networks and who may reach whom on them.
     #[command(subcommand)]
     Network(NetworkCommand),
     /// Manage persistent volumes.
@@ -143,9 +129,9 @@ impl Command {
             Self::Daemon(_) => "daemon",
             Self::Run(_) => "run",
             Self::Ls => "ls",
-            Self::Logs { .. } => "logs",
-            Self::Exec { .. } => "exec",
-            Self::Console { .. } => "console",
+            Self::Logs(_) => "logs",
+            Self::Exec(_) => "exec",
+            Self::Console(_) => "console",
             Self::Socket { .. } => "socket",
             Self::Docker(_) => "docker",
             Self::Podman(_) => "podman",
@@ -153,11 +139,13 @@ impl Command {
             Self::Top { .. } => "top",
             Self::Events { .. } => "events",
             Self::Tailscale => "tailscale",
-            Self::Start { .. } => "start",
-            Self::Stop { .. } => "stop",
-            Self::Rm { .. } => "rm",
+            Self::Start(_) => "start",
+            Self::Stop(_) => "stop",
+            Self::Rm(_) => "rm",
             Self::Vm(_) => "vm",
             Self::Workload(_) => "workload",
+            Self::Egress(_) => "egress",
+            Self::Tailnet(_) => "tailnet",
             Self::Network(_) => "network",
             Self::Volume(_) => "volume",
             Self::Bucket(_) => "bucket",
@@ -178,6 +166,52 @@ pub struct DaemonArgs {
     /// Config file. Defaults to `$XDG_CONFIG_HOME/ownlab/config.toml`.
     #[arg(long, env = "OWNLAB_CONFIG")]
     pub config: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct WorkloadName {
+    /// The workload (see `ownlab ls`).
+    pub name: String,
+}
+
+#[derive(Debug, Args)]
+pub struct InstanceName {
+    /// The workload (its newest running instance), or one of its instances
+    /// (as `ownlab ls` lists them).
+    pub name: String,
+}
+
+#[derive(Debug, Args)]
+pub struct LogsArgs {
+    /// Workload, or one of its instances (as `ownlab ls` lists them).
+    pub name: String,
+    /// Keep streaming new output.
+    #[arg(long, short)]
+    pub follow: bool,
+    /// Show the output of the instance before the current one, e.g.
+    /// why a restarting workload crashed.
+    #[arg(long, conflicts_with = "follow")]
+    pub previous: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ExecArgs {
+    /// Workload (its newest running instance), or one of its instances
+    /// (as `ownlab ls` lists them).
+    pub name: String,
+    /// The command and its arguments, after `--`.
+    #[arg(last = true, required = true)]
+    pub command: Vec<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct RmArgs {
+    /// Workloads to delete.
+    #[arg(required = true)]
+    pub names: Vec<String>,
+    /// Delete running workloads too.
+    #[arg(long, short)]
+    pub force: bool,
 }
 
 /// `ownlab docker` / `ownlab podman`. Options go before the engine's own
@@ -201,6 +235,7 @@ pub struct EngineArgs {
 /// Options shared by `run` and `vm create`.
 #[derive(Debug, Args)]
 pub struct InstanceArgs {
+    /// Virtual CPUs.
     #[arg(long, default_value_t = 1)]
     pub cpus: u32,
     /// User data from a file (`-` for stdin). Served at
@@ -208,6 +243,7 @@ pub struct InstanceArgs {
     /// user-data.
     #[arg(long, value_name = "FILE")]
     pub user_data: Option<PathBuf>,
+    /// Memory, e.g. `512MiB`.
     #[arg(long, default_value = "512MiB")]
     pub memory: ByteSize,
     /// Join a network (repeatable).
@@ -271,6 +307,7 @@ pub enum VmCommand {
         /// URL or path of a raw/qcow2 cloud image.
         #[arg(long)]
         image: String,
+        /// Disk size (the image is grown to it).
         #[arg(long)]
         disk: Option<ByteSize>,
         /// SSH public key file to inject via cloud-init (repeatable).
@@ -283,7 +320,23 @@ pub enum VmCommand {
 
 #[derive(Debug, Subcommand)]
 pub enum WorkloadCommand {
-    /// Add or remove allowed egress destinations.
+    /// List workloads and their instances.
+    #[command(alias = "list")]
+    Ls,
+    /// Show a workload's logs.
+    Logs(LogsArgs),
+    /// Run a command inside a running instance.
+    Exec(ExecArgs),
+    /// Attach to an instance's serial console.
+    Console(InstanceName),
+    /// Start a stopped workload.
+    Start(WorkloadName),
+    /// Stop a workload without deleting it.
+    Stop(WorkloadName),
+    /// Delete a workload and its ephemeral storage.
+    Rm(RmArgs),
+    /// Now `ownlab egress allow|deny`.
+    #[command(hide = true)]
     Egress {
         name: String,
         #[arg(long)]
@@ -291,10 +344,10 @@ pub enum WorkloadCommand {
         #[arg(long)]
         deny: Vec<String>,
     },
-    /// Expose ports to the tailnet, or stop exposing them.
+    /// Now `ownlab tailnet expose|unexpose`.
+    #[command(hide = true)]
     Tailnet {
         name: String,
-        /// `PORT[/tcp|udp]` (repeatable).
         #[arg(long)]
         allow: Vec<String>,
         #[arg(long)]
@@ -303,64 +356,115 @@ pub enum WorkloadCommand {
 }
 
 #[derive(Debug, Subcommand)]
+pub enum EgressCommand {
+    /// Let a workload reach destinations outside its networks.
+    Allow {
+        /// The workload (see `ownlab ls`).
+        workload: String,
+        /// `host:port` (a name, or a wildcard like `*.example.com`),
+        /// `cidr:port`, or `*:port`.
+        #[arg(required = true)]
+        destinations: Vec<String>,
+    },
+    /// Stop letting a workload reach destinations (as given to `allow`).
+    Deny {
+        /// The workload (see `ownlab ls`).
+        workload: String,
+        #[arg(required = true)]
+        destinations: Vec<String>,
+    },
+    /// Show the destinations workloads may reach.
+    Ls {
+        /// Only this workload.
+        workload: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TailnetCommand {
+    /// Show the daemon's Tailscale node (login URL, routes, DNS).
+    Status,
+    /// Make workload ports reachable from the tailnet.
+    Expose {
+        /// The workload (see `ownlab ls`).
+        workload: String,
+        /// `PORT[/tcp|udp]`.
+        #[arg(required = true)]
+        ports: Vec<String>,
+    },
+    /// Stop exposing workload ports to the tailnet.
+    Unexpose {
+        /// The workload (see `ownlab ls`).
+        workload: String,
+        /// `PORT[/tcp|udp]`.
+        #[arg(required = true)]
+        ports: Vec<String>,
+    },
+    /// Show the ports workloads expose to the tailnet.
+    Ls {
+        /// Only this workload.
+        workload: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 pub enum NetworkCommand {
+    /// Create a network. Its members can't reach each other until allowed.
     Create {
         name: String,
+        /// The network's address range (chosen automatically if omitted).
         #[arg(long)]
         subnet: Option<String>,
         /// Let members reach each other on any port.
         #[arg(long)]
         open: bool,
     },
+    /// List networks.
     Ls,
-    Rm {
-        name: String,
-    },
-    /// Allow one workload to reach another on this network.
+    /// Delete a network (no workload may be on it).
+    Rm { name: String },
+    /// Let one workload reach another on this network, e.g.
+    /// `ownlab network allow backend api db:5432/tcp`.
     Allow {
         network: String,
-        #[arg(long)]
+        /// The workload that connects.
         from: String,
-        #[arg(long)]
+        /// The workload and port it may connect to: `WORKLOAD:PORT[/tcp|udp]`.
         to: String,
-        /// `PORT[/tcp|udp]`
-        #[arg(long)]
-        port: String,
     },
-    /// Remove an allow rule.
+    /// Remove an allow rule (as given to `allow`).
     Deny {
         network: String,
-        #[arg(long)]
+        /// The workload that connects.
         from: String,
-        #[arg(long)]
+        /// `WORKLOAD:PORT[/tcp|udp]`.
         to: String,
-        #[arg(long)]
-        port: String,
     },
 }
 
 #[derive(Debug, Subcommand)]
 pub enum VolumeCommand {
+    /// Create a persistent volume.
     Create {
         name: String,
+        /// Size, e.g. `10GiB`.
         #[arg(long)]
         size: ByteSize,
     },
+    /// List volumes and what they are attached to.
     Ls,
-    Rm {
-        name: String,
-    },
+    /// Delete a volume and its data.
+    Rm { name: String },
 }
 
 #[derive(Debug, Subcommand)]
 pub enum BucketCommand {
-    Create {
-        name: String,
-    },
+    /// Create an S3 bucket.
+    Create { name: String },
+    /// List buckets and their grants.
     Ls,
-    Rm {
-        name: String,
-    },
+    /// Delete a bucket and its objects.
+    Rm { name: String },
     /// Give a workload access to a bucket.
     Grant {
         bucket: String,
@@ -370,6 +474,7 @@ pub enum BucketCommand {
         #[arg(long, default_value = "read")]
         access: String,
     },
+    /// Take a workload's access to a bucket away.
     Revoke {
         bucket: String,
         #[arg(long)]
@@ -382,13 +487,11 @@ pub enum BucketCommand {
 #[derive(Debug, Subcommand)]
 pub enum SecretCommand {
     /// Set a secret. The value is read from stdin.
-    Set {
-        name: String,
-    },
+    Set { name: String },
+    /// List secrets (names only).
     Ls,
-    Rm {
-        name: String,
-    },
+    /// Delete a secret.
+    Rm { name: String },
 }
 
 #[derive(Debug, Subcommand)]
@@ -397,4 +500,59 @@ pub enum JobCommand {
     Runs { name: String },
     /// Start a run now, outside the schedule.
     Trigger { name: String },
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::{CommandFactory, Parser};
+
+    use crate::Cli;
+
+    fn parses(args: &[&str]) {
+        let mut argv = vec!["ownlab"];
+        argv.extend_from_slice(args);
+        if let Err(e) = Cli::try_parse_from(&argv) {
+            panic!("`{}` should parse: {e}", args.join(" "));
+        }
+    }
+
+    #[test]
+    fn the_command_tree_is_valid() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn commands_parse() {
+        // Workload verbs work with and without the `workload` prefix.
+        for prefix in [&[][..], &["workload"][..]] {
+            for rest in [
+                &["ls"][..],
+                &["logs", "api", "-f"],
+                &["exec", "api", "--", "sh"],
+                &["stop", "api"],
+                &["rm", "a", "b", "-f"],
+            ] {
+                let args: Vec<&str> = prefix.iter().chain(rest).copied().collect();
+                parses(&args);
+            }
+        }
+        parses(&["egress", "allow", "api", "example.com:443", "10.0.0.0/8:22"]);
+        parses(&["egress", "deny", "api", "example.com:443"]);
+        parses(&["egress", "ls"]);
+        parses(&["tailnet", "status"]);
+        parses(&["tailnet", "expose", "api", "8080/tcp"]);
+        parses(&["tailnet", "ls", "api"]);
+        parses(&["network", "allow", "backend", "api", "db:5432/tcp"]);
+        parses(&["network", "deny", "backend", "api", "db:5432/tcp"]);
+        // The old spellings still work.
+        parses(&["tailscale"]);
+        parses(&["workload", "egress", "api", "--allow", "example.com:443"]);
+        parses(&["workload", "tailnet", "api", "--deny", "80"]);
+    }
+
+    #[test]
+    fn destinations_are_required() {
+        assert!(Cli::try_parse_from(["ownlab", "egress", "allow", "api"]).is_err());
+        assert!(Cli::try_parse_from(["ownlab", "network", "allow", "backend", "api"]).is_err());
+    }
 }

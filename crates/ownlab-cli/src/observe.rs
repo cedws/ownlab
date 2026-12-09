@@ -1,4 +1,4 @@
-//! `ownlab top`, `ownlab events`, and `ownlab tailscale`.
+//! `ownlab top`, `ownlab events`, and `ownlab tailnet status`.
 
 use std::collections::HashMap;
 use std::io::Write as _;

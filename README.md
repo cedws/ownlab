@@ -188,7 +188,7 @@ ownlab run -d --name api \
   --egress api.stripe.com:443 \
   ghcr.io/example/api:latest
 
-ownlab network allow backend --from api --to db --port 5432/tcp
+ownlab network allow backend api db:5432/tcp
 ```
 
 Inspect and interact with running workloads:
@@ -397,7 +397,8 @@ reach each other or the internet unless permitted.
   network (`ownlab network allow`), or create a network with `--open` to allow
   all traffic among its members.
 - **Egress**: Add `egress` rules (`host:port`, `cidr:port`, or `*:port`) in the
-  manifest or via `ownlab workload egress`. Hostname rules (including wildcards
+  manifest or with `ownlab egress allow <workload> <destination>…`
+  (`ownlab egress ls` shows them). Hostname rules (including wildcards
   such as `*.amazonaws.com:443`) are learned dynamically from DNS answers for
   their TTL; answers pointing at private or other non-public addresses are
   ignored (see below). Workloads with no egress rules have external DNS
@@ -429,11 +430,12 @@ isolated `tailscaled` inside its namespace and advertises the instance subnet
 pool. Check status or retrieve the interactive login URL with:
 
 ```sh
-ownlab tailscale
+ownlab tailnet status
 ```
 
 Once routes are approved in your tailnet, expose individual workload ports with
-`tailnet = ["8080/tcp"]` or `ownlab workload tailnet <name> --allow 8080/tcp`.
+`tailnet = ["8080/tcp"]` or `ownlab tailnet expose <workload> 8080/tcp`
+(`ownlab tailnet ls` shows what is exposed).
 Pointing split DNS for `ownlab.internal` at the node's Tailscale IP resolves
 `<workload>.<project>.ownlab.internal` for exposed workloads.
 

@@ -234,6 +234,19 @@ impl Policy {
     }
 }
 
+/// The addresses of a DNS answer an egress hostname rule may reach. A
+/// hostname rule means a public host: a name whose records point into the
+/// host's LAN, tailnet, or other non-public space (DNS rebinding, or a
+/// domain someone else controls under a wildcard) must not open a path
+/// there. Only a CIDR rule names such a range.
+fn public_addresses(addrs: &[(Ipv4Addr, u32)]) -> Vec<(Ipv4Addr, u32)> {
+    addrs
+        .iter()
+        .filter(|(ip, _)| !crate::NON_PUBLIC.iter().any(|n| n.contains(ip)))
+        .copied()
+        .collect()
+}
+
 /// Applies policies with `nft`.
 #[derive(Debug, Clone)]
 pub struct Firewall {
@@ -282,10 +295,11 @@ impl Firewall {
         addrs: &[(Ipv4Addr, u32)],
         ports: &[(Proto, u16)],
     ) -> Result<()> {
-        if addrs.is_empty() || ports.is_empty() {
+        let public = public_addresses(addrs);
+        if public.is_empty() || ports.is_empty() {
             return Ok(());
         }
-        let elems: Vec<String> = addrs
+        let elems: Vec<String> = public
             .iter()
             .flat_map(|(ip, ttl)| {
                 // Keep entries a little longer than the record's TTL so
@@ -350,6 +364,23 @@ mod tests {
         let input = &r[r.find("chain input").unwrap()..r.find("chain forward").unwrap()];
         let ts_drop = input.find("iifname \"tailscale0\" counter drop").unwrap();
         assert!(ts_drop < input.find("iifname != \"ti*\" accept").unwrap());
+    }
+
+    #[test]
+    fn hostname_rules_never_learn_non_public_addresses() {
+        let answer = [
+            (ip("93.184.216.34"), 300),
+            (ip("10.1.2.3"), 300),
+            (ip("192.168.1.10"), 300),
+            (ip("100.100.1.1"), 300),
+            (ip("169.254.169.254"), 300),
+            (ip("127.0.0.1"), 300),
+            (ip("8.8.8.8"), 60),
+        ];
+        assert_eq!(
+            public_addresses(&answer),
+            [(ip("93.184.216.34"), 300), (ip("8.8.8.8"), 60)]
+        );
     }
 
     #[test]

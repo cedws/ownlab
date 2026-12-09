@@ -14,8 +14,9 @@
 //! The codec handles exactly what this needs: one question per query, A/AAAA
 //! answers, and name compression when reading upstream responses.
 
+use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Result, bail};
@@ -29,6 +30,65 @@ const CLASS_IN: u16 = 1;
 const RCODE_NXDOMAIN: u8 = 3;
 const RCODE_REFUSED: u8 = 5;
 const RCODE_SERVFAIL: u8 = 2;
+
+/// Queries in flight at once, in total. Each forwarded query holds a
+/// socket for up to the upstream timeout, so without a cap an instance
+/// flooding queries could exhaust the daemon's file descriptors.
+const MAX_IN_FLIGHT: usize = 512;
+/// Queries in flight at once from one instance, so one noisy instance
+/// can't use up the share of the others.
+const MAX_IN_FLIGHT_PER_CLIENT: usize = 32;
+
+/// Counts the queries in flight, in total and per client.
+#[derive(Debug, Default)]
+struct InFlight {
+    per_client: Mutex<HashMap<Ipv4Addr, usize>>,
+}
+
+/// A query's place among those in flight; released on drop.
+struct Slot {
+    tracker: Arc<InFlight>,
+    client: Ipv4Addr,
+}
+
+impl InFlight {
+    /// A slot for a query from `client`, or `None` if it or all clients
+    /// together have too many queries in flight.
+    fn acquire(self: &Arc<Self>, client: Ipv4Addr) -> Option<Slot> {
+        let mut map = self
+            .per_client
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if map.values().sum::<usize>() >= MAX_IN_FLIGHT {
+            return None;
+        }
+        let n = map.entry(client).or_default();
+        if *n >= MAX_IN_FLIGHT_PER_CLIENT {
+            return None;
+        }
+        *n += 1;
+        Some(Slot {
+            tracker: Arc::clone(self),
+            client,
+        })
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let mut map = self
+            .tracker
+            .per_client
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(n) = map.get_mut(&self.client) {
+            *n -= 1;
+            if *n == 0 {
+                map.remove(&self.client);
+            }
+        }
+    }
+}
 
 /// What to do with a query.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,6 +156,12 @@ pub fn parse_query(buf: &[u8]) -> Result<Query> {
         let label = buf
             .get(pos..pos + len)
             .ok_or_else(|| anyhow::anyhow!("truncated label"))?;
+        // The name is matched as text, with labels joined by dots; a dot
+        // inside a label would make that text a different name from the
+        // one on the wire (and so from the one forwarded upstream).
+        if label.contains(&b'.') {
+            bail!("label contains a dot");
+        }
         labels.push(String::from_utf8_lossy(label).to_ascii_lowercase());
         pos += len;
     }
@@ -210,6 +276,7 @@ pub async fn serve(
     upstream: SocketAddr,
 ) -> Result<()> {
     let socket = Arc::new(socket);
+    let in_flight = Arc::new(InFlight::default());
     let mut buf = vec![0u8; 4096];
     loop {
         let (n, peer) = socket.recv_from(&mut buf).await?;
@@ -219,10 +286,15 @@ pub async fn serve(
         let Ok(query) = parse_query(&buf[..n]) else {
             continue;
         };
+        // Over the limit: drop the query; resolvers retry.
+        let Some(slot) = in_flight.acquire(*peer4.ip()) else {
+            continue;
+        };
         let packet = buf[..n].to_vec();
         let socket = Arc::clone(&socket);
         let backend = Arc::clone(&backend);
         tokio::spawn(async move {
+            let _slot = slot;
             let client = *peer4.ip();
             let reply = match backend.answer(client, &query.name, query.qtype) {
                 Answer::Records(addrs) => build_response(&query, 0, true, &addrs, 5),
@@ -343,6 +415,42 @@ mod tests {
 
         assert!(!is_response_to(&q, &query("api.example.com", TYPE_A)));
         assert!(!is_response_to(&q, &resp[..10]));
+    }
+
+    #[test]
+    fn queries_in_flight_are_limited() {
+        let tracker = Arc::new(InFlight::default());
+        let a = Ipv4Addr::new(10, 80, 0, 2);
+        let b = Ipv4Addr::new(10, 80, 0, 3);
+        let slots: Vec<_> = (0..MAX_IN_FLIGHT_PER_CLIENT)
+            .map(|_| tracker.acquire(a).unwrap())
+            .collect();
+        // One client can't take more than its share...
+        assert!(tracker.acquire(a).is_none());
+        // ...and leaves room for the others.
+        let _other = tracker.acquire(b).unwrap();
+        drop(slots);
+        assert!(tracker.acquire(a).is_some());
+
+        // The total is capped too.
+        let tracker = Arc::new(InFlight::default());
+        let held: Vec<_> = (0..MAX_IN_FLIGHT)
+            .map(|i| {
+                let client = Ipv4Addr::from(u32::from(a) + u32::try_from(i / 8).unwrap());
+                tracker.acquire(client).unwrap()
+            })
+            .collect();
+        assert!(tracker.acquire(Ipv4Addr::new(10, 90, 0, 1)).is_none());
+        drop(held);
+        assert!(tracker.acquire(Ipv4Addr::new(10, 90, 0, 1)).is_some());
+    }
+
+    #[test]
+    fn labels_with_dots_are_rejected() {
+        // `a.b` as one label would read as the two-label name `a.b`.
+        let mut q = vec![0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0];
+        q.extend_from_slice(&[3, b'a', b'.', b'b', 3, b'c', b'o', b'm', 0, 0, 1, 0, 1]);
+        assert!(parse_query(&q).is_err());
     }
 
     #[test]

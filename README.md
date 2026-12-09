@@ -403,7 +403,9 @@ reach each other or the internet unless permitted.
 - **Egress**: Add `egress` rules (`host:port`, `cidr:port`, or `*:port`) in the
   manifest or via `ownlab workload egress`. Hostname rules (including wildcards
   such as `*.amazonaws.com:443`) are learned dynamically from DNS answers for
-  their TTL. Workloads with no egress rules have external DNS queries refused.
+  their TTL; answers pointing at private or other non-public addresses are
+  ignored (see below). Workloads with no egress rules have external DNS
+  queries refused.
   Denied traffic is refused (TCP reset or ICMP), so clients fail fast.
 - **Private destinations**: `*:port` and ranges such as `0.0.0.0/0:port` mean
   the public internet. They never include private, shared (tailnet, carrier

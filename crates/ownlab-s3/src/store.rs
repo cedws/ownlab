@@ -85,16 +85,25 @@ pub struct Store {
 }
 
 /// A body being received, in the staging directory. Pass it to
-/// [`Store::commit`] or [`Store::put_part`], or drop it with
-/// [`Store::discard`].
+/// [`Store::commit`] or [`Store::put_part`]. Dropping it removes the file,
+/// so a request that fails or is cancelled (the client disconnected, which
+/// drops the handler mid-upload) leaves nothing behind; once the file has
+/// been moved into place there is nothing left to remove.
 #[derive(Debug)]
 pub struct Staged {
     name: String,
+    root: Arc<Dir>,
 }
 
 impl Staged {
     fn path(&self) -> PathBuf {
         Path::new(STAGING).join(&self.name)
+    }
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        let _ = self.root.remove_file(self.path());
     }
 }
 
@@ -150,10 +159,11 @@ fn read_meta(objects: &Dir, key: &str) -> Option<ObjectMeta> {
 }
 
 /// Create a new, empty staging file.
-fn stage_sync(root: &Dir) -> Result<(Staged, cap_std::fs::File)> {
+fn stage_sync(root: &Arc<Dir>) -> Result<(Staged, cap_std::fs::File)> {
     root.create_dir_all(STAGING)?;
     let staged = Staged {
         name: uuid::Uuid::new_v4().to_string(),
+        root: Arc::clone(root),
     };
     let file = root
         .open_with(
@@ -183,7 +193,7 @@ impl Store {
     /// Run `f` on the root directory on the blocking pool.
     async fn run<T: Send + 'static>(
         &self,
-        f: impl FnOnce(&Dir) -> Result<T> + Send + 'static,
+        f: impl FnOnce(&Arc<Dir>) -> Result<T> + Send + 'static,
     ) -> Result<T> {
         let root = Arc::clone(&self.root);
         tokio::task::spawn_blocking(move || f(&root))

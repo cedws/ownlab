@@ -1378,6 +1378,32 @@ mod tests {
         }
     }
 
+    /// A client that disconnects mid-upload makes the server drop the
+    /// handler's future; the partial body must not stay on disk.
+    #[tokio::test]
+    async fn abandoned_uploads_leave_no_staging_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = AppState {
+            backend: Arc::new(NoBackend),
+            store: Store::open(dir.path()).unwrap(),
+        };
+        use futures_util::StreamExt as _;
+        let stalled = futures_util::stream::iter([Ok::<_, std::io::Error>(vec![b'x'; 1000])])
+            .chain(futures_util::stream::pending());
+        let body = Body::from_stream(stalled);
+        let headers = HeaderMap::new();
+        let attempt = receive_limited(&s, &headers, None, body, 1 << 20);
+        let timed_out = tokio::time::timeout(std::time::Duration::from_millis(200), attempt).await;
+        assert!(timed_out.is_err(), "the body never ends");
+        // Dropping the future is all a disconnect does.
+        tokio::task::yield_now().await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let left = std::fs::read_dir(dir.path().join(".staging"))
+            .unwrap()
+            .count();
+        assert_eq!(left, 0, "staging files left behind");
+    }
+
     #[tokio::test]
     async fn body_size_limit_applies_to_chunked_bodies() {
         let dir = tempfile::tempdir().unwrap();

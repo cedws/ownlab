@@ -298,6 +298,7 @@ async fn dispatch(cli: Cli) -> Result<u8> {
             ssh_keys,
             instance,
         }) => {
+            let image = vm_image(&image)?;
             let mut spec = base_spec(&n, WorkloadKind::Vm, &image, &instance)?;
             spec.disk = disk;
             for path in ssh_keys {
@@ -427,6 +428,24 @@ fn read_user_data(path: &std::path::Path) -> Result<String> {
     }
     std::fs::read_to_string(path)
         .with_context(|| format!("reading user data from {}", path.display()))
+}
+
+/// A VM image as the daemon wants it: a URL as given, or a local file as an
+/// absolute path.
+fn vm_image(image: &str) -> Result<String> {
+    if image.starts_with("http://") || image.starts_with("https://") {
+        return Ok(image.to_owned());
+    }
+    std::fs::canonicalize(image)
+        .ok()
+        .filter(|p| p.is_file())
+        .map(|p| p.display().to_string())
+        .with_context(|| {
+            format!(
+                "--image `{image}` is neither an http(s) URL nor an existing file; a VM boots a \
+                 cloud disk image (raw or qcow2), not a container image"
+            )
+        })
 }
 
 /// `ownlab run`: create a container workload, and unless detached, follow

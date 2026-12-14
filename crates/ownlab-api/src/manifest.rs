@@ -211,6 +211,12 @@ impl Manifest {
     }
 }
 
+/// Whether `image` can name a VM disk image: an `http(s)` URL, or an
+/// absolute path on the daemon's host.
+pub fn is_vm_image_source(image: &str) -> bool {
+    image.starts_with("http://") || image.starts_with("https://") || image.starts_with('/')
+}
+
 /// Checks on a single workload that don't involve other resources.
 fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
     if w.cpus == 0 {
@@ -293,6 +299,16 @@ fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
             }
         }
         WorkloadKind::Vm => {
+            if !is_vm_image_source(&w.image) {
+                err(
+                    "image",
+                    format!(
+                        "`{}` is neither an http(s) URL nor an absolute path; a VM boots a \
+                         cloud disk image (raw or qcow2), not a container image",
+                        w.image
+                    ),
+                );
+            }
             for (set, field) in [
                 (w.entrypoint.is_some(), "entrypoint"),
                 (w.command.is_some(), "command"),
@@ -607,6 +623,26 @@ mod tests {
         assert!(Manifest::from_toml(&long).is_err());
         let vm = src("").replace("kind = \"container\"", "kind = \"vm\"");
         assert!(Manifest::from_toml(&vm).is_err());
+    }
+
+    #[test]
+    fn vm_images_are_urls_or_absolute_paths() {
+        let vm = |image: &str| {
+            format!("[[workload]]\nname = \"box\"\nkind = \"vm\"\nimage = \"{image}\"")
+        };
+        for ok in [
+            "https://example.com/a.img",
+            "http://example.com/a.img",
+            "/images/a.img",
+        ] {
+            Manifest::from_toml(&vm(ok)).unwrap_or_else(|e| panic!("{ok}: {e}"));
+        }
+        for bad in ["alpine", "a.img", "./a.img", ""] {
+            let Err(Error::Invalid(errs)) = Manifest::from_toml(&vm(bad)) else {
+                panic!("`{bad}` accepted");
+            };
+            assert_eq!(errs[0].path, "workload[box].image", "{errs:?}");
+        }
     }
 
     #[test]

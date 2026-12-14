@@ -306,6 +306,17 @@ async fn create_workload(
 ) -> R<Json<WorkloadView>> {
     let project = name(&project)?;
     let wname = spec.name.clone();
+    // Say so now, not on the first boot, when a VM's local image is missing.
+    if spec.kind == WorkloadKind::Vm
+        && !spec.image.starts_with("http://")
+        && !spec.image.starts_with("https://")
+        && !std::path::Path::new(&spec.image).is_file()
+    {
+        return Err(ApiError::bad(format!(
+            "VM image `{}` is not a file on the daemon's host",
+            spec.image
+        )));
+    }
     d.mutate(&project, |p| {
         if p.workloads.contains_key(&spec.name) {
             anyhow::bail!(ConflictError(format!(

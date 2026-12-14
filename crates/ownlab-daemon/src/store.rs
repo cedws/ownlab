@@ -1,7 +1,9 @@
 //! Persistent desired state (redb).
 //!
 //! One table maps `"<kind>/<project>/<name>"` to JSON records. Job runs live
-//! under `"run/<project>/<workload>/<run id>"`.
+//! under `"run/<project>/<workload>/<run id>"`, deleted volumes and buckets
+//! under `"trash/<project>/<id>"`, and registry tokens under
+//! `"registry-token/<name>"`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -10,7 +12,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use ipnet::Ipv4Net;
 use ownlab_api::Manifest;
-use ownlab_api::api::{JobRun, Origin};
+use ownlab_api::api::{JobRun, Origin, TrashedResource};
 use ownlab_api::name::Name;
 use ownlab_api::resource::{BucketSpec, NetworkSpec, VolumeSpec, WorkloadSpec};
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
@@ -39,6 +41,15 @@ pub struct BucketRecord {
     pub origin: Origin,
 }
 
+/// A deleted volume or bucket whose data is kept until it is purged.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TrashRecord {
+    pub resource: TrashedResource,
+    #[serde(with = "time::serde::rfc3339")]
+    pub deleted_at: OffsetDateTime,
+    pub deleted_by: Origin,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SecretRecord {
     pub value: String,
@@ -61,6 +72,20 @@ pub struct WorkloadRecord {
     pub completed: Option<u64>,
 }
 
+/// A registry token. Only a hash of its secret is kept.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RegistryTokenRecord {
+    pub name: Name,
+    pub hash: String,
+    pub push: bool,
+    #[serde(default)]
+    pub repositories: Vec<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub expires_at: Option<OffsetDateTime>,
+}
+
 /// Every resource of one project.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Project {
@@ -69,6 +94,8 @@ pub struct Project {
     pub buckets: BTreeMap<Name, BucketRecord>,
     pub secrets: BTreeMap<Name, SecretRecord>,
     pub workloads: BTreeMap<Name, WorkloadRecord>,
+    /// Deleted volumes and buckets by trash id.
+    pub trash: BTreeMap<String, TrashRecord>,
 }
 
 impl Project {
@@ -142,7 +169,7 @@ impl Store {
     /// Every project that has at least one resource.
     pub fn projects(&self) -> Result<Vec<Name>> {
         let mut out = std::collections::BTreeSet::new();
-        for kind in ["network", "volume", "bucket", "secret", "workload"] {
+        for kind in ["network", "volume", "bucket", "secret", "workload", "trash"] {
             for (k, _) in self.scan(&format!("{kind}/"))? {
                 if let Some(p) = k.split('/').nth(1).and_then(|p| p.parse().ok()) {
                     out.insert(p);
@@ -153,11 +180,11 @@ impl Store {
     }
 
     pub fn load_project(&self, project: &Name) -> Result<Project> {
-        fn load<T: DeserializeOwned>(
+        fn load<K: std::str::FromStr + Ord, T: DeserializeOwned>(
             s: &Store,
             kind: &str,
             project: &Name,
-        ) -> Result<BTreeMap<Name, T>> {
+        ) -> Result<BTreeMap<K, T>> {
             s.scan_typed::<T>(&format!("{kind}/{project}/"))?
                 .into_iter()
                 .map(|(k, v)| {
@@ -166,7 +193,7 @@ impl Store {
                         .next()
                         .unwrap_or_default()
                         .parse()
-                        .context("bad name in store")?;
+                        .map_err(|_| anyhow::anyhow!("bad name in store: {k}"))?;
                     Ok((name, v))
                 })
                 .collect()
@@ -177,6 +204,7 @@ impl Store {
             buckets: load(self, "bucket", project)?,
             secrets: load(self, "secret", project)?,
             workloads: load(self, "workload", project)?,
+            trash: load(self, "trash", project)?,
         })
     }
 
@@ -208,6 +236,7 @@ impl Store {
             sync!(buckets, "bucket");
             sync!(secrets, "secret");
             sync!(workloads, "workload");
+            sync!(trash, "trash");
         }
         txn.commit()?;
         Ok(())
@@ -266,6 +295,40 @@ impl Store {
         Ok(())
     }
 
+    // ----- registry tokens -----
+
+    pub fn registry_tokens(&self) -> Result<Vec<RegistryTokenRecord>> {
+        Ok(self
+            .scan_typed::<RegistryTokenRecord>("registry-token/")?
+            .into_iter()
+            .map(|(_, v)| v)
+            .collect())
+    }
+
+    /// Add a token; false if one of that name exists.
+    pub fn add_registry_token(&self, t: &RegistryTokenRecord) -> Result<bool> {
+        let k = format!("registry-token/{}", t.name);
+        let txn = self.db.begin_write()?;
+        {
+            let mut table = txn.open_table(TABLE)?;
+            if table.get(k.as_str())?.is_some() {
+                return Ok(false);
+            }
+            table.insert(k.as_str(), serde_json::to_string(t)?.as_str())?;
+        }
+        txn.commit()?;
+        Ok(true)
+    }
+
+    /// Remove a token; false if there was none.
+    pub fn remove_registry_token(&self, name: &Name) -> Result<bool> {
+        let k = format!("registry-token/{name}");
+        let txn = self.db.begin_write()?;
+        let removed = txn.open_table(TABLE)?.remove(k.as_str())?.is_some();
+        txn.commit()?;
+        Ok(removed)
+    }
+
     // ----- job runs -----
 
     pub fn put_run(&self, run: &JobRun) -> Result<()> {
@@ -300,5 +363,63 @@ impl Store {
         txn.open_table(TABLE)?.remove(k.as_str())?;
         txn.commit()?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ownlab_api::resource::VolumeSpec;
+
+    use super::*;
+
+    fn volume(name: &str) -> VolumeSpec {
+        VolumeSpec {
+            name: name.parse().unwrap(),
+            size: bytesize::ByteSize::gib(1),
+        }
+    }
+
+    #[test]
+    fn trash_is_saved_and_keeps_the_project_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("db.redb")).unwrap();
+        let project: Name = "p".parse().unwrap();
+
+        let mut with_volume = Project::default();
+        with_volume.volumes.insert(
+            "data".parse().unwrap(),
+            VolumeRecord {
+                spec: volume("data"),
+                origin: Origin::Cli,
+            },
+        );
+        store
+            .save_project(&project, &Project::default(), &with_volume)
+            .unwrap();
+
+        // Deleting moves the record to the trash in the same transaction.
+        let mut trashed = with_volume.clone();
+        let id = crate::trash::take(
+            &mut trashed,
+            crate::trash::Kind::Volume,
+            &"data".parse().unwrap(),
+            Origin::Apply,
+        )
+        .unwrap();
+        store
+            .save_project(&project, &with_volume, &trashed)
+            .unwrap();
+
+        let loaded = store.load_project(&project).unwrap();
+        assert!(loaded.volumes.is_empty());
+        assert_eq!(
+            loaded.trash[&id].resource,
+            TrashedResource::Volume(volume("data"))
+        );
+        assert_eq!(loaded.trash[&id].deleted_by, Origin::Apply);
+        // A project with only trash is still a project (its data is kept).
+        assert_eq!(store.projects().unwrap(), vec![project.clone()]);
+        // Exports never mention the trash.
+        assert_eq!(loaded.to_manifest(&project).volumes, Vec::new());
     }
 }

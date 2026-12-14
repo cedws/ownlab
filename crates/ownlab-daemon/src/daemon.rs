@@ -139,6 +139,7 @@ pub type PublishMap = BTreeMap<(std::net::IpAddr, u16), Target>;
 pub enum Target {
     Instances(Vec<std::net::SocketAddr>),
     S3,
+    Registry,
 }
 
 pub struct Daemon {
@@ -162,6 +163,8 @@ pub struct Daemon {
     pub shutting_down: AtomicBool,
     pub events: crate::events::Events,
     pub tailscale: Option<crate::tailscale::Tailscale>,
+    /// The built-in OCI registry, when enabled.
+    pub registry: Option<Arc<ownlab_registry::Registry>>,
 }
 
 impl std::fmt::Debug for Daemon {
@@ -448,15 +451,23 @@ impl Daemon {
         let old = self.store.load_project(project)?;
         let mut new = old.clone();
         let out = f(&mut new)?;
-        self.normalize(project, &mut new)?;
-        self.check_change(project, &old, &new)?;
-        self.store.save_project(project, &old, &new)?;
+        self.commit(project, &old, new)?;
         drop(guard);
-        for e in crate::events::changes(project, &old, &new) {
+        Ok(out)
+    }
+
+    /// Validate `new` as a whole and save it over `old`, then report the
+    /// changes and wake the reconciler. The caller holds `write_lock` and
+    /// loaded `old` under it.
+    pub fn commit(&self, project: &Name, old: &Project, mut new: Project) -> Result<Project> {
+        self.normalize(project, &mut new)?;
+        self.check_change(project, old, &new)?;
+        self.store.save_project(project, old, &new)?;
+        for e in crate::events::changes(project, old, &new) {
             self.events.emit(e);
         }
         self.reconcile.notify_one();
-        Ok(out)
+        Ok(new)
     }
 
     /// Give workloads without networks the project's default network
@@ -620,6 +631,14 @@ impl Daemon {
                 if s3 != 0 && port.host == s3 && overlap(bind, default_bind) {
                     problem(format!(
                         "is the daemon's S3 endpoint (`s3_port` in {}); use another port",
+                        self.cfg.config_file.display()
+                    ));
+                }
+                let registry = self.cfg.registry_port();
+                if registry != 0 && port.host == registry && overlap(bind, self.cfg.registry_bind())
+                {
+                    problem(format!(
+                        "is the daemon's OCI registry (`[registry] port` in {}); use another port",
                         self.cfg.config_file.display()
                     ));
                 }

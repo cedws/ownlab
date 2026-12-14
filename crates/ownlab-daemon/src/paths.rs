@@ -6,9 +6,12 @@
 //!   keys/                       identity signing key, S3 admin credentials
 //!   images/                     OCI (EROFS) and VM base images
 //!   volumes/<project>/<name>.ext4
+//!   volumes/<project>/.trash/<id>.ext4   deleted volumes, until purged
 //!   vms/<project>/<workload>/<slot>.qcow2
 //!   scratch/<instance>.ext4     ephemeral, deleted with the instance
 //!   buckets/<project>/<name>/   S3 objects
+//!   buckets/.trash/<project>/<id>/       deleted buckets, until purged
+//!   registry/                   the built-in OCI registry (when enabled)
 //!   logs/<project>/<workload>/<instance>/{console,serial}.log
 //! $XDG_RUNTIME_DIR/ownlab/        (runtime_dir)
 //!   ownlab.sock                   API socket
@@ -48,6 +51,28 @@ pub struct Settings {
     pub tools: ToolSettings,
     pub tailscale: TailscaleSettings,
     pub metrics: MetricsSettings,
+    pub registry: RegistrySettings,
+}
+
+/// `[registry]`: a built-in OCI registry to push images to (from CI) and
+/// run them from.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RegistrySettings {
+    pub enabled: bool,
+    /// Host port it is published on. Defaults to 5000; 0 publishes it only
+    /// on the tailnet.
+    pub port: Option<u16>,
+    /// Host address it binds to. Defaults to `bind` (itself `127.0.0.1`).
+    pub bind: Option<IpAddr>,
+    /// Serve it on the tailnet too, over HTTPS with the node's certificate
+    /// (`tailscale serve`; the tailnet needs HTTPS enabled). Defaults to
+    /// true when `[tailscale]` is enabled.
+    pub tailnet: Option<bool>,
+    /// The tailnet HTTPS port. Defaults to 443.
+    pub tailnet_port: Option<u16>,
+    /// Allow pulls without a token.
+    pub anonymous_pull: bool,
 }
 
 /// `[metrics]`: push OpenTelemetry metrics over OTLP/HTTP.
@@ -367,6 +392,27 @@ impl Config {
             .issuer
             .clone()
             .unwrap_or_else(|| "http://metadata.ownlab.internal".into())
+    }
+    pub fn registry_dir(&self) -> PathBuf {
+        self.data_dir.join("registry")
+    }
+    /// Host port of the registry (0: not published on the host, or the
+    /// registry is disabled).
+    pub fn registry_port(&self) -> u16 {
+        let r = &self.settings.registry;
+        if r.enabled { r.port.unwrap_or(5000) } else { 0 }
+    }
+    pub fn registry_bind(&self) -> IpAddr {
+        self.settings
+            .registry
+            .bind
+            .unwrap_or_else(|| self.default_bind())
+    }
+    /// The tailnet HTTPS port the registry is served on, if it is.
+    pub fn registry_tailnet_port(&self) -> Option<u16> {
+        let r = &self.settings.registry;
+        let on = r.enabled && self.settings.tailscale.enabled && r.tailnet.unwrap_or(true);
+        on.then(|| r.tailnet_port.unwrap_or(443))
     }
     pub fn s3_port(&self) -> u16 {
         self.settings.s3_port.unwrap_or(9000)

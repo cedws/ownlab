@@ -878,7 +878,7 @@ async fn prepare_container(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<St
         .initrd
         .clone()
         .context("the guest initramfs is not available (see daemon log)")?;
-    let image = d.images.pull_container(&plan.spec.image).await?;
+    let image = crate::registry::pull(d, &plan.spec.image).await?;
     d.set_state(&plan.name, InstanceState::Starting);
 
     let mut vm = base_vm(

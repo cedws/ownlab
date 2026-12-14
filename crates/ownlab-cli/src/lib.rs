@@ -11,7 +11,9 @@ mod engine;
 mod mcp;
 mod observe;
 mod parse;
+mod registry;
 mod term;
+mod trash;
 
 use std::collections::BTreeMap;
 use std::io::{IsTerminal, Read, Write};
@@ -23,7 +25,7 @@ use http_body_util::BodyExt;
 use ownlab_api::Manifest;
 use ownlab_api::api::{
     ApplyRequest, ApplyResponse, BucketView, DaemonInfo, ExecParams, JobRun, NetworkView,
-    S3Credentials, SecretValue, SecretView, VolumeView, WorkloadPatch, WorkloadView,
+    S3Credentials, SecretValue, SecretView, TrashedView, VolumeView, WorkloadPatch, WorkloadView,
 };
 use ownlab_api::name::Name;
 use ownlab_api::resource::{
@@ -324,6 +326,7 @@ async fn dispatch(cli: Cli) -> Result<u8> {
         Command::Bucket(cmd) => bucket(&ctx, cmd).await?,
         Command::Secret(cmd) => secret(&ctx, cmd).await?,
         Command::Job(cmd) => job(&ctx, cmd).await?,
+        Command::Registry(cmd) => registry::run(&ctx, cmd).await?,
         Command::Diff { file, prune } => {
             let resp = apply(&ctx, &file, prune, true).await?;
             if !ctx.json(&resp)? {
@@ -996,7 +999,8 @@ async fn volume(ctx: &Ctx, cmd: VolumeCommand) -> Result<()> {
                 .await?;
             println!("created volume {n} ({size})");
         }
-        VolumeCommand::Ls => {
+        VolumeCommand::Ls { deleted: true } => trash::list(ctx, "volume").await?,
+        VolumeCommand::Ls { deleted: false } => {
             let vs: Vec<VolumeView> = ctx.client.get(&ctx.p("/volumes")).await?;
             if ctx.json(&vs)? {
                 return Ok(());
@@ -1012,11 +1016,16 @@ async fn volume(ctx: &Ctx, cmd: VolumeCommand) -> Result<()> {
             table(&rows);
         }
         VolumeCommand::Rm { name: n } => {
-            ctx.client
-                .delete(&ctx.p(&format!("/volumes/{}", name(&n)?)))
+            let t: TrashedView = ctx
+                .client
+                .delete_json(&ctx.p(&format!("/volumes/{}", name(&n)?)))
                 .await?;
-            println!("deleted volume {n}");
+            if !ctx.json(&t)? {
+                trash::deleted(&t);
+            }
         }
+        VolumeCommand::Restore(a) => trash::restore(ctx, "volume", a).await?,
+        VolumeCommand::Purge(a) => trash::purge(ctx, "volume", a).await?,
     }
     Ok(())
 }
@@ -1035,7 +1044,8 @@ async fn bucket(ctx: &Ctx, cmd: BucketCommand) -> Result<()> {
                 .await?;
             println!("created bucket {n}");
         }
-        BucketCommand::Ls => {
+        BucketCommand::Ls { deleted: true } => trash::list(ctx, "bucket").await?,
+        BucketCommand::Ls { deleted: false } => {
             let bs: Vec<BucketView> = ctx.client.get(&ctx.p("/buckets")).await?;
             if ctx.json(&bs)? {
                 return Ok(());
@@ -1066,11 +1076,16 @@ async fn bucket(ctx: &Ctx, cmd: BucketCommand) -> Result<()> {
             table(&rows);
         }
         BucketCommand::Rm { name: n } => {
-            ctx.client
-                .delete(&ctx.p(&format!("/buckets/{}", name(&n)?)))
+            let t: TrashedView = ctx
+                .client
+                .delete_json(&ctx.p(&format!("/buckets/{}", name(&n)?)))
                 .await?;
-            println!("deleted bucket {n}");
+            if !ctx.json(&t)? {
+                trash::deleted(&t);
+            }
         }
+        BucketCommand::Restore(a) => trash::restore(ctx, "bucket", a).await?,
+        BucketCommand::Purge(a) => trash::purge(ctx, "bucket", a).await?,
         BucketCommand::Grant {
             bucket,
             workload,

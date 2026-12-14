@@ -97,6 +97,10 @@ pub enum Command {
     /// Inspect and trigger scheduled jobs.
     #[command(subcommand)]
     Job(JobCommand),
+    /// The built-in OCI registry (`[registry]` in config.toml): push images
+    /// to it, run workloads from it.
+    #[command(subcommand)]
+    Registry(RegistryCommand),
 
     // ----- declarative -----
     /// Show what `apply` would change.
@@ -157,6 +161,7 @@ impl Command {
             Self::Bucket(_) => "bucket",
             Self::Secret(_) => "secret",
             Self::Job(_) => "job",
+            Self::Registry(_) => "registry",
             Self::Diff { .. } => "diff",
             Self::Apply { .. } => "apply",
             Self::Export => "export",
@@ -467,9 +472,40 @@ pub enum VolumeCommand {
         size: ByteSize,
     },
     /// List volumes and what they are attached to.
-    Ls,
-    /// Delete a volume and its data.
+    Ls {
+        /// List deleted volumes (kept in the trash) instead.
+        #[arg(long)]
+        deleted: bool,
+    },
+    /// Delete a volume. Its data is kept in the trash until `purge`d.
     Rm { name: String },
+    /// Bring a deleted volume back with its data.
+    Restore(RestoreArgs),
+    /// Delete deleted volumes' data for good.
+    Purge(PurgeArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct RestoreArgs {
+    /// Its name (the most recently deleted one of that name) or trash ID
+    /// (`ls --deleted` shows them).
+    pub name: String,
+    /// Restore it under this name instead.
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct PurgeArgs {
+    /// Names (every deleted one of that name) or trash IDs.
+    #[arg(required_unless_present = "all")]
+    pub names: Vec<String>,
+    /// Purge everything of this kind in the project's trash.
+    #[arg(long, conflicts_with = "names")]
+    pub all: bool,
+    /// Don't ask for confirmation.
+    #[arg(long, short)]
+    pub yes: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -477,9 +513,17 @@ pub enum BucketCommand {
     /// Create an S3 bucket.
     Create { name: String },
     /// List buckets and their grants.
-    Ls,
-    /// Delete a bucket and its objects.
+    Ls {
+        /// List deleted buckets (kept in the trash) instead.
+        #[arg(long)]
+        deleted: bool,
+    },
+    /// Delete a bucket. Its objects are kept in the trash until `purge`d.
     Rm { name: String },
+    /// Bring a deleted bucket back with its objects.
+    Restore(RestoreArgs),
+    /// Delete deleted buckets' objects for good.
+    Purge(PurgeArgs),
     /// Give a workload access to a bucket.
     Grant {
         bucket: String,
@@ -506,6 +550,44 @@ pub enum SecretCommand {
     /// List secrets (names only).
     Ls,
     /// Delete a secret.
+    Rm { name: String },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RegistryCommand {
+    /// Show where the registry is reachable and how much it stores.
+    Status,
+    /// List repositories and their tags.
+    Ls,
+    /// Delete a tag (`REPO:TAG`), or an image and its tags (`REPO@DIGEST`).
+    /// Their layers go with the next `gc`.
+    Rm { reference: String },
+    /// Delete layers and manifests no image refers to any more.
+    Gc,
+    /// Manage the tokens clients push and pull with.
+    #[command(subcommand)]
+    Token(RegistryTokenCommand),
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RegistryTokenCommand {
+    /// Create a token. It is shown once; only a hash is kept.
+    Create {
+        name: String,
+        /// Allow pushing (and deleting), not only pulling.
+        #[arg(long)]
+        push: bool,
+        /// Only these repositories: a name, `prefix/*`, or `*`
+        /// (repeatable). Defaults to all.
+        #[arg(long = "repo", value_name = "PATTERN")]
+        repositories: Vec<String>,
+        /// Stop working after this long, e.g. `90d`.
+        #[arg(long)]
+        expires: Option<ownlab_api::resource::Duration>,
+    },
+    /// List tokens.
+    Ls,
+    /// Revoke a token.
     Rm { name: String },
 }
 
@@ -558,7 +640,41 @@ mod tests {
         parses(&["tailnet", "expose", "api", "8080/tcp"]);
         parses(&["tailnet", "ls", "api"]);
         parses(&["network", "allow", "backend", "api", "db:5432/tcp"]);
+        parses(&["registry", "status"]);
+        parses(&["registry", "rm", "team/app:v1"]);
+        parses(&[
+            "registry",
+            "token",
+            "create",
+            "ci",
+            "--push",
+            "--repo",
+            "team/*",
+            "--expires",
+            "90d",
+        ]);
+        assert!(
+            Cli::try_parse_from([
+                "ownlab",
+                "registry",
+                "token",
+                "create",
+                "ci",
+                "--expires",
+                "soon"
+            ])
+            .is_err()
+        );
         parses(&["network", "deny", "backend", "api", "db:5432/tcp"]);
+        for kind in ["volume", "bucket"] {
+            parses(&[kind, "ls", "--deleted"]);
+            parses(&[kind, "restore", "data"]);
+            parses(&[kind, "restore", "data", "--as", "data2"]);
+            parses(&[kind, "purge", "data", "k3x9a", "-y"]);
+            parses(&[kind, "purge", "--all"]);
+            assert!(Cli::try_parse_from(["ownlab", kind, "purge"]).is_err());
+            assert!(Cli::try_parse_from(["ownlab", kind, "purge", "x", "--all"]).is_err());
+        }
         // The old spellings still work.
         parses(&["tailscale"]);
         parses(&["workload", "egress", "api", "--allow", "example.com:443"]);

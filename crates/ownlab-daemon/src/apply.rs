@@ -262,6 +262,21 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
         }
     }
 
+    // Volumes and buckets are never deleted outright: their data goes to
+    // the trash.
+    for c in &mut changes {
+        if c.action == ChangeAction::Delete
+            && matches!(c.kind, ResourceKind::Volume | ResourceKind::Bucket)
+        {
+            c.details.push(format!(
+                "kept in the trash with its data (`ownlab {kind} restore {name}` brings it back, \
+                 `ownlab {kind} purge {name}` deletes it)",
+                kind = c.kind,
+                name = c.name
+            ));
+        }
+    }
+
     if req.dry_run || changes.is_empty() {
         return Ok(ApplyResponse {
             changes,
@@ -271,7 +286,12 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
 
     // Build the new state.
     let mut new = if req.prune {
-        Project::default()
+        Project {
+            // Pruning applies to resources, never to what is already in the
+            // trash.
+            trash: old.trash.clone(),
+            ..Project::default()
+        }
     } else {
         old.clone()
     };
@@ -362,6 +382,7 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
         };
         new.workloads.insert(w.name.clone(), rec);
     }
+    let trashed = crate::trash::take_removed(&old, &mut new, Origin::Apply);
     d.normalize(&project, &mut new)?;
     d.check_change(&project, &old, &new)?;
 
@@ -377,17 +398,8 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
     for e in crate::events::changes(&project, &old, &new) {
         d.events.emit(e);
     }
-    for name in old.buckets.keys() {
-        if !new.buckets.contains_key(name) {
-            d.objects
-                .delete_bucket(project.as_str(), name.as_str())
-                .await?;
-        }
-    }
-    for name in old.volumes.keys() {
-        if !new.volumes.contains_key(name) {
-            d.volumes.delete(project.as_str(), name.as_str()).await?;
-        }
+    for id in &trashed {
+        crate::trash::move_data(d, &project, id, &new.trash[id]).await?;
     }
     let deleted: Vec<&Name> = old
         .workloads

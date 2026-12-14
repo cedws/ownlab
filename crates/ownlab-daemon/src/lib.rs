@@ -33,6 +33,7 @@ mod logfile;
 mod network;
 mod paths;
 mod reconcile;
+mod registry;
 mod sched;
 mod services;
 mod stats;
@@ -40,6 +41,7 @@ mod store;
 mod supervisor;
 mod tailscale;
 mod telemetry;
+mod trash;
 
 use anyhow::Result;
 

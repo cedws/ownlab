@@ -138,6 +138,55 @@ pub struct BucketView {
     pub origin: Origin,
 }
 
+/// A volume or bucket that was deleted: its data is kept until it is
+/// purged, and it can be restored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum TrashedResource {
+    Volume(VolumeSpec),
+    Bucket(BucketSpec),
+}
+
+impl TrashedResource {
+    pub fn name(&self) -> &Name {
+        match self {
+            Self::Volume(v) => &v.name,
+            Self::Bucket(b) => &b.name,
+        }
+    }
+
+    /// `volume` or `bucket`.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Volume(_) => "volume",
+            Self::Bucket(_) => "bucket",
+        }
+    }
+}
+
+/// An entry of a project's trash.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TrashedView {
+    pub project: Name,
+    /// Identifies this entry (a name can be deleted more than once).
+    pub id: String,
+    pub resource: TrashedResource,
+    #[serde(with = "time::serde::rfc3339")]
+    pub deleted_at: OffsetDateTime,
+    /// Deleted by a CLI/API call or by `ownlab apply --prune`.
+    pub deleted_by: Origin,
+    /// Bytes the kept data takes on the host.
+    pub bytes: u64,
+}
+
+/// `POST /v1/projects/{p}/trash/{id}/restore`
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RestoreRequest {
+    /// Restore under this name instead of the original one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<Name>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SecretView {
     pub project: Name,
@@ -232,4 +281,82 @@ pub struct S3Credentials {
     pub expiration: Option<OffsetDateTime>,
     pub endpoint: String,
     pub region: String,
+}
+
+// ---------------------------------------------------------------------------
+// Registry
+// ---------------------------------------------------------------------------
+
+/// `GET /v1/registry`
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RegistryStatus {
+    /// `[registry] enabled` in `config.toml`.
+    pub enabled: bool,
+    /// Where clients reach it, e.g. `localhost:5000` and the tailnet name.
+    /// Image references may start with any of these, or with
+    /// `registry.ownlab.internal`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub endpoints: Vec<String>,
+    /// Pulls without a token are allowed.
+    #[serde(default)]
+    pub anonymous_pull: bool,
+    /// Why it isn't served on the tailnet, if it should be.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tailnet_error: Option<String>,
+    /// Bytes of all stored blobs.
+    #[serde(default)]
+    pub bytes: u64,
+    #[serde(default)]
+    pub repositories: Vec<RepositoryView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepositoryView {
+    pub name: String,
+    /// Tag and manifest digest.
+    pub tags: Vec<(String, String)>,
+    /// Manifests stored, tagged or not.
+    pub manifests: usize,
+}
+
+/// `POST /v1/registry/tokens`
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegistryTokenSpec {
+    pub name: Name,
+    /// May push (and delete) as well as pull.
+    #[serde(default)]
+    pub push: bool,
+    /// Repositories it covers: names, `prefix/*`, or `*`. Empty means all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repositories: Vec<String>,
+    /// Stops working after this long.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires: Option<crate::resource::Duration>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegistryTokenView {
+    pub name: Name,
+    pub push: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repositories: Vec<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub expires_at: Option<OffsetDateTime>,
+}
+
+/// A new token: the secret is shown this once, never stored.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegistryTokenCreated {
+    pub token: RegistryTokenView,
+    pub secret: String,
+    pub endpoints: Vec<String>,
+}
+
+/// `POST /v1/registry/gc`
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct RegistryGcReport {
+    pub blobs: u64,
+    pub bytes: u64,
 }

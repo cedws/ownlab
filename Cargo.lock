@@ -1823,6 +1823,7 @@ dependencies = [
  "ownlab-image",
  "ownlab-imds",
  "ownlab-net",
+ "ownlab-registry",
  "ownlab-s3",
  "ownlab-sched",
  "ownlab-storage",
@@ -1921,6 +1922,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "ownlab-registry"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.23.1",
+ "futures-util",
+ "getrandom 0.4.3",
+ "hex",
+ "http-body-util",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "ownlab-s3"
 version = "0.1.0"
 dependencies = [
@@ -1964,6 +1989,7 @@ dependencies = [
  "anyhow",
  "ownlab-api",
  "serde_json",
+ "tempfile",
  "tokio",
 ]
 

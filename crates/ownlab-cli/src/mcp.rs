@@ -17,8 +17,8 @@ use anyhow::{Context, Result, anyhow, bail};
 use http_body_util::BodyExt;
 use ownlab_api::Manifest;
 use ownlab_api::api::{
-    ApplyRequest, ApplyResponse, BucketView, DaemonInfo, JobRun, NetworkView, S3Credentials,
-    SecretValue, SecretView, VolumeView, WorkloadPatch, WorkloadView,
+    ApplyRequest, ApplyResponse, BucketView, DaemonInfo, JobRun, NetworkView, RestoreRequest,
+    S3Credentials, SecretValue, SecretView, TrashedView, VolumeView, WorkloadPatch, WorkloadView,
 };
 use ownlab_api::guest::frame;
 use ownlab_api::name::Name;
@@ -233,6 +233,21 @@ impl Server {
             "list_volumes" => pretty(&c.get::<Vec<VolumeView>>(&self.path(a, "/volumes")?).await?),
             "list_buckets" => pretty(&c.get::<Vec<BucketView>>(&self.path(a, "/buckets")?).await?),
             "list_secrets" => pretty(&c.get::<Vec<SecretView>>(&self.path(a, "/secrets")?).await?),
+            "list_trash" => pretty(&c.get::<Vec<TrashedView>>(&self.path(a, "/trash")?).await?),
+            "registry_status" => pretty(
+                &c.get::<ownlab_api::api::RegistryStatus>("/v1/registry")
+                    .await?,
+            ),
+            "delete_image" => {
+                let r = a.str("reference")?;
+                c.delete(&format!("/v1/registry/images?reference={}", q(r)))
+                    .await?;
+                Ok(format!("deleted {r}; its layers go with registry_gc"))
+            }
+            "registry_gc" => pretty(
+                &c.post::<_, ownlab_api::api::RegistryGcReport>("/v1/registry/gc", &())
+                    .await?,
+            ),
             "export" => {
                 let m: Manifest = c.get(&self.path(a, "/export")?).await?;
                 Ok(m.to_toml()?)
@@ -295,19 +310,38 @@ impl Server {
             }
             "create_volume" => {
                 let spec: VolumeSpec = a.parse("spec")?;
-                pretty(
-                    &c.post::<_, VolumeView>(&self.path(a, "/volumes")?, &spec)
-                        .await?,
-                )
+                c.post_unit(&self.path(a, "/volumes")?, &spec).await?;
+                Ok(format!("created volume {} ({})", spec.name, spec.size))
             }
             "create_bucket" => {
                 let spec: BucketSpec = a.parse("spec")?;
+                c.post_unit(&self.path(a, "/buckets")?, &spec).await?;
+                Ok(format!("created bucket {}", spec.name))
+            }
+            "delete_volume" | "delete_bucket" => {
+                let kind = tool.trim_start_matches("delete_");
+                let n = name(a.str("name")?)?;
                 pretty(
-                    &c.post::<_, BucketView>(&self.path(a, "/buckets")?, &spec)
+                    &c.delete_json::<TrashedView>(&self.path(a, &format!("/{kind}s/{n}"))?)
                         .await?,
                 )
             }
-            "delete_network" | "delete_volume" | "delete_bucket" | "delete_secret" => {
+            "restore_trashed" => {
+                let id = a.str("id")?;
+                let req = RestoreRequest {
+                    name: a.opt_str("name")?.map(name).transpose()?,
+                };
+                c.post_unit(&self.path(a, &format!("/trash/{}/restore", q(id)))?, &req)
+                    .await?;
+                Ok(format!("restored trash entry {id}"))
+            }
+            "purge_trashed" => {
+                let id = a.str("id")?;
+                c.delete(&self.path(a, &format!("/trash/{}", q(id)))?)
+                    .await?;
+                Ok(format!("purged trash entry {id}; its data is deleted"))
+            }
+            "delete_network" | "delete_secret" => {
                 let kind = tool.trim_start_matches("delete_");
                 let n = name(a.str("name")?)?;
                 c.delete(&self.path(a, &format!("/{kind}s/{n}"))?).await?;
@@ -821,6 +855,15 @@ static TOOLS: &[Tool] = &[
         project: true,
     },
     Tool {
+        name: "list_trash",
+        description: "List a project's deleted volumes and buckets. Their data is kept until \
+                      purged; restore_trashed brings one back.",
+        effect: Effect::Read,
+        properties: none,
+        required: &[],
+        project: true,
+    },
+    Tool {
         name: "export",
         description: "Export a project's desired state as an ownlab.toml manifest.",
         effect: Effect::Read,
@@ -1031,8 +1074,9 @@ static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "delete_volume",
-        description: "Delete a volume and its data.",
-        effect: Effect::Destructive,
+        description: "Delete a volume. Its data is kept in the project's trash (list_trash) \
+                      until purged (purge_trashed), and restore_trashed brings it back.",
+        effect: Effect::Write,
         properties: resource_name,
         required: &["name"],
         project: true,
@@ -1052,10 +1096,35 @@ static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "delete_bucket",
-        description: "Delete a bucket and its objects.",
-        effect: Effect::Destructive,
+        description: "Delete a bucket. Its objects are kept in the project's trash \
+                      (list_trash) until purged (purge_trashed), and restore_trashed brings it \
+                      back.",
+        effect: Effect::Write,
         properties: resource_name,
         required: &["name"],
+        project: true,
+    },
+    Tool {
+        name: "restore_trashed",
+        description: "Bring a deleted volume or bucket back with its data, by trash ID \
+                      (list_trash).",
+        effect: Effect::Write,
+        properties: || {
+            json!({
+                "id": { "type": "string", "description": "Trash ID from list_trash." },
+                "name": { "type": "string", "description": "Restore under this name instead of its own." },
+            })
+        },
+        required: &["id"],
+        project: true,
+    },
+    Tool {
+        name: "purge_trashed",
+        description: "Delete a deleted volume's or bucket's data for good, by trash ID \
+                      (list_trash). This cannot be undone.",
+        effect: Effect::Destructive,
+        properties: || json!({ "id": { "type": "string", "description": "Trash ID from list_trash." } }),
+        required: &["id"],
         project: true,
     },
     Tool {
@@ -1096,6 +1165,33 @@ static TOOLS: &[Tool] = &[
             })
         },
         required: &["manifest"],
+        project: false,
+    },
+    Tool {
+        name: "registry_status",
+        description: "Show the built-in OCI registry: its endpoints, repositories, and tags. \
+                      Workloads run images from it as registry.ownlab.internal/REPO:TAG.",
+        effect: Effect::Read,
+        properties: none,
+        required: &[],
+        project: false,
+    },
+    Tool {
+        name: "delete_image",
+        description: "Delete an image from the built-in registry: `REPO:TAG` deletes the tag, \
+                      `REPO@sha256:...` the image and its tags.",
+        effect: Effect::Destructive,
+        properties: || json!({ "reference": { "type": "string", "description": "e.g. \"team/app:v1\"." } }),
+        required: &["reference"],
+        project: false,
+    },
+    Tool {
+        name: "registry_gc",
+        description: "Delete registry layers no image refers to any more (ones pushed in the \
+                      last hour are kept).",
+        effect: Effect::Destructive,
+        properties: none,
+        required: &[],
         project: false,
     },
     Tool {

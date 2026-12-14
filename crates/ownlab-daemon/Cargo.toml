@@ -16,6 +16,7 @@ ownlab-storage.workspace = true
 ownlab-net.workspace = true
 ownlab-imds.workspace = true
 ownlab-s3.workspace = true
+ownlab-registry.workspace = true
 ownlab-sched.workspace = true
 anyhow.workspace = true
 tokio.workspace = true

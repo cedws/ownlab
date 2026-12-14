@@ -124,6 +124,11 @@ impl Client {
         self.unit(Method::DELETE, path, None).await
     }
 
+    /// DELETE, decoding the response body.
+    pub async fn delete_json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+        Self::json(self.send(Method::DELETE, path, None).await?).await
+    }
+
     /// POST without a body, ignoring the response body.
     pub async fn post_no_content(&self, path: &str) -> Result<()> {
         self.unit(Method::POST, path, None).await

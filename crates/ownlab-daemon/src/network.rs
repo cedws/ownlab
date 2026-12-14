@@ -114,7 +114,7 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
                     .or_insert_with(|| Target::Instances(Vec::new()))
                 {
                     Target::Instances(v) => v.push(target),
-                    Target::S3 => {}
+                    Target::S3 | Target::Registry => {}
                 }
             }
         }
@@ -123,6 +123,12 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
 
     if d.cfg.s3_port() != 0 {
         publish.insert((d.cfg.default_bind(), d.cfg.s3_port()), Target::S3);
+    }
+    if d.registry.is_some() && d.cfg.registry_port() != 0 {
+        publish.insert(
+            (d.cfg.registry_bind(), d.cfg.registry_port()),
+            Target::Registry,
+        );
     }
     policy.endpoints.sort_by(|a, b| a.tap.cmp(&b.tap));
     policy.allow.sort();

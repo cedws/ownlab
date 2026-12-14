@@ -5,7 +5,8 @@
 //!   root filesystem).
 //! - **Volumes**: sparse ext4 images under `<data_dir>/volumes/<project>/`,
 //!   independent of workloads. A volume is attached to at most one running
-//!   instance at a time (enforced by the daemon).
+//!   instance at a time (enforced by the daemon). A deleted volume's image
+//!   moves to `<project>/.trash/<id>.ext4` until it is purged or restored.
 //! - **Config disks**: a tiny raw disk carrying the guest config.
 
 use std::path::{Path, PathBuf};
@@ -89,17 +90,104 @@ impl VolumeStore {
         Ok(path)
     }
 
-    pub async fn delete(&self, project: &str, name: &str) -> Result<()> {
-        match tokio::fs::remove_file(self.path(project, name)).await {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e.into()),
+    /// Where a deleted volume's image is kept. (Volume names can't start
+    /// with `.`, so the directory never clashes with a volume.)
+    pub fn trash_path(&self, project: &str, id: &str) -> PathBuf {
+        self.dir
+            .join(project)
+            .join(".trash")
+            .join(format!("{id}.ext4"))
+    }
+
+    /// Move a volume's image to the trash. A volume that was never attached
+    /// has no image yet; that is not an error.
+    pub async fn trash(&self, project: &str, name: &str, id: &str) -> Result<()> {
+        let to = self.trash_path(project, id);
+        if let Some(parent) = to.parent() {
+            tokio::fs::create_dir_all(parent).await?;
         }
+        rename_if_present(&self.path(project, name), &to).await
+    }
+
+    /// Move a trashed image back, as volume `name`. Refuses to overwrite an
+    /// image that is already there.
+    pub async fn restore(&self, project: &str, id: &str, name: &str) -> Result<()> {
+        let to = self.path(project, name);
+        if to.exists() {
+            bail!("{} already exists", to.display());
+        }
+        rename_if_present(&self.trash_path(project, id), &to).await
+    }
+
+    /// Delete a trashed image for good.
+    pub async fn purge(&self, project: &str, id: &str) -> Result<()> {
+        remove_if_present(&self.trash_path(project, id)).await
     }
 
     /// Bytes actually allocated on the host.
     pub fn usage(&self, project: &str, name: &str) -> u64 {
-        use std::os::unix::fs::MetadataExt;
-        std::fs::metadata(self.path(project, name)).map_or(0, |m| m.blocks() * 512)
+        allocated(&self.path(project, name))
+    }
+
+    /// Bytes a trashed image takes on the host.
+    pub fn trash_usage(&self, project: &str, id: &str) -> u64 {
+        allocated(&self.trash_path(project, id))
+    }
+}
+
+fn allocated(path: &Path) -> u64 {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata(path).map_or(0, |m| m.blocks() * 512)
+}
+
+async fn rename_if_present(from: &Path, to: &Path) -> Result<()> {
+    match tokio::fs::rename(from, to).await {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !from.exists() => Ok(()),
+        Err(e) => Err(e).with_context(|| format!("moving {} to {}", from.display(), to.display())),
+    }
+}
+
+async fn remove_if_present(path: &Path) -> Result<()> {
+    match tokio::fs::remove_file(path).await {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e).with_context(|| format!("deleting {}", path.display())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn trash_restore_purge() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = VolumeStore::new(tmp.path(), "/bin/false");
+        let live = store.path("p", "data");
+        std::fs::create_dir_all(live.parent().unwrap()).unwrap();
+        std::fs::write(&live, b"precious").unwrap();
+
+        store.trash("p", "data", "t1").await.unwrap();
+        assert!(!live.exists());
+        assert_eq!(
+            std::fs::read(store.trash_path("p", "t1")).unwrap(),
+            b"precious"
+        );
+
+        // A new volume of the same name doesn't block restoring under another.
+        std::fs::write(&live, b"new").unwrap();
+        assert!(store.restore("p", "t1", "data").await.is_err());
+        store.restore("p", "t1", "old").await.unwrap();
+        assert_eq!(std::fs::read(store.path("p", "old")).unwrap(), b"precious");
+
+        store.trash("p", "old", "t2").await.unwrap();
+        store.purge("p", "t2").await.unwrap();
+        assert!(!store.trash_path("p", "t2").exists());
+
+        // Never-attached volumes have no image: trashing and purging them
+        // works all the same.
+        store.trash("p", "never", "t3").await.unwrap();
+        store.purge("p", "t3").await.unwrap();
     }
 }

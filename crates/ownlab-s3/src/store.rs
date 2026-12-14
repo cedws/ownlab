@@ -5,6 +5,7 @@
 //! <root>/<project>/<bucket>/objects/<sha256(key)>.json   (ObjectMeta)
 //! <root>/<project>/<bucket>/uploads/<upload-id>/{meta.json, part-N}
 //! <root>/.staging/<uuid>                                (bodies being received)
+//! <root>/.trash/<project>/<id>/...                      (deleted buckets)
 //! ```
 //!
 //! Every file operation goes through a [`cap_std::fs::Dir`] handle on the
@@ -41,6 +42,9 @@ use time::OffsetDateTime;
 
 /// Directory under the root for bodies being received.
 const STAGING: &str = ".staging";
+/// Directory under the root for deleted buckets, kept until purged.
+/// (Project names can't start with `.`, so neither clashes with one.)
+const TRASH: &str = ".trash";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ObjectMeta {
@@ -122,6 +126,10 @@ fn key_hash(key: &str) -> String {
 
 fn bucket_path(project: &str, bucket: &str) -> PathBuf {
     Path::new(project).join(bucket)
+}
+
+fn trash_path(project: &str, id: &str) -> PathBuf {
+    Path::new(TRASH).join(project).join(id)
 }
 
 fn objects_path(project: &str, bucket: &str) -> PathBuf {
@@ -211,10 +219,63 @@ impl Store {
         .await
     }
 
-    pub async fn delete_bucket(&self, project: &str, bucket: &str) -> Result<()> {
-        let path = bucket_path(project, bucket);
+    /// Move a bucket and its objects to the trash, as `id`.
+    pub async fn trash_bucket(&self, project: &str, bucket: &str, id: &str) -> Result<()> {
+        let (from, to) = (bucket_path(project, bucket), trash_path(project, id));
+        self.run(move |root| {
+            if let Some(parent) = to.parent() {
+                root.create_dir_all(parent)?;
+            }
+            match root.rename(&from, root, &to) {
+                Err(e) if is_not_found(&e) && !root.exists(&from) => Ok(()),
+                r => Ok(r?),
+            }
+        })
+        .await
+    }
+
+    /// Move a trashed bucket back, as `bucket`. Refuses to overwrite a
+    /// bucket that is already there.
+    pub async fn restore_bucket(&self, project: &str, id: &str, bucket: &str) -> Result<()> {
+        let (from, to) = (trash_path(project, id), bucket_path(project, bucket));
+        self.run(move |root| {
+            anyhow::ensure!(!root.exists(&to), "bucket data already exists");
+            root.create_dir_all(Path::new(&to).parent().unwrap_or(Path::new("")))?;
+            match root.rename(&from, root, &to) {
+                // Nothing was kept (e.g. it was created and deleted while
+                // the daemon was down): restore it empty.
+                Err(e) if is_not_found(&e) && !root.exists(&from) => {
+                    root.create_dir_all(to.join("objects"))?;
+                    root.create_dir_all(to.join("uploads"))?;
+                    Ok(())
+                }
+                r => Ok(r?),
+            }
+        })
+        .await
+    }
+
+    /// Delete a trashed bucket's objects for good.
+    pub async fn purge_bucket(&self, project: &str, id: &str) -> Result<()> {
+        let path = trash_path(project, id);
         self.run(move |root| Ok(ignore_missing(root.remove_dir_all(path))?))
             .await
+    }
+
+    /// Whether a bucket's data is where a live bucket's data is.
+    pub async fn bucket_exists(&self, project: &str, bucket: &str) -> bool {
+        let path = bucket_path(project, bucket);
+        self.run(move |root| Ok(root.exists(path)))
+            .await
+            .unwrap_or(false)
+    }
+
+    /// Whether a trashed bucket's data is in the trash.
+    pub async fn trashed_exists(&self, project: &str, id: &str) -> bool {
+        let path = trash_path(project, id);
+        self.run(move |root| Ok(root.exists(path)))
+            .await
+            .unwrap_or(false)
     }
 
     /// A new staging file for a body, opened for writing.
@@ -365,7 +426,10 @@ impl Store {
 
     /// All objects, sorted by key.
     pub async fn all(&self, project: &str, bucket: &str) -> Result<Vec<ObjectMeta>> {
-        let objects = objects_path(project, bucket);
+        self.all_in(objects_path(project, bucket)).await
+    }
+
+    async fn all_in(&self, objects: PathBuf) -> Result<Vec<ObjectMeta>> {
         self.run(move |root| {
             let mut out = Vec::new();
             let dir = match root.open_dir(objects) {
@@ -449,6 +513,14 @@ impl Store {
     /// (object count, total bytes).
     pub async fn usage(&self, project: &str, bucket: &str) -> (u64, u64) {
         self.all(project, bucket)
+            .await
+            .map(|v| (v.len() as u64, v.iter().map(|m| m.size).sum()))
+            .unwrap_or_default()
+    }
+
+    /// (object count, total bytes) of a trashed bucket.
+    pub async fn trash_usage(&self, project: &str, id: &str) -> (u64, u64) {
+        self.all_in(trash_path(project, id).join("objects"))
             .await
             .map(|v| (v.len() as u64, v.iter().map(|m| m.size).sum()))
             .unwrap_or_default()
@@ -789,7 +861,9 @@ mod tests {
         // not resolved: nothing is created or deleted outside the root.
         for (p, b) in [("..", "x"), ("p", "../../escape"), ("/tmp", "x")] {
             assert!(store.create_bucket(p, b).await.is_err(), "{p}/{b}");
-            store.delete_bucket(p, b).await.ok();
+            store.trash_bucket(p, b, "t").await.ok();
+            store.restore_bucket("p", "t", b).await.ok();
+            store.purge_bucket(p, "t").await.ok();
             let body = staged(&store, "x").await;
             let meta = ObjectMeta {
                 key: "k".into(),
@@ -810,11 +884,39 @@ mod tests {
         std::fs::create_dir_all(root.join("p")).unwrap();
         std::os::unix::fs::symlink(outer.path(), root.join("p/link")).unwrap();
         assert!(store.create_bucket("p", "link").await.is_err());
-        store.delete_bucket("p", "link").await.ok();
+        store.trash_bucket("p", "link", "t").await.ok();
+        store.purge_bucket("p", "t").await.ok();
         assert!(secret.exists());
 
         // Failed commits leave no staging files behind.
         assert_eq!(std::fs::read_dir(root.join(STAGING)).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn trashed_buckets_keep_their_objects_until_purged() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = new_store(&dir);
+        store.create_bucket("p", "b").await.unwrap();
+        put(&store, "kept").await;
+
+        store.trash_bucket("p", "b", "t1").await.unwrap();
+        assert!(!store.bucket_exists("p", "b").await);
+        assert!(store.trashed_exists("p", "t1").await);
+        assert_eq!(store.trash_usage("p", "t1").await, (1, 4));
+        // Reopening (a daemon restart) keeps the trash.
+        let store = new_store(&dir);
+
+        // A new bucket of the same name starts empty, and blocks restoring
+        // over it.
+        store.create_bucket("p", "b").await.unwrap();
+        assert_eq!(store.usage("p", "b").await, (0, 0));
+        assert!(store.restore_bucket("p", "t1", "b").await.is_err());
+        store.restore_bucket("p", "t1", "b2").await.unwrap();
+        assert_eq!(store.usage("p", "b2").await, (1, 4));
+
+        store.trash_bucket("p", "b2", "t2").await.unwrap();
+        store.purge_bucket("p", "t2").await.unwrap();
+        assert!(!store.trashed_exists("p", "t2").await);
     }
 
     #[test]

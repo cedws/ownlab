@@ -21,6 +21,7 @@ ownlab-storage = { path = "crates/ownlab-storage" }
 ownlab-net = { path = "crates/ownlab-net" }
 ownlab-imds = { path = "crates/ownlab-imds" }
 ownlab-s3 = { path = "crates/ownlab-s3" }
+ownlab-registry = { path = "crates/ownlab-registry" }
 ownlab-sched = { path = "crates/ownlab-sched" }
 ownlab-guest = { path = "crates/ownlab-guest" }
 

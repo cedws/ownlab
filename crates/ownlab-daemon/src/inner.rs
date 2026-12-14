@@ -121,6 +121,13 @@ async fn main(cfg: Config) -> Result<()> {
         shutting_down: std::sync::atomic::AtomicBool::new(false),
         events: crate::events::Events::default(),
         tailscale: crate::tailscale::Tailscale::new(&cfg),
+        registry: if cfg.settings.registry.enabled {
+            Some(Arc::new(ownlab_registry::Registry::open(
+                &cfg.registry_dir(),
+            )?))
+        } else {
+            None
+        },
         store,
         cfg,
     });
@@ -166,6 +173,12 @@ async fn main(cfg: Config) -> Result<()> {
         }
     });
 
+    // OCI registry: on the namespace's loopback, reached through published
+    // ports and `tailscale serve`, never by instances.
+    if d.registry.is_some() {
+        crate::registry::serve(&d).await?;
+    }
+
     // DNS for instances (they use their gateway address).
     let dns = UdpSocket::bind(("0.0.0.0", 53))
         .await
@@ -183,6 +196,7 @@ async fn main(cfg: Config) -> Result<()> {
     tokio::spawn(publisher(d.clone()));
 
     gc_vm_dirs(&d);
+    crate::trash::recover(&d).await;
     crate::network::refresh(&d).await;
     tokio::spawn(crate::tailscale::run(d.clone()));
     tokio::spawn(crate::reconcile::run(d.clone()));
@@ -358,6 +372,7 @@ async fn ingress(d: Arc<Daemon>) {
             let target = d.publish.borrow().get(&(bind, port)).cloned();
             let addr = match target {
                 Some(Target::S3) => SocketAddr::new(IpAddr::V4(ownlab_net::S3_IP), 80),
+                Some(Target::Registry) => crate::registry::LISTEN,
                 Some(Target::Instances(v)) if !v.is_empty() => {
                     let mut rt = d.rt();
                     let n = rt.rr.entry((bind, port)).or_insert(0);

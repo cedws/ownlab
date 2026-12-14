@@ -102,9 +102,58 @@ pub fn changes(project: &Name, old: &Project, new: &Project) -> Vec<Event> {
     }
     let mut out = Vec::new();
     diff(&mut out, project, "network", &old.networks, &new.networks);
-    diff(&mut out, project, "volume", &old.volumes, &new.volumes);
-    diff(&mut out, project, "bucket", &old.buckets, &new.buckets);
     diff(&mut out, project, "secret", &old.secrets, &new.secrets);
+    // A deleted volume or bucket goes to the trash: say so rather than
+    // "deleted", and say when it is restored or purged.
+    let trashed: Vec<_> = new
+        .trash
+        .iter()
+        .filter(|(id, _)| !old.trash.contains_key(*id))
+        .collect();
+    let mut storage = Vec::new();
+    diff(&mut storage, project, "volume", &old.volumes, &new.volumes);
+    diff(&mut storage, project, "bucket", &old.buckets, &new.buckets);
+    storage.retain(|e| {
+        e.action != "deleted"
+            || !trashed
+                .iter()
+                .any(|(_, t)| t.resource.kind() == e.kind && t.resource.name().as_str() == e.name)
+    });
+    for (id, t) in &trashed {
+        storage.push(event(
+            project,
+            t.resource.kind(),
+            t.resource.name().as_str(),
+            None,
+            "trashed",
+            Some(format!("kept in the trash as {id}")),
+        ));
+    }
+    // An entry leaves the trash by being restored (which creates the
+    // resource again, possibly under another name) or purged.
+    for (id, t) in old
+        .trash
+        .iter()
+        .filter(|(id, _)| !new.trash.contains_key(*id))
+    {
+        if let Some(e) = storage
+            .iter_mut()
+            .find(|e| e.kind == t.resource.kind() && e.action == "created")
+        {
+            e.action = "restored".into();
+            e.detail = Some(format!("from trash entry {id}"));
+        } else {
+            storage.push(event(
+                project,
+                t.resource.kind(),
+                t.resource.name().as_str(),
+                None,
+                "purged",
+                Some(format!("trash entry {id}; its data is deleted")),
+            ));
+        }
+    }
+    out.extend(storage);
 
     for (name, w) in &new.workloads {
         let action = match old.workloads.get(name) {
@@ -144,4 +193,78 @@ pub fn changes(project: &Name, old: &Project, new: &Project) -> Vec<Event> {
         ));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use ownlab_api::api::Origin;
+    use ownlab_api::resource::VolumeSpec;
+
+    use super::*;
+    use crate::store::VolumeRecord;
+    use crate::trash::{Kind, take};
+
+    fn actions(old: &Project, new: &Project) -> Vec<(String, String, String)> {
+        changes(&"p".parse().unwrap(), old, new)
+            .into_iter()
+            .map(|e| (e.kind, e.name, e.action))
+            .collect()
+    }
+
+    fn triple(kind: &str, name: &str, action: &str) -> (String, String, String) {
+        (kind.into(), name.into(), action.into())
+    }
+
+    #[test]
+    fn trash_events() {
+        let mut live = Project::default();
+        live.volumes.insert(
+            "data".parse().unwrap(),
+            VolumeRecord {
+                spec: VolumeSpec {
+                    name: "data".parse().unwrap(),
+                    size: bytesize::ByteSize::gib(1),
+                },
+                origin: Origin::Cli,
+            },
+        );
+        let mut trashed = live.clone();
+        let id = take(
+            &mut trashed,
+            Kind::Volume,
+            &"data".parse().unwrap(),
+            Origin::Cli,
+        )
+        .unwrap();
+        assert_eq!(
+            actions(&live, &trashed),
+            vec![triple("volume", "data", "trashed")]
+        );
+
+        // Restored under another name.
+        let mut restored = trashed.clone();
+        let mut rec = restored.trash.remove(&id).unwrap();
+        let ownlab_api::api::TrashedResource::Volume(spec) = &mut rec.resource else {
+            unreachable!()
+        };
+        spec.name = "data2".parse().unwrap();
+        restored.volumes.insert(
+            "data2".parse().unwrap(),
+            VolumeRecord {
+                spec: spec.clone(),
+                origin: Origin::Cli,
+            },
+        );
+        assert_eq!(
+            actions(&trashed, &restored),
+            vec![triple("volume", "data2", "restored")]
+        );
+
+        let mut purged = trashed.clone();
+        purged.trash.clear();
+        assert_eq!(
+            actions(&trashed, &purged),
+            vec![triple("volume", "data", "purged")]
+        );
+    }
 }

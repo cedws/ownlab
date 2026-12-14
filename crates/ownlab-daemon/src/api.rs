@@ -15,8 +15,8 @@ use hyper_util::rt::TokioIo;
 use ownlab_api::Manifest;
 use ownlab_api::api::{
     ApplyRequest, BucketView, DaemonInfo, ErrorBody, ExecParams, JobRun, LogParams, NetworkView,
-    Origin, RunTrigger, S3Credentials, SecretValue, SecretView, VolumeView, WorkloadPatch,
-    WorkloadView,
+    Origin, RestoreRequest, RunTrigger, S3Credentials, SecretValue, SecretView, TrashedView,
+    VolumeView, WorkloadPatch, WorkloadView,
 };
 use ownlab_api::guest::AgentRequest;
 use ownlab_api::name::Name;
@@ -33,13 +33,13 @@ type D = State<Arc<Daemon>>;
 pub struct ApiError(StatusCode, String);
 
 impl ApiError {
-    fn not_found(what: impl std::fmt::Display) -> Self {
+    pub(crate) fn not_found(what: impl std::fmt::Display) -> Self {
         Self(StatusCode::NOT_FOUND, format!("{what} not found"))
     }
-    fn conflict(msg: impl Into<String>) -> Self {
+    pub(crate) fn conflict(msg: impl Into<String>) -> Self {
         Self(StatusCode::CONFLICT, msg.into())
     }
-    fn bad(msg: impl Into<String>) -> Self {
+    pub(crate) fn bad(msg: impl Into<String>) -> Self {
         Self(StatusCode::BAD_REQUEST, msg.into())
     }
 }
@@ -61,7 +61,7 @@ impl IntoResponse for ApiError {
     }
 }
 
-type R<T> = Result<T, ApiError>;
+pub(crate) type R<T> = Result<T, ApiError>;
 
 fn name(s: &str) -> R<Name> {
     s.parse()
@@ -124,6 +124,13 @@ pub fn router(d: Arc<Daemon>) -> Router {
             &format!("{p}/buckets/{{name}}"),
             axum::routing::delete(delete_bucket),
         )
+        .route(&format!("{p}/trash"), get(list_trash))
+        .route(
+            &format!("{p}/trash/{{id}}"),
+            axum::routing::delete(purge_trashed),
+        )
+        .route(&format!("{p}/trash/{{id}}/restore"), post(restore_trashed))
+        .merge(crate::registry::routes())
         .route(&format!("{p}/secrets"), get(list_secrets))
         .route(
             &format!("{p}/secrets/{{name}}"),
@@ -344,7 +351,7 @@ async fn create_workload(
 
 /// Marks an error as 409 Conflict.
 #[derive(Debug)]
-struct ConflictError(String);
+pub(crate) struct ConflictError(pub(crate) String);
 impl std::fmt::Display for ConflictError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
@@ -354,7 +361,7 @@ impl std::error::Error for ConflictError {}
 
 /// Marks an error as 404.
 #[derive(Debug)]
-struct NotFoundError(String);
+pub(crate) struct NotFoundError(pub(crate) String);
 impl std::fmt::Display for NotFoundError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} not found", self.0)
@@ -1123,11 +1130,16 @@ async fn create_volume(
     Ok(StatusCode::CREATED)
 }
 
-async fn delete_volume(State(d): D, Path((project, n)): Path<(String, String)>) -> R<StatusCode> {
+/// Soft delete: the volume goes to the trash with its data (see
+/// [`crate::trash`]).
+async fn delete_volume(
+    State(d): D,
+    Path((project, n)): Path<(String, String)>,
+) -> R<Json<TrashedView>> {
     let (project, n) = (name(&project)?, name(&n)?);
-    d.mutate(&project, |p| {
-        // Checked inside the store transaction, so the check and the
-        // removal see the same state.
+    let view = crate::trash::delete(&d, &project, crate::trash::Kind::Volume, &n, |p| {
+        // Checked under the write lock, so the check and the removal see
+        // the same state.
         let in_use = d
             .rt()
             .instances
@@ -1138,16 +1150,11 @@ async fn delete_volume(State(d): D, Path((project, n)): Path<(String, String)>) 
                 "volume `{n}` is attached to a running instance"
             )));
         }
-        refuse_if_used(p, "volume", &n, |w| w.mounts.iter().any(|m| m.volume == n))?;
-        p.volumes
-            .remove(&n)
-            .ok_or_else(|| NotFoundError(format!("volume `{n}`")))?;
-        Ok(())
+        refuse_if_used(p, "volume", &n, |w| w.mounts.iter().any(|m| m.volume == n))
     })
     .await
     .map_err(conflict_or)?;
-    d.volumes.delete(project.as_str(), n.as_str()).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(view))
 }
 
 async fn list_buckets(State(d): D, Path(project): Path<String>) -> R<Json<Vec<BucketView>>> {
@@ -1213,20 +1220,52 @@ async fn create_bucket(
     Ok(StatusCode::CREATED)
 }
 
-async fn delete_bucket(State(d): D, Path((project, n)): Path<(String, String)>) -> R<StatusCode> {
+/// Soft delete: the bucket goes to the trash with its objects (see
+/// [`crate::trash`]).
+async fn delete_bucket(
+    State(d): D,
+    Path((project, n)): Path<(String, String)>,
+) -> R<Json<TrashedView>> {
     let (project, n) = (name(&project)?, name(&n)?);
-    d.mutate(&project, |p| {
-        refuse_if_used(p, "bucket", &n, |w| w.buckets.iter().any(|g| g.bucket == n))?;
-        p.buckets
-            .remove(&n)
-            .ok_or_else(|| NotFoundError(format!("bucket `{n}`")))?;
-        Ok(())
+    let view = crate::trash::delete(&d, &project, crate::trash::Kind::Bucket, &n, |p| {
+        refuse_if_used(p, "bucket", &n, |w| w.buckets.iter().any(|g| g.bucket == n))
     })
     .await
     .map_err(conflict_or)?;
-    d.objects
-        .delete_bucket(project.as_str(), n.as_str())
-        .await?;
+    Ok(Json(view))
+}
+
+async fn list_trash(State(d): D, Path(project): Path<String>) -> R<Json<Vec<TrashedView>>> {
+    let project = name(&project)?;
+    let p = d.store.load_project(&project)?;
+    let mut out = Vec::new();
+    for (id, rec) in &p.trash {
+        out.push(crate::trash::view(&d, &project, id, rec).await);
+    }
+    // Newest first.
+    out.sort_by_key(|t| std::cmp::Reverse(t.deleted_at));
+    Ok(Json(out))
+}
+
+async fn restore_trashed(
+    State(d): D,
+    Path((project, id)): Path<(String, String)>,
+    Json(req): Json<RestoreRequest>,
+) -> R<StatusCode> {
+    let project = name(&project)?;
+    crate::trash::restore(&d, &project, &id, req.name)
+        .await
+        .map_err(conflict_or)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Hard delete of a trash entry: the only way a volume's or bucket's data
+/// is deleted.
+async fn purge_trashed(State(d): D, Path((project, id)): Path<(String, String)>) -> R<StatusCode> {
+    let project = name(&project)?;
+    crate::trash::purge(&d, &project, &id)
+        .await
+        .map_err(conflict_or)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -8,7 +8,7 @@
 //! oci/<digest>/image.json             (ContainerImage)
 //! ```
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use oci_client::client::{ClientConfig, ClientProtocol};
@@ -21,7 +21,7 @@ use tokio::process::Command;
 const REF_FRESHNESS: std::time::Duration = std::time::Duration::from_secs(300);
 
 use crate::layers::{self, Compression, FileLayers};
-use crate::{ContainerImage, ImageConfig, ImageStore, safe_name};
+use crate::{ContainerImage, ImageConfig, ImageStore, LocalImage, safe_name};
 
 /// The parts of the OCI image config we read.
 #[derive(Debug, Default, Deserialize)]
@@ -129,11 +129,7 @@ impl ImageStore {
         }
         tracing::info!(%reference, %digest, layers = manifest.layers.len(), "pulling image");
 
-        let image_dir = self.oci_dir().join(digest.replace(':', "-"));
-        let work = image_dir.with_extension("partial");
-        let _ = tokio::fs::remove_dir_all(&work).await;
-        tokio::fs::create_dir_all(&work).await?;
-
+        let work = self.work_dir(&digest).await?;
         let mut files = Vec::new();
         for (i, layer) in manifest.layers.iter().enumerate() {
             let compression = Compression::from_media_type(&layer.media_type)?;
@@ -145,6 +141,57 @@ impl ImageStore {
                 .with_context(|| format!("downloading layer {}", layer.digest))?;
             files.push((path, compression));
         }
+        self.build(reference, &digest, &work, files, &config_json)
+            .await
+    }
+
+    /// Build a bootable image from an image whose layers are already on
+    /// this host (ownlab's own registry). Nothing is downloaded or copied:
+    /// the layers are read where they are.
+    pub async fn build_local(&self, reference: &str, image: LocalImage) -> Result<ContainerImage> {
+        let lock = self.lock_for(&image.digest).await;
+        let _guard = lock.lock().await;
+        if let Ok(built) = self.load(&image.digest).await
+            && built.format >= crate::IMAGE_FORMAT
+        {
+            return Ok(ContainerImage {
+                reference: reference.to_owned(),
+                ..built
+            });
+        }
+        tracing::info!(%reference, digest = %image.digest, layers = image.layers.len(), "building image from the local registry");
+        let files = image
+            .layers
+            .into_iter()
+            .map(|(path, media_type)| Ok((path, Compression::from_media_type(&media_type)?)))
+            .collect::<Result<Vec<_>>>()?;
+        let work = self.work_dir(&image.digest).await?;
+        self.build(reference, &image.digest, &work, files, &image.config_json)
+            .await
+    }
+
+    /// An empty directory to build the image with manifest `digest` in.
+    async fn work_dir(&self, digest: &str) -> Result<PathBuf> {
+        let work = self
+            .oci_dir()
+            .join(digest.replace(':', "-"))
+            .with_extension("partial");
+        let _ = tokio::fs::remove_dir_all(&work).await;
+        tokio::fs::create_dir_all(&work).await?;
+        Ok(work)
+    }
+
+    /// Merge `files` (layer tars, bottom first) into an EROFS image in
+    /// `work`, then move `work` into place as the image `digest`.
+    async fn build(
+        &self,
+        reference: &str,
+        digest: &str,
+        work: &Path,
+        files: Vec<(PathBuf, Compression)>,
+        config_json: &str,
+    ) -> Result<ContainerImage> {
+        let image_dir = self.oci_dir().join(digest.replace(':', "-"));
 
         // Merge layers into one tar (CPU-bound; off the async runtime).
         let merged = work.join("rootfs.tar");
@@ -176,17 +223,17 @@ impl ImageStore {
         }
 
         // Keep only the EROFS image.
-        for entry in std::fs::read_dir(&work)?.flatten() {
+        for entry in std::fs::read_dir(work)?.flatten() {
             if entry.file_name() != "rootfs.erofs" {
                 let _ = std::fs::remove_file(entry.path());
             }
         }
 
-        let config: OciConfigFile = serde_json::from_str(&config_json).unwrap_or_default();
+        let config: OciConfigFile = serde_json::from_str(config_json).unwrap_or_default();
         let rc = config.config.unwrap_or_default();
         let mut image = ContainerImage {
             reference: reference.to_owned(),
-            digest: digest.clone(),
+            digest: digest.to_owned(),
             rootfs: image_dir.join("rootfs.erofs"),
             config: ImageConfig {
                 entrypoint: rc.entrypoint.unwrap_or_default(),
@@ -199,7 +246,7 @@ impl ImageStore {
         };
         tokio::fs::write(work.join("image.json"), serde_json::to_vec_pretty(&image)?).await?;
         let _ = tokio::fs::remove_dir_all(&image_dir).await;
-        tokio::fs::rename(&work, &image_dir).await?;
+        tokio::fs::rename(work, &image_dir).await?;
         image.rootfs = image_dir.join("rootfs.erofs");
         Ok(image)
     }

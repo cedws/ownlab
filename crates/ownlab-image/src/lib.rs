@@ -1,7 +1,8 @@
 //! Image management.
 //!
 //! - **Container images** ([`ImageStore::pull_container`]): pulled from OCI
-//!   registries, layers merged into one tar stream (whiteouts applied), and
+//!   registries (or, with [`ImageStore::build_local`], read from ownlab's
+//!   own registry without a download), layers merged into one tar stream (whiteouts applied), and
 //!   turned into a read-only EROFS image with `mkfs.erofs --tar`. Ownership
 //!   and modes come from the tar headers, so no host UID mapping is needed.
 //!   Images are content-addressed by manifest digest and shared.
@@ -57,6 +58,18 @@ pub struct ContainerImage {
     /// How the rootfs was built ([`IMAGE_FORMAT`] when current).
     #[serde(default)]
     pub format: u32,
+}
+
+/// A container image whose blobs are files on this host (in ownlab's own
+/// registry), for [`ImageStore::build_local`].
+#[derive(Debug, Clone)]
+pub struct LocalImage {
+    /// Digest of the (platform-specific) image manifest.
+    pub digest: String,
+    /// The image config blob.
+    pub config_json: String,
+    /// Layer blobs, bottom first, with their media types.
+    pub layers: Vec<(PathBuf, String)>,
 }
 
 /// Bumped when cached root filesystems should be rebuilt on the next pull:

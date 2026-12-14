@@ -43,6 +43,12 @@ from a single binary.
 - **Observability**: Live CPU, memory, network, and disk metrics (`ownlab top`),
   lifecycle event streaming (`ownlab events`), logs, `exec`, and VM serial
   consoles.
+- **Built-in OCI registry** (optional): Push images from CI over the host or
+  your tailnet (HTTPS with the node's certificate), with scoped tokens, and
+  run workloads from it without a network round trip.
+- **Soft deletion of storage**: Deleting a volume or bucket, by hand or with
+  `apply --prune`, keeps its data in the project's trash until it is purged
+  with a separate command.
 - **Tailscale subnet routing**: Optional isolated `tailscaled` inside ownlab's
   namespace so workloads can expose selected ports and split DNS to a tailnet
   without touching the host network or the host's own Tailscale node.
@@ -127,6 +133,18 @@ enabled = false
 hostname = "ownlab"
 # auth_key_file = "/path/to/authkey"
 # login_server = "https://headscale.example.com"
+
+[registry]
+# Built-in OCI registry (see "OCI registry" below)
+enabled = false
+# Host port it is published on (0: tailnet only)
+# port = 5000
+# bind = "127.0.0.1"
+# Also serve it on the tailnet over HTTPS (default: true when [tailscale] is)
+# tailnet = true
+# tailnet_port = 443
+# Allow pulls without a token
+# anonymous_pull = false
 
 [metrics]
 # Push OpenTelemetry metrics over OTLP/HTTP (protobuf) to this collector;
@@ -296,7 +314,29 @@ ownlab -p shop export
 ```
 
 Pass `--prune` to `ownlab apply` to remove resources in the project that are not
-listed in the manifest, and `--yes` to skip confirmation.
+listed in the manifest, and `--yes` to skip confirmation. Pruned volumes and
+buckets keep their data in the trash (see below).
+
+### Deleting volumes and buckets
+
+Deleting a volume or bucket never deletes its data. `ownlab volume rm`,
+`ownlab bucket rm`, and `ownlab apply --prune` move it to the project's trash:
+the name is free again at once, the data stays on disk, and it can be brought
+back. Deleting the data is always a request of its own:
+
+```sh
+ownlab volume rm pgdata                       # deleted; data kept in the trash
+ownlab volume ls --deleted                    # ID, name, size, data, when, by whom
+ownlab volume restore pgdata                  # back, with its data
+ownlab volume restore pgdata --as pgdata-old  # back, beside a new `pgdata`
+ownlab volume purge pgdata                    # delete the data for good (asks first)
+ownlab bucket purge --all --yes               # every deleted bucket in the project
+```
+
+`restore` and `purge` take a name (the most recent deleted one of that name
+for `restore`, every one for `purge`) or a trash ID. A volume must not be
+attached to a running instance or mounted by a workload to be deleted, as
+before.
 
 Most workload changes replace its instances. Changes to network policy and
 bucket grants apply in place, and on x86_64 so do changes to `cpus` and
@@ -487,6 +527,48 @@ aws s3 ls s3://shop.uploads
 Admin credentials address buckets as `<project>.<bucket>`, or `<bucket>` in the
 `default` project.
 
+## OCI registry
+
+With `[registry] enabled = true`, the daemon runs an OCI registry
+(distribution API: push and pull, chunked and cross-repository uploads,
+multi-platform images). It is reachable:
+
+- on the host at `localhost:5000` (`port`, `bind`), which Docker and Podman
+  allow without TLS;
+- on the tailnet at `https://<node>.<tailnet>.ts.net` when `[tailscale]` is
+  enabled, through `tailscale serve` with the node's certificate (the tailnet
+  needs HTTPS certificates enabled under DNS in the admin console;
+  `ownlab registry status` says if it isn't);
+- never from instances.
+
+Clients log in with a token (any user name); only a hash is stored:
+
+```sh
+ownlab registry token create ci --push --repo 'team/*' --expires 90d
+#   prints the token once: store it as a CI secret
+echo "$TOKEN" | docker login ownlab.tail1234.ts.net -u ci --password-stdin
+docker push ownlab.tail1234.ts.net/team/api:1.4.0
+```
+
+Tokens pull only unless `--push`, cover every repository unless limited with
+`--repo` (a name, `prefix/*`, or `*`), and are listed and revoked with
+`ownlab registry token ls` / `rm`. `anonymous_pull = true` lets anyone who
+can reach it pull.
+
+Workloads run images from the registry when their image names it, as
+`registry.ownlab.internal/REPO:TAG` or by any of its endpoints. The image is
+built from the stored layers directly, and a moved tag takes effect on the
+next start:
+
+```sh
+ownlab run -d --name api registry.ownlab.internal/team/api:1.4.0
+```
+
+`ownlab registry ls` lists repositories and tags, `ownlab registry rm
+REPO:TAG` deletes a tag (`REPO@sha256:...` deletes an image and its tags),
+and `ownlab registry gc` deletes layers nothing refers to any more (keeping
+those pushed in the last hour, so a push in progress is safe).
+
 ## Observability and Jobs
 
 - `ownlab info` — show daemon version, data directory, OIDC issuer, and S3
@@ -538,9 +620,11 @@ Tools take an optional `project` (defaulting to `--project`) and cover the
 whole API: workloads (`create_workload`, `start_workload`, `stop_workload`,
 `delete_workload`, `update_workload` for egress, allow, bucket, and tailnet
 rules), `exec` (captured output and exit code), VM `console` input and
-output, `logs`, jobs (`list_runs`, `trigger_job`), networks, volumes, buckets,
-secrets, `stats`, `events`, `tailnet_status`, the declarative `export`,
-`diff`, and `apply`, and `s3_credentials`. `--read-only` offers only the tools
+output, `logs`, jobs (`list_runs`, `trigger_job`), networks, volumes, buckets
+(deleting moves them to the trash: `list_trash`, `restore_trashed`,
+`purge_trashed`), secrets, `stats`, `events`, `tailnet_status`, the
+registry (`registry_status`, `delete_image`, `registry_gc`), the declarative
+`export`, `diff`, and `apply`, and `s3_credentials`. `--read-only` offers only the tools
 that inspect: no `exec`, `console`, `apply`, creation, deletion, or
 credentials. Tools carry MCP read-only and destructive hints, so clients that
 ask before destructive actions can do so.

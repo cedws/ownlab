@@ -66,7 +66,7 @@ pub struct RegistrySettings {
     /// Host address it binds to. Defaults to `bind` (itself `127.0.0.1`).
     pub bind: Option<IpAddr>,
     /// Serve it on the tailnet too, over HTTPS with the node's certificate
-    /// (`tailscale serve`; the tailnet needs HTTPS enabled). Defaults to
+    /// (tailscaled's serve; the tailnet needs HTTPS enabled). Defaults to
     /// true when `[tailscale]` is enabled.
     pub tailnet: Option<bool>,
     /// The tailnet HTTPS port. Defaults to 443.
@@ -101,6 +101,10 @@ pub struct TailscaleSettings {
     pub auth_key_file: Option<PathBuf>,
     /// Coordination server (e.g. Headscale). Defaults to Tailscale's.
     pub login_server: Option<String>,
+    /// ACL tags the node advertises (`tag:<name>`), so the tailnet policy can
+    /// grant access to it and auto-approve its routes. The auth key, or the
+    /// user who logs in, must be allowed to apply them (`tagOwners`).
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -108,14 +112,15 @@ pub struct TailscaleSettings {
 pub struct ToolSettings {
     pub cloud_hypervisor: Option<PathBuf>,
     /// `ip` and `nft` are no longer used (ownlab talks to the kernel
-    /// directly); accepted so that existing config files keep working.
+    /// directly), nor is `tailscale` (ownlab uses tailscaled's `LocalAPI`);
+    /// accepted so that existing config files keep working.
     pub nft: Option<PathBuf>,
     pub ip: Option<PathBuf>,
+    pub tailscale: Option<PathBuf>,
     pub mkfs_erofs: Option<PathBuf>,
     pub mkfs_ext4: Option<PathBuf>,
     pub qemu_img: Option<PathBuf>,
     pub genisoimage: Option<PathBuf>,
-    pub tailscale: Option<PathBuf>,
     pub tailscaled: Option<PathBuf>,
 }
 
@@ -127,7 +132,6 @@ pub struct Tools {
     pub mkfs_ext4: PathBuf,
     pub qemu_img: PathBuf,
     pub genisoimage: PathBuf,
-    pub tailscale: PathBuf,
     pub tailscaled: PathBuf,
 }
 
@@ -213,7 +217,6 @@ impl Config {
                 t.genisoimage.as_ref(),
                 &["genisoimage", "mkisofs", "xorrisofs"],
             ),
-            tailscale: tool(t.tailscale.as_ref(), &["tailscale"]),
             tailscaled: tool(t.tailscaled.as_ref(), &["tailscaled"]),
         };
 
@@ -315,7 +318,6 @@ impl Config {
             ("mkfs.ext4", &t.mkfs_ext4),
         ];
         if self.settings.tailscale.enabled {
-            required.push(("tailscale", &t.tailscale));
             required.push(("tailscaled", &t.tailscaled));
         }
         let missing: Vec<String> = required

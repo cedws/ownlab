@@ -70,7 +70,7 @@ from a single binary.
   - `mkfs.ext4`
 - Optional tools:
   - `qemu-img` and `genisoimage` (or `mkisofs` / `xorrisofs`) for full VMs.
-  - `tailscale` and `tailscaled` for Tailscale integration.
+  - `tailscaled` for Tailscale integration.
 - Guest boot artefacts:
   - An uncompressed Linux kernel (`vmlinux` or `Image`, plus optional
     `kernel_modules`) to run containers, configured in `config.toml`.
@@ -133,6 +133,8 @@ enabled = false
 hostname = "ownlab"
 # auth_key_file = "/path/to/authkey"
 # login_server = "https://headscale.example.com"
+# ACL tags for the node (the auth key or the user logging in must own them)
+# tags = ["tag:ownlab"]
 
 [registry]
 # Built-in OCI registry (see "OCI registry" below)
@@ -160,7 +162,6 @@ enabled = false
 # mkfs_ext4 = "/usr/sbin/mkfs.ext4"
 # qemu_img = "/usr/bin/qemu-img"
 # genisoimage = "/usr/bin/genisoimage"
-# tailscale = "/usr/bin/tailscale"
 # tailscaled = "/usr/bin/tailscaled"
 ```
 
@@ -536,7 +537,7 @@ multi-platform images). It is reachable:
 - on the host at `localhost:5000` (`port`, `bind`), which Docker and Podman
   allow without TLS;
 - on the tailnet at `https://<node>.<tailnet>.ts.net` when `[tailscale]` is
-  enabled, through `tailscale serve` with the node's certificate (the tailnet
+  enabled, through tailscaled's serve with the node's certificate (the tailnet
   needs HTTPS certificates enabled under DNS in the admin console;
   `ownlab registry status` says if it isn't);
 - never from instances.

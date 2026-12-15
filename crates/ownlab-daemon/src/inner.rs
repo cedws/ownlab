@@ -174,7 +174,7 @@ async fn main(cfg: Config) -> Result<()> {
     });
 
     // OCI registry: on the namespace's loopback, reached through published
-    // ports and `tailscale serve`, never by instances.
+    // ports and tailscaled's serve, never by instances.
     if d.registry.is_some() {
         crate::registry::serve(&d).await?;
     }

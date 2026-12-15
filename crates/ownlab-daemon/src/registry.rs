@@ -4,7 +4,7 @@
 //!
 //! - It listens on the namespace's loopback ([`LISTEN`]). Instances can't
 //!   reach that; the host reaches it through a published port (like S3),
-//!   and the tailnet through `tailscale serve` (HTTPS with the node's
+//!   and the tailnet through tailscaled's serve (HTTPS with the node's
 //!   certificate; see [`crate::tailscale`]).
 //! - Clients authenticate with tokens from `ownlab registry token create`
 //!   (HTTP Basic, any user name). Only a hash of each token is stored.
@@ -113,7 +113,7 @@ pub async fn serve(d: &Arc<Daemon>) -> Result<()> {
 }
 
 /// Where clients reach the registry: the published host port, and the
-/// tailnet name once `tailscale serve` is set up.
+/// tailnet name once tailscaled serves it.
 pub fn endpoints(d: &Daemon) -> Vec<String> {
     if d.registry.is_none() {
         return Vec::new();

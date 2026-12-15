@@ -14,17 +14,21 @@
 //!   (point a split-DNS nameserver at the node's Tailscale address).
 //! - tailscaled's own netfilter management and DNS configuration are off;
 //!   ownlab's nftables table is the only policy.
-//! - With the built-in registry on the tailnet, `tailscale serve` terminates
+//! - With the built-in registry on the tailnet, tailscaled's serve terminates
 //!   HTTPS for the node's name (with its tailnet certificate) and proxies to
 //!   the registry on ownlab's loopback. tailscaled handles those connections
 //!   itself, so the firewall's tailnet input rules stay as they are.
+//! - ownlab configures tailscaled through its `LocalAPI` (see [`localapi`]);
+//!   it doesn't run the `tailscale` CLI.
+
+mod localapi;
 
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use ipnet::Ipv4Net;
 use ownlab_api::status::TailscaleStatus;
 use tokio::process::{Child, Command};
@@ -34,12 +38,11 @@ use crate::daemon::Daemon;
 use crate::paths::{Config, TailscaleSettings};
 
 const POLL: Duration = Duration::from_secs(3);
-/// `tailscale serve` waits, when HTTPS isn't enabled for the tailnet, for
-/// someone to enable it; give up on it after this long (and retry later).
-const SERVE_TIMEOUT: Duration = Duration::from_secs(20);
+/// How often to retry serving the registry (e.g. until HTTPS certificates
+/// are enabled for the tailnet).
 const SERVE_RETRY: Duration = Duration::from_secs(60);
 
-/// The registry's `tailscale serve` setup.
+/// The registry's serve setup.
 #[derive(Debug, Default)]
 struct ServeStatus {
     /// The registry's host name on the tailnet, once served.
@@ -51,7 +54,7 @@ struct ServeStatus {
 pub struct Tailscale {
     settings: TailscaleSettings,
     tailscaled: PathBuf,
-    cli_bin: PathBuf,
+    api: localapi::LocalApi,
     socket: PathBuf,
     state_dir: PathBuf,
     log: PathBuf,
@@ -72,7 +75,7 @@ impl Tailscale {
         }
         Some(Self {
             tailscaled: cfg.tools.tailscaled.clone(),
-            cli_bin: cfg.tools.tailscale.clone(),
+            api: localapi::LocalApi::new(&cfg.runtime_dir.join("tailscaled.sock")),
             socket: cfg.runtime_dir.join("tailscaled.sock"),
             state_dir: cfg.data_dir.join("tailscale"),
             log: cfg.data_dir.join("logs").join("tailscaled.log"),
@@ -105,7 +108,7 @@ impl Tailscale {
     }
 
     /// The registry's host on the tailnet (`node.tailnet.ts.net`, with a
-    /// port unless it is 443), once `tailscale serve` is set up.
+    /// port unless it is 443), once it is served.
     pub fn registry_host(&self) -> Option<String> {
         self.serve_lock().host.clone()
     }
@@ -120,12 +123,13 @@ impl Tailscale {
         }
     }
 
-    /// Point `tailscale serve` at the registry, or clear what an earlier
-    /// configuration served. Returns whether it's done (not to be retried).
+    /// Serve the registry over HTTPS on the tailnet, or clear what an
+    /// earlier configuration served. Returns whether it's done (not to be
+    /// retried).
     async fn configure_serve(&self, dns_name: Option<&str>) -> bool {
         let Some(port) = self.registry_port else {
             // Only ownlab uses this tailscaled: nothing else to keep.
-            let _ = self.cli().args(["serve", "reset"]).output().await;
+            let _ = self.api.set_serve_config(&serde_json::json!({})).await;
             return true;
         };
         let Some(dns) = dns_name else {
@@ -133,10 +137,7 @@ impl Tailscale {
                 Some("the node has no DNS name; enable MagicDNS for the tailnet".into());
             return false;
         };
-        let target = format!("http://{}", crate::registry::LISTEN);
-        let result = self
-            .run_with_timeout(&["serve", "--bg", &format!("--https={port}"), &target])
-            .await;
+        let result = self.serve_registry(dns, port).await;
         let mut serve = self.serve_lock();
         match result {
             Ok(()) => {
@@ -151,10 +152,7 @@ impl Tailscale {
                 true
             }
             Err(e) => {
-                let e = format!(
-                    "`tailscale serve` failed (the tailnet needs HTTPS certificates enabled, \
-                     under DNS in the admin console): {e:#}"
-                );
+                let e = format!("serving the registry on the tailnet: {e:#}");
                 if serve.error.as_ref() != Some(&e) {
                     tracing::warn!("tailscale: {e}");
                 }
@@ -165,35 +163,22 @@ impl Tailscale {
         }
     }
 
-    /// Run the CLI, capturing what it says even if it has to be killed.
-    async fn run_with_timeout(&self, args: &[&str]) -> Result<()> {
-        use tokio::io::AsyncReadExt as _;
-        let mut child = self
-            .cli()
-            .args(args)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .context("running tailscale")?;
-        let (mut stdout, mut stderr) = (child.stdout.take(), child.stderr.take());
-        let (mut out, mut err) = (String::new(), String::new());
-        let status = {
-            let wait = async {
-                if let (Some(o), Some(e)) = (stdout.as_mut(), stderr.as_mut()) {
-                    let _ = tokio::join!(o.read_to_string(&mut out), e.read_to_string(&mut err));
-                }
-                child.wait().await
-            };
-            tokio::time::timeout(SERVE_TIMEOUT, wait).await
-        };
-        let said = format!("{} {}", out.trim(), err.trim()).trim().to_owned();
-        match status {
-            Ok(Ok(s)) if s.success() => Ok(()),
-            Ok(Ok(s)) => bail!("{s}: {said}"),
-            Ok(Err(e)) => Err(e.into()),
-            Err(_) => bail!("no answer after {SERVE_TIMEOUT:?}: {said}"),
+    async fn serve_registry(&self, dns: &str, port: u16) -> Result<()> {
+        // Without certificates tailscaled would accept the configuration
+        // but fail every TLS handshake.
+        let st = self.api.status().await?;
+        let has_cert = st["CertDomains"]
+            .as_array()
+            .is_some_and(|d| d.iter().any(|d| d.as_str() == Some(dns)));
+        if !has_cert {
+            anyhow::bail!(
+                "the tailnet needs HTTPS certificates enabled (under DNS in the admin console)"
+            );
         }
+        let target = format!("http://{}", crate::registry::LISTEN);
+        self.api
+            .set_serve_config(&localapi::https_proxy(dns, port, &target))
+            .await
     }
 
     fn hostname(&self) -> String {
@@ -207,17 +192,6 @@ impl Tailscale {
     pub async fn stop(&self) {
         self.shutdown.notify_one();
         let _ = tokio::time::timeout(Duration::from_secs(7), self.stopped.notified()).await;
-    }
-
-    fn cli(&self) -> Command {
-        let mut c = Command::new(&self.cli_bin);
-        // Tailscale ships one binary that picks its role from argv[0]
-        // (`tailscale` may be a link to `tailscaled`, possibly behind a
-        // wrapper script); `TS_BE_CLI` forces the CLI either way.
-        c.arg0("tailscale").env("TS_BE_CLI", "1");
-        c.arg(format!("--socket={}", self.socket.display()));
-        c.stdin(Stdio::null());
-        c
     }
 
     fn spawn_tailscaled(&self) -> Result<Child> {
@@ -241,52 +215,38 @@ impl Tailscale {
             .with_context(|| format!("starting {}", self.tailscaled.display()))
     }
 
-    /// `tailscale up` with ownlab's settings. Without an auth key it waits for
-    /// an interactive login, so it runs in the background; the login URL
-    /// shows up in `status`.
-    fn spawn_up(&self, routes: &[Ipv4Net]) -> Result<Child> {
-        let mut c = self.cli();
-        c.args([
-            "up",
-            "--reset",
-            "--netfilter-mode=off",
-            "--snat-subnet-routes=false",
-            "--accept-dns=false",
-            "--accept-routes=false",
-        ])
-        .arg(format!("--hostname={}", self.hostname()))
-        .arg(format!("--advertise-routes={}", join(routes)));
-        if let Some(file) = &self.settings.auth_key_file {
-            c.arg(format!("--auth-key=file:{}", file.display()));
-        }
-        if let Some(url) = &self.settings.login_server {
-            c.arg(format!("--login-server={url}"));
-        }
-        let log = std::fs::OpenOptions::new().append(true).open(&self.log)?;
-        c.stdout(log.try_clone()?)
-            .stderr(log)
-            .kill_on_drop(true)
-            .spawn()
-            .context("running tailscale up")
+    /// Bring the node up with ownlab's settings (like `tailscale up
+    /// --reset`). Without an auth key this starts an interactive login, whose
+    /// URL shows up in `status`.
+    async fn up(&self, routes: &[Ipv4Net]) -> Result<()> {
+        let auth_key = match &self.settings.auth_key_file {
+            Some(file) => Some(
+                std::fs::read_to_string(file)
+                    .with_context(|| format!("reading {}", file.display()))?
+                    .trim()
+                    .to_owned(),
+            ),
+            None => None,
+        };
+        let prefs = localapi::NodePrefs {
+            control_url: self
+                .settings
+                .login_server
+                .clone()
+                .unwrap_or_else(|| localapi::DEFAULT_CONTROL_URL.into()),
+            hostname: self.hostname(),
+            routes: strings(routes),
+            tags: self.settings.tags.clone(),
+        };
+        self.api.up(&prefs, auth_key.as_deref()).await
     }
 
     async fn set_routes(&self, routes: &[Ipv4Net]) -> Result<()> {
-        let out = self
-            .cli()
-            .arg("set")
-            .arg(format!("--advertise-routes={}", join(routes)))
-            .output()
-            .await?;
-        if !out.status.success() {
-            bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
-        }
-        Ok(())
+        self.api.set_routes(&strings(routes)).await
     }
 
     async fn poll(&self, routes: &[Ipv4Net]) -> Result<()> {
-        let out = self.cli().args(["status", "--json"]).output().await?;
-        let v: serde_json::Value = serde_json::from_slice(&out.stdout)
-            .with_context(|| String::from_utf8_lossy(&out.stderr).trim().to_owned())?;
+        let v = self.api.status().await?;
         let me = &v["Self"];
         let strings = |v: &serde_json::Value| -> Vec<String> {
             v.as_array()
@@ -329,12 +289,12 @@ impl Tailscale {
     }
 }
 
+fn strings(routes: &[Ipv4Net]) -> Vec<String> {
+    routes.iter().map(ToString::to_string).collect()
+}
+
 fn join(routes: &[Ipv4Net]) -> String {
-    routes
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join(",")
+    strings(routes).join(",")
 }
 
 /// Routes to advertise: the instance address pool, plus any network subnet
@@ -396,25 +356,16 @@ pub async fn run(d: Arc<Daemon>) {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         let mut advertised = routes(&d);
-        // `tailscale serve` is set up once the node is running.
+        // Brought up (retried every poll until it works), then the registry
+        // is served once the node is running.
+        let mut is_up = false;
         let mut served = false;
         let mut serve_tried: Option<std::time::Instant> = None;
-        let mut up = match ts.spawn_up(&advertised) {
-            Ok(c) => Some(c),
-            Err(e) => {
-                tracing::warn!("tailscale: {e:#}");
-                ts.set_error(&e);
-                None
-            }
-        };
 
         let exited = loop {
             tokio::select! {
                 status = daemon.wait() => break status,
                 () = ts.shutdown.notified() => {
-                    if let Some(mut c) = up.take() {
-                        let _ = c.kill().await;
-                    }
                     terminate(&mut daemon).await;
                     tracing::info!("tailscale: stopped tailscaled");
                     ts.stopped.notify_one();
@@ -422,16 +373,19 @@ pub async fn run(d: Arc<Daemon>) {
                 }
                 () = tokio::time::sleep(POLL) => {}
             }
-            if let Some(c) = up.as_mut()
-                && let Ok(Some(status)) = c.try_wait()
-            {
-                if !status.success() {
-                    tracing::warn!(
-                        "tailscale: `tailscale up` failed ({status}); see {}",
-                        ts.log.display()
-                    );
+            if !is_up {
+                match ts.up(&advertised).await {
+                    Ok(()) => is_up = true,
+                    Err(e) => {
+                        let e = e.context("bringing the node up");
+                        // Retried every poll: log each new error once.
+                        if ts.status().error != Some(format!("{e:#}")) {
+                            tracing::warn!("tailscale: {e:#}");
+                        }
+                        ts.set_error(&e);
+                        continue;
+                    }
                 }
-                up = None;
             }
             let want = routes(&d);
             if want != advertised {
@@ -470,9 +424,6 @@ pub async fn run(d: Arc<Daemon>) {
             }
             backoff = Duration::from_secs(1);
         };
-        if let Some(mut c) = up.take() {
-            let _ = c.kill().await;
-        }
         tracing::warn!(status = ?exited.ok(), "tailscale: tailscaled exited; restarting in {backoff:?}");
         ts.set_error(&anyhow::anyhow!("tailscaled exited; restarting"));
         tokio::time::sleep(backoff).await;

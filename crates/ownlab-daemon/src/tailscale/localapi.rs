@@ -1,0 +1,260 @@
+//! A client for tailscaled's `LocalAPI`, the HTTP API it serves on its unix
+//! socket (what the `tailscale` CLI uses), so ownlab drives its tailscaled
+//! without running the CLI.
+//!
+//! Request and response shapes follow `tailscale.com`'s `ipn` package (`Prefs`,
+//! `MaskedPrefs`, `Options`, `ServeConfig`) and `ipnstate.Status`; JSON field
+//! names are the Go field names.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+use bytes::Bytes;
+use http_body_util::{BodyExt as _, Full};
+use hyper::http::{Method, Request, StatusCode, header};
+use serde_json::{Value, json};
+
+/// The Host header tailscaled requires on `LocalAPI` requests.
+const HOST: &str = "local-tailscaled.sock";
+/// `tailscale.com`'s `ipn.DefaultControlURL`.
+pub const DEFAULT_CONTROL_URL: &str = "https://controlplane.tailscale.com";
+const TIMEOUT: Duration = Duration::from_secs(15);
+
+#[derive(Debug, Clone)]
+pub struct LocalApi {
+    socket: PathBuf,
+}
+
+/// The preferences ownlab sets on its node, on top of tailscaled's defaults.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodePrefs {
+    pub control_url: String,
+    pub hostname: String,
+    pub routes: Vec<String>,
+    pub tags: Vec<String>,
+}
+
+impl NodePrefs {
+    /// A complete `ipn.Prefs`, as `tailscale up --reset` builds it: the
+    /// non-zero defaults of `ipn.NewPrefs()` (fields left out decode as zero
+    /// values), then ownlab's settings.
+    fn full(&self) -> Value {
+        let mut p = self.masked();
+        let m = p.as_object_mut().expect("object");
+        m.retain(|k, _| !k.ends_with("Set"));
+        // NewPrefs: automatic update checks on, auto-apply unset.
+        m.insert("AutoUpdate".into(), json!({ "Check": true, "Apply": null }));
+        p
+    }
+
+    /// An `ipn.MaskedPrefs` that changes just the fields ownlab manages.
+    fn masked(&self) -> Value {
+        json!({
+            "ControlURL": self.control_url,
+            "ControlURLSet": true,
+            "WantRunning": true,
+            "WantRunningSet": true,
+            // `--accept-routes=false`, `--accept-dns=false`: ownlab manages
+            // the namespace's routing and DNS itself.
+            "RouteAll": false,
+            "RouteAllSet": true,
+            "CorpDNS": false,
+            "CorpDNSSet": true,
+            // `--netfilter-mode=off`: ownlab's nftables table is the policy.
+            "NetfilterMode": 0,
+            "NetfilterModeSet": true,
+            // `--snat-subnet-routes=false`: workloads see client addresses.
+            "NoSNAT": true,
+            "NoSNATSet": true,
+            // `--stateful-filtering=false` (the default).
+            "NoStatefulFiltering": true,
+            "NoStatefulFilteringSet": true,
+            "Hostname": self.hostname,
+            "HostnameSet": true,
+            "AdvertiseRoutes": self.routes,
+            "AdvertiseRoutesSet": true,
+            "AdvertiseTags": self.tags,
+            "AdvertiseTagsSet": true,
+        })
+    }
+}
+
+impl LocalApi {
+    pub fn new(socket: &Path) -> Self {
+        Self {
+            socket: socket.to_owned(),
+        }
+    }
+
+    async fn call(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+        want: StatusCode,
+    ) -> Result<Bytes> {
+        let mut req = Request::builder()
+            .method(method.clone())
+            .uri(format!("/localapi/v0/{path}"))
+            .header(header::HOST, HOST);
+        if body.is_some() {
+            req = req.header(header::CONTENT_TYPE, "application/json");
+        }
+        let body = body
+            .map(serde_json::to_vec)
+            .transpose()?
+            .unwrap_or_default();
+        let req = req.body(Full::new(Bytes::from(body)))?;
+        let exchange = async {
+            let resp = ownlab_client::unix::send(&self.socket, req).await?;
+            let status = resp.status();
+            let bytes = resp.into_body().collect().await?.to_bytes();
+            anyhow::Ok((status, bytes))
+        };
+        let (status, bytes) = tokio::time::timeout(TIMEOUT, exchange)
+            .await
+            .map_err(|_| anyhow::anyhow!("no answer after {TIMEOUT:?}"))?
+            .with_context(|| format!("tailscaled LocalAPI {method} {path}"))?;
+        if status != want {
+            bail!(
+                "tailscaled LocalAPI {method} {path}: {status}: {}",
+                error_text(&bytes)
+            );
+        }
+        Ok(bytes)
+    }
+
+    /// `ipnstate.Status`, without peers.
+    pub async fn status(&self) -> Result<Value> {
+        let body = self
+            .call(Method::GET, "status?peers=false", None, StatusCode::OK)
+            .await?;
+        serde_json::from_slice(&body).context("decoding tailscaled status")
+    }
+
+    /// Bring the node up with `prefs`, like `tailscale up --reset`: edit the
+    /// preferences of a node that's already logged in, or start the backend
+    /// (logging in with `auth_key`, or interactively without one; the login
+    /// URL then shows up in the status as `AuthURL`).
+    pub async fn up(&self, prefs: &NodePrefs, auth_key: Option<&str>) -> Result<()> {
+        let st = self.status().await?;
+        let logged_in = st["HaveNodeKey"].as_bool().unwrap_or(false);
+        if logged_in {
+            return self.edit_prefs(&prefs.masked()).await;
+        }
+        let opts = json!({
+            "AuthKey": auth_key.unwrap_or_default(),
+            "UpdatePrefs": prefs.full(),
+        });
+        self.call(Method::POST, "start", Some(&opts), StatusCode::NO_CONTENT)
+            .await?;
+        if auth_key.is_none() {
+            self.call(
+                Method::POST,
+                "login-interactive",
+                None,
+                StatusCode::NO_CONTENT,
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// Change the advertised routes only.
+    pub async fn set_routes(&self, routes: &[String]) -> Result<()> {
+        self.edit_prefs(&json!({
+            "AdvertiseRoutes": routes,
+            "AdvertiseRoutesSet": true,
+        }))
+        .await
+    }
+
+    async fn edit_prefs(&self, masked: &Value) -> Result<()> {
+        self.call(Method::PATCH, "prefs", Some(masked), StatusCode::OK)
+            .await
+            .map(drop)
+    }
+
+    /// Replace the node's whole serve configuration (`ipn.ServeConfig`).
+    pub async fn set_serve_config(&self, config: &Value) -> Result<()> {
+        self.call(Method::POST, "serve-config", Some(config), StatusCode::OK)
+            .await
+            .map(drop)
+    }
+}
+
+/// `tailscale serve --https=<port> <target>` on the node `dns_name`: TLS
+/// with the node's certificate on `port`, proxying everything to `target`.
+pub fn https_proxy(dns_name: &str, port: u16, target: &str) -> Value {
+    let mut tcp = serde_json::Map::new();
+    tcp.insert(port.to_string(), json!({ "HTTPS": true }));
+    let mut web = serde_json::Map::new();
+    web.insert(
+        format!("{dns_name}:{port}"),
+        json!({ "Handlers": { "/": { "Proxy": target } } }),
+    );
+    json!({ "TCP": tcp, "Web": web })
+}
+
+/// `LocalAPI` errors come as `{"error": "..."}` or as plain text.
+fn error_text(body: &[u8]) -> String {
+    serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|v| v["error"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| String::from_utf8_lossy(body).trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prefs() -> NodePrefs {
+        NodePrefs {
+            control_url: DEFAULT_CONTROL_URL.into(),
+            hostname: "ownlab".into(),
+            routes: vec!["10.80.0.0/12".into()],
+            tags: vec!["tag:ownlab".into()],
+        }
+    }
+
+    #[test]
+    fn full_prefs_have_no_mask_fields_and_keep_defaults() {
+        let p = prefs().full();
+        let m = p.as_object().unwrap();
+        assert!(m.keys().all(|k| !k.ends_with("Set")));
+        assert_eq!(p["AutoUpdate"], json!({ "Check": true, "Apply": null }));
+        assert_eq!(p["NoStatefulFiltering"], json!(true));
+        assert_eq!(p["WantRunning"], json!(true));
+        assert_eq!(p["AdvertiseTags"], json!(["tag:ownlab"]));
+    }
+
+    #[test]
+    fn masked_prefs_set_every_field_they_carry() {
+        let p = prefs().masked();
+        let m = p.as_object().unwrap();
+        for k in m.keys().filter(|k| !k.ends_with("Set")) {
+            assert_eq!(m.get(&format!("{k}Set")), Some(&json!(true)), "{k}");
+        }
+    }
+
+    #[test]
+    fn https_proxy_matches_tailscale_serve() {
+        let c = https_proxy("ownlab.tail1.ts.net", 443, "http://127.0.0.1:5000");
+        assert_eq!(
+            c,
+            json!({
+                "TCP": { "443": { "HTTPS": true } },
+                "Web": { "ownlab.tail1.ts.net:443": {
+                    "Handlers": { "/": { "Proxy": "http://127.0.0.1:5000" } }
+                } }
+            })
+        );
+    }
+
+    #[test]
+    fn errors_are_unwrapped() {
+        assert_eq!(error_text(br#"{"error":"bad"}"#), "bad");
+        assert_eq!(error_text(b"plain\n"), "plain");
+    }
+}

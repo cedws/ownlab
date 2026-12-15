@@ -49,9 +49,11 @@ from a single binary.
 - **Soft deletion of storage**: Deleting a volume or bucket, by hand or with
   `apply --prune`, keeps its data in the project's trash until it is purged
   with a separate command.
-- **Tailscale subnet routing**: Optional isolated `tailscaled` inside ownlab's
-  namespace so workloads can expose selected ports and split DNS to a tailnet
-  without touching the host network or the host's own Tailscale node.
+- **Tailscale subnet routing and Services**: Optional isolated `tailscaled`
+  inside ownlab's namespace so workloads can expose selected ports and split
+  DNS to a tailnet, or be served as Tailscale Services with their own name,
+  HTTPS certificate, and access grants, without touching the host network or
+  the host's own Tailscale node.
 - **Agent control over MCP**: `ownlab mcp` serves the Model Context Protocol
   on stdio, so an AI agent can run and manage everything the CLI can, or only
   inspect with `--read-only`.
@@ -482,6 +484,76 @@ Once routes are approved in your tailnet, expose individual workload ports with
 (`ownlab tailnet ls` shows what is exposed).
 Pointing split DNS for `ownlab.internal` at the node's Tailscale IP resolves
 `<workload>.<project>.ownlab.internal` for exposed workloads.
+
+#### Tailscale Services
+
+The subnet route lets the tailnet policy allow instance addresses, which
+change. A workload can instead be served as a
+[Tailscale Service](https://tailscale.com/docs/features/tailscale-services),
+which has its own name and address on the tailnet, so the policy can grant
+access to it by name:
+
+```toml
+[[workload]]
+name = "grafana"
+kind = "container"
+image = "grafana/grafana"
+
+[workload.service]
+name = "grafana"                     # svc:grafana
+# type:port[:workload-port]; type is https, http, or tcp
+endpoints = ["https:443:3000"]
+```
+
+tailscaled serves `https://grafana.<tailnet>.ts.net` with the Service's
+certificate and proxies each connection to one of the workload's running
+instances. TCP endpoints (`"tcp:22"`) pass connections through unchanged. A Service is
+reached through tailscaled rather than the subnet route, so `tailnet` ports
+aren't needed for it, and listing the same ports there would let the subnet
+route bypass the Service's grants.
+
+One-time setup in the tailnet:
+
+1. Give the node ACL tags (`tags` under `[tailscale]`): only tagged nodes can
+   host Services.
+2. Define the Service in the admin console (Services → Define a Service) with
+   the same name and ports. ownlab doesn't create Services.
+3. Approve the node as a host of it, or auto-approve it in the policy file:
+   ```json
+   "autoApprovers": { "services": { "svc:grafana": ["tag:ownlab"] } }
+   ```
+4. Grant access to it:
+   ```json
+   "grants": [{ "src": ["group:ops"], "dst": ["svc:grafana"], "ip": ["443"] }]
+   ```
+
+HTTPS endpoints also need HTTPS certificates enabled for the tailnet (under
+DNS in the admin console). `ownlab tailnet status` shows each Service's state
+and what it's waiting for. Clients need Tailscale 1.94.1 or later to reach
+Services without accepting routes.
+
+**Who is connecting**: HTTP and HTTPS endpoints add `Tailscale-User-Login`,
+`Tailscale-User-Name`, and `Tailscale-User-Profile-Pic` headers to requests
+from users' devices (not from tagged devices), so a web app can sign users in
+by trusting them; anything else that reaches the workload could set those
+headers too. With `app_caps`, tailscaled also passes on the named
+app capabilities (the `app` field of [grants](https://tailscale.com/docs/reference/syntax/grants))
+the client has, as JSON in a `Tailscale-App-Capabilities` header:
+
+```toml
+[workload.service]
+name = "grafana"
+endpoints = ["https:443:3000"]
+app_caps = ["example.com/cap/grafana"]
+```
+
+```json
+{ "src": ["group:ops"], "dst": ["tag:ownlab"],
+  "app": { "example.com/cap/grafana": [{ "role": "admin" }] } }
+```
+
+tailscaled (as of 1.104) looks up app capabilities toward the node itself, so
+grant them with the node's tag as `dst`, not the Service.
 
 ## Metadata Service and Object Storage
 

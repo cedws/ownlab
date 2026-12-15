@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use http_body_util::BodyExt as _;
-use ownlab_api::status::{Event, InstanceStats, TailscaleStatus};
+use ownlab_api::status::{Event, InstanceStats, TailnetServiceStatus, TailscaleStatus};
 
 use super::{Ctx, Output, q, table};
 
@@ -229,6 +229,9 @@ pub async fn tailscale(ctx: &Ctx) -> Result<()> {
             }
         );
     }
+    for svc in &st.services {
+        print_service(svc);
+    }
     if let Some(ip) = st.addresses.iter().find(|a| !a.contains(':')) {
         println!(
             "dns:        add a split-DNS nameserver {ip} for the domain ownlab.internal\n            (admin console → DNS → Add nameserver → Custom, restrict to domain)"
@@ -238,6 +241,31 @@ pub async fn tailscale(ctx: &Ctx) -> Result<()> {
         println!("error:      {e}");
     }
     Ok(())
+}
+
+fn print_service(svc: &TailnetServiceStatus) {
+    let at = svc.dns_name.as_deref().unwrap_or("(no MagicDNS name)");
+    println!(
+        "service:    {} ({}/{}) at {at}",
+        svc.name, svc.project, svc.workload
+    );
+    let instances = match svc.instances {
+        0 => "no running instances".to_owned(),
+        1 => "1 instance".to_owned(),
+        n => format!("{n} instances"),
+    };
+    println!("            {}; {instances}", svc.endpoints.join(", "));
+    if let Some(e) = &svc.error {
+        println!("            error: {e}");
+    } else if svc.addresses.is_empty() {
+        println!(
+            "            waiting for the tailnet: define {} in the admin console (Services), then \
+             approve this node as a host there (or auto-approve it in the policy)",
+            svc.name
+        );
+    } else {
+        println!("            addresses: {}", svc.addresses.join(", "));
+    }
 }
 
 #[cfg(test)]

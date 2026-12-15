@@ -160,6 +160,31 @@ pub struct TailscaleStatus {
     /// Advertised routes the tailnet admin has approved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub approved_routes: Vec<String>,
+    /// Workloads served as Tailscale Services.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub services: Vec<TailnetServiceStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// A workload served as a Tailscale Service.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TailnetServiceStatus {
+    /// `svc:<name>`.
+    pub name: String,
+    pub project: String,
+    pub workload: String,
+    /// Its DNS name on the tailnet, e.g. `grafana.tail1234.ts.net`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dns_name: Option<String>,
+    /// Its tailnet addresses. Empty until the tailnet has approved this
+    /// node as a host of the Service (which must be defined there first).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addresses: Vec<String>,
+    /// `https:443:3000`, ...
+    pub endpoints: Vec<String>,
+    /// Running instances connections go to.
+    pub instances: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }

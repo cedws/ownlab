@@ -9,10 +9,13 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use std::net::SocketAddr;
+
 use anyhow::{Context, Result, bail};
 use bytes::Bytes;
 use http_body_util::{BodyExt as _, Full};
 use hyper::http::{Method, Request, StatusCode, header};
+use ownlab_api::net::ServeMode;
 use serde_json::{Value, json};
 
 /// The Host header tailscaled requires on `LocalAPI` requests.
@@ -170,6 +173,15 @@ impl LocalApi {
         .await
     }
 
+    /// Change the advertised Tailscale Services (`svc:<name>`) only.
+    pub async fn set_services(&self, services: &[String]) -> Result<()> {
+        self.edit_prefs(&json!({
+            "AdvertiseServices": services,
+            "AdvertiseServicesSet": true,
+        }))
+        .await
+    }
+
     async fn edit_prefs(&self, masked: &Value) -> Result<()> {
         self.call(Method::PATCH, "prefs", Some(masked), StatusCode::OK)
             .await
@@ -195,6 +207,47 @@ pub fn https_proxy(dns_name: &str, port: u16, target: &str) -> Value {
         json!({ "Handlers": { "/": { "Proxy": target } } }),
     );
     json!({ "TCP": tcp, "Web": web })
+}
+
+/// A Tailscale Service's endpoint, served by proxying to `target`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceEndpoint {
+    pub mode: ServeMode,
+    pub port: u16,
+    pub target: SocketAddr,
+}
+
+/// An `ipn.ServiceConfig` for a Service, like `tailscale serve
+/// --service=<name>` with each endpoint. `dns_name` is the Service's
+/// DNS name on the tailnet, which HTTP endpoints are served for; `app_caps` are
+/// passed to HTTP endpoints in the `Tailscale-App-Capabilities` header.
+pub fn service_config(dns_name: &str, endpoints: &[ServiceEndpoint], app_caps: &[String]) -> Value {
+    let mut tcp = serde_json::Map::new();
+    let mut web = serde_json::Map::new();
+    for e in endpoints {
+        let handler = match e.mode {
+            ServeMode::Tcp => json!({ "TCPForward": e.target.to_string() }),
+            ServeMode::Https => json!({ "HTTPS": true }),
+            ServeMode::Http => json!({ "HTTP": true }),
+        };
+        tcp.insert(e.port.to_string(), handler);
+        if e.mode.is_http() {
+            let mut proxy = json!({ "Proxy": format!("http://{}", e.target) });
+            if !app_caps.is_empty() {
+                proxy["AcceptAppCaps"] = json!(app_caps);
+            }
+            web.insert(
+                format!("{dns_name}:{}", e.port),
+                json!({ "Handlers": { "/": proxy } }),
+            );
+        }
+    }
+    let mut svc = serde_json::Map::new();
+    svc.insert("TCP".into(), Value::Object(tcp));
+    if !web.is_empty() {
+        svc.insert("Web".into(), Value::Object(web));
+    }
+    Value::Object(svc)
 }
 
 /// `LocalAPI` errors come as `{"error": "..."}` or as plain text.
@@ -249,6 +302,55 @@ mod tests {
                     "Handlers": { "/": { "Proxy": "http://127.0.0.1:5000" } }
                 } }
             })
+        );
+    }
+
+    #[test]
+    fn service_config_matches_tailscale_serve() {
+        let target = "127.0.0.1:40000".parse().unwrap();
+        let ssh = "127.0.0.1:40001".parse().unwrap();
+        let c = service_config(
+            "grafana.tail1.ts.net",
+            &[
+                ServiceEndpoint {
+                    mode: ServeMode::Https,
+                    port: 443,
+                    target,
+                },
+                ServiceEndpoint {
+                    mode: ServeMode::Tcp,
+                    port: 22,
+                    target: ssh,
+                },
+            ],
+            &["example.com/cap/grafana".into()],
+        );
+        assert_eq!(
+            c,
+            json!({
+                "TCP": {
+                    "443": { "HTTPS": true },
+                    "22": { "TCPForward": "127.0.0.1:40001" }
+                },
+                "Web": { "grafana.tail1.ts.net:443": { "Handlers": { "/": {
+                    "Proxy": "http://127.0.0.1:40000",
+                    "AcceptAppCaps": ["example.com/cap/grafana"]
+                } } } }
+            })
+        );
+        // TCP only: no web server, no capabilities.
+        let c = service_config(
+            "git.tail1.ts.net",
+            &[ServiceEndpoint {
+                mode: ServeMode::Tcp,
+                port: 22,
+                target: ssh,
+            }],
+            &[],
+        );
+        assert_eq!(
+            c,
+            json!({ "TCP": { "22": { "TCPForward": "127.0.0.1:40001" } } })
         );
     }
 

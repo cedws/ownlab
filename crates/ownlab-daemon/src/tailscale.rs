@@ -18,19 +18,32 @@
 //!   HTTPS for the node's name (with its tailnet certificate) and proxies to
 //!   the registry on ownlab's loopback. tailscaled handles those connections
 //!   itself, so the firewall's tailnet input rules stay as they are.
+//! - A workload with a `service` is served as that Tailscale Service: the
+//!   node advertises it, and tailscaled's serve answers on the Service's
+//!   address and proxies to the workload's instances through a relay on
+//!   ownlab's loopback (see [`relay`]). The tailnet policy grants access to
+//!   the Service by name, and the subnet route isn't involved, so the
+//!   firewall's tailnet rules don't apply either. The node must be tagged,
+//!   and the Service defined in the tailnet.
 //! - ownlab configures tailscaled through its `LocalAPI` (see [`localapi`]);
 //!   it doesn't run the `tailscale` CLI.
 
 mod localapi;
+mod relay;
 
+use std::collections::BTreeMap;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use ipnet::Ipv4Net;
-use ownlab_api::status::TailscaleStatus;
+use ownlab_api::name::Name;
+use ownlab_api::resource::ServiceSpec;
+use ownlab_api::status::{InstanceState, TailnetServiceStatus, TailscaleStatus};
+use serde_json::{Value, json};
 use tokio::process::{Child, Command};
 use tokio::sync::Notify;
 
@@ -38,8 +51,7 @@ use crate::daemon::Daemon;
 use crate::paths::{Config, TailscaleSettings};
 
 const POLL: Duration = Duration::from_secs(3);
-/// How often to retry serving the registry (e.g. until HTTPS certificates
-/// are enabled for the tailnet).
+/// How often to retry a serve configuration tailscaled refused.
 const SERVE_RETRY: Duration = Duration::from_secs(60);
 
 /// The registry's serve setup.
@@ -62,6 +74,7 @@ pub struct Tailscale {
     /// The tailnet HTTPS port to serve the registry on, if any.
     registry_port: Option<u16>,
     serve: Mutex<ServeStatus>,
+    relays: relay::Relays,
     shutdown: Notify,
     stopped: Notify,
 }
@@ -86,6 +99,7 @@ impl Tailscale {
             settings,
             registry_port: cfg.registry_tailnet_port(),
             serve: Mutex::default(),
+            relays: relay::Relays::default(),
             shutdown: Notify::new(),
             stopped: Notify::new(),
         })
@@ -121,64 +135,6 @@ impl Tailscale {
             (None, Some(_), None) => Some("waiting for the tailnet connection".into()),
             _ => None,
         }
-    }
-
-    /// Serve the registry over HTTPS on the tailnet, or clear what an
-    /// earlier configuration served. Returns whether it's done (not to be
-    /// retried).
-    async fn configure_serve(&self, dns_name: Option<&str>) -> bool {
-        let Some(port) = self.registry_port else {
-            // Only ownlab uses this tailscaled: nothing else to keep.
-            let _ = self.api.set_serve_config(&serde_json::json!({})).await;
-            return true;
-        };
-        let Some(dns) = dns_name else {
-            self.serve_lock().error =
-                Some("the node has no DNS name; enable MagicDNS for the tailnet".into());
-            return false;
-        };
-        let result = self.serve_registry(dns, port).await;
-        let mut serve = self.serve_lock();
-        match result {
-            Ok(()) => {
-                let host = if port == 443 {
-                    dns.to_owned()
-                } else {
-                    format!("{dns}:{port}")
-                };
-                tracing::info!(%host, "tailscale: serving the registry");
-                serve.host = Some(host);
-                serve.error = None;
-                true
-            }
-            Err(e) => {
-                let e = format!("serving the registry on the tailnet: {e:#}");
-                if serve.error.as_ref() != Some(&e) {
-                    tracing::warn!("tailscale: {e}");
-                }
-                serve.host = None;
-                serve.error = Some(e);
-                false
-            }
-        }
-    }
-
-    async fn serve_registry(&self, dns: &str, port: u16) -> Result<()> {
-        // Without certificates tailscaled would accept the configuration
-        // but fail every TLS handshake.
-        let st = self.api.status().await?;
-        let has_cert = st["CertDomains"]
-            .as_array()
-            .is_some_and(|d| d.iter().any(|d| d.as_str() == Some(dns)));
-        if !has_cert {
-            anyhow::bail!(
-                "the tailnet needs HTTPS certificates enabled (under DNS in the admin console)"
-            );
-        }
-        let target = format!("http://{}", crate::registry::LISTEN);
-        self.api
-            .set_serve_config(&localapi::https_proxy(dns, port, &target))
-            .await
     }
 
     fn hostname(&self) -> String {
@@ -245,7 +201,7 @@ impl Tailscale {
         self.api.set_routes(&strings(routes)).await
     }
 
-    async fn poll(&self, routes: &[Ipv4Net]) -> Result<()> {
+    async fn poll(&self, routes: &[Ipv4Net]) -> Result<NodeInfo> {
         let v = self.api.status().await?;
         let me = &v["Self"];
         let strings = |v: &serde_json::Value| -> Vec<String> {
@@ -268,25 +224,324 @@ impl Tailscale {
                 .filter(|s| !s.is_empty())
                 .map(|s| s.trim_end_matches('.').to_owned())
         };
+        let node = NodeInfo::from_status(&v);
         let mut st = self.lock();
         *st = TailscaleStatus {
             enabled: true,
             state: nonempty(&v["BackendState"]),
             auth_url: nonempty(&v["AuthURL"]),
             hostname: nonempty(&me["HostName"]),
-            dns_name: nonempty(&me["DNSName"]),
+            dns_name: node.dns_name.clone(),
             addresses,
             advertised_routes: routes.iter().map(ToString::to_string).collect(),
             approved_routes: approved,
+            services: std::mem::take(&mut st.services),
             error: None,
         };
-        Ok(())
+        Ok(node)
+    }
+
+    /// Bring tailscaled's serve configuration and advertised Services in
+    /// line with the registry's settings and the workloads.
+    async fn sync_serve(&self, d: &Daemon, node: &NodeInfo, applied: &mut Applied) {
+        let wanted = wanted_services(d);
+        let relays = self.relays.sync(relay_targets(&wanted)).await;
+
+        // The registry, on the node's own name.
+        let mut config = json!({});
+        let mut registry_error = None;
+        if let Some(port) = self.registry_port {
+            match &node.dns_name {
+                None => {
+                    registry_error =
+                        Some("the node has no DNS name; enable MagicDNS for the tailnet".into());
+                }
+                // Without certificates tailscaled would accept the
+                // configuration but fail every TLS handshake.
+                Some(dns) if !node.cert_domains.contains(dns) => {
+                    registry_error = Some(NO_CERTS.into());
+                }
+                Some(dns) => {
+                    let target = format!("http://{}", crate::registry::LISTEN);
+                    config = localapi::https_proxy(dns, port, &target);
+                }
+            }
+        }
+
+        // Workloads, as Services.
+        let mut services = serde_json::Map::new();
+        let mut statuses = Vec::new();
+        for w in &wanted {
+            let name = format!("svc:{}", w.spec.name);
+            let dns_name = node.suffix.as_ref().map(|s| format!("{}.{s}", w.spec.name));
+            let http = w.spec.endpoints.iter().any(|e| e.mode.is_http());
+            let https = w
+                .spec
+                .endpoints
+                .iter()
+                .any(|e| e.mode == ownlab_api::net::ServeMode::Https);
+            let error = if node.tags.is_empty() {
+                Some(
+                    "only tagged nodes can host Tailscale Services: set `tags` under \
+                     [tailscale] in the daemon's config.toml"
+                        .to_owned(),
+                )
+            } else if http && dns_name.is_none() {
+                Some("HTTP endpoints need MagicDNS: enable it for the tailnet".to_owned())
+            } else if https && node.cert_domains.is_empty() {
+                Some(NO_CERTS.to_owned())
+            } else {
+                None
+            };
+            if error.is_none() {
+                let endpoints: Vec<localapi::ServiceEndpoint> = w
+                    .spec
+                    .endpoints
+                    .iter()
+                    .filter_map(|e| {
+                        let key = (w.project.clone(), w.workload.clone(), e.target);
+                        Some(localapi::ServiceEndpoint {
+                            mode: e.mode,
+                            port: e.port,
+                            target: *relays.get(&key)?,
+                        })
+                    })
+                    .collect();
+                services.insert(
+                    name.clone(),
+                    localapi::service_config(
+                        dns_name.as_deref().unwrap_or_default(),
+                        &endpoints,
+                        &w.spec.app_caps,
+                    ),
+                );
+            }
+            statuses.push(TailnetServiceStatus {
+                addresses: node.service_ips.get(&name).cloned().unwrap_or_default(),
+                name,
+                project: w.project.to_string(),
+                workload: w.workload.to_string(),
+                dns_name,
+                endpoints: w.spec.endpoints.iter().map(ToString::to_string).collect(),
+                instances: w.targets.len(),
+                error,
+            });
+        }
+        let advertise: Vec<String> = services.keys().cloned().collect();
+        if !services.is_empty() {
+            config["Services"] = Value::Object(services);
+        }
+
+        let want = (config, advertise);
+        if applied.done.as_ref() != Some(&want)
+            && applied
+                .failed
+                .as_ref()
+                .is_none_or(|(f, at)| *f != want || at.elapsed() >= SERVE_RETRY)
+        {
+            match self.apply_serve(&want.0, &want.1).await {
+                Ok(()) => {
+                    let before = applied.done.as_ref().map(|(_, s)| s.clone());
+                    if before.as_ref() != Some(&want.1) && !want.1.is_empty() {
+                        tracing::info!(services = %want.1.join(", "), "tailscale: advertised services");
+                    }
+                    applied.done = Some(want);
+                    applied.failed = None;
+                    applied.error = None;
+                }
+                Err(e) => {
+                    let e = format!("configuring tailscaled's serve: {e:#}");
+                    if applied.error.as_ref() != Some(&e) {
+                        tracing::warn!("tailscale: {e}");
+                    }
+                    applied.done = None;
+                    applied.failed = Some((want, Instant::now()));
+                    applied.error = Some(e);
+                }
+            }
+        }
+
+        let registry_served = applied
+            .done
+            .as_ref()
+            .is_some_and(|(c, _)| c.get("Web").is_some());
+        {
+            let mut serve = self.serve_lock();
+            let host = match (registry_served, self.registry_port, &node.dns_name) {
+                (true, Some(443), Some(dns)) => Some(dns.clone()),
+                (true, Some(port), Some(dns)) => Some(format!("{dns}:{port}")),
+                _ => None,
+            };
+            if host.is_some() && serve.host != host {
+                tracing::info!(host = %host.as_deref().unwrap_or_default(), "tailscale: serving the registry");
+            }
+            serve.host = host;
+            serve.error =
+                registry_error.or_else(|| self.registry_port.and_then(|_| applied.error.clone()));
+        }
+        for st in &mut statuses {
+            if st.error.is_none() {
+                st.error.clone_from(&applied.error);
+            }
+        }
+        self.lock().services = statuses;
+    }
+
+    /// Replace tailscaled's serve configuration, then advertise `services`.
+    async fn apply_serve(&self, config: &Value, services: &[String]) -> Result<()> {
+        if let Err(e) = self.api.set_serve_config(config).await {
+            // tailscaled refuses to change how a Service's port is served
+            // (say, from TCP to HTTPS) in one step: drop the Services, then
+            // serve them as they should be.
+            let mut bare = config.clone();
+            if bare
+                .as_object_mut()
+                .and_then(|c| c.remove("Services"))
+                .is_none()
+            {
+                return Err(e);
+            }
+            self.api.set_serve_config(&bare).await?;
+            self.api.set_serve_config(config).await?;
+        }
+        self.api.set_services(services).await
     }
 
     fn set_error(&self, e: &anyhow::Error) {
         let mut st = self.lock();
         st.error = Some(format!("{e:#}"));
     }
+}
+
+const NO_CERTS: &str =
+    "the tailnet needs HTTPS certificates enabled (under DNS in the admin console)";
+
+/// What ownlab needs from tailscaled's status besides [`TailscaleStatus`].
+#[derive(Debug, Default)]
+struct NodeInfo {
+    /// The node's DNS name on the tailnet.
+    dns_name: Option<String>,
+    /// The tailnet's DNS suffix (`tail1234.ts.net`), if `MagicDNS` is on.
+    suffix: Option<String>,
+    /// Names tailscaled can get HTTPS certificates for.
+    cert_domains: Vec<String>,
+    /// The node's ACL tags.
+    tags: Vec<String>,
+    /// Services the node is approved to host, with their addresses.
+    service_ips: BTreeMap<String, Vec<String>>,
+}
+
+impl NodeInfo {
+    fn from_status(v: &Value) -> Self {
+        let strings = |v: &Value| -> Vec<String> {
+            v.as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|s| s.as_str().map(|s| s.trim_end_matches('.').to_owned()))
+                .filter(|s| !s.is_empty())
+                .collect()
+        };
+        let me = &v["Self"];
+        let tailnet = &v["CurrentTailnet"];
+        let suffix = (tailnet["MagicDNSEnabled"].as_bool() != Some(false))
+            .then(|| {
+                tailnet["MagicDNSSuffix"]
+                    .as_str()
+                    .or(v["MagicDNSSuffix"].as_str())
+            })
+            .flatten()
+            .map(|s| s.trim_end_matches('.').to_owned())
+            .filter(|s| !s.is_empty());
+        // `tailcfg.ServiceIPMappings` values of the `service-host` node
+        // capability: `[{"svc:name": ["100.x.y.z", "fd7a:..."]}]`.
+        let mut service_ips = BTreeMap::new();
+        for m in me["CapMap"]["service-host"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            for (name, ips) in m.as_object().into_iter().flatten() {
+                service_ips.insert(name.clone(), strings(ips));
+            }
+        }
+        Self {
+            dns_name: me["DNSName"]
+                .as_str()
+                .map(|s| s.trim_end_matches('.').to_owned())
+                .filter(|s| !s.is_empty()),
+            suffix,
+            cert_domains: strings(&v["CertDomains"]),
+            tags: strings(&me["Tags"]),
+            service_ips,
+        }
+    }
+}
+
+/// tailscaled's serve configuration and advertised Services as last set.
+#[derive(Debug, Default)]
+struct Applied {
+    done: Option<(Value, Vec<String>)>,
+    /// What tailscaled last refused, and when.
+    failed: Option<((Value, Vec<String>), Instant)>,
+    error: Option<String>,
+}
+
+/// A workload to serve as a Tailscale Service.
+#[derive(Debug)]
+struct WantedService {
+    project: Name,
+    workload: Name,
+    spec: ServiceSpec,
+    /// Its running instances' addresses (on their first network).
+    targets: Vec<IpAddr>,
+}
+
+fn wanted_services(d: &Daemon) -> Vec<WantedService> {
+    let mut out = Vec::new();
+    for project in d.store.projects().unwrap_or_default() {
+        let Ok(p) = d.store.load_project(&project) else {
+            continue;
+        };
+        for w in p.workloads.into_values() {
+            if let Some(spec) = w.spec.service {
+                out.push(WantedService {
+                    project: project.clone(),
+                    workload: w.spec.name,
+                    spec,
+                    targets: Vec::new(),
+                });
+            }
+        }
+    }
+    let rt = d.rt();
+    for w in &mut out {
+        w.targets = rt
+            .instances
+            .values()
+            .filter(|i| {
+                i.belongs_to(&w.project, &w.workload) && i.status.state == InstanceState::Running
+            })
+            .filter_map(|i| i.nets.first().map(|n| IpAddr::V4(n.ip)))
+            .collect();
+    }
+    out
+}
+
+/// A relay for each port of each Service's workload, to its instances.
+fn relay_targets(wanted: &[WantedService]) -> BTreeMap<relay::Key, Vec<SocketAddr>> {
+    let mut out = BTreeMap::new();
+    for w in wanted {
+        for e in &w.spec.endpoints {
+            out.insert(
+                (w.project.clone(), w.workload.clone(), e.target),
+                w.targets
+                    .iter()
+                    .map(|ip| SocketAddr::new(*ip, e.target))
+                    .collect(),
+            );
+        }
+    }
+    out
 }
 
 fn strings(routes: &[Ipv4Net]) -> Vec<String> {
@@ -356,11 +611,10 @@ pub async fn run(d: Arc<Daemon>) {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         let mut advertised = routes(&d);
-        // Brought up (retried every poll until it works), then the registry
-        // is served once the node is running.
+        // Brought up (retried every poll until it works), then serving
+        // once the node is running.
         let mut is_up = false;
-        let mut served = false;
-        let mut serve_tried: Option<std::time::Instant> = None;
+        let mut applied = Applied::default();
 
         let exited = loop {
             tokio::select! {
@@ -398,16 +652,18 @@ pub async fn run(d: Arc<Daemon>) {
                 }
             }
             let before = ts.status();
-            if let Err(e) = ts.poll(&advertised).await {
-                ts.set_error(&e);
-            }
+            let node = match ts.poll(&advertised).await {
+                Ok(node) => Some(node),
+                Err(e) => {
+                    ts.set_error(&e);
+                    None
+                }
+            };
             let after = ts.status();
-            if !served
+            if let Some(node) = node
                 && after.state.as_deref() == Some("Running")
-                && serve_tried.is_none_or(|t| t.elapsed() >= SERVE_RETRY)
             {
-                serve_tried = Some(std::time::Instant::now());
-                served = ts.configure_serve(after.dns_name.as_deref()).await;
+                ts.sync_serve(&d, &node, &mut applied).await;
             }
             if after.state != before.state || after.auth_url != before.auth_url {
                 match (&after.state, &after.auth_url) {
@@ -431,5 +687,43 @@ pub async fn run(d: Arc<Daemon>) {
         if d.shutting_down() {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn node_info_from_status() {
+        let v = json!({
+            "CertDomains": ["ownlab.tail1.ts.net"],
+            "MagicDNSSuffix": "tail1.ts.net",
+            "CurrentTailnet": { "MagicDNSSuffix": "tail1.ts.net", "MagicDNSEnabled": true },
+            "Self": {
+                "DNSName": "ownlab.tail1.ts.net.",
+                "Tags": ["tag:ownlab"],
+                "CapMap": { "service-host": [
+                    { "svc:grafana": ["100.100.1.2", "fd7a:115c:a1e0::1"] }
+                ] }
+            }
+        });
+        let n = NodeInfo::from_status(&v);
+        assert_eq!(n.dns_name.as_deref(), Some("ownlab.tail1.ts.net"));
+        assert_eq!(n.suffix.as_deref(), Some("tail1.ts.net"));
+        assert_eq!(n.cert_domains, ["ownlab.tail1.ts.net"]);
+        assert_eq!(n.tags, ["tag:ownlab"]);
+        assert_eq!(
+            n.service_ips["svc:grafana"],
+            ["100.100.1.2", "fd7a:115c:a1e0::1"]
+        );
+
+        // Before login, or with MagicDNS off.
+        let n = NodeInfo::from_status(&json!({
+            "CurrentTailnet": { "MagicDNSSuffix": "tail1.ts.net", "MagicDNSEnabled": false },
+            "Self": { "DNSName": "" }
+        }));
+        assert!(n.dns_name.is_none() && n.suffix.is_none() && n.tags.is_empty());
+        assert!(n.service_ips.is_empty());
     }
 }

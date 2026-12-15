@@ -915,6 +915,10 @@ static TOOLS: &[Tool] = &[
                             "to": { "type": "string" }, "port": { "type": "string", "description": "e.g. \"5432/tcp\"." } } } },
                         "egress": { "type": "array", "items": { "type": "string" }, "description": "e.g. \"pypi.org:443\", \"*:53/udp\"." },
                         "tailnet": { "type": "array", "items": { "type": "string" } },
+                        "service": { "type": "object", "description": "Serve as a Tailscale Service (defined in the tailnet).", "properties": {
+                            "name": { "type": "string", "description": "Service name without `svc:`." },
+                            "endpoints": { "type": "array", "items": { "type": "string" }, "description": "type:port[:workload-port], type https, http or tcp, e.g. \"https:443:8080\"." },
+                            "app_caps": { "type": "array", "items": { "type": "string" }, "description": "App capabilities passed to HTTP(S) endpoints, e.g. \"example.com/cap/grafana\"." } } },
                         "mounts": { "type": "array", "items": { "type": "object", "properties": {
                             "volume": { "type": "string" }, "path": { "type": "string" }, "read_only": { "type": "boolean" } } } },
                         "scratch": { "type": "object", "properties": { "size": { "type": "string" } } },

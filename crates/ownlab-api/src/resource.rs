@@ -13,7 +13,7 @@ use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
 
 use crate::name::Name;
-use crate::net::{EgressRule, PortMapping, PortSpec};
+use crate::net::{EgressRule, PortMapping, PortSpec, ServiceEndpoint};
 
 // ---------------------------------------------------------------------------
 // Network
@@ -130,6 +130,21 @@ pub enum Access {
     ReadWrite,
 }
 
+/// A Tailscale Service (`svc:<name>`) a workload is served as: tailscaled
+/// answers on the Service's tailnet address and proxies to the workload's
+/// instances. The Service must be defined in the tailnet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServiceSpec {
+    /// The Service's name, without `svc:`.
+    pub name: Name,
+    pub endpoints: Vec<ServiceEndpoint>,
+    /// App capabilities (from the tailnet policy's grants) to pass to HTTP
+    /// and HTTPS endpoints, in the `Tailscale-App-Capabilities` header.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub app_caps: Vec<String>,
+}
+
 /// A workload: a container or VM, long-running or scheduled.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -176,6 +191,10 @@ pub struct WorkloadSpec {
     /// Tailscale. Empty means the workload isn't exposed there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tailnet: Vec<PortSpec>,
+    /// Serve the workload on the tailnet as a Tailscale Service, so the
+    /// tailnet policy can grant access to it by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<ServiceSpec>,
 
     // --- storage ---
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -229,14 +248,16 @@ pub struct WorkloadSpec {
 }
 
 impl WorkloadSpec {
-    /// Equal apart from network policy and bucket grants, which apply to
-    /// running instances without replacing them, and the replica count and
+    /// Equal apart from network policy (the tailnet's and the Tailscale
+    /// Service's included) and bucket grants, which apply to running
+    /// instances without replacing them, and the replica count and
     /// job history, which only change how many instances or runs are kept.
     pub fn same_runtime(&self, other: &Self) -> bool {
         let strip = |s: &Self| Self {
             allow: Vec::new(),
             egress: Vec::new(),
             tailnet: Vec::new(),
+            service: None,
             buckets: Vec::new(),
             replicas: 0,
             history: None,

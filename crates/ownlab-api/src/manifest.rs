@@ -15,7 +15,8 @@ use crate::error::{Error, ValidationError};
 use crate::name::Name;
 use crate::net::{EgressTarget, Protocol};
 use crate::resource::{
-    BucketSpec, ConcurrencyPolicy, NetworkSpec, SecretSpec, VolumeSpec, WorkloadKind, WorkloadSpec,
+    BucketSpec, ConcurrencyPolicy, NetworkSpec, SecretSpec, ServiceSpec, VolumeSpec, WorkloadKind,
+    WorkloadSpec,
 };
 
 /// Smallest amount of memory a workload may request.
@@ -129,6 +130,7 @@ impl Manifest {
             self.workloads.iter().map(|w| (&w.name, w)).collect();
         let mut volume_users: BTreeMap<&Name, &Name> = BTreeMap::new();
         let mut host_ports = BTreeMap::new();
+        let mut services: BTreeMap<&Name, &Name> = BTreeMap::new();
 
         for w in &self.workloads {
             let at = |field: &str| format!("workload[{}].{field}", w.name);
@@ -187,6 +189,14 @@ impl Manifest {
                     err(&format!("ports[{i}]"), msg);
                 }
             }
+            if let Some(svc) = &w.service
+                && let Some(other) = services.insert(&svc.name, &w.name)
+            {
+                err(
+                    "service.name",
+                    format!("service `{}` is also served by `{other}`", svc.name),
+                );
+            }
             for (i, rule) in w.allow.iter().enumerate() {
                 let field = format!("allow[{i}].to");
                 if rule.to == w.name {
@@ -208,6 +218,38 @@ impl Manifest {
         }
 
         if errs.is_empty() { Ok(()) } else { Err(errs) }
+    }
+}
+
+fn check_service(svc: &ServiceSpec, err: &mut impl FnMut(&str, String)) {
+    if svc.endpoints.is_empty() {
+        err(
+            "service.endpoints",
+            "needs at least one endpoint, e.g. \"https:443:8080\"".into(),
+        );
+    }
+    let mut ports = BTreeSet::new();
+    for (i, e) in svc.endpoints.iter().enumerate() {
+        if !ports.insert(e.port) {
+            err(
+                &format!("service.endpoints[{i}]"),
+                format!("port {} is listed twice", e.port),
+            );
+        }
+    }
+    for (i, cap) in svc.app_caps.iter().enumerate() {
+        if !crate::net::is_app_capability(cap) {
+            err(
+                &format!("service.app_caps[{i}]"),
+                format!("`{cap}` is not an app capability name, e.g. example.com/cap/grafana"),
+            );
+        }
+    }
+    if !svc.app_caps.is_empty() && !svc.endpoints.iter().any(|e| e.mode.is_http()) {
+        err(
+            "service.app_caps",
+            "only HTTP and HTTPS endpoints pass app capabilities on".into(),
+        );
     }
 }
 
@@ -247,6 +289,10 @@ fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
                 format!("`{rule}`: instances only have IPv4 addresses, so IPv6 rules never match"),
             );
         }
+    }
+
+    if let Some(svc) = &w.service {
+        check_service(svc, &mut *err);
     }
 
     let mut socket_names = std::collections::BTreeSet::new();
@@ -643,6 +689,65 @@ mod tests {
             };
             assert_eq!(errs[0].path, "workload[box].image", "{errs:?}");
         }
+    }
+
+    #[test]
+    fn tailscale_services() {
+        let src = |name: &str, svc: &str| {
+            format!(
+                "[[workload]]\nname = \"{name}\"\nkind = \"container\"\nimage = \"x\"\n\
+                 [workload.service]\n{svc}\n"
+            )
+        };
+        let ok = src(
+            "grafana",
+            "name = \"grafana\"\nendpoints = [\"https:443:3000\", \"tcp:22\"]\n\
+             app_caps = [\"example.com/cap/grafana\"]",
+        );
+        let m = Manifest::from_toml(&ok).unwrap();
+        let svc = m.workloads[0].service.as_ref().unwrap();
+        assert_eq!(svc.name.as_str(), "grafana");
+        assert_eq!(svc.endpoints[0].target, 3000);
+        assert_eq!(Manifest::from_toml(&m.to_toml().unwrap()).unwrap(), m);
+
+        let errs = |svc: &str| {
+            let Err(Error::Invalid(errs)) = Manifest::from_toml(&src("a", svc)) else {
+                panic!("`{svc}` accepted");
+            };
+            errs.into_iter().map(|e| e.path).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            errs("name = \"a\"\nendpoints = []"),
+            ["workload[a].service.endpoints"]
+        );
+        assert_eq!(
+            errs("name = \"a\"\nendpoints = [\"tcp:22\", \"http:22:80\"]"),
+            ["workload[a].service.endpoints[1]"]
+        );
+        assert_eq!(
+            errs("name = \"a\"\nendpoints = [\"tcp:22\"]\napp_caps = [\"example.com/cap/x\"]"),
+            ["workload[a].service.app_caps"]
+        );
+        assert_eq!(
+            errs("name = \"a\"\nendpoints = [\"http:80\"]\napp_caps = [\"nope\"]"),
+            ["workload[a].service.app_caps[0]"]
+        );
+
+        // One Service, one workload.
+        let twice = format!(
+            "{}{}",
+            src("a", "name = \"web\"\nendpoints = [\"http:80\"]"),
+            src("b", "name = \"web\"\nendpoints = [\"http:80\"]")
+        );
+        let Err(Error::Invalid(errs)) = Manifest::from_toml(&twice) else {
+            panic!("a Service served twice was accepted");
+        };
+        assert_eq!(errs[0].path, "workload[b].service.name");
+
+        // Changing the Service doesn't restart instances.
+        let mut other = m.workloads[0].clone();
+        other.service = None;
+        assert!(m.workloads[0].same_runtime(&other));
     }
 
     #[test]

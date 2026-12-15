@@ -653,10 +653,41 @@ impl Daemon {
         Ok(problems)
     }
 
+    /// Tailscale Services `p` serves that another project's workload
+    /// already does.
+    fn service_problems(&self, project: &Name, p: &Project) -> Result<Vec<ValidationError>> {
+        let mut others = BTreeMap::new();
+        for other in self.store.projects()? {
+            if other == *project {
+                continue;
+            }
+            for w in self.store.load_project(&other)?.workloads.into_values() {
+                if let Some(svc) = w.spec.service {
+                    others.insert(svc.name, format!("{other}/{}", w.spec.name));
+                }
+            }
+        }
+        Ok(p.workloads
+            .values()
+            .filter_map(|w| {
+                let svc = w.spec.service.as_ref()?;
+                let owner = others.get(&svc.name)?;
+                Some(ValidationError::new(
+                    format!("workload[{}].service.name", w.spec.name),
+                    format!(
+                        "service `{}` is already served by workload `{owner}`",
+                        svc.name
+                    ),
+                ))
+            })
+            .collect())
+    }
+
     /// Everything wrong with a project's state.
     fn problems(&self, project: &Name, p: &Project) -> Result<Vec<ValidationError>> {
         let mut problems = project_problems(project, p);
         problems.extend(self.port_problems(project, p)?);
+        problems.extend(self.service_problems(project, p)?);
         Ok(problems)
     }
 

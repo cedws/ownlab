@@ -60,6 +60,11 @@ pub const UPSTREAM_DNS_IP: Ipv4Addr = Ipv4Addr::new(169, 254, 0, 53);
 pub const UPLINK: &str = "ownlab0";
 /// The namespace's address on [`UPLINK`] (source of its own traffic).
 pub const UPLINK_IP: Ipv4Addr = Ipv4Addr::new(169, 254, 0, 1);
+/// A second address on [`UPLINK`], never used as a source: tailscaled
+/// treats a namespace whose only address is link-local as offline and
+/// won't connect. RFC 7600's IPv4 dummy address, which is for hosts that
+/// have no other.
+pub const UPLINK_DUMMY_IP: Ipv4Addr = Ipv4Addr::new(192, 0, 0, 8);
 /// The relay's address on the link: the namespace's default gateway.
 pub const RELAY_IP: Ipv4Addr = Ipv4Addr::new(169, 254, 0, 2);
 /// tailscaled's TUN device inside the namespace (when Tailscale is enabled).

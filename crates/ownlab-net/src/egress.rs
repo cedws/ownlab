@@ -50,7 +50,7 @@ use rtnetlink::packet_route::route::{RouteScope, RouteType};
 
 use crate::links::Links;
 use crate::uplink::Uplink;
-use crate::{RELAY_IP, UPLINK, UPLINK_IP};
+use crate::{RELAY_IP, UPLINK, UPLINK_DUMMY_IP, UPLINK_IP};
 
 /// The relay's end of the link.
 const RELAY_IF: &str = "relay0";
@@ -117,6 +117,7 @@ pub async fn start(uplink: Uplink, links: &Links) -> Result<()> {
 
     let uplink_index = links.require(UPLINK).await?;
     links.add_address(uplink_index, UPLINK_IP, 30).await?;
+    links.add_address(uplink_index, UPLINK_DUMMY_IP, 32).await?;
     links.up(uplink_index).await?;
     links
         .route_replace(

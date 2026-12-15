@@ -134,6 +134,14 @@ pub async fn start(uplink: Uplink, links: &Links) -> Result<()> {
 /// On the relay's thread, in its new network namespace: link it to the
 /// namespace of `ns_pid`, divert everything arriving to the listeners.
 async fn setup(ns_pid: u32, uplink: Uplink) -> Result<Relay> {
+    // Diverted packets carry MARK, which routes every destination locally.
+    // With `src_valid_mark` on, the source check would look the client's
+    // address up with that mark too, find it local, and drop the packet
+    // (`IP_LOCAL_SOURCE`). New namespaces inherit the host's setting, which
+    // WireGuard and Tailscale turn on, so turn it off before the link exists.
+    for conf in ["all", "default"] {
+        crate::links::sysctl(&format!("net/ipv4/conf/{conf}/src_valid_mark"), "0")?;
+    }
     let links = Links::new()?;
     let lo = links.require("lo").await?;
     links.up(lo).await?;

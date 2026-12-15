@@ -218,7 +218,8 @@ pub fn mac_for(instance: &str, network: &str) -> String {
     )
 }
 
-fn sysctl(key: &str, value: &str) -> Result<()> {
+/// Set a sysctl. Network ones apply to the calling thread's namespace.
+pub(crate) fn sysctl(key: &str, value: &str) -> Result<()> {
     std::fs::write(format!("/proc/sys/{key}"), value)
         .map_err(|e| anyhow::anyhow!("sysctl {key}={value}: {e}"))
 }

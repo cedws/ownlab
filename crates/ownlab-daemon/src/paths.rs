@@ -32,10 +32,11 @@ use serde::Deserialize;
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
-    /// Guest kernel for containers (uncompressed `Image` / `vmlinux`).
+    /// Guest kernel for containers (uncompressed `Image` / `vmlinux`). When
+    /// unset, a pinned ownlab-kernel release is downloaded on first use.
     pub kernel: Option<PathBuf>,
-    /// `/lib/modules/<version>` matching the kernel (for erofs, overlay,
-    /// vsock if they are modules).
+    /// `/lib/modules/<version>` matching `kernel` (for erofs, overlay,
+    /// vsock if they are modules). Ignored without `kernel`.
     pub kernel_modules: Option<PathBuf>,
     /// UEFI firmware for full VMs (`CLOUDHV_EFI.fd` / `CLOUDHV.fd`). When
     /// unset, a pinned cloud-hypervisor edk2 release is downloaded on first
@@ -287,9 +288,10 @@ impl Config {
                 );
             }
         }
-        if s.kernel.is_none() {
+        if s.kernel.is_none() && s.kernel_modules.is_some() {
             tracing::warn!(
-                "no guest kernel configured: containers can't start until `kernel` is set in {}",
+                "`kernel_modules` in {} is ignored without `kernel`: the default guest kernel \
+                 has everything built in",
                 self.config_file.display()
             );
         }

@@ -74,8 +74,12 @@ from a single binary.
   - `qemu-img` and `genisoimage` (or `mkisofs` / `xorrisofs`) for full VMs.
   - `tailscaled` for Tailscale integration.
 - Guest boot artefacts:
-  - An uncompressed Linux kernel (`vmlinux` or `Image`, plus optional
-    `kernel_modules`) to run containers, configured in `config.toml`.
+  - A Linux kernel to run containers. By default the daemon downloads a
+    pinned release of [ownlab-kernel](https://github.com/cedws/ownlab-kernel)
+    (`vmlinux-x86_64` or `Image-aarch64`, with everything ownlab needs built
+    in) when it starts, checks its SHA-256, and caches it. Set `kernel` (and,
+    if it needs them, `kernel_modules`) in `config.toml` to use your own
+    uncompressed `vmlinux` or `Image`.
   - UEFI firmware to run full VMs. By default the daemon downloads a pinned
     release of cloud-hypervisor's edk2 build (`CLOUDHV.fd` on `x86_64`,
     `CLOUDHV_EFI.fd` on `aarch64`) the first time a VM starts, checks its
@@ -109,11 +113,12 @@ The daemon reads `$XDG_CONFIG_HOME/ownlab/config.toml` by default (override
 with `--config` or `OWNLAB_CONFIG`). Every field is optional:
 
 ```toml
-# Uncompressed kernel for container microVMs
-kernel = "/path/to/vmlinux"
-# Optional /lib/modules/<version> matching the kernel
-kernel_modules = "/lib/modules/6.12.0"
-# Container guests get at least enough memory to boot this kernel and the
+# Uncompressed kernel for container microVMs (default: a pinned ownlab-kernel
+# release, downloaded and verified on first use)
+# kernel = "/path/to/vmlinux"
+# Optional /lib/modules/<version> matching `kernel` (ignored without it)
+# kernel_modules = "/lib/modules/6.12.0"
+# Container guests get at least enough memory to boot the kernel and the
 # initramfs (logged at startup; about 192 MiB for a 70 MB distro kernel), even
 # if a workload asks for less. A smaller kernel lowers that floor.
 
@@ -417,7 +422,8 @@ use Docker for such stacks.
 - `nested_containers = true` loads the bridge, veth, netfilter (nftables,
   iptables-nft, NAT, conntrack, ipset), and FUSE modules container engines
   need; the
-  guest kernel must provide them (a stock distribution kernel does). Every
+  guest kernel must provide them (the default kernel and stock distribution
+  kernels do). Every
   guest also gets the cgroup v2 hierarchy at `/sys/fs/cgroup`.
 - `[[workload.sockets]]` (`--expose-socket NAME=/guest/path`) forwards a guest
   Unix socket to `$XDG_RUNTIME_DIR/ownlab/sockets/<project>/<workload>/<NAME>.sock`

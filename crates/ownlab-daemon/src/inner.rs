@@ -199,6 +199,16 @@ async fn main(cfg: Config) -> Result<()> {
     crate::trash::recover(&d).await;
     crate::network::refresh(&d).await;
     tokio::spawn(crate::tailscale::run(d.clone()));
+    // Have the guest kernel ready (and the memory floor sized) before the
+    // first container needs it; starting one fetches it too.
+    tokio::spawn({
+        let d = d.clone();
+        async move {
+            if let Err(e) = crate::instance::container_kernel(&d).await {
+                tracing::warn!("{e:#}");
+            }
+        }
+    });
     tokio::spawn(crate::reconcile::run(d.clone()));
     tokio::spawn(crate::sched::run(d.clone()));
     tracing::info!(socket = %d.cfg.socket.display(), "ready");
@@ -221,15 +231,14 @@ async fn main(cfg: Config) -> Result<()> {
 
 /// Build the container initramfs from this very binary.
 async fn build_initrd(cfg: &Config) -> Option<std::path::PathBuf> {
-    if cfg.settings.kernel.is_none() {
-        tracing::warn!(
-            "no guest kernel configured (`kernel` in {}); containers can't start",
-            cfg.config_file.display()
-        );
-        return None;
-    }
     let out = cfg.initrd();
-    let modules = cfg.settings.kernel_modules.clone();
+    // Modules only go with a configured kernel: the default one has
+    // everything built in.
+    let modules = cfg
+        .settings
+        .kernel
+        .as_ref()
+        .and(cfg.settings.kernel_modules.clone());
     let result = tokio::task::spawn_blocking({
         let out = out.clone();
         move || -> Result<()> {
@@ -239,12 +248,7 @@ async fn build_initrd(cfg: &Config) -> Option<std::path::PathBuf> {
     })
     .await;
     match result {
-        Ok(Ok(())) => {
-            if let Some(kernel) = &cfg.settings.kernel {
-                crate::instance::set_container_memory_floor(kernel, &out);
-            }
-            Some(out)
-        }
+        Ok(Ok(())) => Some(out),
         Ok(Err(e)) => {
             tracing::error!("building the guest initramfs: {e:#}");
             None

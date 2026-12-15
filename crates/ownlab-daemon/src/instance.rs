@@ -47,10 +47,30 @@ pub fn set_container_memory_floor(kernel: &Path, initrd: &Path) {
     let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
     let mib = (size(kernel) + 2 * size(initrd)).div_ceil(1024 * 1024) + 64;
     let floor = mib.div_ceil(32).max(4) * 32;
-    CONTAINER_MEMORY_FLOOR.store(floor, std::sync::atomic::Ordering::Relaxed);
-    tracing::info!(
-        "container guests get at least {floor} MiB of memory (for the kernel and initramfs)"
-    );
+    let before = CONTAINER_MEMORY_FLOOR.swap(floor, std::sync::atomic::Ordering::Relaxed);
+    if before != floor {
+        tracing::info!(
+            "container guests get at least {floor} MiB of memory (for the kernel and initramfs)"
+        );
+    }
+}
+
+/// The guest kernel for containers: `kernel` from config.toml, or else the
+/// pinned ownlab-kernel release (downloaded on first use). Sizes the
+/// container memory floor for it.
+pub async fn container_kernel(d: &Daemon) -> Result<PathBuf> {
+    let kernel = match &d.cfg.settings.kernel {
+        Some(kernel) => kernel.clone(),
+        None => d
+            .images
+            .kernel()
+            .await
+            .context("fetching the guest kernel (or set `kernel` in config.toml)")?,
+    };
+    if let Some(initrd) = &d.initrd {
+        set_container_memory_floor(&kernel, initrd);
+    }
+    Ok(kernel)
 }
 
 /// Memory to boot the workload with, in MiB: what it asked for, but at
@@ -868,12 +888,7 @@ async fn wait_for_volume(d: &Daemon, plan: &Plan, volume: &Name) -> Result<()> {
 }
 
 async fn prepare_container(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)> {
-    let kernel = d
-        .cfg
-        .settings
-        .kernel
-        .clone()
-        .context("no guest kernel configured: set `kernel` in config.toml")?;
+    let kernel = container_kernel(d).await?;
     let initrd = d
         .initrd
         .clone()

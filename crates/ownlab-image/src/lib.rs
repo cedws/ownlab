@@ -10,13 +10,17 @@
 //!   downloaded once and used as qcow2 backing files for per-VM disks.
 //! - **UEFI firmware** ([`ImageStore::firmware`]): cloud-hypervisor's edk2
 //!   build for full VMs, pinned by release and SHA-256.
+//! - **Guest kernel** ([`ImageStore::kernel`]): an ownlab-kernel release for
+//!   container microVMs, pinned by release and SHA-256.
 //! - **Initramfs** ([`initrd::build`]): the guest init (this very binary)
 //!   plus the kernel modules it needs.
 
 mod firmware;
 pub mod initrd;
+mod kernel;
 mod layers;
 mod oci;
+mod pinned;
 mod vm;
 
 use std::collections::HashMap;

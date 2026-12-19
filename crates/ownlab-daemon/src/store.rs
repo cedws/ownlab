@@ -2,8 +2,9 @@
 //!
 //! One table maps `"<kind>/<project>/<name>"` to JSON records. Job runs live
 //! under `"run/<project>/<workload>/<run id>"`, deleted volumes and buckets
-//! under `"trash/<project>/<id>"`, and registry tokens under
-//! `"registry-token/<name>"`.
+//! under `"trash/<project>/<id>"`, registry tokens under
+//! `"registry-token/<name>"`, and the web console's passkeys under
+//! `"passkey/<credential id>"` (their user handle is `"web-user"`).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -84,6 +85,22 @@ pub struct RegistryTokenRecord {
     pub created_at: OffsetDateTime,
     #[serde(default, with = "time::serde::rfc3339::option")]
     pub expires_at: Option<OffsetDateTime>,
+}
+
+/// A passkey that signs in to the web console. The `WebAuthn` states are
+/// `webauthn_rp`'s binary encodings, in hex.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PasskeyRecord {
+    /// The credential ID, hex.
+    pub id: String,
+    /// Who registered it (their tailnet login, when known).
+    pub label: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub last_used: Option<OffsetDateTime>,
+    pub static_state: String,
+    pub dynamic_state: String,
 }
 
 /// Every resource of one project.
@@ -327,6 +344,85 @@ impl Store {
         let removed = txn.open_table(TABLE)?.remove(k.as_str())?.is_some();
         txn.commit()?;
         Ok(removed)
+    }
+
+    // ----- web console -----
+
+    pub fn passkeys(&self) -> Result<Vec<PasskeyRecord>> {
+        Ok(self
+            .scan_typed::<PasskeyRecord>("passkey/")?
+            .into_iter()
+            .map(|(_, v)| v)
+            .collect())
+    }
+
+    /// Add or update a passkey.
+    pub fn put_passkey(&self, p: &PasskeyRecord) -> Result<()> {
+        self.put(&format!("passkey/{}", p.id), &serde_json::to_string(p)?)
+    }
+
+    /// Add a passkey only if there are none yet (the first one is
+    /// registered without signing in); false if there are.
+    pub fn add_first_passkey(&self, p: &PasskeyRecord) -> Result<bool> {
+        let txn = self.db.begin_write()?;
+        {
+            let mut table = txn.open_table(TABLE)?;
+            if table
+                .range("passkey/".."passkey0")?
+                .next()
+                .transpose()?
+                .is_some()
+            {
+                return Ok(false);
+            }
+            let k = format!("passkey/{}", p.id);
+            table.insert(k.as_str(), serde_json::to_string(p)?.as_str())?;
+        }
+        txn.commit()?;
+        Ok(true)
+    }
+
+    /// Remove passkeys: one, or every one with `None`. Returns how many.
+    pub fn remove_passkeys(&self, id: Option<&str>) -> Result<usize> {
+        let keys: Vec<String> = match id {
+            Some(id) => vec![format!("passkey/{id}")],
+            None => self.scan("passkey/")?.into_iter().map(|(k, _)| k).collect(),
+        };
+        let txn = self.db.begin_write()?;
+        let mut n = 0;
+        {
+            let mut table = txn.open_table(TABLE)?;
+            for k in keys {
+                n += usize::from(table.remove(k.as_str())?.is_some());
+            }
+        }
+        txn.commit()?;
+        Ok(n)
+    }
+
+    /// The web console's user handle (hex), created on first use.
+    pub fn web_user(&self, new: impl FnOnce() -> String) -> Result<String> {
+        let txn = self.db.begin_write()?;
+        let user = {
+            let mut table = txn.open_table(TABLE)?;
+            let existing = table.get("web-user")?.map(|v| v.value().to_owned());
+            if let Some(u) = existing {
+                u
+            } else {
+                let u = new();
+                table.insert("web-user", u.as_str())?;
+                u
+            }
+        };
+        txn.commit()?;
+        Ok(user)
+    }
+
+    fn put(&self, key: &str, value: &str) -> Result<()> {
+        let txn = self.db.begin_write()?;
+        txn.open_table(TABLE)?.insert(key, value)?;
+        txn.commit()?;
+        Ok(())
     }
 
     // ----- job runs -----

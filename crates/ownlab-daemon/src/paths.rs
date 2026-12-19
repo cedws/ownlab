@@ -53,6 +53,25 @@ pub struct Settings {
     pub tailscale: TailscaleSettings,
     pub metrics: MetricsSettings,
     pub registry: RegistrySettings,
+    pub web: WebSettings,
+}
+
+/// `[web]`: the web console. It is served on the tailnet over HTTPS (on the
+/// node's name, with passkey sign-in), and until the node has joined a
+/// tailnet, a setup page with the login link is served over HTTP on the
+/// host's network.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WebSettings {
+    /// Defaults to true when `[tailscale]` is enabled; the console needs it.
+    pub enabled: Option<bool>,
+    /// Host port of the setup page. Defaults to 8090; 0 disables it.
+    pub setup_port: Option<u16>,
+    /// Host address the setup page binds to. Defaults to all (`0.0.0.0`).
+    pub setup_bind: Option<IpAddr>,
+    /// The tailnet HTTPS port. Defaults to 443 (shared with the registry,
+    /// which keeps `/v2/`).
+    pub tailnet_port: Option<u16>,
 }
 
 /// `[registry]`: a built-in OCI registry to push images to (from CI) and
@@ -417,6 +436,29 @@ impl Config {
         let r = &self.settings.registry;
         let on = r.enabled && self.settings.tailscale.enabled && r.tailnet.unwrap_or(true);
         on.then(|| r.tailnet_port.unwrap_or(443))
+    }
+    /// Whether the web console is on (it needs `[tailscale]`).
+    pub fn web_enabled(&self) -> bool {
+        self.settings.tailscale.enabled && self.settings.web.enabled.unwrap_or(true)
+    }
+    /// The tailnet HTTPS port the web console is served on, if it is.
+    pub fn web_tailnet_port(&self) -> Option<u16> {
+        self.web_enabled()
+            .then(|| self.settings.web.tailnet_port.unwrap_or(443))
+    }
+    /// Host port of the setup page (0: not published).
+    pub fn web_setup_port(&self) -> u16 {
+        if self.web_enabled() {
+            self.settings.web.setup_port.unwrap_or(8090)
+        } else {
+            0
+        }
+    }
+    pub fn web_setup_bind(&self) -> IpAddr {
+        self.settings
+            .web
+            .setup_bind
+            .unwrap_or(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
     }
     pub fn s3_port(&self) -> u16 {
         self.settings.s3_port.unwrap_or(9000)

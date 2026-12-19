@@ -12,6 +12,8 @@ targets = [
 install-path = "CARGO_HOME"
 hosting = "github"
 install-updater = false
+# Builds the web console before the daemon (which embeds it).
+github-build-setup = "../build-setup.yml"
 
 [dist.github-action-commits]
 "actions/checkout" = "3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1

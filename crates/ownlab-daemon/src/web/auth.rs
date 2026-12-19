@@ -1,0 +1,409 @@
+//! Passkey sign-in for the web console.
+//!
+//! There is one user: whoever holds a registered passkey. The first passkey
+//! is registered by whoever opens the console first (over the tailnet, so
+//! the tailnet policy decides who can); after that, registering another
+//! takes a signed-in session, and `ownlab web reset` (on the host) removes
+//! them all. The relying party is the node's tailnet name.
+//!
+//! Sessions are random tokens in a `__Host-` cookie (`Secure`, `HttpOnly`,
+//! `SameSite=Strict`), kept in memory: restarting the daemon signs
+//! everyone out.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, anyhow, bail};
+use sha2::{Digest, Sha256};
+use time::OffsetDateTime;
+use webauthn_rp::bin::{Decode, Encode};
+use webauthn_rp::request::auth::AuthenticationVerificationOptions;
+use webauthn_rp::request::register::{
+    CredProtect, PublicKeyCredentialUserEntity, RegistrationVerificationOptions,
+    USER_HANDLE_MAX_LEN, UserHandle64,
+};
+use webauthn_rp::request::{
+    AsciiDomain, DomainOrigin, ExtensionInfo, FixedCapHashSet, InsertResult,
+    PublicKeyCredentialDescriptor, RpId,
+};
+use webauthn_rp::response::CredentialId;
+use webauthn_rp::response::register::{CompressedPubKey, DynamicState, StaticState};
+use webauthn_rp::{
+    AuthenticatedCredential, DiscoverableAuthentication64, DiscoverableAuthenticationServerState,
+    DiscoverableCredentialRequestOptions, PublicKeyCredentialCreationOptions, Registration,
+    RegistrationServerState,
+};
+
+use crate::store::{PasskeyRecord, Store};
+
+pub const COOKIE: &str = "__Host-ownlab-session";
+const SESSION_TTL: Duration = Duration::from_hours(12);
+/// Ceremonies in flight (they expire after five minutes).
+const CEREMONIES: usize = 64;
+const MAX_SESSIONS: usize = 1024;
+
+type PubKey = CompressedPubKey<[u8; 32], [u8; 32], [u8; 48], Vec<u8>>;
+
+/// Where the console is served: the relying party.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Site {
+    /// The node's tailnet name, e.g. `ownlab.tail1234.ts.net`.
+    pub host: String,
+    pub port: u16,
+}
+
+impl Site {
+    /// `https://host[:port]`.
+    pub fn origin(&self) -> String {
+        if self.port == 443 {
+            format!("https://{}", self.host)
+        } else {
+            format!("https://{}:{}", self.host, self.port)
+        }
+    }
+
+    /// The `Host` header requests for it carry.
+    pub fn authority(&self) -> String {
+        if self.port == 443 {
+            self.host.clone()
+        } else {
+            format!("{}:{}", self.host, self.port)
+        }
+    }
+
+    fn rp_id(&self) -> Result<RpId> {
+        Ok(RpId::Domain(
+            AsciiDomain::try_from(self.host.clone())
+                .map_err(|e| anyhow!("{} is not a valid relying party: {e:?}", self.host))?,
+        ))
+    }
+}
+
+pub struct Auth {
+    store: Store,
+    registrations: Mutex<FixedCapHashSet<RegistrationServerState<USER_HANDLE_MAX_LEN>>>,
+    logins: Mutex<FixedCapHashSet<DiscoverableAuthenticationServerState>>,
+    /// SHA-256 of each session token → when it expires.
+    sessions: Mutex<HashMap<[u8; 32], Instant>>,
+}
+
+impl std::fmt::Debug for Auth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Auth").finish_non_exhaustive()
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn hash(token: &str) -> [u8; 32] {
+    Sha256::digest(token.as_bytes()).into()
+}
+
+impl Auth {
+    pub fn new(store: Store) -> Self {
+        Self {
+            store,
+            registrations: Mutex::new(FixedCapHashSet::new(CEREMONIES)),
+            logins: Mutex::new(FixedCapHashSet::new(CEREMONIES)),
+            sessions: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Whether any passkey is registered.
+    pub fn has_passkeys(&self) -> Result<bool> {
+        Ok(!self.store.passkeys()?.is_empty())
+    }
+
+    pub fn passkeys(&self) -> Result<Vec<PasskeyRecord>> {
+        self.store.passkeys()
+    }
+
+    /// Remove a passkey; refuses to remove the last one (that would lock
+    /// the console until the next visitor registers theirs).
+    pub fn remove_passkey(&self, id: &str) -> Result<bool> {
+        let keys = self.store.passkeys()?;
+        if !keys.iter().any(|k| k.id == id) {
+            return Ok(false);
+        }
+        if keys.len() == 1 {
+            bail!("this is the only passkey; register another before removing it");
+        }
+        Ok(self.store.remove_passkeys(Some(id))? > 0)
+    }
+
+    /// Remove every passkey and end every session (`ownlab web reset`).
+    pub fn reset(&self) -> Result<usize> {
+        let n = self.store.remove_passkeys(None)?;
+        lock(&self.sessions).clear();
+        Ok(n)
+    }
+
+    fn user(&self) -> Result<UserHandle64> {
+        let hex_id = self
+            .store
+            .web_user(|| hex::encode(UserHandle64::new().encode().unwrap_or([0; 64])))?;
+        let bytes: [u8; USER_HANDLE_MAX_LEN] = hex::decode(&hex_id)
+            .ok()
+            .and_then(|b| b.try_into().ok())
+            .context("the stored web console user handle is damaged")?;
+        Ok(UserHandle64::decode(bytes).unwrap_or_else(|e| match e {}))
+    }
+
+    /// Start registering a passkey: the options for
+    /// `navigator.credentials.create`.
+    pub fn register_options(&self, site: &Site) -> Result<serde_json::Value> {
+        let rp_id = site.rp_id()?;
+        let user = self.user()?;
+        let exclude = self
+            .store
+            .passkeys()?
+            .into_iter()
+            .filter_map(|k| {
+                let id = CredentialId::<Vec<u8>>::decode(hex::decode(&k.id).ok()?).ok()?;
+                Some(PublicKeyCredentialDescriptor {
+                    id,
+                    transports: webauthn_rp::response::AuthTransports::decode(0).ok()?,
+                })
+            })
+            .collect();
+        let entity = PublicKeyCredentialUserEntity {
+            name: "ownlab"
+                .try_into()
+                .map_err(|e| anyhow!("user name: {e:?}"))?,
+            id: &user,
+            display_name: Some(
+                "ownlab"
+                    .try_into()
+                    .map_err(|e| anyhow!("display name: {e:?}"))?,
+            ),
+        };
+        let mut options = PublicKeyCredentialCreationOptions::passkey(&rp_id, entity, exclude);
+        // Ask for credential protection, but don't make browsers refuse
+        // authenticators without it (some passkey providers): signing in
+        // requires user verification anyway.
+        options.extensions.cred_protect =
+            CredProtect::UserVerificationRequired(ExtensionInfo::AllowDontEnforceValue);
+        let (server, client) = options
+            .start_ceremony()
+            .map_err(|e| anyhow!("starting the registration: {e:?}"))?;
+        let value = serde_json::to_value(&client)?;
+        match lock(&self.registrations).insert_or_replace_all_expired(server) {
+            InsertResult::Success => Ok(value),
+            _ => bail!("too many passkey registrations in progress; try again in a few minutes"),
+        }
+    }
+
+    /// Finish registering a passkey from the browser's response (its
+    /// `toJSON()` form). `first` registers it only if there are no others.
+    pub fn register(&self, site: &Site, response: &[u8], label: &str, first: bool) -> Result<()> {
+        let registration = Registration::from_json_relaxed(response)
+            .map_err(|e| anyhow!("the passkey response is malformed: {e}"))?;
+        let challenge = registration
+            .challenge_relaxed()
+            .map_err(|e| anyhow!("the passkey response is malformed: {e}"))?;
+        let server = lock(&self.registrations)
+            .take(&challenge)
+            .context("this passkey registration expired; try again")?;
+        let origin = site.origin();
+        let origins = [DomainOrigin::try_from(origin.as_str())
+            .map_err(|e| anyhow!("origin {origin}: {e:?}"))?];
+        let options = RegistrationVerificationOptions::<_, &str> {
+            allowed_origins: &origins,
+            ..RegistrationVerificationOptions::default()
+        };
+        let cred = server
+            .verify(&site.rp_id()?, &registration, &options)
+            .map_err(|e| anyhow!("the passkey couldn't be verified: {e}"))?;
+        let static_state = cred.static_state().encode().unwrap_or_else(|e| match e {});
+        let dynamic_state = cred.dynamic_state().encode().unwrap_or_else(|e| match e {});
+        let record = PasskeyRecord {
+            id: hex::encode(cred.id().encode().unwrap_or_else(|e| match e {})),
+            label: label.to_owned(),
+            created_at: OffsetDateTime::now_utc(),
+            last_used: None,
+            static_state: hex::encode(static_state),
+            dynamic_state: hex::encode(dynamic_state),
+        };
+        if first {
+            if !self.store.add_first_passkey(&record)? {
+                bail!("a passkey is already registered: sign in with it");
+            }
+        } else {
+            self.store.put_passkey(&record)?;
+        }
+        Ok(())
+    }
+
+    /// Start signing in: the options for `navigator.credentials.get`.
+    pub fn login_options(&self, site: &Site) -> Result<serde_json::Value> {
+        let rp_id = site.rp_id()?;
+        let (server, client) = DiscoverableCredentialRequestOptions::passkey(&rp_id)
+            .start_ceremony()
+            .map_err(|e| anyhow!("starting the sign-in: {e:?}"))?;
+        let value = serde_json::to_value(&client)?;
+        match lock(&self.logins).insert_or_replace_all_expired(server) {
+            InsertResult::Success => Ok(value),
+            _ => bail!("too many sign-ins in progress; try again in a few minutes"),
+        }
+    }
+
+    /// Finish signing in from the browser's response; returns a new session
+    /// token.
+    pub fn login(&self, site: &Site, response: &[u8]) -> Result<String> {
+        let auth = DiscoverableAuthentication64::from_json_relaxed(response)
+            .map_err(|e| anyhow!("the passkey response is malformed: {e}"))?;
+        let challenge = auth
+            .challenge_relaxed()
+            .map_err(|e| anyhow!("the passkey response is malformed: {e}"))?;
+        let server = lock(&self.logins)
+            .take(&challenge)
+            .context("this sign-in expired; try again")?;
+        let user = self.user()?;
+        if *auth.response().user_handle() != user {
+            bail!("this passkey isn't registered with this ownlab");
+        }
+        let id = hex::encode(auth.raw_id().encode().unwrap_or_else(|e| match e {}));
+        let mut record = self
+            .store
+            .passkeys()?
+            .into_iter()
+            .find(|k| k.id == id)
+            .context("this passkey isn't registered with this ownlab (it may have been removed)")?;
+        let raw_id = hex::decode(&record.id)?;
+        let static_state = StaticState::<PubKey>::decode(&hex::decode(&record.static_state)?)
+            .map_err(|e| anyhow!("stored passkey: {e}"))?;
+        let dynamic: [u8; 7] = hex::decode(&record.dynamic_state)?
+            .try_into()
+            .map_err(|_| anyhow!("stored passkey: bad dynamic state"))?;
+        let dynamic_state =
+            DynamicState::decode(dynamic).map_err(|e| anyhow!("stored passkey: {e}"))?;
+        let mut cred = AuthenticatedCredential::new(
+            CredentialId::<&[u8]>::decode(&raw_id).map_err(|e| anyhow!("stored passkey: {e}"))?,
+            &user,
+            static_state,
+            dynamic_state,
+        )
+        .map_err(|e| anyhow!("stored passkey: {e}"))?;
+        let origin = site.origin();
+        let origins = [DomainOrigin::try_from(origin.as_str())
+            .map_err(|e| anyhow!("origin {origin}: {e:?}"))?];
+        let options = AuthenticationVerificationOptions::<_, &str> {
+            allowed_origins: &origins,
+            ..AuthenticationVerificationOptions::default()
+        };
+        server
+            .verify(&site.rp_id()?, &auth, &mut cred, &options)
+            .map_err(|e| anyhow!("the passkey couldn't be verified: {e}"))?;
+        record.dynamic_state =
+            hex::encode(cred.dynamic_state().encode().unwrap_or_else(|e| match e {}));
+        record.last_used = Some(OffsetDateTime::now_utc());
+        self.store.put_passkey(&record)?;
+        Ok(self.new_session())
+    }
+
+    /// A new session token.
+    pub fn new_session(&self) -> String {
+        let mut b = [0u8; 32];
+        getrandom::fill(&mut b).expect("the OS random number generator works");
+        let token = hex::encode(b);
+        let now = Instant::now();
+        let mut sessions = lock(&self.sessions);
+        sessions.retain(|_, exp| *exp > now);
+        if sessions.len() >= MAX_SESSIONS
+            && let Some(oldest) = sessions.iter().min_by_key(|(_, e)| **e).map(|(k, _)| *k)
+        {
+            sessions.remove(&oldest);
+        }
+        sessions.insert(hash(&token), now + SESSION_TTL);
+        token
+    }
+
+    pub fn valid_session(&self, token: &str) -> bool {
+        lock(&self.sessions)
+            .get(&hash(token))
+            .is_some_and(|exp| *exp > Instant::now())
+    }
+
+    pub fn end_session(&self, token: &str) {
+        lock(&self.sessions).remove(&hash(token));
+    }
+
+    /// The `Set-Cookie` value for a session.
+    pub fn cookie(token: &str) -> String {
+        format!(
+            "{COOKIE}={token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={}",
+            SESSION_TTL.as_secs()
+        )
+    }
+
+    /// The `Set-Cookie` value that clears the session cookie.
+    pub fn clear_cookie() -> String {
+        format!("{COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn auth() -> (Auth, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("db")).unwrap();
+        (Auth::new(store), dir)
+    }
+
+    fn site() -> Site {
+        Site {
+            host: "ownlab.tail1.ts.net".into(),
+            port: 443,
+        }
+    }
+
+    #[test]
+    fn ceremony_options() {
+        let (a, _dir) = auth();
+        // The `PublicKeyCredential*OptionsJSON` the frontend decodes.
+        let reg = a.register_options(&site()).unwrap();
+        assert_eq!(reg["rp"]["id"], "ownlab.tail1.ts.net");
+        assert_eq!(reg["authenticatorSelection"]["residentKey"], "required");
+        assert_eq!(
+            reg["authenticatorSelection"]["userVerification"],
+            "required"
+        );
+        assert_eq!(
+            reg["extensions"]["enforceCredentialProtectionPolicy"],
+            false
+        );
+        assert!(reg["challenge"].is_string() && reg["user"]["id"].is_string());
+        let login = a.login_options(&site()).unwrap();
+        assert_eq!(login["rpId"], "ownlab.tail1.ts.net");
+        assert_eq!(login["userVerification"], "required");
+        // The same user handle every time.
+        let again = a.register_options(&site()).unwrap();
+        assert_eq!(again["user"]["id"], reg["user"]["id"]);
+    }
+
+    #[test]
+    fn sessions() {
+        let (a, _dir) = auth();
+        let t = a.new_session();
+        assert!(a.valid_session(&t));
+        assert!(!a.valid_session("nope"));
+        a.end_session(&t);
+        assert!(!a.valid_session(&t));
+        let t = a.new_session();
+        a.reset().unwrap();
+        assert!(!a.valid_session(&t));
+    }
+
+    #[test]
+    fn bad_responses_are_refused() {
+        let (a, _dir) = auth();
+        assert!(a.register(&site(), b"{}", "x", true).is_err());
+        assert!(a.login(&site(), b"not json").is_err());
+        assert!(!a.has_passkeys().unwrap());
+    }
+}

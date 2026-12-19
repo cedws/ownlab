@@ -54,6 +54,10 @@ from a single binary.
   DNS to a tailnet, or be served as Tailscale Services with their own name,
   HTTPS certificate, and access grants, without touching the host network or
   the host's own Tailscale node.
+- **Web console**: A live web UI served over HTTPS on the tailnet and signed
+  in with passkeys: workloads with live metrics, logs, a shell in containers
+  and the serial console of VMs in the browser, every resource, manifests, the
+  registry, and the event log.
 - **Agent control over MCP**: `ownlab mcp` serves the Model Context Protocol
   on stdio, so an AI agent can run and manage everything the CLI can, or only
   inspect with `--read-only`.
@@ -99,9 +103,11 @@ curl --proto '=https' --tlsv1.2 -LsSf \
 
 ### From source
 
-Building from source requires Rust 1.91 or later:
+Building from source requires Rust 1.91 or later, and Node.js 24 for the web
+console (without it the daemon builds, and serves a note instead):
 
 ```sh
+(cd web && npm ci && npm run build)
 cargo build --release --locked
 ```
 
@@ -154,6 +160,15 @@ enabled = false
 # tailnet_port = 443
 # Allow pulls without a token
 # anonymous_pull = false
+
+[web]
+# The web console (see "Web console" below); needs [tailscale]
+# enabled = true
+# Tailnet HTTPS port (the registry shares it when both use 443)
+# tailnet_port = 443
+# Host port of the setup page, which only shows the tailnet login (0 disables)
+# setup_port = 8090
+# setup_bind = "0.0.0.0"
 
 [metrics]
 # Push OpenTelemetry metrics over OTLP/HTTP (protobuf) to this collector;
@@ -605,6 +620,35 @@ aws s3 ls s3://shop.uploads
 
 Admin credentials address buckets as `<project>.<bucket>`, or `<bucket>` in the
 `default` project.
+
+## Web console
+
+With `[tailscale]` enabled, the daemon serves a web console: an overview of
+the host, every project's workloads (live state, metrics, logs, a shell in a
+container or a VM's serial console, job runs, egress and tailnet ports),
+networks, volumes, buckets, secrets, the trash, the project's manifest (edit,
+diff, and apply it as TOML), the registry, the tailnet, and the event log. It
+updates live from the daemon's event stream.
+
+1. **Joining the tailnet.** Until the node is on a tailnet, the setup page at
+   `http://<host>:8090` (on every interface, `setup_port` and `setup_bind`)
+   shows the Tailscale login link and its QR code, and nothing else. Once the
+   node has joined, it only links to the console. Anyone who can reach it
+   before then can log the node in to *their* tailnet, so set
+   `auth_key_file` (or `setup_port = 0` and `ownlab tailnet status`) on
+   untrusted networks.
+2. **Opening the console.** It is served at `https://<node>.<tailnet>.ts.net`
+   (`tailnet_port`) by tailscaled, with the node's certificate (enable HTTPS
+   certificates for the tailnet), so only devices on the tailnet reach it and
+   your tailnet policy decides which.
+3. **Signing in.** The first visitor registers a passkey, which signs them in;
+   from then on, signing in takes a registered passkey. More can be added (and
+   removed) under Settings while signed in. Lost them all? `ownlab web reset`
+   on the host removes every passkey, so the next visitor registers one again.
+
+Sessions last 12 hours and end when the daemon restarts. The console only
+answers for its own name and refuses state-changing requests from other
+origins. With the registry on the same port, the registry keeps `/v2/`.
 
 ## OCI registry
 

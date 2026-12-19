@@ -38,7 +38,7 @@ use serde::Serialize;
 
 use commands::{
     BucketCommand, EgressCommand, InstanceArgs, JobCommand, NetworkCommand, RmArgs, RunArgs,
-    SecretCommand, TailnetCommand, VmCommand, VolumeCommand, WorkloadCommand,
+    SecretCommand, TailnetCommand, VmCommand, VolumeCommand, WebCommand, WorkloadCommand,
 };
 pub use commands::{Command, DaemonArgs};
 
@@ -321,6 +321,7 @@ async fn dispatch(cli: Cli) -> Result<u8> {
         Command::Workload(cmd) => return workload(&ctx, cmd).await,
         Command::Egress(cmd) => egress(&ctx, cmd).await?,
         Command::Tailnet(cmd) => tailnet(&ctx, cmd).await?,
+        Command::Web(cmd) => web(&ctx, cmd).await?,
         Command::Network(cmd) => network(&ctx, cmd).await?,
         Command::Volume(cmd) => volume(&ctx, cmd).await?,
         Command::Bucket(cmd) => bucket(&ctx, cmd).await?,
@@ -734,6 +735,30 @@ async fn egress_change(ctx: &Ctx, n: &str, allow: Vec<String>, deny: Vec<String>
         println!("{n}: removed egress to {d}");
     }
     Ok(())
+}
+
+async fn web(ctx: &Ctx, cmd: WebCommand) -> Result<()> {
+    match cmd {
+        WebCommand::Reset { yes } => {
+            if !yes {
+                if !std::io::stdin().is_terminal() {
+                    bail!("refusing to remove the passkeys without confirmation; pass --yes");
+                }
+                eprint!(
+                    "remove every web console passkey? The next visitor to the console registers \
+                     theirs. [y/N] "
+                );
+                let mut answer = String::new();
+                std::io::stdin().read_line(&mut answer)?;
+                if !matches!(answer.trim(), "y" | "Y" | "yes") {
+                    bail!("cancelled");
+                }
+            }
+            let r: serde_json::Value = ctx.client.delete_json("/v1/web/passkeys").await?;
+            println!("removed {} passkey(s)", r["removed"]);
+            Ok(())
+        }
+    }
 }
 
 async fn tailnet(ctx: &Ctx, cmd: TailnetCommand) -> Result<()> {

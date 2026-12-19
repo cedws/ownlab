@@ -32,7 +32,7 @@ futures-util = "0.3"
 rtnetlink = { version = "0.24", default-features = false, features = ["tokio_socket"] }
 bytes = "1.12"
 http = "1.5"
-axum = { version = "0.8", features = ["macros"] }
+axum = { version = "0.8", features = ["macros", "ws"] }
 hyper = { version = "1.13", features = ["client", "server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "client-legacy", "http1"] }
 http-body-util = "0.1"
@@ -67,6 +67,9 @@ getrandom = "0.4"
 cap-std = "4.0"
 cap-tempfile = "4.0"
 subtle = "2.6"
+webauthn_rp = { version = "0.3", default-features = false, features = ["bin", "serde_relaxed"] }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+rust-embed = { version = "8", features = ["mime-guess"] }
 
 # Domain
 redb = "5.0"

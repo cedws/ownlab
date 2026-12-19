@@ -127,6 +127,17 @@ jobs:
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
             echo "$HOME/.cargo/bin" >> $GITHUB_PATH
           fi
+      - name: "Set up Node"
+        uses: "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38"
+        with:
+          "cache": "npm"
+          "cache-dependency-path": "web/package-lock.json"
+          "node-version": 24
+      - name: "Build the web console"
+        run: |
+          cd web
+          npm ci
+          npm run build
       - name: Install dist
         run: ${{ matrix.install_dist.run }}
       # Get the dist-manifest

@@ -1,0 +1,83 @@
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Navigate, Route, Routes } from "react-router";
+import { request, setUnauthorizedHandler } from "./lib/api";
+import type { AuthState } from "./lib/types";
+import { EventsProvider } from "./lib/live";
+import { ConfirmProvider, Spinner, ToastProvider } from "./ui/kit";
+import { Shell } from "./shell/Shell";
+import { AuthScreen } from "./pages/Auth";
+import { Overview } from "./pages/Overview";
+import { Workloads } from "./pages/Workloads";
+import { WorkloadPage } from "./pages/Workload";
+import { Buckets, Networks, Secrets, Trash, Volumes } from "./pages/Resources";
+import { EventsPage, Registry, Settings, Tailnet } from "./pages/Host";
+import { Apply } from "./pages/Apply";
+
+export function App() {
+  const qc = useQueryClient();
+  const auth = useQuery({
+    queryKey: ["auth"],
+    queryFn: () => request<AuthState>("GET", "/auth/state"),
+    staleTime: 60_000,
+  });
+  const [, force] = useState(0);
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      qc.invalidateQueries({ queryKey: ["auth"] });
+      force((n) => n + 1);
+    });
+  }, [qc]);
+
+  if (auth.isPending) {
+    return (
+      <div className="grid h-full place-items-center">
+        <Spinner />
+      </div>
+    );
+  }
+  if (auth.error || !auth.data) {
+    return (
+      <div className="grid h-full place-items-center px-6 text-center">
+        <div>
+          <div className="label mb-2">ownlab</div>
+          <div className="text-fg-2">{String(auth.error?.message ?? "The console is unavailable.")}</div>
+          <button className="btn-secondary mt-4" onClick={() => auth.refetch()}>
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (!auth.data.signed_in) {
+    return <AuthScreen state={auth.data} />;
+  }
+
+  return (
+    <ToastProvider>
+      <ConfirmProvider>
+        <EventsProvider>
+          <Routes>
+            <Route element={<Shell user={auth.data.user} />}>
+              <Route index element={<Overview />} />
+              <Route path="p/:project" element={<Navigate to="workloads" replace />} />
+              <Route path="p/:project/workloads" element={<Workloads />} />
+              <Route path="p/:project/workloads/:name/*" element={<WorkloadPage />} />
+              <Route path="p/:project/networks" element={<Networks />} />
+              <Route path="p/:project/volumes" element={<Volumes />} />
+              <Route path="p/:project/buckets" element={<Buckets />} />
+              <Route path="p/:project/secrets" element={<Secrets />} />
+              <Route path="p/:project/trash" element={<Trash />} />
+              <Route path="p/:project/apply" element={<Apply />} />
+              <Route path="registry" element={<Registry />} />
+              <Route path="tailnet" element={<Tailnet />} />
+              <Route path="events" element={<EventsPage />} />
+              <Route path="settings" element={<Settings />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </EventsProvider>
+      </ConfirmProvider>
+    </ToastProvider>
+  );
+}

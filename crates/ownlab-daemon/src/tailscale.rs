@@ -73,6 +73,8 @@ pub struct Tailscale {
     status: Mutex<TailscaleStatus>,
     /// The tailnet HTTPS port to serve the registry on, if any.
     registry_port: Option<u16>,
+    /// The tailnet HTTPS port to serve the web console on, if any.
+    web_port: Option<u16>,
     serve: Mutex<ServeStatus>,
     relays: relay::Relays,
     shutdown: Notify,
@@ -98,6 +100,7 @@ impl Tailscale {
             }),
             settings,
             registry_port: cfg.registry_tailnet_port(),
+            web_port: cfg.web_tailnet_port(),
             serve: Mutex::default(),
             relays: relay::Relays::default(),
             shutdown: Notify::new(),
@@ -247,26 +250,43 @@ impl Tailscale {
         let wanted = wanted_services(d);
         let relays = self.relays.sync(relay_targets(&wanted)).await;
 
-        // The registry, on the node's own name.
-        let mut config = json!({});
-        let mut registry_error = None;
+        // The registry and the web console, on the node's own name (on one
+        // port, the registry keeps `/v2/`).
+        let mut mounts: Vec<(u16, &str, String)> = Vec::new();
         if let Some(port) = self.registry_port {
+            // tailscaled strips the mount point before proxying, and joins
+            // what's left to the target's path.
+            let (mount, path) = if self.web_port == Some(port) {
+                ("/v2/", "/v2")
+            } else {
+                ("/", "")
+            };
+            mounts.push((
+                port,
+                mount,
+                format!("http://{}{path}", crate::registry::LISTEN),
+            ));
+        }
+        if let Some(port) = self.web_port {
+            mounts.push((port, "/", format!("http://{}", crate::web::LISTEN)));
+        }
+        let mut config = json!({});
+        let mut node_error = None;
+        if !mounts.is_empty() {
             match &node.dns_name {
                 None => {
-                    registry_error =
+                    node_error =
                         Some("the node has no DNS name; enable MagicDNS for the tailnet".into());
                 }
                 // Without certificates tailscaled would accept the
                 // configuration but fail every TLS handshake.
                 Some(dns) if !node.cert_domains.contains(dns) => {
-                    registry_error = Some(NO_CERTS.into());
+                    node_error = Some(NO_CERTS.into());
                 }
-                Some(dns) => {
-                    let target = format!("http://{}", crate::registry::LISTEN);
-                    config = localapi::https_proxy(dns, port, &target);
-                }
+                Some(dns) => config = localapi::https_proxies(dns, &mounts),
             }
         }
+        let registry_error = node_error.clone().filter(|_| self.registry_port.is_some());
 
         // Workloads, as Services.
         let mut services = serde_json::Map::new();
@@ -361,10 +381,11 @@ impl Tailscale {
             }
         }
 
-        let registry_served = applied
-            .done
-            .as_ref()
-            .is_some_and(|(c, _)| c.get("Web").is_some());
+        let registry_served = node_error.is_none()
+            && applied
+                .done
+                .as_ref()
+                .is_some_and(|(c, _)| c.get("Web").is_some());
         {
             let mut serve = self.serve_lock();
             let host = match (registry_served, self.registry_port, &node.dns_name) {

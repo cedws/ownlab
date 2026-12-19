@@ -42,6 +42,7 @@ mod supervisor;
 mod tailscale;
 mod telemetry;
 mod trash;
+mod web;
 
 use anyhow::Result;
 

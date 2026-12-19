@@ -1,0 +1,13 @@
+# Steps dist adds to each release build (see dist-workspace.toml): the web
+# console is built first, so the daemon embeds it.
+- name: Set up Node
+  uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+  with:
+    node-version: 24
+    cache: npm
+    cache-dependency-path: web/package-lock.json
+- name: Build the web console
+  run: |
+    cd web
+    npm ci
+    npm run build

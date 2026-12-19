@@ -121,6 +121,7 @@ async fn main(cfg: Config) -> Result<()> {
         shutting_down: std::sync::atomic::AtomicBool::new(false),
         events: crate::events::Events::default(),
         tailscale: crate::tailscale::Tailscale::new(&cfg),
+        web_auth: crate::web::auth::Auth::new(store.clone()),
         registry: if cfg.settings.registry.enabled {
             Some(Arc::new(ownlab_registry::Registry::open(
                 &cfg.registry_dir(),
@@ -142,7 +143,10 @@ async fn main(cfg: Config) -> Result<()> {
     let api = UnixListener::bind(&d.cfg.socket)
         .with_context(|| format!("binding {}", d.cfg.socket.display()))?;
     std::fs::set_permissions(&d.cfg.socket, std::fs::Permissions::from_mode(0o600))?;
-    let router = crate::api::router(d.clone());
+    // The socket also takes what only the host's user may do.
+    let router = crate::api::router(d.clone())
+        .merge(crate::api::socket_only(d.clone()))
+        .merge(crate::web::extras(d.clone()));
     tokio::spawn(async move {
         if let Err(e) = axum::serve(api, router).await {
             tracing::error!("API server: {e}");
@@ -199,6 +203,7 @@ async fn main(cfg: Config) -> Result<()> {
     crate::trash::recover(&d).await;
     crate::network::refresh(&d).await;
     tokio::spawn(crate::tailscale::run(d.clone()));
+    tokio::spawn(crate::web::run(d.clone()));
     // Have the guest kernel ready (and the memory floor sized) before the
     // first container needs it; starting one fetches it too.
     tokio::spawn({
@@ -377,6 +382,7 @@ async fn ingress(d: Arc<Daemon>) {
             let addr = match target {
                 Some(Target::S3) => SocketAddr::new(IpAddr::V4(ownlab_net::S3_IP), 80),
                 Some(Target::Registry) => crate::registry::LISTEN,
+                Some(Target::WebSetup) => crate::web::SETUP_LISTEN,
                 Some(Target::Instances(v)) if !v.is_empty() => {
                     let mut rt = d.rt();
                     let n = rt.rr.entry((bind, port)).or_insert(0);

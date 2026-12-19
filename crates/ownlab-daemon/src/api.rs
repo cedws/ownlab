@@ -72,6 +72,7 @@ pub fn router(d: Arc<Daemon>) -> Router {
     let p = "/v1/projects/{project}";
     Router::new()
         .route("/v1/info", get(info))
+        .route("/v1/projects", get(projects))
         .route("/v1/events", get(events))
         .route("/v1/stats", get(stats))
         .route("/v1/tailscale", get(tailscale))
@@ -205,6 +206,27 @@ async fn stats(
 ) -> R<Json<Vec<ownlab_api::status::InstanceStats>>> {
     let project = q.project.as_deref().map(name).transpose()?;
     Ok(Json(crate::stats::collect(&d, project.as_ref()).await))
+}
+
+/// Routes only the daemon's socket serves (not the web console): what must
+/// stay with whoever is on the host.
+pub fn socket_only(d: Arc<Daemon>) -> Router {
+    Router::new()
+        .route("/v1/web/passkeys", axum::routing::delete(reset_passkeys))
+        .with_state(d)
+}
+
+/// Remove every web console passkey (`ownlab web reset`): the next visitor
+/// registers theirs.
+async fn reset_passkeys(State(d): D) -> R<Json<serde_json::Value>> {
+    let removed = d.web_auth.reset()?;
+    tracing::info!(removed, "web: removed every passkey");
+    Ok(Json(serde_json::json!({ "removed": removed })))
+}
+
+/// Every project with at least one resource.
+async fn projects(State(d): D) -> R<Json<Vec<Name>>> {
+    Ok(Json(d.store.projects()?))
 }
 
 async fn tailscale(State(d): D) -> Json<ownlab_api::status::TailscaleStatus> {
@@ -827,8 +849,29 @@ async fn exec(
     Query(q): Query<ExecParams>,
     req: Request,
 ) -> R<Response> {
-    let (project, wname) = (name(&project)?, name(&wname)?);
-    let rec = load_workload(&d, &project, &wname)?;
+    let mut agent = open_exec(&d, &project, &wname, &q).await?;
+    tokio::spawn(async move {
+        match hyper::upgrade::on(req).await {
+            Ok(upgraded) => {
+                let mut io = TokioIo::new(upgraded);
+                let _ = tokio::io::copy_bidirectional(&mut io, &mut agent).await;
+            }
+            Err(e) => tracing::warn!("exec upgrade failed: {e}"),
+        }
+    });
+    Ok(switching("ownlab-exec"))
+}
+
+/// Start a process in a container's instance: a connection to its guest
+/// agent, which then carries [`ownlab_api::guest::frame`]s both ways.
+pub(crate) async fn open_exec(
+    d: &Daemon,
+    project: &str,
+    wname: &str,
+    q: &ExecParams,
+) -> R<tokio::net::UnixStream> {
+    let (project, wname) = (name(project)?, name(wname)?);
+    let rec = load_workload(d, &project, &wname)?;
     if rec.spec.kind == WorkloadKind::Vm {
         return Err(ApiError::bad(
             "exec is only available for containers; use `ownlab console` or SSH for VMs",
@@ -839,7 +882,7 @@ async fn exec(
     if argv.is_empty() {
         return Err(ApiError::bad("no command given"));
     }
-    let (instance, live) = pick_instance(&d, &project, &wname, q.instance.as_deref())
+    let (instance, live) = pick_instance(d, &project, &wname, q.instance.as_deref())
         .ok_or_else(|| ApiError::conflict(format!("`{wname}` has no instances")))?;
     let running = d
         .rt()
@@ -887,17 +930,7 @@ async fn exec(
         .write_all(format!("{request}\n").as_bytes())
         .await
         .map_err(anyhow::Error::from)?;
-
-    tokio::spawn(async move {
-        match hyper::upgrade::on(req).await {
-            Ok(upgraded) => {
-                let mut io = TokioIo::new(upgraded);
-                let _ = tokio::io::copy_bidirectional(&mut io, &mut agent).await;
-            }
-            Err(e) => tracing::warn!("exec upgrade failed: {e}"),
-        }
-    });
-    Ok(switching("ownlab-exec"))
+    Ok(agent)
 }
 
 async fn console(
@@ -905,21 +938,7 @@ async fn console(
     Path((project, wname)): Path<(String, String)>,
     req: Request,
 ) -> R<Response> {
-    let (project, wname) = (name(&project)?, name(&wname)?);
-    let rec = load_workload(&d, &project, &wname)?;
-    if rec.spec.kind == WorkloadKind::Container {
-        return Err(ApiError::bad(
-            "containers have no interactive console; use `ownlab exec NAME -- sh`",
-        ));
-    }
-    let (instance, _) = pick_instance(&d, &project, &wname, None)
-        .ok_or_else(|| ApiError::conflict("no instances"))?;
-    let hub = d
-        .rt()
-        .instances
-        .get(&instance)
-        .and_then(|i| i.console.clone())
-        .ok_or_else(|| ApiError::conflict(format!("instance {instance} is not running")))?;
+    let hub = console_hub(&d, &project, &wname)?;
     tokio::spawn(async move {
         let Ok(upgraded) = hyper::upgrade::on(req).await else {
             return;
@@ -959,6 +978,24 @@ async fn console(
         out.abort();
     });
     Ok(switching("ownlab-console"))
+}
+
+/// The serial console of a VM's running instance.
+pub(crate) fn console_hub(d: &Daemon, project: &str, wname: &str) -> R<crate::daemon::ConsoleHub> {
+    let (project, wname) = (name(project)?, name(wname)?);
+    let rec = load_workload(d, &project, &wname)?;
+    if rec.spec.kind == WorkloadKind::Container {
+        return Err(ApiError::bad(
+            "containers have no interactive console; use `ownlab exec NAME -- sh`",
+        ));
+    }
+    let (instance, _) = pick_instance(d, &project, &wname, None)
+        .ok_or_else(|| ApiError::conflict("no instances"))?;
+    d.rt()
+        .instances
+        .get(&instance)
+        .and_then(|i| i.console.clone())
+        .ok_or_else(|| ApiError::conflict(format!("instance {instance} is not running")))
 }
 
 // ---------------------------------------------------------------------------

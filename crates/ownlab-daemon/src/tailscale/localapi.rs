@@ -196,16 +196,19 @@ impl LocalApi {
     }
 }
 
-/// `tailscale serve --https=<port> <target>` on the node `dns_name`: TLS
-/// with the node's certificate on `port`, proxying everything to `target`.
-pub fn https_proxy(dns_name: &str, port: u16, target: &str) -> Value {
+/// `tailscale serve --https=<port> --set-path=<mount> <target>` for each
+/// (port, mount, target) on the node `dns_name`: TLS with the node's
+/// certificate on each port, proxying each mount point to its target.
+pub fn https_proxies(dns_name: &str, mounts: &[(u16, &str, String)]) -> Value {
     let mut tcp = serde_json::Map::new();
-    tcp.insert(port.to_string(), json!({ "HTTPS": true }));
     let mut web = serde_json::Map::new();
-    web.insert(
-        format!("{dns_name}:{port}"),
-        json!({ "Handlers": { "/": { "Proxy": target } } }),
-    );
+    for (port, mount, target) in mounts {
+        tcp.insert(port.to_string(), json!({ "HTTPS": true }));
+        let host = web
+            .entry(format!("{dns_name}:{port}"))
+            .or_insert_with(|| json!({ "Handlers": {} }));
+        host["Handlers"][*mount] = json!({ "Proxy": target });
+    }
     json!({ "TCP": tcp, "Web": web })
 }
 
@@ -292,15 +295,28 @@ mod tests {
     }
 
     #[test]
-    fn https_proxy_matches_tailscale_serve() {
-        let c = https_proxy("ownlab.tail1.ts.net", 443, "http://127.0.0.1:5000");
+    fn https_proxies_match_tailscale_serve() {
+        let c = https_proxies(
+            "ownlab.tail1.ts.net",
+            &[
+                (443, "/v2/", "http://127.0.0.1:5000/v2".into()),
+                (443, "/", "http://127.0.0.1:5080".into()),
+                (8443, "/", "http://127.0.0.1:5000".into()),
+            ],
+        );
         assert_eq!(
             c,
             json!({
-                "TCP": { "443": { "HTTPS": true } },
-                "Web": { "ownlab.tail1.ts.net:443": {
-                    "Handlers": { "/": { "Proxy": "http://127.0.0.1:5000" } }
-                } }
+                "TCP": { "443": { "HTTPS": true }, "8443": { "HTTPS": true } },
+                "Web": {
+                    "ownlab.tail1.ts.net:443": { "Handlers": {
+                        "/v2/": { "Proxy": "http://127.0.0.1:5000/v2" },
+                        "/": { "Proxy": "http://127.0.0.1:5080" }
+                    } },
+                    "ownlab.tail1.ts.net:8443": { "Handlers": {
+                        "/": { "Proxy": "http://127.0.0.1:5000" }
+                    } }
+                }
             })
         );
     }

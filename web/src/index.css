@@ -1,0 +1,120 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@xterm/xterm/css/xterm.css";
+
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  /* Surfaces, darkest to lightest. */
+  --color-base: #080c0d;
+  --color-raise: #0d1214;
+  --color-panel: #11181a;
+  --color-hover: #172022;
+  --color-line: #1c2527;
+  --color-line-strong: #2a3436;
+
+  /* Text. */
+  --color-fg: #e6ebea;
+  --color-fg-2: #a9b3b1;
+  --color-fg-3: #7c8784;
+  --color-fg-4: #556160;
+
+  /* Accent and states. */
+  --color-accent: #3ddc97;
+  --color-accent-dim: #2bb37a;
+  --color-accent-bg: #3ddc9714;
+  --color-accent-line: #3ddc9740;
+  --color-warn: #f2b94b;
+  --color-warn-bg: #f2b94b14;
+  --color-warn-line: #f2b94b40;
+  --color-err: #f6727f;
+  --color-err-bg: #f6727f14;
+  --color-err-line: #f6727f40;
+  --color-info: #8fa8ff;
+  --color-info-bg: #8fa8ff14;
+  --color-info-line: #8fa8ff40;
+  --color-purple: #c39bff;
+  --color-purple-bg: #c39bff14;
+  --color-purple-line: #c39bff40;
+
+  --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .35; }
+  }
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-base text-fg font-sans antialiased;
+    font-size: 13px;
+    line-height: 1.45;
+    font-feature-settings: "ss01", "cv11";
+  }
+  ::selection { background: #3ddc9740; }
+  * { scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
+  :focus-visible { outline: 1px solid var(--color-accent); outline-offset: 1px; }
+  input, textarea, select, button { font: inherit; color: inherit; }
+  code, kbd, pre { @apply font-mono; }
+}
+
+/* Small uppercase mono labels: the console's signature. */
+@utility label {
+  @apply font-mono text-[11px] uppercase tracking-[0.08em] text-fg-3;
+}
+@utility input {
+  @apply h-8 w-full rounded-[3px] border border-line-strong bg-base px-2.5 text-[13px]
+    placeholder:text-fg-4 outline-none transition-colors
+    hover:border-fg-4 focus:border-accent-dim;
+}
+@utility input-mono {
+  @apply input font-mono text-[12px];
+}
+@utility btn {
+  @apply inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[3px]
+    border px-3 font-mono text-[11px] font-medium uppercase tracking-[0.06em]
+    transition-colors disabled:pointer-events-none disabled:opacity-40;
+}
+@utility btn-primary {
+  @apply btn border-accent bg-accent text-[#04140d] hover:bg-[#5ce6aa] hover:border-[#5ce6aa];
+}
+@utility btn-secondary {
+  @apply btn border-line-strong bg-panel text-fg hover:bg-hover hover:border-fg-4;
+}
+@utility btn-ghost {
+  @apply btn border-transparent text-fg-2 hover:bg-hover hover:text-fg;
+}
+@utility btn-danger {
+  @apply btn border-err-line bg-err-bg text-err hover:bg-[#f6727f24];
+}
+@utility btn-sm {
+  @apply h-6 px-2 text-[10px];
+}
+@utility card {
+  @apply rounded-[4px] border border-line bg-raise;
+}
+@utility table {
+  @apply w-full border-collapse text-left;
+  & th {
+    @apply h-8 border-b border-line bg-raise px-3 font-mono text-[10.5px] font-normal uppercase
+      tracking-[0.08em] text-fg-3 first:pl-4 last:pr-4;
+  }
+  & td {
+    @apply h-10 border-b border-line px-3 align-middle first:pl-4 last:pr-4;
+  }
+  & tbody tr {
+    @apply transition-colors hover:bg-[#ffffff04];
+  }
+  & tbody tr:last-child td {
+    @apply border-b-0;
+  }
+}
+
+/* xterm: match the console. */
+.xterm { padding: 10px 12px; height: 100%; }
+.xterm .xterm-viewport { background: transparent !important; }
+.xterm-viewport::-webkit-scrollbar { width: 8px; }
+.xterm-viewport::-webkit-scrollbar-thumb { background: var(--color-line-strong); border-radius: 4px; }

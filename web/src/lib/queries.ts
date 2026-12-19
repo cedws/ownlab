@@ -1,0 +1,88 @@
+import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "react-router";
+import { api, proj, wl } from "./api";
+import type {
+  BucketView,
+  DaemonInfo,
+  JobRun,
+  NetworkView,
+  RegistryStatus,
+  RegistryToken,
+  SecretView,
+  TailscaleStatus,
+  TrashedView,
+  VolumeView,
+  WorkloadView,
+} from "./types";
+
+export const useInfo = () =>
+  useQuery({ queryKey: ["info"], queryFn: () => api.get<DaemonInfo>("/info"), staleTime: 300_000 });
+
+export const useProjects = () =>
+  useQuery({ queryKey: ["projects"], queryFn: () => api.get<string[]>("/projects") });
+
+export const useWorkloads = (project: string) =>
+  useQuery({
+    queryKey: ["workloads", project],
+    queryFn: () => api.get<WorkloadView[]>(`${proj(project)}/workloads`),
+    // Events keep this fresh; a slow poll catches anything they miss.
+    refetchInterval: 15_000,
+  });
+
+export const useWorkload = (project: string, name: string) =>
+  useQuery({
+    queryKey: ["workload", project, name],
+    queryFn: () => api.get<WorkloadView>(wl(project, name)),
+    refetchInterval: 15_000,
+  });
+
+export const useRuns = (project: string, name: string, enabled = true) =>
+  useQuery({
+    queryKey: ["runs", project, name],
+    queryFn: () => api.get<JobRun[]>(`${wl(project, name)}/runs`),
+    enabled,
+  });
+
+export const useNetworks = (project: string) =>
+  useQuery({ queryKey: ["networks", project], queryFn: () => api.get<NetworkView[]>(`${proj(project)}/networks`) });
+
+export const useVolumes = (project: string) =>
+  useQuery({ queryKey: ["volumes", project], queryFn: () => api.get<VolumeView[]>(`${proj(project)}/volumes`) });
+
+export const useBuckets = (project: string) =>
+  useQuery({ queryKey: ["buckets", project], queryFn: () => api.get<BucketView[]>(`${proj(project)}/buckets`) });
+
+export const useSecrets = (project: string) =>
+  useQuery({ queryKey: ["secrets", project], queryFn: () => api.get<SecretView[]>(`${proj(project)}/secrets`) });
+
+export const useTrash = (project: string) =>
+  useQuery({ queryKey: ["trash", project], queryFn: () => api.get<TrashedView[]>(`${proj(project)}/trash`) });
+
+export const useTailscale = () =>
+  useQuery({
+    queryKey: ["tailscale"],
+    queryFn: () => api.get<TailscaleStatus>("/tailscale"),
+    refetchInterval: 10_000,
+  });
+
+export const useRegistry = () =>
+  useQuery({ queryKey: ["registry"], queryFn: () => api.get<RegistryStatus>("/registry") });
+
+export const useRegistryTokens = (enabled: boolean) =>
+  useQuery({
+    queryKey: ["registry", "tokens"],
+    queryFn: () => api.get<RegistryToken[]>("/registry/tokens"),
+    enabled,
+  });
+
+/** The project in the URL, or the last one used. */
+export function useCurrentProject(): string {
+  const loc = useLocation();
+  const m = /^\/p\/([^/]+)/.exec(loc.pathname);
+  if (m) {
+    const p = decodeURIComponent(m[1]);
+    localStorage.setItem("ownlab.project", p);
+    return p;
+  }
+  return localStorage.getItem("ownlab.project") || "default";
+}

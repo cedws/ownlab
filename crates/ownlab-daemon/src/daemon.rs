@@ -140,6 +140,8 @@ pub enum Target {
     Instances(Vec<std::net::SocketAddr>),
     S3,
     Registry,
+    /// The web console's setup page.
+    WebSetup,
 }
 
 pub struct Daemon {
@@ -163,6 +165,8 @@ pub struct Daemon {
     pub shutting_down: AtomicBool,
     pub events: crate::events::Events,
     pub tailscale: Option<crate::tailscale::Tailscale>,
+    /// The web console's passkeys and sessions.
+    pub web_auth: crate::web::auth::Auth,
     /// The built-in OCI registry, when enabled.
     pub registry: Option<Arc<ownlab_registry::Registry>>,
 }
@@ -639,6 +643,14 @@ impl Daemon {
                 {
                     problem(format!(
                         "is the daemon's OCI registry (`[registry] port` in {}); use another port",
+                        self.cfg.config_file.display()
+                    ));
+                }
+                let setup = self.cfg.web_setup_port();
+                if setup != 0 && port.host == setup && overlap(bind, self.cfg.web_setup_bind()) {
+                    problem(format!(
+                        "is the web console's setup page (`[web] setup_port` in {}); use another \
+                         port",
                         self.cfg.config_file.display()
                     ));
                 }

@@ -82,6 +82,9 @@ pub enum Command {
     /// The daemon's Tailscale node, and which workload ports it exposes.
     #[command(subcommand)]
     Tailnet(TailnetCommand),
+    /// The web console.
+    #[command(subcommand)]
+    Web(WebCommand),
     /// Manage networks and who may reach whom on them.
     #[command(subcommand)]
     Network(NetworkCommand),
@@ -156,6 +159,7 @@ impl Command {
             Self::Workload(_) => "workload",
             Self::Egress(_) => "egress",
             Self::Tailnet(_) => "tailnet",
+            Self::Web(_) => "web",
             Self::Network(_) => "network",
             Self::Volume(_) => "volume",
             Self::Bucket(_) => "bucket",
@@ -397,6 +401,17 @@ pub enum EgressCommand {
     Ls {
         /// Only this workload.
         workload: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum WebCommand {
+    /// Remove every passkey that signs in to the web console and sign
+    /// everyone out. The next visitor registers a new passkey.
+    Reset {
+        /// Don't ask for confirmation.
+        #[arg(long)]
+        yes: bool,
     },
 }
 

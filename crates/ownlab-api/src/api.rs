@@ -37,6 +37,10 @@ pub struct DaemonInfo {
     pub issuer: String,
     /// S3 endpoint reachable from the host, if published.
     pub s3_endpoint: Option<String>,
+    /// The host's CPU architecture (`x86_64`, `aarch64`): VM disk images
+    /// must be built for it.
+    #[serde(default)]
+    pub arch: String,
 }
 
 // ---------------------------------------------------------------------------

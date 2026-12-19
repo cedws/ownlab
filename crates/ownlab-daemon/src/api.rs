@@ -203,6 +203,7 @@ async fn info(State(d): D) -> Json<DaemonInfo> {
         data_dir: d.cfg.data_dir.display().to_string(),
         issuer: d.signer.issuer().to_owned(),
         s3_endpoint: (d.cfg.s3_port() != 0).then(|| s3_endpoint(&d)),
+        arch: std::env::consts::ARCH.into(),
     })
 }
 
@@ -495,10 +496,16 @@ async fn create_workload(
         && !spec.image.starts_with("https://")
         && !std::path::Path::new(&spec.image).is_file()
     {
-        return Err(ApiError::bad(format!(
-            "VM image `{}` is not a file on the daemon's host",
-            spec.image
-        )));
+        return Err(ApiError::bad(if spec.image.starts_with('/') {
+            format!("no disk image file `{}` on the daemon's host", spec.image)
+        } else {
+            format!(
+                "`{}` is not a disk image: a VM boots a raw or qcow2 cloud disk image, given \
+                 as an http(s) URL or the absolute path of a file on the daemon's host, not a \
+                 container image",
+                spec.image
+            )
+        }));
     }
     d.mutate(&project, |p| {
         if p.workloads.contains_key(&spec.name) {

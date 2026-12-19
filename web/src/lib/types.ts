@@ -17,6 +17,8 @@ export interface DaemonInfo {
   data_dir: string;
   issuer: string;
   s3_endpoint: string | null;
+  /** The host's CPU architecture: VM disk images must be built for it. */
+  arch?: string;
 }
 
 export interface PortMapping {

@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, proj, wl } from "../lib/api";
 import { age, nameError, pct, until } from "../lib/format";
 import { useNow, useStats } from "../lib/live";
-import { useNetworks, useSecrets, useVolumes, useWorkloads } from "../lib/queries";
+import { useInfo, useNetworks, useSecrets, useVolumes, useWorkloads } from "../lib/queries";
+import { vmImagesFor } from "../lib/vmImages";
 import type { EnvValue, Mount, PortMapping, WorkloadSpec, WorkloadView } from "../lib/types";
 import { kindIcon, workloadState } from "../shell/Shell";
 import { Icon } from "../ui/icons";
@@ -244,6 +245,13 @@ export function Workloads() {
 // New workload
 // ---------------------------------------------------------------------------
 
+/** Why `s` can't be a VM's disk image, once something is typed. */
+function vmImageError(s: string): string | undefined {
+  const v = s.trim();
+  if (!v || /^https?:\/\//.test(v) || v.startsWith("/")) return undefined;
+  return `${v} looks like a container image. A VM needs a disk image: an http(s) URL or an absolute path.`;
+}
+
 function lines(s: string) {
   return s
     .split(/[\n,]/)
@@ -308,6 +316,7 @@ function parseMounts(s: string): Mount[] {
 }
 
 function CreateWorkload({ project, open, onClose }: { project: string; open: boolean; onClose: () => void }) {
+  const info = useInfo();
   const qc = useQueryClient();
   const nav = useNavigate();
   const networks = useNetworks(project);
@@ -381,7 +390,7 @@ function CreateWorkload({ project, open, onClose }: { project: string; open: boo
           <button className="btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn-primary" onClick={submit} disabled={busy || !f.name || !!nameError(f.name) || !f.image}>
+          <button className="btn-primary" onClick={submit} disabled={busy || !f.name || !!nameError(f.name) || !f.image || (kind === "vm" && !!vmImageError(f.image))}>
             {f.schedule ? "Create job" : kind === "vm" ? "Boot VM" : "Run container"}
           </button>
         </>
@@ -415,10 +424,53 @@ function CreateWorkload({ project, open, onClose }: { project: string; open: boo
             <input id={id} className="input-mono" placeholder="api" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value.toLowerCase() })} autoFocus />
           )}
         </Field>
-        <Field label="Image" hint={kind === "vm" ? "e.g. debian:12, ubuntu:24.04, or a disk image URL" : "e.g. docker.io/library/nginx:alpine"}>
-          {(id) => <input id={id} className="input-mono" value={f.image} onChange={set("image")} />}
-        </Field>
+        {kind === "vm" ? (
+          <Field
+            label="Disk image"
+            hint="A raw or qcow2 cloud disk image: an http(s) URL, or an absolute path on the daemon's host. Not a container image."
+            error={vmImageError(f.image)}
+          >
+            {(id) => (
+              <input
+                id={id}
+                className="input-mono"
+                placeholder="https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img"
+                value={f.image}
+                onChange={set("image")}
+              />
+            )}
+          </Field>
+        ) : (
+          <Field label="Image" hint="An OCI image, e.g. docker.io/library/nginx:alpine">
+            {(id) => <input id={id} className="input-mono" value={f.image} onChange={set("image")} />}
+          </Field>
+        )}
       </div>
+      {kind === "vm" && (
+        <div className="-mt-1 mb-4">
+          <div className="mb-1.5 text-[12px] text-fg-4">
+            Suggested images{info.data?.arch ? ` for ${info.data.arch}` : ""}, all with cloud-init:
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {vmImagesFor(info.data?.arch).map((i) => (
+              <button
+                key={i.label}
+                type="button"
+                title={i.url}
+                className={cx(
+                  "h-7 rounded-[3px] border px-2.5 text-[12px]",
+                  f.image.trim() === i.url
+                    ? "border-accent-line bg-accent-bg text-accent"
+                    : "border-line-strong text-fg-2 hover:border-fg-4 hover:text-fg",
+                )}
+                onClick={() => setF({ ...f, image: i.url })}
+              >
+                {i.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {kind === "container" && (
         <Field label="Command" hint="Replaces the image's command. Quotes group words.">
           {(id) => <input id={id} className="input-mono" placeholder="(image default)" value={f.command} onChange={set("command")} />}

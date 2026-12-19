@@ -367,6 +367,18 @@ for `restore`, every one for `purge`) or a trash ID. A volume must not be
 attached to a running instance or mounted by a workload to be deleted, as
 before.
 
+A project exists while it holds anything, and is deleted once it is empty:
+
+```sh
+ownlab project ls                             # every project
+ownlab project rm shop                        # refused while it holds anything
+```
+
+Deleting a project never deletes data either: it is refused while the
+project has resources, trashed items, or database backups, and says which.
+Once empty, deleting it clears its job history and logs. The web console's
+project menu does the same, listing what is left with links to delete it.
+
 Most workload changes replace its instances. Changes to network policy and
 bucket grants apply in place, and on x86_64 so do changes to `cpus` and
 `memory`: running instances are resized live (CPU and virtio-mem hotplug).

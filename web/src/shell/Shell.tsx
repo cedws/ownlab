@@ -12,6 +12,7 @@ import { age, time } from "../lib/format";
 import { signOut } from "../lib/passkey";
 import { Badge, Dot, cx, stateTone, Ticks } from "../ui/kit";
 import { Icon } from "../ui/icons";
+import { DeleteProject } from "./DeleteProject";
 import type { WorkloadView } from "../lib/types";
 
 export function workloadState(w: WorkloadView): string {
@@ -34,6 +35,7 @@ function ProjectSwitcher({ project }: { project: string }) {
   const projects = useProjects();
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const nav = useNavigate();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -98,8 +100,23 @@ function ProjectSwitcher({ project }: { project: string }) {
             </form>
             <div className="mt-1 px-0.5 text-[11px] text-fg-4">A project exists once it has a resource.</div>
           </div>
+          <div className="border-t border-line py-1">
+            <button
+              className="flex h-8 w-full items-center gap-2 px-3 text-left text-[12.5px] text-fg-3 hover:bg-hover hover:text-err"
+              onClick={() => {
+                setOpen(false);
+                setDeleting(true);
+              }}
+            >
+              <Icon.Trash size={13} />
+              <span className="flex-1 truncate">
+                Delete <span className="font-mono">{project}</span>…
+              </span>
+            </button>
+          </div>
         </div>
       )}
+      {deleting && <DeleteProject project={project} onClose={() => setDeleting(false)} />}
     </div>
   );
 }

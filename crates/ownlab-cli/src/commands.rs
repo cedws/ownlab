@@ -85,6 +85,9 @@ pub enum Command {
     /// The web console.
     #[command(subcommand)]
     Web(WebCommand),
+    /// List and delete projects.
+    #[command(subcommand)]
+    Project(ProjectCommand),
     /// Manage networks and who may reach whom on them.
     #[command(subcommand)]
     Network(NetworkCommand),
@@ -164,6 +167,7 @@ impl Command {
             Self::Egress(_) => "egress",
             Self::Tailnet(_) => "tailnet",
             Self::Web(_) => "web",
+            Self::Project(_) => "project",
             Self::Network(_) => "network",
             Self::Volume(_) => "volume",
             Self::Bucket(_) => "bucket",
@@ -406,6 +410,18 @@ pub enum EgressCommand {
     Ls {
         /// Only this workload.
         workload: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ProjectCommand {
+    /// List projects. A project exists while it holds anything.
+    Ls,
+    /// Delete an empty project, clearing its job history and logs. Refused
+    /// while it holds resources, trashed items, or database backups.
+    Rm {
+        /// The project.
+        name: String,
     },
 }
 

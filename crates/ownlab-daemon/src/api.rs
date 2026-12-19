@@ -73,6 +73,7 @@ pub fn router(d: Arc<Daemon>) -> Router {
     Router::new()
         .route("/v1/info", get(info))
         .route("/v1/projects", get(projects))
+        .route(p, axum::routing::delete(delete_project))
         .route("/v1/events", get(events))
         .route("/v1/stats", get(stats))
         .route("/v1/tailscale", get(tailscale))
@@ -283,6 +284,102 @@ async fn reset_passkeys(State(d): D) -> R<Json<serde_json::Value>> {
 /// Every project with at least one resource.
 async fn projects(State(d): D) -> R<Json<Vec<Name>>> {
     Ok(Json(d.store.projects()?))
+}
+
+/// Delete an empty project. Refused while it holds anything, its trash and
+/// its databases' backups included: deleting data is left to the deletes
+/// that say what they delete. What is left of it is cleared: job history,
+/// logs, and its (empty) data directories.
+async fn delete_project(State(d): D, Path(project): Path<String>) -> R<StatusCode> {
+    let project = name(&project)?;
+    let _guard = d.write_lock.lock().await;
+    let p = d.store.load_project(&project)?;
+    let left = left_in(&p, d.store.backups(&project)?.len());
+    if !left.is_empty() {
+        return Err(ApiError::conflict(format!(
+            "project `{project}` still has {}; delete them first",
+            left.join(", ")
+        )));
+    }
+    if d.rt()
+        .instances
+        .values()
+        .any(|i| i.live() && i.status.project == project)
+    {
+        return Err(ApiError::conflict(format!(
+            "project `{project}` still has instances stopping; try again shortly"
+        )));
+    }
+    d.store.delete_project_rest(&project)?;
+    let data = &d.cfg.data_dir;
+    // Logs and VM disks of deleted workloads are of no use now.
+    for dir in ["logs", "vms"] {
+        remove_dir(&data.join(dir).join(project.as_str()), true);
+    }
+    // Data directories only go if empty: anything in one the store doesn't
+    // know about is kept, not deleted.
+    for dir in [
+        d.cfg.volumes_dir().join(project.as_str()).join(".trash"),
+        d.cfg.volumes_dir().join(project.as_str()),
+        d.cfg.buckets_dir().join(".trash").join(project.as_str()),
+        d.cfg.buckets_dir().join(project.as_str()),
+        data.join("backups").join(project.as_str()),
+    ] {
+        remove_dir(&dir, false);
+    }
+    d.events.emit(crate::events::event(
+        &project,
+        "project",
+        project.as_str(),
+        None,
+        "deleted",
+        None,
+    ));
+    tracing::info!(%project, "project deleted");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// What keeps a project from being deleted, e.g. `["2 workloads", "1 network"]`.
+fn left_in(p: &crate::store::Project, backups: usize) -> Vec<String> {
+    [
+        (
+            p.workloads
+                .values()
+                .filter(|w| w.database.is_none())
+                .count(),
+            "workload",
+        ),
+        (p.databases.len(), "database"),
+        (p.networks.len(), "network"),
+        (
+            p.volumes.values().filter(|v| v.database.is_none()).count(),
+            "volume",
+        ),
+        (p.buckets.len(), "bucket"),
+        (
+            p.secrets.values().filter(|s| s.database.is_none()).count(),
+            "secret",
+        ),
+        (p.trash.len(), "trashed item"),
+        (backups, "database backup"),
+    ]
+    .into_iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, what)| format!("{n} {what}{}", if n == 1 { "" } else { "s" }))
+    .collect()
+}
+
+fn remove_dir(dir: &std::path::Path, recursive: bool) {
+    let res = if recursive {
+        std::fs::remove_dir_all(dir)
+    } else {
+        std::fs::remove_dir(dir)
+    };
+    match res {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => tracing::warn!(dir = %dir.display(), "leaving project directory: {e}"),
+    }
 }
 
 async fn tailscale(State(d): D) -> Json<ownlab_api::status::TailscaleStatus> {

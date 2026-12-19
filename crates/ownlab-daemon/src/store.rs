@@ -222,7 +222,7 @@ impl Store {
     pub fn projects(&self) -> Result<Vec<Name>> {
         let mut out = std::collections::BTreeSet::new();
         for kind in [
-            "network", "volume", "bucket", "secret", "workload", "database", "trash",
+            "network", "volume", "bucket", "secret", "workload", "database", "trash", "backup",
         ] {
             for (k, _) in self.scan(&format!("{kind}/"))? {
                 if let Some(p) = k.split('/').nth(1).and_then(|p| p.parse().ok()) {
@@ -524,6 +524,25 @@ impl Store {
         for run in self.runs(project, workload)? {
             self.delete_run(&run)?;
         }
+        Ok(())
+    }
+
+    /// Forget what a deleted project leaves in the store besides its
+    /// resources: job runs.
+    pub fn delete_project_rest(&self, project: &Name) -> Result<()> {
+        let keys: Vec<String> = self
+            .scan(&format!("run/{project}/"))?
+            .into_iter()
+            .map(|(k, _)| k)
+            .collect();
+        let txn = self.db.begin_write()?;
+        {
+            let mut table = txn.open_table(TABLE)?;
+            for k in &keys {
+                table.remove(k.as_str())?;
+            }
+        }
+        txn.commit()?;
         Ok(())
     }
 

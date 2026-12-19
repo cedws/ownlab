@@ -204,6 +204,12 @@ impl Server {
         let c = &self.ctx.client;
         match tool {
             "info" => pretty(&c.get::<DaemonInfo>("/v1/info").await?),
+            "list_projects" => pretty(&c.get::<Vec<Name>>("/v1/projects").await?),
+            "delete_project" => {
+                let path = self.path(a, "")?;
+                c.delete(&path).await?;
+                Ok(format!("deleted project {}", a.project(&self.ctx)?))
+            }
             "list_workloads" => pretty(
                 &c.get::<Vec<WorkloadView>>(&self.path(a, "/workloads")?)
                     .await?,
@@ -813,6 +819,24 @@ static TOOLS: &[Tool] = &[
         properties: none,
         required: &[],
         project: false,
+    },
+    Tool {
+        name: "list_projects",
+        description: "List projects: every one that holds anything.",
+        effect: Effect::Read,
+        properties: none,
+        required: &[],
+        project: false,
+    },
+    Tool {
+        name: "delete_project",
+        description: "Delete an empty project, clearing its job history and logs. Refused \
+                      while it holds resources, trashed items, or database backups: delete \
+                      or purge those first.",
+        effect: Effect::Destructive,
+        properties: none,
+        required: &[],
+        project: true,
     },
     Tool {
         name: "list_workloads",

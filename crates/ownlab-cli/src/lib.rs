@@ -38,8 +38,8 @@ use ownlab_client::{Client, QUERY, utf8_percent_encode};
 use serde::Serialize;
 
 use commands::{
-    BucketCommand, EgressCommand, InstanceArgs, JobCommand, NetworkCommand, RmArgs, RunArgs,
-    SecretCommand, TailnetCommand, VmCommand, VolumeCommand, WebCommand, WorkloadCommand,
+    BucketCommand, EgressCommand, InstanceArgs, JobCommand, NetworkCommand, ProjectCommand, RmArgs,
+    RunArgs, SecretCommand, TailnetCommand, VmCommand, VolumeCommand, WebCommand, WorkloadCommand,
 };
 pub use commands::{Command, DaemonArgs};
 
@@ -323,6 +323,7 @@ async fn dispatch(cli: Cli) -> Result<u8> {
         Command::Egress(cmd) => egress(&ctx, cmd).await?,
         Command::Tailnet(cmd) => tailnet(&ctx, cmd).await?,
         Command::Web(cmd) => web(&ctx, cmd).await?,
+        Command::Project(cmd) => project(&ctx, cmd).await?,
         Command::Network(cmd) => network(&ctx, cmd).await?,
         Command::Volume(cmd) => volume(&ctx, cmd).await?,
         Command::Bucket(cmd) => bucket(&ctx, cmd).await?,
@@ -932,6 +933,27 @@ async fn console(ctx: &Ctx, n: &str) -> Result<()> {
 // ---------------------------------------------------------------------------
 // Networks, volumes, buckets, secrets, jobs
 // ---------------------------------------------------------------------------
+
+async fn project(ctx: &Ctx, cmd: ProjectCommand) -> Result<()> {
+    match cmd {
+        ProjectCommand::Ls => {
+            let ps: Vec<Name> = ctx.client.get("/v1/projects").await?;
+            if ctx.json(&ps)? {
+                return Ok(());
+            }
+            for p in ps {
+                println!("{p}");
+            }
+        }
+        ProjectCommand::Rm { name: n } => {
+            ctx.client
+                .delete(&format!("/v1/projects/{}", name(&n)?))
+                .await?;
+            println!("deleted project {n}");
+        }
+    }
+    Ok(())
+}
 
 async fn network(ctx: &Ctx, cmd: NetworkCommand) -> Result<()> {
     match cmd {

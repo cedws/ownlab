@@ -4,14 +4,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEvents, useNow } from "../lib/live";
 import {
   useCurrentProject,
-  useInfo,
   useProjects,
-  useTailscale,
+  useDatabases,
   useWorkloads,
 } from "../lib/queries";
 import { age, time } from "../lib/format";
 import { signOut } from "../lib/passkey";
-import { Badge, Dot, cx, stateTone } from "../ui/kit";
+import { Badge, Dot, cx, stateTone, Ticks } from "../ui/kit";
 import { Icon } from "../ui/icons";
 import type { WorkloadView } from "../lib/types";
 
@@ -139,7 +138,10 @@ function NavItem({
 function ResourceTree({ project }: { project: string }) {
   const workloads = useWorkloads(project);
   const loc = useLocation();
-  const list = [...(workloads.data ?? [])].sort((a, b) => a.spec.name.localeCompare(b.spec.name));
+  // A database's server is listed under Databases.
+  const list = [...(workloads.data ?? [])]
+    .filter((w) => !w.database)
+    .sort((a, b) => a.spec.name.localeCompare(b.spec.name));
   if (!list.length) return null;
   return (
     <div className="mt-1">
@@ -167,21 +169,15 @@ function ResourceTree({ project }: { project: string }) {
 }
 
 function Sidebar({ project, user }: { project: string; user: string | null }) {
-  const info = useInfo();
-  const ts = useTailscale();
   const workloads = useWorkloads(project);
+  const databases = useDatabases(project);
   const qc = useQueryClient();
   const p = `/p/${encodeURIComponent(project)}`;
   return (
     <aside className="flex w-[244px] shrink-0 flex-col border-r border-line bg-raise">
       <Link to="/" className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line px-4">
         <Icon.Logo />
-        <div className="min-w-0 leading-tight">
-          <div className="text-[14px] font-semibold tracking-[-0.01em]">ownlab</div>
-          <div className="truncate font-mono text-[10.5px] text-fg-4">
-            {ts.data?.hostname ?? "local"} · v{info.data?.version ?? "…"}
-          </div>
-        </div>
+        <span className="text-[14px] font-semibold tracking-[-0.01em] text-white">ownlab</span>
       </Link>
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
         <div className="px-2 pt-3">
@@ -193,6 +189,7 @@ function Sidebar({ project, user }: { project: string; user: string | null }) {
         <div className="mt-2 px-2">
           <NavItem to={`${p}/workloads`} end icon={<Icon.Container />} label="Workloads" count={workloads.data?.length} />
           <ResourceTree project={project} />
+          <NavItem to={`${p}/databases`} icon={<Icon.Database />} label="Databases" count={databases.data?.length || undefined} />
           <NavItem to={`${p}/networks`} icon={<Icon.Network />} label="Networks" />
           <NavItem to={`${p}/volumes`} icon={<Icon.Volume />} label="Volumes" />
           <NavItem to={`${p}/buckets`} icon={<Icon.Bucket />} label="Buckets" />
@@ -282,27 +279,32 @@ function EventLog({ open, setOpen }: { open: boolean; setOpen: (b: boolean) => v
         {!open && events[0] && (
           <span className="min-w-0 truncate font-mono text-[11px] text-fg-3">
             {time(events[0].time)} {events[0].project}/{events[0].name} {events[0].action}
-            {events[0].detail ? ` — ${events[0].detail}` : ""}
+            {events[0].detail && (
+              <>
+                {" — "}
+                <Ticks text={events[0].detail} />
+              </>
+            )}
           </span>
         )}
       </button>
       {open && (
         <div className="h-[168px] overflow-y-auto border-t border-line font-mono text-[11.5px]">
-          <table className="w-full">
+          <table className="w-full table-fixed">
             <tbody>
               {events.slice(0, 200).map((e, i) => (
                 <tr key={i} className="border-b border-line/60 hover:bg-hover">
-                  <td className="w-24 whitespace-nowrap py-1 pl-4 pr-3 text-fg-4" title={e.time}>
+                  <td className="w-40 truncate py-1 pl-4 pr-3 text-fg-4 tabular-nums" title={e.time}>
                     {time(e.time)} <span className="text-fg-4/70">{age(e.time, now)}</span>
                   </td>
-                  <td className="w-24 px-3 text-fg-3">{e.project}</td>
-                  <td className="w-20 px-3 text-fg-4">{e.kind}</td>
+                  <td className="w-28 truncate px-3 text-fg-3">{e.project}</td>
+                  <td className="w-24 truncate px-3 text-fg-4">{e.kind}</td>
                   <td className="w-48 truncate px-3 text-fg-2">
                     {e.workload && e.workload !== e.name ? `${e.workload}/` : ""}
                     {e.name}
                   </td>
-                  <td className={cx("w-24 px-3", actionClass(e.action))}>{e.action}</td>
-                  <td className="truncate px-3 text-fg-3">{e.detail}</td>
+                  <td className={cx("w-32 truncate px-3", actionClass(e.action))}>{e.action}</td>
+                  <td className="truncate px-3 text-fg-3">{e.detail && <Ticks text={e.detail} />}</td>
                 </tr>
               ))}
             </tbody>
@@ -332,10 +334,13 @@ export function Shell({ user }: { user: string | null }) {
         <header className="flex h-14 shrink-0 items-center gap-4 border-b border-line px-8">
           <Breadcrumbs />
           <div className="flex-1" />
-          <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-fg-4">
-            <Dot tone={conn === "live" ? "green" : conn === "down" ? "red" : "yellow"} pulse={conn === "live"} />
-            {conn === "live" ? "live" : conn}
-          </div>
+          {/* Only worth a word when the console has lost the daemon. */}
+          {conn === "down" && (
+            <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-err">
+              <Dot tone="red" />
+              disconnected
+            </div>
+          )}
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">
           <Outlet />

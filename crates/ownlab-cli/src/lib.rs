@@ -7,6 +7,7 @@
 //! `ownlab-daemon`, which keeps this crate free of daemon dependencies.
 
 mod commands;
+mod db;
 mod engine;
 mod mcp;
 mod observe;
@@ -327,6 +328,7 @@ async fn dispatch(cli: Cli) -> Result<u8> {
         Command::Bucket(cmd) => bucket(&ctx, cmd).await?,
         Command::Secret(cmd) => secret(&ctx, cmd).await?,
         Command::Job(cmd) => job(&ctx, cmd).await?,
+        Command::Db(cmd) => return db::run(&ctx, cmd).await,
         Command::Registry(cmd) => registry::run(&ctx, cmd).await?,
         Command::Diff { file, prune } => {
             let resp = apply(&ctx, &file, prune, true).await?;

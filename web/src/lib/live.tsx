@@ -34,7 +34,10 @@ function keysFor(e: OwnlabEvent): unknown[][] {
     case "instance":
     case "workload":
     case "job":
-      keys.push(["workloads", p], ["workload", p], ["runs", p], ["tailscale"]);
+      keys.push(["workloads", p], ["workload", p], ["runs", p], ["tailscale"], ["databases", p], ["database", p]);
+      break;
+    case "database":
+      keys.push(["databases", p], ["database", p], ["backups", p], ["volumes", p], ["secrets", p], ["trash", p], ["workloads", p]);
       break;
     case "network":
       keys.push(["networks", p]);

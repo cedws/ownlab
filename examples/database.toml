@@ -1,0 +1,51 @@
+# Example ownlab project: an app with a managed Postgres database.
+#
+#   ownlab apply -f examples/database.toml
+#   ownlab db show app-db
+#   ownlab db stats app-db
+#   ownlab db backup ls app-db
+#
+# A database gets its own microVM, a data volume, and a generated password.
+# Every workload of the project on its networks can connect to it (no allow
+# rule needed) at `app-db.backend.ownlab.internal:5432`; its URL, password
+# included, is in the secret `app-db-url`.
+
+project = "notes"
+
+[[network]]
+name = "backend"
+
+[[database]]
+name     = "app-db"
+# image  = "cgr.dev/chainguard/postgres:latest"   # the default; any image
+#                                                 # built like the official one
+cpus     = 2
+memory   = "2GiB"
+storage  = "20GiB"          # the data volume; fixed once created
+networks = ["backend"]
+user     = "notes"          # the superuser (default "postgres")
+database = "notes"          # created at first start (default: the name, _ for -)
+
+  # Server settings, passed as `postgres -c name=value`. Changing them
+  # restarts the server.
+  [database.config]
+  max_connections = 200
+  shared_buffers  = "512MB"
+  work_mem        = "16MB"
+  log_min_duration_statement = 500   # log statements slower than 500 ms
+
+  # Logical backups (pg_dump of every database, plus roles), taken live.
+  # Restore one with `ownlab db restore app-db <backup-id>`.
+  [database.backup]
+  schedule = "0 3 * * *"
+  timezone = "Europe/Amsterdam"
+  keep     = 14
+
+[[workload]]
+name     = "app"
+kind     = "container"
+image    = "ghcr.io/example/notes:latest"
+networks = ["backend"]
+
+  [workload.env]
+  DATABASE_URL = { secret = "app-db-url" }

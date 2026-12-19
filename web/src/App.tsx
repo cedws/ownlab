@@ -13,6 +13,7 @@ import { WorkloadPage } from "./pages/Workload";
 import { Buckets, Networks, Secrets, Trash, Volumes } from "./pages/Resources";
 import { EventsPage, Registry, Settings, Tailnet } from "./pages/Host";
 import { Apply } from "./pages/Apply";
+import { DatabasePage, Databases } from "./pages/Databases";
 
 export function App() {
   const qc = useQueryClient();
@@ -63,6 +64,8 @@ export function App() {
               <Route path="p/:project" element={<Navigate to="workloads" replace />} />
               <Route path="p/:project/workloads" element={<Workloads />} />
               <Route path="p/:project/workloads/:name/*" element={<WorkloadPage />} />
+              <Route path="p/:project/databases" element={<Databases />} />
+              <Route path="p/:project/databases/:name/*" element={<DatabasePage />} />
               <Route path="p/:project/networks" element={<Networks />} />
               <Route path="p/:project/volumes" element={<Volumes />} />
               <Route path="p/:project/buckets" element={<Buckets />} />

@@ -61,3 +61,13 @@ export function parseSize(s: string): number | null {
   const pow = { "": 0, K: 1, M: 2, G: 3, T: 4, P: 5 }[u];
   return pow == null ? null : n * 1024 ** pow;
 }
+
+/** Why `s` isn't a valid resource name (the daemon's `Name` rules), or undefined. */
+export function nameError(s: string): string | undefined {
+  if (!s) return undefined;
+  if (s.length > 63) return "at most 63 characters";
+  if (!/^[a-z]/.test(s)) return "must start with a lowercase letter";
+  if (!/^[a-z0-9-]*$/.test(s)) return "only lowercase letters, digits and -";
+  if (s.endsWith("-")) return "must not end with -";
+  return undefined;
+}

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, proj, wl } from "../lib/api";
-import { age, pct, until } from "../lib/format";
+import { age, nameError, pct, until } from "../lib/format";
 import { useNow, useStats } from "../lib/live";
 import { useNetworks, useSecrets, useVolumes, useWorkloads } from "../lib/queries";
 import type { EnvValue, Mount, PortMapping, WorkloadSpec, WorkloadView } from "../lib/types";
@@ -117,14 +117,14 @@ export function Workloads() {
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>State</th>
+                  <th className="w-32">State</th>
                   <th>Image</th>
-                  <th>Instances</th>
-                  <th>Size</th>
+                  <th className="w-24">Instances</th>
+                  <th className="w-36">Size</th>
                   <th className="w-36">CPU</th>
-                  <th>Ports</th>
-                  <th>Age</th>
-                  <th className="w-10" />
+                  <th className="w-40">Ports</th>
+                  <th className="w-20">Age</th>
+                  <th className="w-14" />
                 </tr>
               </thead>
               <tbody>
@@ -154,6 +154,17 @@ export function Workloads() {
                             <Badge tone="purple" className="h-4 px-1 text-[9px]">
                               manifest
                             </Badge>
+                          )}
+                          {w.database && (
+                            <Link
+                              to={`/p/${project}/databases/${w.database}`}
+                              onClick={(e) => e.stopPropagation()}
+                              title={`The server of database ${w.database}`}
+                            >
+                              <Badge tone="blue" className="h-4 px-1 text-[9px]">
+                                database
+                              </Badge>
+                            </Link>
                           )}
                           {(w.warnings?.length ?? 0) > 0 && (
                             <span title={w.warnings!.join("\n")}>
@@ -370,7 +381,7 @@ function CreateWorkload({ project, open, onClose }: { project: string; open: boo
           <button className="btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn-primary" onClick={submit} disabled={busy || !f.name || !f.image}>
+          <button className="btn-primary" onClick={submit} disabled={busy || !f.name || !!nameError(f.name) || !f.image}>
             {f.schedule ? "Create job" : kind === "vm" ? "Boot VM" : "Run container"}
           </button>
         </>
@@ -399,7 +410,7 @@ function CreateWorkload({ project, open, onClose }: { project: string; open: boo
         ))}
       </div>
       <div className="grid grid-cols-2 gap-x-4">
-        <Field label="Name">
+        <Field label="Name" error={nameError(f.name)}>
           {(id) => (
             <input id={id} className="input-mono" placeholder="api" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value.toLowerCase() })} autoFocus />
           )}

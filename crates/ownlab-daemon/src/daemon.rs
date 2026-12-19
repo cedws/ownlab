@@ -169,6 +169,8 @@ pub struct Daemon {
     pub web_auth: crate::web::auth::Auth,
     /// The built-in OCI registry, when enabled.
     pub registry: Option<Arc<ownlab_registry::Registry>>,
+    /// Managed databases' stats, schedules, and backups in progress.
+    pub dbs: crate::databases::Runtime,
 }
 
 impl std::fmt::Debug for Daemon {
@@ -477,6 +479,7 @@ impl Daemon {
     /// Give workloads without networks the project's default network
     /// (created on demand), and allocate subnets for networks without one.
     pub fn normalize(&self, project: &Name, p: &mut Project) -> Result<()> {
+        crate::databases::materialize(p)?;
         let default: Name = DEFAULT_NETWORK.parse().expect("valid name");
         let mut needs_default = false;
         for w in p.workloads.values_mut() {
@@ -485,6 +488,8 @@ impl Daemon {
                 needs_default = true;
             }
         }
+        // Databases without networks are on the default one.
+        needs_default |= p.databases.values().any(|d| d.spec.networks.is_empty());
         if needs_default && !p.networks.contains_key(&default) {
             p.networks.insert(
                 default.clone(),
@@ -712,6 +717,7 @@ impl Daemon {
             .problems(project, new)?
             .into_iter()
             .filter(|e| !before.contains(e))
+            .chain(crate::databases::change_problems(old, new))
             .collect();
         if !fresh.is_empty() {
             bail!(ownlab_api::Error::Invalid(fresh));
@@ -753,6 +759,16 @@ pub fn project_problems(project: &Name, p: &Project) -> Vec<ValidationError> {
         {
             problems.push(ValidationError::new(
                 format!("workload[{}].schedule", w.spec.name),
+                format!("{e:#}"),
+            ));
+        }
+    }
+    for db in p.databases.values() {
+        if let Some(b) = &db.spec.backup
+            && let Err(e) = ownlab_sched::validate(&b.schedule, b.timezone.as_deref())
+        {
+            problems.push(ValidationError::new(
+                format!("database[{}].backup.schedule", db.spec.name),
                 format!("{e:#}"),
             ));
         }

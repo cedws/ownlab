@@ -38,6 +38,12 @@ from a single binary.
 - **Instance metadata and OIDC identity**: Session-protected metadata service
   at `169.254.169.254` providing instance identity, user data, granted secrets,
   short-lived S3 credentials, and ES256-signed OIDC JWTs.
+- **Managed Postgres**: `[[database]]` runs Postgres (Chainguard's image by
+  default, or any image built like the official one) in its own microVM and
+  volume with a generated password; workloads of the project connect by name.
+  The daemon reads stats over SQL, with no agent in the container (activity,
+  cache hits, tables, the costliest queries), and takes live logical backups
+  on a schedule or on request that restore into any database of the project.
 - **Scheduled jobs**: Cron-triggered workloads with IANA timezones, concurrency
   policies (`forbid`, `allow`, `replace`), timeouts, and run history.
 - **Observability**: Live CPU, memory, network, and disk metrics (`ownlab top`),
@@ -620,6 +626,108 @@ aws s3 ls s3://shop.uploads
 
 Admin credentials address buckets as `<project>.<bucket>`, or `<bucket>` in the
 `default` project.
+
+## Databases
+
+A `[[database]]` is a managed Postgres server: ownlab runs it in a microVM of
+its own, on a volume of its own, with a password it generates and keeps.
+Every workload of the project on the database's networks can connect to it,
+without an `allow` rule, at `<name>.<network>.ownlab.internal:5432`. Its URL,
+password included, is in the secret `<name>-url`, and the password alone in
+`<name>-password`:
+
+```toml
+[[database]]
+name    = "app-db"
+memory  = "2GiB"
+storage = "20GiB"                  # the data volume; fixed once created
+# image = "cgr.dev/chainguard/postgres:latest"  # the default
+# user = "postgres"                # the superuser; fixed once created
+# database = "app_db"              # created at first start; fixed once created
+
+  [database.config]                # server settings: `postgres -c name=value`
+  max_connections = 200
+  shared_buffers  = "512MB"
+
+  [database.env]                   # the server's environment, as for workloads
+  TZ = "Europe/Amsterdam"
+
+  [database.backup]
+  schedule = "0 3 * * *"           # cron; `timezone` as for jobs
+  keep     = 7                     # scheduled backups kept (default 7)
+
+[[workload]]
+name = "app"
+# ...
+  [workload.env]
+  DATABASE_URL = { secret = "app-db-url" }
+```
+
+**TimescaleDB.** `engine = "timescaledb"` (`ownlab db create --engine
+timescaledb`) runs Postgres with the TimescaleDB extension, from Timescale's
+`docker.io/timescale/timescaledb:latest-pg18` image: TimescaleDB follows
+Postgres releases with a lag, so it is Postgres 18 where the default engine is
+19. The extension is preloaded and created in the initial database, the
+image's first-start tuner is told the VM's memory and CPUs, and its telemetry
+is off (`timescaledb.telemetry_level` in `config` turns it on). Backups and
+restores handle hypertables, compressed chunks, and policies, restoring in
+TimescaleDB's restore mode. The engine is fixed once created. A restore
+refuses, before touching anything, a backup it can't load: TimescaleDB data
+into a plain Postgres database, or a backup from a newer Postgres major
+version than the database runs.
+
+The image can be any one built like the official `postgres` image (its
+entrypoint reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and
+`PGDATA`), such as `docker.io/library/postgres:18`. `tailnet = true` and
+`host_port = 5432` expose it beyond the project. The database's server is an
+ordinary workload of its name (`ownlab logs app-db`, `ownlab stop app-db`), and
+its volume and secrets are listed with the others, marked as the database's:
+they change with the database, never by hand. Examples:
+[`examples/database.toml`](examples/database.toml).
+
+```sh
+ownlab db create app-db --memory 2GiB -c shared_buffers=512MB \
+  --backup-schedule '0 3 * * *'
+ownlab db ls
+ownlab db show app-db
+ownlab db credentials app-db          # the URL (`--env` for PG* variables)
+ownlab db psql app-db                 # psql in the server, as its superuser
+ownlab db stats app-db                # activity, sizes, tables, top queries
+ownlab db rm app-db                   # its data goes to the trash as a volume
+```
+
+**Stats.** The daemon signs in over the network, as the superuser, and reads
+Postgres' own statistics views: nothing runs in the container for it. Every 10
+seconds it samples transactions, rows read and written, cache hits, WAL,
+temporary files, connections, and lock waits, and keeps an hour of them for
+the console's charts; it reads per-database sizes, client sessions and their
+queries, the largest tables (dead rows, scans, last vacuum), and settings
+when asked. The costliest statements come from `pg_stat_statements`, which
+ownlab preloads (`query_stats = false` turns that off); its own queries,
+backups, and restores are kept out of them.
+
+**Backups** are logical: `pg_dumpall --globals-only` for roles, and `pg_dump`
+(custom format, compressed) for each database, each a consistent snapshot
+taken while the server keeps serving. The server's own tools run in its
+microVM through the guest agent and stream to `backups/<project>/<id>/` in
+the data directory, so a dump always matches the server. A dump, unlike a
+disk snapshot, restores into any newer Postgres too: restoring is the way to
+move to a new major version or image.
+
+```sh
+ownlab db backup create app-db        # now, while it runs
+ownlab db backup ls [app-db]
+ownlab db backup download <id>        # a tar of globals.sql and pg_dump files
+ownlab db backup rm <id>
+ownlab db restore app-db <id>         # from any database of the project
+```
+
+A restore replaces all of the database's data. It backs up the current data
+first (`--no-backup` skips that), cuts the database off from its clients,
+moves its volume to the trash, starts the server on a new volume, then loads
+the roles with `psql` and each database with `pg_restore --create`. The
+superuser's password stays the database's. Deleted databases' backups are
+kept until deleted.
 
 ## Web console
 

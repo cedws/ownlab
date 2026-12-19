@@ -383,6 +383,272 @@ pub struct BucketGrant {
 }
 
 // ---------------------------------------------------------------------------
+// Database
+// ---------------------------------------------------------------------------
+
+/// The database server a managed database runs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DatabaseEngine {
+    #[default]
+    Postgres,
+    /// Postgres with the `TimescaleDB` extension (hypertables, compression,
+    /// continuous aggregates), preloaded and created in the initial
+    /// database.
+    Timescaledb,
+}
+
+impl DatabaseEngine {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The image it runs unless the database names another.
+    pub fn default_image(self) -> &'static str {
+        match self {
+            Self::Postgres => "cgr.dev/chainguard/postgres:latest",
+            // Timescale's own image, built like the official postgres one.
+            // TimescaleDB lags Postgres releases: pg18 is its newest.
+            Self::Timescaledb => "docker.io/timescale/timescaledb:latest-pg18",
+        }
+    }
+
+    /// The port it listens on.
+    pub fn port(self) -> u16 {
+        5432
+    }
+
+    /// Libraries the server must preload (`shared_preload_libraries`).
+    pub fn preload(self) -> &'static [&'static str] {
+        match self {
+            Self::Postgres => &[],
+            Self::Timescaledb => &["timescaledb"],
+        }
+    }
+
+    /// The extension the engine adds to Postgres, if any.
+    pub fn extension(self) -> Option<&'static str> {
+        match self {
+            Self::Postgres => None,
+            Self::Timescaledb => Some("timescaledb"),
+        }
+    }
+}
+
+impl fmt::Display for DatabaseEngine {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Postgres => "postgres",
+            Self::Timescaledb => "timescaledb",
+        })
+    }
+}
+
+impl std::str::FromStr for DatabaseEngine {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s {
+            "postgres" | "postgresql" => Ok(Self::Postgres),
+            "timescaledb" | "timescale" => Ok(Self::Timescaledb),
+            _ => Err(format!("unknown engine `{s}` (postgres, timescaledb)")),
+        }
+    }
+}
+
+/// A server setting (`postgresql.conf` parameter): TOML strings, integers,
+/// and booleans are accepted as they are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SettingValue {
+    Bool(bool),
+    Int(i64),
+    Str(String),
+}
+
+impl fmt::Display for SettingValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Bool(b) => write!(f, "{}", if *b { "on" } else { "off" }),
+            Self::Int(i) => write!(f, "{i}"),
+            Self::Str(s) => f.write_str(s),
+        }
+    }
+}
+
+/// Scheduled backups of a database.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BackupPolicy {
+    /// Cron expression, e.g. `"0 3 * * *"`.
+    pub schedule: String,
+    /// IANA time zone for `schedule`. Defaults to the host's zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<String>,
+    /// Scheduled backups to keep (older ones are deleted). Backups taken by
+    /// hand are kept until they are deleted.
+    #[serde(default = "default_keep")]
+    pub keep: u32,
+}
+
+fn default_keep() -> u32 {
+    7
+}
+
+/// A managed database: a database server in a microVM, with its data on a
+/// volume, credentials in secrets, stats, and backups. Workloads of the
+/// project that share a network with it can connect to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DatabaseSpec {
+    pub name: Name,
+    #[serde(default, skip_serializing_if = "DatabaseEngine::is_default")]
+    pub engine: DatabaseEngine,
+    /// Image to run instead of the engine's default
+    /// ([`DatabaseEngine::default_image`]). It must behave like the
+    /// official image (its entrypoint and `POSTGRES_*` variables).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+
+    #[serde(default = "default_cpus")]
+    pub cpus: u32,
+    #[serde(default = "default_db_memory")]
+    pub memory: ByteSize,
+    /// Size of the data volume. It can't be changed once the database exists.
+    #[serde(default = "default_db_storage")]
+    pub storage: ByteSize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub networks: Vec<Name>,
+
+    /// The superuser (`POSTGRES_USER`). Fixed when the database is created.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    /// The database created at first start (`POSTGRES_DB`), by default named
+    /// like the resource with `-` turned into `_`. Fixed when the database is
+    /// created.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<String>,
+
+    /// Server settings, passed as `-c name=value`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub config: BTreeMap<String, SettingValue>,
+    /// Extra environment variables of the server.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, EnvValue>,
+    /// Load `pg_stat_statements` so the console can show the slowest and
+    /// most frequent queries.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub query_stats: bool,
+
+    /// Reachable from the tailnet on its port.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tailnet: bool,
+    /// Publish it on this host port.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_port: Option<u16>,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup: Option<BackupPolicy>,
+}
+
+fn default_db_memory() -> ByteSize {
+    ByteSize::gib(1)
+}
+
+fn default_db_storage() -> ByteSize {
+    ByteSize::gib(10)
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
+/// Environment variables a database's settings own.
+pub const DATABASE_RESERVED_ENV: &[&str] = &[
+    "POSTGRES_PASSWORD",
+    "POSTGRES_PASSWORD_FILE",
+    "POSTGRES_USER",
+    "POSTGRES_USER_FILE",
+    "POSTGRES_DB",
+    "POSTGRES_DB_FILE",
+    "PGDATA",
+];
+
+/// Where a database's volume is mounted, and its data directory in it (a
+/// subdirectory: initdb wants an empty directory, and ext4's root has
+/// `lost+found`).
+pub const DATABASE_MOUNT: &str = "/var/lib/postgresql/data";
+pub const DATABASE_PGDATA: &str = "/var/lib/postgresql/data/pgdata";
+
+impl DatabaseSpec {
+    pub fn image(&self) -> &str {
+        self.image
+            .as_deref()
+            .unwrap_or_else(|| self.engine.default_image())
+    }
+
+    pub fn user(&self) -> &str {
+        self.user.as_deref().unwrap_or("postgres")
+    }
+
+    /// The database created at first start.
+    pub fn database(&self) -> String {
+        self.database
+            .clone()
+            .unwrap_or_else(|| self.name.as_str().replace('-', "_"))
+    }
+
+    /// The secret holding the superuser's password.
+    pub fn password_secret(&self) -> Option<Name> {
+        format!("{}-password", self.name).parse().ok()
+    }
+
+    /// The secret holding a connection URL
+    /// (`postgres://user:password@host:5432/database`).
+    pub fn url_secret(&self) -> Option<Name> {
+        format!("{}-url", self.name).parse().ok()
+    }
+
+    /// The secrets the database owns.
+    pub fn secrets(&self) -> impl Iterator<Item = Name> {
+        self.password_secret().into_iter().chain(self.url_secret())
+    }
+
+    /// Equal apart from what only matters to the daemon (backups), so the
+    /// server keeps running.
+    pub fn same_runtime(&self, other: &Self) -> bool {
+        let strip = |s: &Self| Self {
+            backup: None,
+            ..s.clone()
+        };
+        strip(self) == strip(other)
+    }
+}
+
+/// Whether `s` is a plain SQL identifier ownlab is happy to put in
+/// statements and URLs unquoted: lowercase letters, digits, and `_`,
+/// starting with a letter or `_`, at most 63 bytes.
+pub fn is_sql_identifier(s: &str) -> bool {
+    let mut chars = s.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_lowercase() || c == '_')
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && s.len() <= 63
+}
+
+/// Whether `s` is a server setting name, e.g. `shared_buffers` or
+/// `auto_explain.log_min_duration`.
+pub fn is_setting_name(s: &str) -> bool {
+    !s.is_empty() && !s.starts_with('.') && !s.ends_with('.') && s.split('.').all(is_sql_identifier)
+}
+
+// ---------------------------------------------------------------------------
 // Duration
 // ---------------------------------------------------------------------------
 

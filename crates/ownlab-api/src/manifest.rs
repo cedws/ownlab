@@ -15,8 +15,9 @@ use crate::error::{Error, ValidationError};
 use crate::name::Name;
 use crate::net::{EgressTarget, Protocol};
 use crate::resource::{
-    BucketSpec, ConcurrencyPolicy, NetworkSpec, SecretSpec, ServiceSpec, VolumeSpec, WorkloadKind,
-    WorkloadSpec,
+    BucketSpec, ConcurrencyPolicy, DATABASE_RESERVED_ENV, DatabaseSpec, EnvValue, NetworkSpec,
+    SecretSpec, ServiceSpec, SettingValue, VolumeSpec, WorkloadKind, WorkloadSpec, is_setting_name,
+    is_sql_identifier,
 };
 
 /// Smallest amount of memory a workload may request.
@@ -48,6 +49,8 @@ pub struct Manifest {
     pub secrets: Vec<SecretSpec>,
     #[serde(default, rename = "workload", skip_serializing_if = "Vec::is_empty")]
     pub workloads: Vec<WorkloadSpec>,
+    #[serde(default, rename = "database", skip_serializing_if = "Vec::is_empty")]
+    pub databases: Vec<DatabaseSpec>,
 }
 
 fn default_project() -> Name {
@@ -64,6 +67,7 @@ impl Manifest {
             buckets: Vec::new(),
             secrets: Vec::new(),
             workloads: Vec::new(),
+            databases: Vec::new(),
         }
     }
 
@@ -110,12 +114,42 @@ impl Manifest {
         let networks = unique(&mut errs, "network", self.networks.iter().map(|n| &n.name));
         let volumes = unique(&mut errs, "volume", self.volumes.iter().map(|v| &v.name));
         let buckets = unique(&mut errs, "bucket", self.buckets.iter().map(|b| &b.name));
-        let secrets = unique(&mut errs, "secret", self.secrets.iter().map(|s| &s.name));
-        unique(
+        let mut secrets = unique(&mut errs, "secret", self.secrets.iter().map(|s| &s.name));
+        let workload_names = unique(
             &mut errs,
             "workload",
             self.workloads.iter().map(|w| &w.name),
         );
+        unique(
+            &mut errs,
+            "database",
+            self.databases.iter().map(|d| &d.name),
+        );
+        // A database's secrets can be used like any other.
+        let db_secrets: Vec<(Name, &Name)> = self
+            .databases
+            .iter()
+            .flat_map(|d| d.secrets().map(move |s| (s, &d.name)))
+            .collect();
+        for (s, db) in &db_secrets {
+            if secrets.contains(s) {
+                errs.push(ValidationError::new(
+                    format!("secret[{s}]"),
+                    format!("database `{db}` owns a secret of this name; rename one of them"),
+                ));
+            }
+        }
+        secrets.extend(db_secrets.iter().map(|(s, _)| s));
+        for db in &self.databases {
+            check_database(
+                db,
+                &networks,
+                &volumes,
+                &workload_names,
+                &secrets,
+                &mut errs,
+            );
+        }
 
         for v in &self.volumes {
             if v.size < MIN_VOLUME {
@@ -129,7 +163,11 @@ impl Manifest {
         let workloads: BTreeMap<&Name, &WorkloadSpec> =
             self.workloads.iter().map(|w| (&w.name, w)).collect();
         let mut volume_users: BTreeMap<&Name, &Name> = BTreeMap::new();
-        let mut host_ports = BTreeMap::new();
+        let mut host_ports: BTreeMap<_, &Name> = self
+            .databases
+            .iter()
+            .filter_map(|d| Some(((d.host_port?, crate::net::Protocol::Tcp), &d.name)))
+            .collect();
         let mut services: BTreeMap<&Name, &Name> = BTreeMap::new();
 
         for w in &self.workloads {
@@ -218,6 +256,108 @@ impl Manifest {
         }
 
         if errs.is_empty() { Ok(()) } else { Err(errs) }
+    }
+}
+
+/// Checks on a database: its fields, and that the resources it makes
+/// (a workload and a volume named like it, and its secrets) don't clash.
+fn check_database(
+    db: &DatabaseSpec,
+    networks: &BTreeSet<&Name>,
+    volumes: &BTreeSet<&Name>,
+    workloads: &BTreeSet<&Name>,
+    secrets: &BTreeSet<&Name>,
+    errs: &mut Vec<ValidationError>,
+) {
+    let mut err = |field: &str, msg: String| {
+        errs.push(ValidationError::new(
+            format!("database[{}]{field}", db.name),
+            msg,
+        ));
+    };
+    if workloads.contains(&db.name) {
+        err(
+            "",
+            "a workload has the same name (a database runs as a workload of its name)".into(),
+        );
+    }
+    if volumes.contains(&db.name) {
+        err(
+            "",
+            "a volume has the same name (a database keeps its data on a volume of its name)".into(),
+        );
+    }
+    if db.password_secret().is_none() || db.url_secret().is_none() {
+        err(
+            ".name",
+            format!(
+                "is too long: its secrets are named `<name>-password` and `<name>-url`, which \
+                 must fit in {} bytes",
+                Name::MAX_LEN
+            ),
+        );
+    }
+    if db.cpus == 0 {
+        err(".cpus", "must be at least 1".into());
+    }
+    if db.memory < MIN_MEMORY {
+        err(".memory", format!("must be at least {MIN_MEMORY}"));
+    }
+    if db.storage < MIN_VOLUME {
+        err(".storage", format!("must be at least {MIN_VOLUME}"));
+    }
+    if db.image.as_deref().is_some_and(|i| i.trim().is_empty()) {
+        err(
+            ".image",
+            "must not be empty (omit it for the default)".into(),
+        );
+    }
+    for (i, n) in db.networks.iter().enumerate() {
+        if !networks.contains(n) {
+            err(&format!(".networks[{i}]"), format!("unknown network `{n}`"));
+        }
+    }
+    if let Some(user) = &db.user
+        && !is_sql_identifier(user)
+    {
+        err(
+            ".user",
+            format!("`{user}`: use lowercase letters, digits, and `_`, starting with a letter"),
+        );
+    }
+    if let Some(name) = &db.database
+        && !is_sql_identifier(name)
+    {
+        err(
+            ".database",
+            format!("`{name}`: use lowercase letters, digits, and `_`, starting with a letter"),
+        );
+    }
+    for (k, v) in &db.config {
+        if !is_setting_name(k) {
+            err(".config", format!("`{k}` is not a setting name"));
+        }
+        if matches!(v, SettingValue::Str(s) if s.contains('\0')) {
+            err(&format!(".config.{k}"), "contains a NUL byte".into());
+        }
+    }
+    for (k, v) in &db.env {
+        if DATABASE_RESERVED_ENV.contains(&k.as_str()) {
+            err(
+                &format!(".env.{k}"),
+                "is set by ownlab (use `user` and `database`; the password is a secret)".into(),
+            );
+        }
+        if let EnvValue::Secret { secret } = v
+            && !secrets.contains(secret)
+        {
+            err(&format!(".env.{k}"), format!("unknown secret `{secret}`"));
+        }
+    }
+    if let Some(b) = &db.backup
+        && b.keep == 0
+    {
+        err(".backup.keep", "must be at least 1".into());
     }
 }
 
@@ -496,6 +636,75 @@ mod tests {
         let m = Manifest::from_toml(EXAMPLE).unwrap();
         let again = Manifest::from_toml(&m.to_toml().unwrap()).unwrap();
         assert_eq!(m, again);
+    }
+
+    const DATABASE_EXAMPLE: &str = include_str!("../../../examples/database.toml");
+
+    #[test]
+    fn database_example_is_valid() {
+        let m = Manifest::from_toml(DATABASE_EXAMPLE).unwrap_or_else(|e| panic!("{e}"));
+        let db = &m.databases[0];
+        assert_eq!(db.name.as_str(), "app-db");
+        assert_eq!(db.image(), "cgr.dev/chainguard/postgres:latest");
+        assert_eq!((db.user(), db.database().as_str()), ("notes", "notes"));
+        assert_eq!(db.config["max_connections"].to_string(), "200");
+        assert_eq!(db.backup.as_ref().unwrap().keep, 14);
+        assert!(db.query_stats);
+        // The app reads a secret the database makes.
+        assert!(matches!(
+            &m.workloads[0].env["DATABASE_URL"],
+            EnvValue::Secret { secret } if secret.as_str() == "app-db-url"
+        ));
+        let again = Manifest::from_toml(&m.to_toml().unwrap()).unwrap();
+        assert_eq!(m, again);
+    }
+
+    #[test]
+    fn database_problems() {
+        let src = |extra: &str| format!("[[database]]\nname = \"db\"\n{extra}");
+        let paths = |extra: &str| -> Vec<String> {
+            match Manifest::from_toml(&src(extra)) {
+                Ok(_) => Vec::new(),
+                Err(Error::Invalid(errs)) => errs.into_iter().map(|e| e.path).collect(),
+                Err(e) => panic!("{e}"),
+            }
+        };
+        assert_eq!(paths(""), Vec::<String>::new());
+        let fails = |extra: &str, field: &str| {
+            let got = paths(extra);
+            assert!(
+                got.iter().any(|p| p == &format!("database[db]{field}")),
+                "{extra}: {got:?}"
+            );
+        };
+        fails("user = \"bad name\"", ".user");
+        fails("database = \"x;drop\"", ".database");
+        fails("networks = [\"nope\"]", ".networks[0]");
+        fails(
+            "[database.env]\nPOSTGRES_PASSWORD = \"x\"",
+            ".env.POSTGRES_PASSWORD",
+        );
+        fails("[database.config]\n\"bad key\" = 1", ".config");
+        fails(
+            "[database.backup]\nschedule = \"0 3 * * *\"\nkeep = 0",
+            ".backup.keep",
+        );
+
+        // Its name and its secrets' names are taken.
+        let clash = "[[volume]]\nname = \"db\"\nsize = \"1GiB\"\n";
+        assert!(matches!(
+            Manifest::from_toml(&format!("{clash}{}", src(""))),
+            Err(Error::Invalid(_))
+        ));
+        let secret = "[[secret]]\nname = \"db-url\"\n";
+        assert!(matches!(
+            Manifest::from_toml(&format!("{secret}{}", src(""))),
+            Err(Error::Invalid(_))
+        ));
+        // Workloads may read its secrets.
+        let reader = "[[workload]]\nname = \"app\"\nkind = \"container\"\nimage = \"x\"\n\
+                      [workload.env]\nDB = { secret = \"db-url\" }\n";
+        assert!(Manifest::from_toml(&format!("{}\n{reader}", src(""))).is_ok());
     }
 
     #[test]

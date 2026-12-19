@@ -1,0 +1,985 @@
+//! Backups and restores.
+//!
+//! A backup is a logical dump taken while the server runs: the roles and
+//! other cluster-wide objects (`pg_dumpall --globals-only`), and each
+//! database in `pg_dump`'s custom format (compressed, each one a consistent
+//! snapshot). The tools are the server's own, run in its guest through the
+//! guest agent and streamed to `backups/<project>/<id>/` on the host, so
+//! nothing is installed and the dump always matches the server's version.
+//! Logical dumps also move between major versions, so a restore is the way
+//! to upgrade to a newer Postgres image.
+//!
+//! A restore replaces a database's data with a backup's, from any database
+//! of the project: it takes a backup of the current data first, cuts the
+//! database off from clients, moves its volume to the trash, starts the
+//! server on a fresh volume (a new cluster), and loads the dump into it
+//! (`psql` for the roles, `pg_restore --create` for each database).
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+use ownlab_api::api::{BackupStatus, BackupTrigger, BackupView, Origin, RestoreReport};
+use ownlab_api::name::Name;
+use ownlab_api::resource::{DatabaseEngine, DatabaseSpec};
+use ownlab_api::status::InstanceState;
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+
+use super::exec;
+use crate::api::{ConflictError, NotFoundError};
+use crate::daemon::Daemon;
+use crate::store::DatabaseRecord;
+
+/// What a backup's directory holds, in `backup.json`.
+#[derive(Debug, Serialize, Deserialize)]
+struct Contents {
+    format: u32,
+    engine: String,
+    server_version: String,
+    /// The superuser the dump was taken as.
+    user: String,
+    /// Roles, tablespaces, and settings (`pg_dumpall --globals-only`).
+    globals: String,
+    databases: Vec<DumpedDatabase>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct DumpedDatabase {
+    name: String,
+    /// `pg_dump -Fc` output.
+    file: String,
+}
+
+const CONTENTS: &str = "backup.json";
+
+/// Where a backup's files are.
+pub fn dir(d: &Daemon, project: &Name, id: &str) -> PathBuf {
+    d.cfg
+        .data_dir
+        .join("backups")
+        .join(project.as_str())
+        .join(id)
+}
+
+/// A new backup id: sortable by time, readable, unique.
+fn new_id() -> String {
+    let now = OffsetDateTime::now_utc();
+    format!(
+        "{:04}{:02}{:02}-{:02}{:02}{:02}-{}",
+        now.year(),
+        u8::from(now.month()),
+        now.day(),
+        now.hour(),
+        now.minute(),
+        now.second(),
+        crate::daemon::random_suffix()
+    )
+}
+
+/// Environment for the server's client tools: sign in as the superuser
+/// over TCP on the guest's loopback (where the image's entrypoint only
+/// listens once the server is really up, not during initialization).
+fn client_env<'a>(spec: &'a DatabaseSpec, password: &'a str) -> Vec<(&'a str, &'a str)> {
+    vec![
+        ("PGUSER", spec.user()),
+        ("PGPASSWORD", password),
+        ("PGHOST", "127.0.0.1"),
+        ("PGPORT", "5432"),
+        ("PGCONNECT_TIMEOUT", "10"),
+        ("PGOPTIONS", super::UNTRACKED),
+    ]
+}
+
+/// Start a backup of `db`: record it and run it, now (`wait`) or in the
+/// background. Returns it as it is when this returns.
+pub async fn start(
+    d: &Arc<Daemon>,
+    project: &Name,
+    db: &Name,
+    trigger: BackupTrigger,
+    wait: bool,
+) -> Result<BackupView> {
+    let spec = d
+        .store
+        .load_project(project)?
+        .databases
+        .get(db)
+        .map(|r| r.spec.clone())
+        .ok_or_else(|| NotFoundError(format!("database `{db}`")))?;
+    if super::server(d, project, db).is_none() {
+        bail!(ConflictError(format!(
+            "database `{db}` is not running; start it to back it up"
+        )));
+    }
+    let busy = super::begin(d, project, db, "backup")?;
+    let b = BackupView {
+        id: new_id(),
+        project: project.clone(),
+        database: db.clone(),
+        status: BackupStatus::Running,
+        trigger,
+        started_at: OffsetDateTime::now_utc(),
+        finished_at: None,
+        bytes: 0,
+        databases: Vec::new(),
+        server_version: None,
+        error: None,
+    };
+    d.store.put_backup(&b)?;
+    let task = {
+        let d = d.clone();
+        let b = b.clone();
+        async move {
+            let done = take(&d, b, &spec).await;
+            drop(busy);
+            done
+        }
+    };
+    if wait {
+        return Ok(task.await);
+    }
+    tokio::spawn(task);
+    Ok(b)
+}
+
+/// Take a recorded backup; returns its final record. The caller holds the
+/// database's busy mark.
+async fn take(d: &Arc<Daemon>, mut b: BackupView, spec: &DatabaseSpec) -> BackupView {
+    tracing::info!(project = %b.project, database = %b.database, id = %b.id, "backup started");
+    d.events.emit(crate::events::event(
+        &b.project,
+        "database",
+        b.database.as_str(),
+        None,
+        "backup-started",
+        Some(b.id.clone()),
+    ));
+    let final_dir = dir(d, &b.project, &b.id);
+    let partial = final_dir.with_extension("partial");
+    match dump(d, &b, spec, &partial).await {
+        Ok(contents) => match tokio::fs::rename(&partial, &final_dir).await {
+            Ok(()) => {
+                b.status = BackupStatus::Succeeded;
+                b.bytes = dir_size(&final_dir);
+                b.databases = contents.databases.into_iter().map(|x| x.name).collect();
+                b.server_version = Some(contents.server_version);
+            }
+            Err(e) => {
+                b.status = BackupStatus::Failed;
+                b.error = Some(format!("storing the backup: {e}"));
+            }
+        },
+        Err(e) => {
+            b.status = BackupStatus::Failed;
+            b.error = Some(format!("{e:#}"));
+        }
+    }
+    if b.status != BackupStatus::Succeeded {
+        let _ = tokio::fs::remove_dir_all(&partial).await;
+    }
+    b.finished_at = Some(OffsetDateTime::now_utc());
+    if let Err(e) = d.store.put_backup(&b) {
+        tracing::error!(id = %b.id, "saving the backup record: {e:#}");
+    }
+    let (action, detail) = match b.status {
+        BackupStatus::Succeeded => (
+            "backed-up",
+            format!("{} ({})", b.id, bytesize::ByteSize(b.bytes)),
+        ),
+        _ => (
+            "backup-failed",
+            format!("{}: {}", b.id, b.error.as_deref().unwrap_or("failed")),
+        ),
+    };
+    tracing::info!(project = %b.project, database = %b.database, "{action}: {detail}");
+    d.events.emit(crate::events::event(
+        &b.project,
+        "database",
+        b.database.as_str(),
+        None,
+        action,
+        Some(detail),
+    ));
+    if b.trigger == BackupTrigger::Schedule {
+        prune(d, &b.project, &b.database, spec);
+    }
+    b
+}
+
+/// Dump every database of the server into `to`.
+async fn dump(
+    d: &Daemon,
+    b: &BackupView,
+    spec: &DatabaseSpec,
+    to: &std::path::Path,
+) -> Result<Contents> {
+    let (instance, _) = super::server(d, &b.project, &b.database).context("the server stopped")?;
+    let password = super::password(d, &b.project, spec)?;
+    let env = client_env(spec, &password);
+    let psql = |sql: &'static str| {
+        let env = env.clone();
+        let instance = instance.clone();
+        async move {
+            exec::output(
+                d,
+                &instance,
+                &["psql", "-XAtq", "-d", "template1", "-c", sql],
+                &env,
+            )
+            .await
+        }
+    };
+    let server_version = psql("show server_version").await?.trim().to_owned();
+    let names: Vec<String> =
+        psql("select datname from pg_database where datallowconn and not datistemplate order by 1")
+            .await?
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect();
+
+    let _ = tokio::fs::remove_dir_all(to).await;
+    tokio::fs::create_dir_all(to).await?;
+    let mut contents = Contents {
+        format: 1,
+        engine: spec.engine.to_string(),
+        server_version,
+        user: spec.user().to_owned(),
+        globals: "globals.sql".into(),
+        databases: Vec::new(),
+    };
+    let mut out = tokio::fs::File::create(to.join(&contents.globals)).await?;
+    exec::run(
+        d,
+        &instance,
+        &["pg_dumpall", "--globals-only", "-l", "template1"],
+        &env,
+        None,
+        &mut out,
+    )
+    .await?
+    .ok("pg_dumpall")?;
+    out.sync_all().await?;
+
+    for (i, name) in names.iter().enumerate() {
+        let file = format!("db-{i}.dump");
+        let mut out = tokio::fs::File::create(to.join(&file)).await?;
+        // The name goes in the environment: as `-d` it could read as a
+        // connection string.
+        let mut env = env.clone();
+        env.push(("PGDATABASE", name));
+        exec::run(d, &instance, &["pg_dump", "-Fc"], &env, None, &mut out)
+            .await?
+            .ok(&format!("pg_dump of `{name}`"))?;
+        out.sync_all().await?;
+        contents.databases.push(DumpedDatabase {
+            name: name.clone(),
+            file,
+        });
+    }
+    tokio::fs::write(to.join(CONTENTS), serde_json::to_vec_pretty(&contents)?).await?;
+    Ok(contents)
+}
+
+fn dir_size(path: &std::path::Path) -> u64 {
+    std::fs::read_dir(path)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.metadata().ok())
+        .map(|m| m.len())
+        .sum()
+}
+
+/// Keep the newest `keep` scheduled backups of a database (and a few
+/// failed ones, for the record).
+fn prune(d: &Daemon, project: &Name, db: &Name, spec: &DatabaseSpec) {
+    let keep = spec.backup.as_ref().map_or(7, |b| b.keep.max(1)) as usize;
+    let Ok(all) = d.store.backups(project) else {
+        return;
+    };
+    let scheduled = |status: BackupStatus| {
+        let mut v: Vec<&BackupView> = all
+            .iter()
+            .filter(|b| {
+                b.database == *db && b.trigger == BackupTrigger::Schedule && b.status == status
+            })
+            .collect();
+        v.sort_by_key(|b| std::cmp::Reverse(b.started_at));
+        v
+    };
+    let old: Vec<&BackupView> = scheduled(BackupStatus::Succeeded)
+        .into_iter()
+        .skip(keep)
+        .chain(scheduled(BackupStatus::Failed).into_iter().skip(5))
+        .collect();
+    for b in old {
+        if let Err(e) = delete_files(d, b) {
+            tracing::warn!(id = %b.id, "deleting an old backup: {e:#}");
+            continue;
+        }
+        tracing::info!(%project, database = %db, id = %b.id, "deleted old scheduled backup");
+    }
+}
+
+fn delete_files(d: &Daemon, b: &BackupView) -> Result<()> {
+    let path = dir(d, &b.project, &b.id);
+    match std::fs::remove_dir_all(&path) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e).with_context(|| format!("removing {}", path.display())),
+    }
+    d.store.delete_backup(&b.project, &b.id)?;
+    Ok(())
+}
+
+/// Delete a backup and its files.
+pub fn delete(d: &Daemon, project: &Name, id: &str) -> Result<BackupView> {
+    let b = find(d, project, id)?;
+    if b.status == BackupStatus::Running {
+        bail!(ConflictError(format!("backup {id} is still running")));
+    }
+    delete_files(d, &b)?;
+    d.events.emit(crate::events::event(
+        project,
+        "database",
+        b.database.as_str(),
+        None,
+        "backup-deleted",
+        Some(id.to_owned()),
+    ));
+    Ok(b)
+}
+
+pub fn find(d: &Daemon, project: &Name, id: &str) -> Result<BackupView> {
+    d.store
+        .backups(project)?
+        .into_iter()
+        .find(|b| b.id == id)
+        .ok_or_else(|| NotFoundError(format!("backup `{id}`")).into())
+}
+
+/// Backups the daemon was taking when it stopped never finished.
+pub fn recover(d: &Daemon) -> Result<()> {
+    for mut b in d.store.all_backups()? {
+        if b.status == BackupStatus::Running {
+            b.status = BackupStatus::Failed;
+            b.error = Some("the daemon stopped during the backup".into());
+            b.finished_at = Some(OffsetDateTime::now_utc());
+            d.store.put_backup(&b)?;
+            let _ = std::fs::remove_dir_all(dir(d, &b.project, &b.id).with_extension("partial"));
+        }
+    }
+    Ok(())
+}
+
+/// Start scheduled backups that are due.
+pub fn schedule(d: &Arc<Daemon>, databases: &[(Name, BTreeMap<Name, DatabaseRecord>)]) {
+    let now = OffsetDateTime::now_utc().unix_timestamp();
+    for (project, dbs) in databases {
+        for rec in dbs.values() {
+            let name = &rec.spec.name;
+            let Some(policy) = &rec.spec.backup else {
+                d.dbs.with(project, name, |s| s.next_backup = None);
+                continue;
+            };
+            let key = format!(
+                "{}|{}",
+                policy.schedule,
+                policy.timezone.as_deref().unwrap_or_default()
+            );
+            let next =
+                || ownlab_sched::next_after(&policy.schedule, policy.timezone.as_deref(), now).ok();
+            let due = d.dbs.with(project, name, |s| match &s.next_backup {
+                Some((k, at)) if *k == key => {
+                    if *at > now {
+                        return false;
+                    }
+                    s.next_backup = next().map(|n| (key.clone(), n));
+                    true
+                }
+                _ => {
+                    s.next_backup = next().map(|n| (key.clone(), n));
+                    false
+                }
+            });
+            if !due {
+                continue;
+            }
+            let d = d.clone();
+            let (project, name) = (project.clone(), name.clone());
+            tokio::spawn(async move {
+                if let Err(e) = start(&d, &project, &name, BackupTrigger::Schedule, true).await {
+                    tracing::warn!(%project, database = %name, "scheduled backup: {e:#}");
+                    d.events.emit(crate::events::event(
+                        &project,
+                        "database",
+                        name.as_str(),
+                        None,
+                        "backup-skipped",
+                        Some(format!("{e:#}")),
+                    ));
+                }
+            });
+        }
+    }
+}
+
+/// How long a restore waits for the server to come up on its new volume.
+const READY_WAIT: Duration = Duration::from_secs(180);
+
+/// Replace `target`'s data with backup `id`'s.
+pub async fn restore(
+    d: &Arc<Daemon>,
+    project: &Name,
+    target: &Name,
+    id: &str,
+    skip_backup: bool,
+) -> Result<RestoreReport> {
+    let spec = d
+        .store
+        .load_project(project)?
+        .databases
+        .get(target)
+        .map(|r| r.spec.clone())
+        .ok_or_else(|| NotFoundError(format!("database `{target}`")))?;
+    let b = find(d, project, id)?;
+    if b.status != BackupStatus::Succeeded {
+        bail!(ConflictError(format!("backup {id} did not succeed")));
+    }
+    let from = dir(d, project, id);
+    let contents: Contents = serde_json::from_slice(
+        &tokio::fs::read(from.join(CONTENTS))
+            .await
+            .with_context(|| format!("reading backup {id}"))?,
+    )?;
+    compatible(d, project, &spec, &contents)?;
+
+    // A safety net first: the data being replaced, as a backup.
+    let pre_restore_backup = if skip_backup || super::server(d, project, target).is_none() {
+        None
+    } else {
+        let pre = start(d, project, target, BackupTrigger::PreRestore, true).await?;
+        if pre.status != BackupStatus::Succeeded {
+            bail!(
+                "couldn't back up the current data first ({}); restore without that backup to \
+                 go on anyway",
+                pre.error.as_deref().unwrap_or("failed")
+            );
+        }
+        Some(pre.id)
+    };
+
+    let busy = super::begin(d, project, target, "restore")?;
+    tracing::info!(%project, database = %target, backup = %id, "restore started");
+    d.events.emit(crate::events::event(
+        project,
+        "database",
+        target.as_str(),
+        None,
+        "restore-started",
+        Some(format!("from backup {id}")),
+    ));
+    // Clients are cut off until the data is back.
+    d.dbs.with(project, target, |s| {
+        s.maintenance = true;
+        s.last = None;
+    });
+    crate::network::refresh(d).await;
+
+    let result = replace_and_load(d, project, &spec, &from, &contents).await;
+    drop(busy);
+    crate::network::refresh(d).await;
+    let (previous_data, warnings) = match result {
+        Ok(v) => v,
+        Err(e) => {
+            // Never leave the server stopped.
+            let _ = d
+                .mutate(project, |p| {
+                    if let Some(w) = p.workloads.get_mut(target) {
+                        w.stopped = false;
+                    }
+                    Ok(())
+                })
+                .await;
+            d.events.emit(crate::events::event(
+                project,
+                "database",
+                target.as_str(),
+                None,
+                "restore-failed",
+                Some(format!("{e:#}")),
+            ));
+            return Err(e);
+        }
+    };
+    d.events.emit(crate::events::event(
+        project,
+        "database",
+        target.as_str(),
+        None,
+        "restored",
+        Some(format!("from backup {id}")),
+    ));
+    tracing::info!(%project, database = %target, backup = %id, "restored");
+    Ok(RestoreReport {
+        previous_data,
+        pre_restore_backup,
+        warnings,
+    })
+}
+
+/// Stop the server, swap its volume for a fresh one, start it, and load
+/// the backup. Returns the trash id of the old data and the warnings.
+async fn replace_and_load(
+    d: &Arc<Daemon>,
+    project: &Name,
+    spec: &DatabaseSpec,
+    from: &std::path::Path,
+    contents: &Contents,
+) -> Result<(String, Vec<String>)> {
+    let target = &spec.name;
+    // Stop the server and wait until it has let go of its volume.
+    d.mutate(project, |p| {
+        p.workloads
+            .get_mut(target)
+            .context("the database's workload is missing")?
+            .stopped = true;
+        Ok(())
+    })
+    .await?;
+    let names: Vec<String> = d
+        .rt()
+        .instances
+        .values()
+        .filter(|i| i.live() && i.belongs_to(project, target))
+        .map(|i| i.status.name.clone())
+        .collect();
+    for n in &names {
+        d.request_stop(n);
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
+    while d
+        .rt()
+        .instances
+        .values()
+        .any(|i| i.live() && i.belongs_to(project, target))
+    {
+        if tokio::time::Instant::now() > deadline {
+            bail!("the server did not stop");
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+
+    // The old data goes to the trash; the database gets a new volume of
+    // its name (made by `materialize` on commit) and starts again.
+    let trash_id = {
+        let _guard = d.write_lock.lock().await;
+        let old = d.store.load_project(project)?;
+        let mut new = old.clone();
+        let id = crate::trash::take(&mut new, crate::trash::Kind::Volume, target, Origin::Cli)?;
+        if let Some(w) = new.workloads.get_mut(target) {
+            w.stopped = false;
+        }
+        let new = d.commit(project, &old, new)?;
+        crate::trash::move_data(d, project, &id, &new.trash[&id]).await?;
+        id
+    };
+    d.rt().instances.retain(|_, i| {
+        !(i.finished && i.status.project == *project && i.status.workload == *target)
+    });
+    d.reconcile.notify_one();
+
+    let instance = wait_ready(d, project, spec).await?;
+    let password = super::password(d, project, spec)?;
+    let env = client_env(spec, &password);
+    let mut warnings = Vec::new();
+
+    // Roles first: databases refer to them. The superuser exists already.
+    let mut globals = tokio::fs::File::open(from.join(&contents.globals)).await?;
+    let done = exec::run(
+        d,
+        &instance,
+        &["psql", "-Xq", "-d", "template1", "-f", "-"],
+        &env,
+        Some(&mut globals),
+        &mut tokio::io::sink(),
+    )
+    .await?;
+    warnings.extend(problems(&done.stderr).filter(|l| !l.contains("already exists")));
+    // The backup's roles carry their passwords, the superuser's included:
+    // make that one the secret's again.
+    set_password(d, &instance, spec, &password, &env).await?;
+
+    // TimescaleDB wants to know it is being restored into (its catalog and
+    // background jobs would otherwise act on half-loaded hypertables).
+    let restoring = match spec.engine.extension() {
+        Some("timescaledb") => format!("{} -c timescaledb.restoring=on", super::UNTRACKED),
+        _ => super::UNTRACKED.to_owned(),
+    };
+    let restore_env: Vec<(&str, &str)> = env
+        .iter()
+        .filter(|(k, _)| *k != "PGOPTIONS")
+        .copied()
+        .chain([("PGOPTIONS", restoring.as_str())])
+        .collect();
+    for db in &contents.databases {
+        let mut dump = tokio::fs::File::open(from.join(&db.file)).await?;
+        // `--create --clean` recreates each database from the dump, the
+        // ones the new cluster already has (`postgres`, the initial one)
+        // included, connected to template1 meanwhile.
+        let done = exec::run(
+            d,
+            &instance,
+            &[
+                "pg_restore",
+                "--create",
+                "--clean",
+                "--if-exists",
+                "--no-password",
+                "-d",
+                "template1",
+            ],
+            &restore_env,
+            Some(&mut dump),
+            &mut tokio::io::sink(),
+        )
+        .await?;
+        if done.code != 0 {
+            let lines: Vec<String> = problems(&done.stderr).collect();
+            if lines.is_empty() {
+                warnings.push(format!(
+                    "pg_restore of `{}` exited with code {}",
+                    db.name, done.code
+                ));
+            }
+            warnings.extend(lines.into_iter().map(|l| format!("{}: {l}", db.name)));
+        }
+    }
+    if spec.engine == DatabaseEngine::Timescaledb {
+        for db in &contents.databases {
+            let mut env = env.clone();
+            env.push(("PGDATABASE", &db.name));
+            // Restarts its background jobs (compression, retention,
+            // continuous aggregates) where the extension is.
+            let sql = "DO $$ BEGIN IF EXISTS (SELECT FROM pg_extension WHERE extname = \
+                       'timescaledb') THEN PERFORM timescaledb_post_restore(); END IF; END $$";
+            if let Err(e) = exec::run(
+                d,
+                &instance,
+                &["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-c", sql],
+                &env,
+                None,
+                &mut tokio::io::sink(),
+            )
+            .await
+            .and_then(|r| r.ok("psql"))
+            {
+                warnings.push(format!(
+                    "{}: finishing the TimescaleDB restore: {e:#}",
+                    db.name
+                ));
+            }
+        }
+    }
+    // Statistics aren't in a dump: gather them for the planner.
+    if let Err(e) = exec::run(
+        d,
+        &instance,
+        &["vacuumdb", "--all", "--analyze-only", "--quiet"],
+        &env,
+        None,
+        &mut tokio::io::sink(),
+    )
+    .await
+    .and_then(|r| r.ok("vacuumdb"))
+    {
+        warnings.push(format!("analyzing the restored databases: {e:#}"));
+    }
+    Ok((trash_id, warnings))
+}
+
+/// The major version in a `server_version` (`19.0`, `18.7 (Debian ...)`).
+fn major(version: &str) -> Option<u32> {
+    version
+        .split(|c: char| !c.is_ascii_digit())
+        .next()
+        .and_then(|m| m.parse().ok())
+}
+
+/// Refuse, before anything is touched, a backup the database can't load:
+/// one from a newer Postgres (dumps only load into the same or a newer
+/// major version), or `TimescaleDB` data into a server without `TimescaleDB`.
+fn compatible(d: &Daemon, project: &Name, spec: &DatabaseSpec, c: &Contents) -> Result<()> {
+    if c.engine == DatabaseEngine::Timescaledb.to_string()
+        && spec.engine != DatabaseEngine::Timescaledb
+    {
+        bail!(ConflictError(format!(
+            "the backup holds TimescaleDB data; restore it into a database with engine \
+             timescaledb, not `{}` ({})",
+            spec.name, spec.engine
+        )));
+    }
+    let target = d.dbs.with(project, &spec.name, |s| s.version.clone());
+    if let (Some(from), Some(to)) = (major(&c.server_version), target.as_deref().and_then(major))
+        && from > to
+    {
+        bail!(ConflictError(format!(
+            "the backup is from Postgres {from} and `{}` runs Postgres {to}: a dump only loads \
+             into the same or a newer version; restore it into a database with a newer image",
+            spec.name
+        )));
+    }
+    Ok(())
+}
+
+/// Error lines of psql or `pg_restore` output, without the noise.
+fn problems(stderr: &str) -> impl Iterator<Item = String> + '_ {
+    stderr
+        .lines()
+        .filter(|l| l.contains("ERROR") || l.contains("error:"))
+        .filter(|l| !l.contains("errors ignored on restore"))
+        .map(|l| l.trim().to_owned())
+        .take(50)
+}
+
+/// Wait for a database's server to run and accept connections over TCP.
+async fn wait_ready(d: &Daemon, project: &Name, spec: &DatabaseSpec) -> Result<String> {
+    let deadline = tokio::time::Instant::now() + READY_WAIT;
+    loop {
+        if tokio::time::Instant::now() > deadline {
+            bail!(
+                "the server did not come up on its new volume (see `ownlab logs {}`)",
+                spec.name
+            );
+        }
+        // A failure can be passing (an image's first-start scripts, then a
+        // restart that finds the cluster made); a crash loop is not.
+        let failed = d
+            .rt()
+            .instances
+            .values()
+            .filter(|i| {
+                i.belongs_to(project, &spec.name) && i.status.state == InstanceState::Failed
+            })
+            .count();
+        if failed >= 3 {
+            bail!(
+                "the server keeps failing to start on its new volume (see `ownlab logs {}`)",
+                spec.name
+            );
+        }
+        if let Some((instance, _)) = super::server(d, project, &spec.name) {
+            let ready = exec::run(
+                d,
+                &instance,
+                &["pg_isready", "-q", "-h", "127.0.0.1", "-p", "5432"],
+                &[],
+                None,
+                &mut tokio::io::sink(),
+            )
+            .await;
+            if ready.is_ok_and(|r| r.code == 0) {
+                return Ok(instance);
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+}
+
+/// `ALTER ROLE` the superuser's password to `password`.
+async fn set_password(
+    d: &Daemon,
+    instance: &str,
+    spec: &DatabaseSpec,
+    password: &str,
+    env: &[(&str, &str)],
+) -> Result<()> {
+    // Both are plain identifiers and alphanumeric (checked and generated):
+    // no quoting needed, and the password stays off the command line.
+    let sql = format!(
+        "ALTER ROLE \"{}\" WITH PASSWORD '{}';\n",
+        spec.user(),
+        password.replace('\'', "''")
+    );
+    exec::run(
+        d,
+        instance,
+        &[
+            "psql",
+            "-Xq",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-d",
+            "template1",
+            "-f",
+            "-",
+        ],
+        env,
+        Some(&mut sql.as_bytes()),
+        &mut tokio::io::sink(),
+    )
+    .await?
+    .ok("psql")?;
+    Ok(())
+}
+
+/// Make the superuser's password the secret's again, when the daemon can't
+/// sign in with it (e.g. data restored from the trash under a database with
+/// a new password). Uses the server's local socket, which the official
+/// images trust. Tried once per instance.
+pub async fn sync_password(d: &Daemon, project: &Name, spec: &DatabaseSpec, instance: &str) {
+    let first = d.dbs.with(project, &spec.name, |s| {
+        if s.password_checked.as_deref() == Some(instance) {
+            false
+        } else {
+            s.password_checked = Some(instance.to_owned());
+            true
+        }
+    });
+    if !first {
+        return;
+    }
+    let Ok(password) = super::password(d, project, spec) else {
+        return;
+    };
+    let env = [("PGUSER", spec.user())];
+    match set_password(d, instance, spec, &password, &env).await {
+        Ok(()) => tracing::info!(
+            %project,
+            database = %spec.name,
+            "set the superuser's password to the database's secret"
+        ),
+        Err(e) => tracing::warn!(
+            %project,
+            database = %spec.name,
+            "the daemon can't sign in, and couldn't reset the password: {e:#}"
+        ),
+    }
+}
+
+/// A backup as a tar stream: `backup.json`, `globals.sql`, and a
+/// `pg_dump -Fc` file per database.
+pub fn archive(
+    d: &Daemon,
+    project: &Name,
+    id: &str,
+) -> Result<impl futures_util::Stream<Item = std::io::Result<bytes::Bytes>> + use<>> {
+    let backup = find(d, project, id)?;
+    if backup.status != BackupStatus::Succeeded {
+        bail!(ConflictError(format!("backup {id} did not succeed")));
+    }
+    let root = dir(d, project, id);
+    let mut files: Vec<(String, PathBuf, u64)> = std::fs::read_dir(&root)
+        .with_context(|| format!("reading {}", root.display()))?
+        .flatten()
+        .filter_map(|e| {
+            let len = e.metadata().ok()?.len();
+            Some((e.file_name().to_string_lossy().into_owned(), e.path(), len))
+        })
+        .collect();
+    files.sort();
+    let prefix = format!("{}-{id}", backup.database);
+    let mtime = backup.started_at.unix_timestamp().max(0).cast_unsigned();
+    let (tx, rx) = tokio::sync::mpsc::channel::<std::io::Result<bytes::Bytes>>(8);
+    tokio::spawn(async move {
+        use tokio::io::AsyncReadExt as _;
+        for (name, path, len) in files {
+            let mut header = tar::Header::new_gnu();
+            if let Err(e) = header.set_path(format!("{prefix}/{name}")) {
+                let _ = tx.send(Err(e)).await;
+                return;
+            }
+            header.set_size(len);
+            header.set_mode(0o644);
+            header.set_mtime(mtime);
+            header.set_cksum();
+            if tx
+                .send(Ok(bytes::Bytes::copy_from_slice(header.as_bytes())))
+                .await
+                .is_err()
+            {
+                return;
+            }
+            let mut file = match tokio::fs::File::open(&path).await {
+                Ok(file) => file.take(len),
+                Err(e) => {
+                    let _ = tx.send(Err(e)).await;
+                    return;
+                }
+            };
+            let mut sent = 0u64;
+            let mut buf = vec![0u8; 64 * 1024];
+            loop {
+                match file.read(&mut buf).await {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        sent += n as u64;
+                        if tx
+                            .send(Ok(bytes::Bytes::copy_from_slice(&buf[..n])))
+                            .await
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Err(e)).await;
+                        return;
+                    }
+                }
+            }
+            if sent != len {
+                let _ = tx
+                    .send(Err(std::io::Error::other(format!(
+                        "{name} changed while reading"
+                    ))))
+                    .await;
+                return;
+            }
+            let pad = (512 - len % 512) % 512;
+            if pad > 0 {
+                #[allow(clippy::cast_possible_truncation)]
+                let _ = tx
+                    .send(Ok(bytes::Bytes::from(vec![0u8; pad as usize])))
+                    .await;
+            }
+        }
+        let _ = tx.send(Ok(bytes::Bytes::from(vec![0u8; 1024]))).await;
+    });
+    Ok(futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|item| (item, rx))
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_sort_by_time() {
+        let a = new_id();
+        assert_eq!(a.len(), "20261219-031500-abcde".len());
+        assert!(a.as_bytes()[8] == b'-' && a.as_bytes()[15] == b'-');
+    }
+
+    #[test]
+    fn major_versions() {
+        assert_eq!(major("19.0"), Some(19));
+        assert_eq!(major("18.7 (Debian 18.7-1.pgdg13+1)"), Some(18));
+        assert_eq!(major(""), None);
+    }
+
+    #[test]
+    fn problems_skip_the_summary() {
+        let stderr = "pg_restore: error: could not execute query: ERROR:  role \"x\" does not exist\n\
+                      pg_restore: warning: errors ignored on restore: 1\n\
+                      psql:<stdin>:14: ERROR:  role \"postgres\" already exists\n\
+                      some notice\n";
+        let lines: Vec<String> = problems(stderr).collect();
+        assert_eq!(lines.len(), 2);
+    }
+}

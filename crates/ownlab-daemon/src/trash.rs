@@ -180,6 +180,7 @@ pub async fn restore(
                 VolumeRecord {
                     spec,
                     origin: Origin::Cli,
+                    database: None,
                 },
             );
         }

@@ -98,6 +98,8 @@ export interface WorkloadView {
   instances: InstanceStatus[];
   next_run: string | null;
   warnings?: string[];
+  /** The database it serves, when a database made it. */
+  database?: string | null;
 }
 
 export interface InstanceStats {
@@ -129,6 +131,7 @@ export interface VolumeView {
   spec: { name: string; size: string };
   attached_to: string | null;
   origin: Origin;
+  database?: string | null;
 }
 
 export interface BucketView {
@@ -145,6 +148,7 @@ export interface SecretView {
   project: string;
   name: string;
   updated_at: string;
+  database?: string | null;
 }
 
 export interface TrashedView {
@@ -254,4 +258,167 @@ export interface AuthState {
   registered: boolean;
   signed_in: boolean;
   user: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Managed databases
+// ---------------------------------------------------------------------------
+
+export type SettingValue = string | number | boolean;
+
+export interface BackupPolicy {
+  schedule: string;
+  timezone?: string;
+  keep?: number;
+}
+
+export interface DatabaseSpec {
+  name: string;
+  engine?: "postgres" | "timescaledb";
+  image?: string;
+  cpus?: number;
+  memory?: string;
+  storage?: string;
+  networks?: string[];
+  user?: string;
+  database?: string;
+  config?: Record<string, SettingValue>;
+  env?: Record<string, EnvValue>;
+  query_stats?: boolean;
+  tailnet?: boolean;
+  host_port?: number;
+  backup?: BackupPolicy;
+}
+
+export interface DatabaseView {
+  project: string;
+  spec: DatabaseSpec;
+  origin: Origin;
+  state: string;
+  instance?: string;
+  stopped: boolean;
+  host: string;
+  port: number;
+  version?: string;
+  volume_bytes: number;
+  backups: number;
+  backup_bytes: number;
+  last_backup: string | null;
+  next_backup: string | null;
+  busy?: string;
+  warnings?: string[];
+}
+
+export interface DatabaseCredentials {
+  user: string;
+  password: string;
+  database: string;
+  host: string;
+  port: number;
+  url: string;
+  password_secret: string;
+  url_secret: string;
+}
+
+export type BackupStatus = "running" | "succeeded" | "failed";
+export type BackupTrigger = "schedule" | "manual" | "pre-restore";
+
+export interface BackupView {
+  id: string;
+  project: string;
+  database: string;
+  status: BackupStatus;
+  trigger: BackupTrigger;
+  started_at: string;
+  finished_at: string | null;
+  bytes: number;
+  databases: string[];
+  server_version?: string;
+  error?: string;
+}
+
+export interface RestoreReport {
+  previous_data: string;
+  pre_restore_backup?: string;
+  warnings?: string[];
+}
+
+/** Rates per second between two samples, and gauges at the second. */
+export interface DatabaseSample {
+  time: string;
+  commits: number;
+  rollbacks: number;
+  cache_hit?: number;
+  rows_read: number;
+  rows_written: number;
+  wal_bytes: number;
+  temp_bytes: number;
+  deadlocks: number;
+  active: number;
+  idle: number;
+  idle_in_transaction: number;
+  waiting: number;
+  max_connections: number;
+  size: number;
+}
+
+export interface DbDatabase {
+  name: string;
+  size: number;
+  connections: number;
+  commits: number;
+  rollbacks: number;
+  cache_hit?: number;
+  deadlocks: number;
+  temp_bytes: number;
+}
+
+export interface DbSession {
+  pid: number;
+  database: string | null;
+  user: string | null;
+  client: string | null;
+  application: string | null;
+  state: string | null;
+  wait: string | null;
+  seconds: number | null;
+  query: string | null;
+}
+
+export interface DbTable {
+  database: string;
+  name: string;
+  size: number;
+  rows: number;
+  dead_rows: number;
+  seq_scans: number;
+  index_scans: number;
+  last_vacuum: string | null;
+  last_analyze: string | null;
+}
+
+export interface DbStatement {
+  database: string | null;
+  query: string;
+  calls: number;
+  total_ms: number;
+  mean_ms: number;
+  rows: number;
+  cache_hit?: number;
+}
+
+export interface DatabaseStats {
+  version?: string;
+  started_at: string | null;
+  history: DatabaseSample[];
+  databases: DbDatabase[];
+  activity: DbSession[];
+  tables: DbTable[];
+  statements: DbStatement[];
+  statements_note?: string;
+  settings: [string, string][];
+  /** (requested, timed) checkpoints since the stats were reset. */
+  checkpoints?: [number, number];
+  xid_age?: number;
+  error?: string;
 }

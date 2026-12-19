@@ -19,6 +19,7 @@ pub enum ResourceKind {
     Bucket,
     Secret,
     Workload,
+    Database,
 }
 
 impl fmt::Display for ResourceKind {
@@ -29,6 +30,7 @@ impl fmt::Display for ResourceKind {
             Self::Bucket => "bucket",
             Self::Secret => "secret",
             Self::Workload => "workload",
+            Self::Database => "database",
         })
     }
 }

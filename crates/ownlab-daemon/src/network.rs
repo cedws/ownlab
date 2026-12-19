@@ -92,6 +92,17 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
             policy.s3_clients.extend(inst.ips());
         }
 
+        // A database being restored is cut off from everyone but the
+        // daemon until its data is back.
+        if d.dbs
+            .in_maintenance(&inst.status.project, &inst.status.workload)
+            && projects
+                .get(&inst.status.project)
+                .is_some_and(|p| p.databases.contains_key(&inst.status.workload))
+        {
+            continue;
+        }
+
         // Reachable from the tailnet (on every network's address).
         for port in &spec.tailnet {
             for ip in inst.ips() {
@@ -118,6 +129,10 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
                 }
             }
         }
+    }
+    // Workloads reach their project's databases without allow rules.
+    for (src, dst, port) in crate::databases::allow_rules(d, &projects, &live) {
+        policy.allow.push((src, dst, Proto::Tcp, port));
     }
     drop(rt);
 

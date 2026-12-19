@@ -132,12 +132,68 @@ pub fn router(d: Arc<Daemon>) -> Router {
         )
         .route(&format!("{p}/trash/{{id}}/restore"), post(restore_trashed))
         .merge(crate::registry::routes())
+        .merge(crate::databases::api::routes())
         .route(&format!("{p}/secrets"), get(list_secrets))
         .route(
             &format!("{p}/secrets/{{name}}"),
             put(set_secret).delete(delete_secret),
         )
+        .layer(axum::middleware::from_fn(json_errors))
         .with_state(d)
+}
+
+/// Turn axum's plain-text rejections (a body or query that doesn't
+/// deserialize) into the API's JSON errors, worded for people: clients show
+/// `error` as it is.
+async fn json_errors(req: Request, next: axum::middleware::Next) -> Response {
+    let res = next.run(req).await;
+    let plain = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("text/plain"));
+    if !res.status().is_client_error() || !plain {
+        return res;
+    }
+    let status = res.status();
+    let Ok(body) = axum::body::to_bytes(res.into_body(), 64 << 10).await else {
+        return ApiError(status, "invalid request".into()).into_response();
+    };
+    ApiError(status, rejection_message(&String::from_utf8_lossy(&body))).into_response()
+}
+
+/// `Failed to deserialize the JSON body into the target type: name: name
+/// `1` must start with a lowercase letter at line 1 column 13` -> `name `1`
+/// must start with a lowercase letter`.
+fn rejection_message(raw: &str) -> String {
+    let mut m = raw.trim();
+    for prefix in [
+        "Failed to deserialize the JSON body into the target type: ",
+        "Failed to parse the request body as JSON: ",
+        "Failed to deserialize query string: ",
+    ] {
+        if let Some(rest) = m.strip_prefix(prefix) {
+            m = rest;
+        }
+    }
+    // serde_json's position: meaningless to someone who filled in a form.
+    if let Some((rest, pos)) = m.rsplit_once(" at line ")
+        && pos.split_once(" column ").is_some_and(|(l, c)| {
+            l.chars().all(|ch| ch.is_ascii_digit()) && c.chars().all(|ch| ch.is_ascii_digit())
+        })
+    {
+        m = rest;
+    }
+    // `field: message`: keep the field unless the message names it.
+    if let Some((path, msg)) = m.split_once(": ")
+        && !path.contains(' ')
+    {
+        let field = path.rsplit('.').next().unwrap_or(path);
+        if msg.starts_with(field) {
+            return msg.to_owned();
+        }
+    }
+    m.to_owned()
 }
 
 async fn info(State(d): D) -> Json<DaemonInfo> {
@@ -279,6 +335,7 @@ fn view(d: &Daemon, project: &Name, rec: &WorkloadRecord) -> WorkloadView {
         stopped: rec.stopped,
         completed: rec.completed == Some(rec.generation),
         origin: rec.origin,
+        database: rec.database.clone(),
         instances: d.instances_of(project, &rec.spec.name),
         next_run: if rec.spec.is_job() && !rec.stopped {
             crate::sched::next_run(d, project, &rec.spec.name)
@@ -361,6 +418,7 @@ async fn create_workload(
                 origin: Origin::Cli,
                 generation: 1,
                 completed: None,
+                database: None,
             },
         );
         Ok(())
@@ -391,7 +449,7 @@ impl std::fmt::Display for NotFoundError {
 }
 impl std::error::Error for NotFoundError {}
 
-fn conflict_or(e: anyhow::Error) -> ApiError {
+pub(crate) fn conflict_or(e: anyhow::Error) -> ApiError {
     if let Some(c) = e.downcast_ref::<ConflictError>() {
         return ApiError::conflict(c.0.clone());
     }
@@ -407,6 +465,11 @@ async fn delete_workload(
 ) -> R<StatusCode> {
     let (project, wname) = (name(&project)?, name(&wname)?);
     d.mutate(&project, |p| {
+        refuse_if_database(
+            p.workloads.get(&wname).and_then(|w| w.database.as_ref()),
+            "workload",
+            &wname,
+        )?;
         let removed = p
             .workloads
             .remove(&wname)
@@ -584,6 +647,7 @@ async fn patch_workload(
             .workloads
             .get_mut(&wname)
             .ok_or_else(|| NotFoundError(format!("workload `{wname}`")))?;
+        refuse_if_database(w.database.as_ref(), "workload", &wname)?;
         let s = &mut w.spec;
         match patch {
             WorkloadPatch::AddEgress { rule } => {
@@ -1078,9 +1142,20 @@ async fn create_network(
     }))
 }
 
+/// Refuse to change by hand what a database made: it is managed with the
+/// database (`ownlab db`).
+fn refuse_if_database(owner: Option<&Name>, kind: &str, n: &Name) -> anyhow::Result<()> {
+    if let Some(db) = owner {
+        anyhow::bail!(ConflictError(format!(
+            "{kind} `{n}` belongs to database `{db}`; it changes with the database (`ownlab db`)"
+        )));
+    }
+    Ok(())
+}
+
 /// Refuse to delete a resource that workloads still reference, naming them
 /// (deleting it would leave the project invalid).
-fn refuse_if_used(
+pub(crate) fn refuse_if_used(
     p: &crate::store::Project,
     kind: &str,
     n: &Name,
@@ -1135,6 +1210,7 @@ async fn list_volumes(State(d): D, Path(project): Path<String>) -> R<Json<Vec<Vo
                     })
                     .map(|i| i.status.name.clone()),
                 origin: v.origin,
+                database: v.database.clone(),
             })
             .collect(),
     ))
@@ -1158,6 +1234,7 @@ async fn create_volume(
             VolumeRecord {
                 spec,
                 origin: Origin::Cli,
+                database: None,
             },
         );
         Ok(())
@@ -1175,6 +1252,11 @@ async fn delete_volume(
 ) -> R<Json<TrashedView>> {
     let (project, n) = (name(&project)?, name(&n)?);
     let view = crate::trash::delete(&d, &project, crate::trash::Kind::Volume, &n, |p| {
+        refuse_if_database(
+            p.volumes.get(&n).and_then(|v| v.database.as_ref()),
+            "volume",
+            &n,
+        )?;
         // Checked under the write lock, so the check and the removal see
         // the same state.
         let in_use = d
@@ -1315,6 +1397,7 @@ async fn list_secrets(State(d): D, Path(project): Path<String>) -> R<Json<Vec<Se
             .map(|(n, s)| SecretView {
                 project: project.clone(),
                 name: n.clone(),
+                database: s.database.clone(),
                 updated_at: s.updated_at,
             })
             .collect(),
@@ -1328,23 +1411,35 @@ async fn set_secret(
 ) -> R<StatusCode> {
     let (project, n) = (name(&project)?, name(&n)?);
     d.mutate(&project, |p| {
+        refuse_if_database(
+            p.secrets.get(&n).and_then(|s| s.database.as_ref()),
+            "secret",
+            &n,
+        )?;
         p.secrets.insert(
             n,
             SecretRecord {
                 value: v.value,
                 updated_at: time::OffsetDateTime::now_utc(),
                 origin: Origin::Cli,
+                database: None,
             },
         );
         Ok(())
     })
-    .await?;
+    .await
+    .map_err(conflict_or)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn delete_secret(State(d): D, Path((project, n)): Path<(String, String)>) -> R<StatusCode> {
     let (project, n) = (name(&project)?, name(&n)?);
     d.mutate(&project, |p| {
+        refuse_if_database(
+            p.secrets.get(&n).and_then(|s| s.database.as_ref()),
+            "secret",
+            &n,
+        )?;
         refuse_if_used(p, "secret", &n, |w| w.granted_secrets().any(|s| *s == n))?;
         p.secrets
             .remove(&n)
@@ -1354,4 +1449,33 @@ async fn delete_secret(State(d): D, Path((project, n)): Path<(String, String)>) 
     .await
     .map_err(conflict_or)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod rejection_tests {
+    use super::rejection_message;
+
+    #[test]
+    fn rejections_read_well() {
+        assert_eq!(
+            rejection_message(
+                "Failed to deserialize the JSON body into the target type: name: name `123` must \
+                 start with a lowercase letter at line 1 column 13"
+            ),
+            "name `123` must start with a lowercase letter"
+        );
+        assert_eq!(
+            rejection_message(
+                "Failed to deserialize the JSON body into the target type: memory: invalid size \
+                 at line 1 column 40"
+            ),
+            "memory: invalid size"
+        );
+        assert_eq!(
+            rejection_message(
+                "Failed to deserialize the JSON body into the target type: missing field `name` at line 1 column 2"
+            ),
+            "missing field `name`"
+        );
+    }
 }

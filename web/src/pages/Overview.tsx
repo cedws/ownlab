@@ -7,7 +7,7 @@ import { useInfo, useProjects, useTailscale } from "../lib/queries";
 import type { WorkloadView } from "../lib/types";
 import { actionClass, kindIcon, workloadState } from "../shell/Shell";
 import { Icon } from "../ui/icons";
-import { Badge, Empty, Meter, Page, PageHeader, Section, Sparkline, StateBadge, cx } from "../ui/kit";
+import { Badge, Empty, Meter, Page, PageHeader, Section, Sparkline, StateBadge, cx, Ticks } from "../ui/kit";
 import { age, time } from "../lib/format";
 
 function Stat({
@@ -109,7 +109,7 @@ export function Overview() {
                     {w.project}/{w.spec.name}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-fg-3">
-                    {w.warnings?.join("; ") || "an instance failed"}
+                    {w.warnings?.length ? <Ticks text={w.warnings.join("; ")} /> : "an instance failed"}
                   </span>
                   <StateBadge state={workloadState(w)} />
                 </Link>
@@ -128,11 +128,11 @@ export function Overview() {
                   <thead>
                     <tr>
                       <th>Instance</th>
-                      <th>Project</th>
+                      <th className="w-28">Project</th>
                       <th className="w-40">CPU</th>
-                      <th className="w-40">Memory</th>
-                      <th>Net ↓ / ↑</th>
-                      <th>Disk r / w</th>
+                      <th className="w-44">Memory</th>
+                      <th className="w-52">Net ↓ / ↑</th>
+                      <th className="w-52">Disk r / w</th>
                     </tr>
                   </thead>
                   <tbody>

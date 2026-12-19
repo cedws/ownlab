@@ -8,7 +8,9 @@ use time::OffsetDateTime;
 use crate::manifest::Manifest;
 use crate::name::Name;
 use crate::net::{EgressRule, PortSpec};
-use crate::resource::{AllowRule, BucketGrant, BucketSpec, NetworkSpec, VolumeSpec, WorkloadSpec};
+use crate::resource::{
+    AllowRule, BucketGrant, BucketSpec, DatabaseSpec, NetworkSpec, VolumeSpec, WorkloadSpec,
+};
 use crate::status::{InstanceStatus, PlannedChange};
 
 /// Who last wrote a resource.
@@ -53,6 +55,9 @@ pub struct WorkloadView {
     #[serde(default)]
     pub completed: bool,
     pub origin: Origin,
+    /// The database this workload runs, if it is one's server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<Name>,
     pub instances: Vec<InstanceStatus>,
     /// Next scheduled run, for jobs.
     #[serde(default, with = "time::serde::rfc3339::option")]
@@ -125,6 +130,9 @@ pub struct VolumeView {
     pub spec: VolumeSpec,
     pub attached_to: Option<String>,
     pub origin: Origin,
+    /// The database whose data it holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<Name>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -191,6 +199,9 @@ pub struct RestoreRequest {
 pub struct SecretView {
     pub project: Name,
     pub name: Name,
+    /// The database that owns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<Name>,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
 }
@@ -199,6 +210,264 @@ pub struct SecretView {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SecretValue {
     pub value: String,
+}
+
+// ---------------------------------------------------------------------------
+// Databases
+// ---------------------------------------------------------------------------
+
+/// A managed database with its server's state.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DatabaseView {
+    pub project: Name,
+    pub spec: DatabaseSpec,
+    pub origin: Origin,
+    /// `running`, `starting`, `stopped`, `failed`, ... (of its instance), or
+    /// `restoring` while a backup is being restored.
+    pub state: String,
+    /// The server's instance, while it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<String>,
+    /// Stopped by `ownlab stop`.
+    #[serde(default)]
+    pub stopped: bool,
+    /// Where workloads of the project connect: `<name>.<network>.ownlab.internal`.
+    pub host: String,
+    pub port: u16,
+    /// Server version, once the daemon has connected to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Bytes the data volume takes on the host.
+    #[serde(default)]
+    pub volume_bytes: u64,
+    /// Backups kept for it, and their bytes.
+    #[serde(default)]
+    pub backups: usize,
+    #[serde(default)]
+    pub backup_bytes: u64,
+    /// The newest successful backup.
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub last_backup: Option<OffsetDateTime>,
+    /// Next scheduled backup.
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub next_backup: Option<OffsetDateTime>,
+    /// A backup or restore in progress: `backup` or `restore`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busy: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
+/// `GET /v1/projects/{p}/databases/{name}/credentials`
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DatabaseCredentials {
+    pub user: String,
+    pub password: String,
+    pub database: String,
+    pub host: String,
+    pub port: u16,
+    /// `postgres://user:password@host:port/database`, as workloads see it.
+    pub url: String,
+    /// The secrets workloads can reference for them.
+    pub password_secret: Name,
+    pub url_secret: Name,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BackupStatus {
+    Running,
+    Succeeded,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BackupTrigger {
+    Schedule,
+    Manual,
+    /// Taken right before a restore replaced the database's data.
+    PreRestore,
+}
+
+/// A backup of a database: a logical dump of every database in its server
+/// (`pg_dump` per database, plus roles from `pg_dumpall --globals-only`),
+/// taken while it runs. Backups outlive the database they were taken from
+/// and can be restored into any database of the project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupView {
+    pub id: String,
+    pub project: Name,
+    /// The database resource it was taken from.
+    pub database: Name,
+    pub status: BackupStatus,
+    pub trigger: BackupTrigger,
+    #[serde(with = "time::serde::rfc3339")]
+    pub started_at: OffsetDateTime,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub finished_at: Option<OffsetDateTime>,
+    /// Bytes stored.
+    #[serde(default)]
+    pub bytes: u64,
+    /// The databases in the dump.
+    #[serde(default)]
+    pub databases: Vec<String>,
+    /// Version of the server it was taken from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// `POST /v1/projects/{p}/databases/{name}/restore`
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RestoreBackupRequest {
+    /// The backup to restore; any backup of the project, of this database
+    /// or another one.
+    pub backup: String,
+}
+
+/// What a restore did.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RestoreReport {
+    /// The trash entry holding the data the database had before (`ownlab
+    /// volume restore` brings it back).
+    pub previous_data: String,
+    /// A backup of the data it had before, if it was running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pre_restore_backup: Option<String>,
+    /// Problems `pg_restore` and `psql` reported (the restore went on).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
+/// A point of a database's time series (rates are per second over the
+/// interval before `time`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DatabaseSample {
+    #[serde(with = "time::serde::rfc3339")]
+    pub time: OffsetDateTime,
+    /// Committed and rolled back transactions per second.
+    pub commits: f64,
+    pub rollbacks: f64,
+    /// Share of block reads served from shared buffers, 0..1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_hit: Option<f64>,
+    /// Rows read (returned) and written (inserted + updated + deleted) per
+    /// second.
+    pub rows_read: f64,
+    pub rows_written: f64,
+    /// WAL bytes written per second.
+    pub wal_bytes: f64,
+    /// Temporary-file bytes per second (queries spilling to disk).
+    pub temp_bytes: f64,
+    pub deadlocks: f64,
+    /// Client connections by state, and the limit.
+    pub active: u32,
+    pub idle: u32,
+    pub idle_in_transaction: u32,
+    /// Sessions waiting on a lock.
+    pub waiting: u32,
+    pub max_connections: u32,
+    /// Bytes of all databases.
+    pub size: u64,
+}
+
+/// `GET /v1/projects/{p}/databases/{name}/stats`
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DatabaseStats {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub started_at: Option<OffsetDateTime>,
+    /// Newest last, about one per 10 seconds for the last hour.
+    #[serde(default)]
+    pub history: Vec<DatabaseSample>,
+    #[serde(default)]
+    pub databases: Vec<DbDatabase>,
+    /// Sessions not idle, longest running first.
+    #[serde(default)]
+    pub activity: Vec<DbSession>,
+    /// The largest tables of each database.
+    #[serde(default)]
+    pub tables: Vec<DbTable>,
+    /// From `pg_stat_statements`, when it is loaded: by total time.
+    #[serde(default)]
+    pub statements: Vec<DbStatement>,
+    /// Why `statements` is empty, if it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statements_note: Option<String>,
+    /// Settings worth knowing (`shared_buffers`, `max_connections`, ...).
+    #[serde(default)]
+    pub settings: Vec<(String, String)>,
+    /// Checkpoints since the stats were reset: timed, requested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoints: Option<(u64, u64)>,
+    /// Age of the oldest transaction ID (wraparound at about 2 billion).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xid_age: Option<u64>,
+    /// Why there are no live stats (not running, can't connect, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DbDatabase {
+    pub name: String,
+    pub size: u64,
+    pub connections: u32,
+    pub commits: u64,
+    pub rollbacks: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_hit: Option<f64>,
+    pub deadlocks: u64,
+    pub temp_bytes: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DbSession {
+    pub pid: i32,
+    pub database: Option<String>,
+    pub user: Option<String>,
+    pub client: Option<String>,
+    pub application: Option<String>,
+    pub state: Option<String>,
+    /// e.g. `Lock: transactionid`.
+    pub wait: Option<String>,
+    /// Seconds since the current query (or transaction, when idle in one)
+    /// started.
+    pub seconds: Option<f64>,
+    pub query: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DbTable {
+    pub database: String,
+    /// `schema.table`.
+    pub name: String,
+    /// Bytes with indexes and TOAST.
+    pub size: u64,
+    pub rows: i64,
+    pub dead_rows: i64,
+    pub seq_scans: i64,
+    pub index_scans: i64,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub last_vacuum: Option<OffsetDateTime>,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub last_analyze: Option<OffsetDateTime>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DbStatement {
+    pub database: Option<String>,
+    pub query: String,
+    pub calls: i64,
+    /// Milliseconds.
+    pub total_ms: f64,
+    pub mean_ms: f64,
+    pub rows: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_hit: Option<f64>,
 }
 
 // ---------------------------------------------------------------------------

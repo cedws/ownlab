@@ -271,11 +271,15 @@ export function ErrorNote({ error, title }: { error: unknown; title?: string }) 
       <Icon.Warning className="mt-0.5 shrink-0" />
       <div className="min-w-0">
         {title && <div className="font-medium">{title}</div>}
-        <div className="break-words font-mono text-[12px]">{msg}</div>
+        <div className="break-words text-[12.5px]">
+          <Ticks text={msg} />
+        </div>
         {problems.length > 0 && (
-          <ul className="mt-1.5 list-inside list-disc font-mono text-[12px]">
+          <ul className="mt-1.5 list-inside list-disc text-[12.5px]">
             {problems.map((p) => (
-              <li key={p}>{p}</li>
+              <li key={p}>
+                <Ticks text={p} />
+              </li>
             ))}
           </ul>
         )}
@@ -283,6 +287,31 @@ export function ErrorNote({ error, title }: { error: unknown; title?: string }) 
     </div>
   );
 }
+
+/**
+ * Text with its `backticked` spans set in monospace, as the daemon and the
+ * console write commands, names and settings in messages.
+ */
+export function Ticks({ text }: { text: string }) {
+  const parts = text.split(/`([^`]+)`/);
+  if (parts.length === 1) return <>{text}</>;
+  return (
+    <>
+      {parts.map((p, i) =>
+        i % 2 ? (
+          <code key={i} className="font-mono text-[0.92em]">
+            {p}
+          </code>
+        ) : (
+          p
+        ),
+      )}
+    </>
+  );
+}
+
+/** `children` with a plain string run through `Ticks`. */
+export const ticks = (n: ReactNode) => (typeof n === "string" ? <Ticks text={n} /> : n);
 
 export function Note({ tone = "yellow", children }: { tone?: "yellow" | "blue"; children: ReactNode }) {
   return (
@@ -293,7 +322,7 @@ export function Note({ tone = "yellow", children }: { tone?: "yellow" | "blue"; 
       )}
     >
       <Icon.Warning className="mt-0.5 shrink-0" />
-      <div className="min-w-0 text-[12.5px]">{children}</div>
+      <div className="min-w-0 text-[12.5px]">{ticks(children)}</div>
     </div>
   );
 }
@@ -434,7 +463,7 @@ export function Field({
         {label}
       </label>
       {children(id)}
-      {hint && !error && <div className="mt-1 text-[12px] text-fg-4">{hint}</div>}
+      {hint && !error && <div className="mt-1 text-[12px] text-fg-4">{ticks(hint)}</div>}
       {error && <div className="mt-1 text-[12px] text-err">{error}</div>}
     </div>
   );
@@ -543,7 +572,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               ) : (
                 <Icon.Warning className="mt-px shrink-0 text-err" size={14} />
               )}
-              <div className="min-w-0 break-words text-[12.5px]">{t.text}</div>
+              <div className="min-w-0 break-words text-[12.5px]">{ticks(t.text)}</div>
             </div>
           ))}
         </div>,

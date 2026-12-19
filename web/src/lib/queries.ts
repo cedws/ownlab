@@ -2,8 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router";
 import { api, proj, wl } from "./api";
 import type {
+  BackupView,
   BucketView,
   DaemonInfo,
+  DatabaseStats,
+  DatabaseView,
   JobRun,
   NetworkView,
   RegistryStatus,
@@ -57,6 +60,38 @@ export const useSecrets = (project: string) =>
 
 export const useTrash = (project: string) =>
   useQuery({ queryKey: ["trash", project], queryFn: () => api.get<TrashedView[]>(`${proj(project)}/trash`) });
+
+export const db = (project: string, name: string) =>
+  `${proj(project)}/databases/${encodeURIComponent(name)}`;
+
+export const useDatabases = (project: string) =>
+  useQuery({
+    queryKey: ["databases", project],
+    queryFn: () => api.get<DatabaseView[]>(`${proj(project)}/databases`),
+    refetchInterval: 15_000,
+  });
+
+export const useDatabase = (project: string, name: string) =>
+  useQuery({
+    queryKey: ["database", project, name],
+    queryFn: () => api.get<DatabaseView>(db(project, name)),
+    refetchInterval: 15_000,
+  });
+
+/** The server's stats, from SQL: fetched while a page shows them. */
+export const useDatabaseStats = (project: string, name: string) =>
+  useQuery({
+    queryKey: ["database-stats", project, name],
+    queryFn: () => api.get<DatabaseStats>(`${db(project, name)}/stats`),
+    refetchInterval: 10_000,
+  });
+
+export const useBackups = (project: string, name?: string) =>
+  useQuery({
+    queryKey: ["backups", project, name ?? null],
+    queryFn: () => api.get<BackupView[]>(name ? `${db(project, name)}/backups` : `${proj(project)}/backups`),
+    refetchInterval: 15_000,
+  });
 
 export const useTailscale = () =>
   useQuery({

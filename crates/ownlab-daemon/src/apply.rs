@@ -12,7 +12,8 @@ use time::OffsetDateTime;
 
 use crate::daemon::{DEFAULT_NETWORK, Daemon};
 use crate::store::{
-    BucketRecord, NetworkRecord, Project, SecretRecord, VolumeRecord, WorkloadRecord,
+    BucketRecord, DatabaseRecord, NetworkRecord, Project, SecretRecord, VolumeRecord,
+    WorkloadRecord,
 };
 
 /// Field-level differences between two serializable values.
@@ -113,6 +114,9 @@ fn normalize_manifest(m: &mut Manifest) {
             needs = true;
         }
     }
+    // A database without networks joins the default one (its workload gets
+    // it in `Daemon::normalize`).
+    needs |= m.databases.iter().any(|db| db.networks.is_empty());
     if needs && !m.networks.iter().any(|n| n.name == default) {
         m.networks.push(ownlab_api::resource::NetworkSpec {
             name: default,
@@ -154,7 +158,14 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
         .iter()
         .map(|n| (n.name.clone(), n.clone()))
         .collect();
+    let dbs: BTreeMap<Name, _> = m
+        .databases
+        .iter()
+        .map(|n| (n.name.clone(), n.clone()))
+        .collect();
     let never = |_: &Name| false;
+    // What databases made comes and goes with them.
+    let db_volume = |n: &Name| old.volumes.get(n).is_some_and(|v| v.database.is_some());
     diff_map(
         ResourceKind::Network,
         &old.networks,
@@ -170,7 +181,7 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
         &vols,
         |r| &r.spec,
         req.prune,
-        never,
+        db_volume,
         &mut changes,
     );
     diff_map(
@@ -214,8 +225,8 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
         }
     }
     if req.prune {
-        for name in old.secrets.keys() {
-            if !m.secrets.iter().any(|s| s.name == *name) {
+        for (name, rec) in &old.secrets {
+            if rec.database.is_none() && !m.secrets.iter().any(|s| s.name == *name) {
                 changes.push(PlannedChange {
                     kind: ResourceKind::Secret,
                     name: name.clone(),
@@ -249,9 +260,37 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
             Some(_) => {}
         }
     }
+    diff_map(
+        ResourceKind::Database,
+        &old.databases,
+        &dbs,
+        |r| &r.spec,
+        req.prune,
+        never,
+        &mut changes,
+    );
+    for c in &mut changes {
+        if c.kind != ResourceKind::Database {
+            continue;
+        }
+        match c.action {
+            ChangeAction::Update => {
+                let (o, n) = (&old.databases[&c.name].spec, &dbs[&c.name]);
+                if !o.same_runtime(n) {
+                    c.details.push("restarts the database server".into());
+                }
+            }
+            ChangeAction::Delete => c.details.push(format!(
+                "its data is kept in the trash (`ownlab volume restore`), its backups are kept \
+                 (`ownlab db backup ls {}`)",
+                c.name
+            )),
+            _ => {}
+        }
+    }
     if req.prune {
-        for name in old.workloads.keys() {
-            if !wls.contains_key(name) {
+        for (name, rec) in &old.workloads {
+            if rec.database.is_none() && !wls.contains_key(name) {
                 changes.push(PlannedChange {
                     kind: ResourceKind::Workload,
                     name: name.clone(),
@@ -288,13 +327,44 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
     let mut new = if req.prune {
         Project {
             // Pruning applies to resources, never to what is already in the
-            // trash.
+            // trash, nor directly to what databases made (that goes with
+            // its database).
             trash: old.trash.clone(),
+            workloads: old
+                .workloads
+                .iter()
+                .filter(|(_, r)| r.database.is_some())
+                .map(|(n, r)| (n.clone(), r.clone()))
+                .collect(),
+            volumes: old
+                .volumes
+                .iter()
+                .filter(|(_, r)| r.database.is_some())
+                .map(|(n, r)| (n.clone(), r.clone()))
+                .collect(),
+            secrets: old
+                .secrets
+                .iter()
+                .filter(|(_, r)| r.database.is_some())
+                .map(|(n, r)| (n.clone(), r.clone()))
+                .collect(),
             ..Project::default()
         }
     } else {
         old.clone()
     };
+    if req.prune {
+        new.databases.clear();
+    }
+    for db in &m.databases {
+        new.databases.insert(
+            db.name.clone(),
+            DatabaseRecord {
+                spec: db.clone(),
+                origin: Origin::Apply,
+            },
+        );
+    }
     for n in &m.networks {
         let subnet = old
             .networks
@@ -317,6 +387,7 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
             VolumeRecord {
                 spec: v.clone(),
                 origin: Origin::Apply,
+                database: None,
             },
         );
     }
@@ -336,6 +407,7 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
                 value: v.clone(),
                 updated_at: OffsetDateTime::now_utc(),
                 origin: Origin::Apply,
+                database: None,
             },
             (Some(o), None) => o.clone(),
             (None, None) => unreachable!("checked above"),
@@ -371,6 +443,7 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
                 origin: Origin::Apply,
                 generation: r.generation + 1,
                 completed: None,
+                database: None,
             },
             None => WorkloadRecord {
                 spec: w.clone(),
@@ -378,10 +451,14 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
                 origin: Origin::Apply,
                 generation: 1,
                 completed: None,
+                database: None,
             },
         };
         new.workloads.insert(w.name.clone(), rec);
     }
+    // Databases' records first, so the volumes of deleted ones go to the
+    // trash with the others.
+    crate::databases::materialize(&mut new)?;
     let trashed = crate::trash::take_removed(&old, &mut new, Origin::Apply);
     d.normalize(&project, &mut new)?;
     d.check_change(&project, &old, &new)?;

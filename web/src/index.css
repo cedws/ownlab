@@ -96,14 +96,19 @@
 @utility card {
   @apply rounded-[4px] border border-line bg-raise;
 }
+/* Fixed layout: columns take their widths from the header, never from
+   their contents, so live values (rates, ages, states) can't resize a
+   table as they change. Give narrow columns a width (w-*); the rest share
+   what is left, and cells cut what doesn't fit with an ellipsis. */
 @utility table {
-  @apply w-full border-collapse text-left;
+  @apply w-full table-fixed border-collapse text-left;
   & th {
     @apply h-8 border-b border-line bg-raise px-3 font-mono text-[10.5px] font-normal uppercase
       tracking-[0.08em] text-fg-3 first:pl-4 last:pr-4;
   }
   & td {
-    @apply h-10 border-b border-line px-3 align-middle first:pl-4 last:pr-4;
+    @apply h-10 overflow-hidden text-ellipsis whitespace-nowrap border-b border-line px-3 align-middle tabular-nums
+      first:pl-4 last:pr-4;
   }
   & tbody tr {
     @apply transition-colors hover:bg-[#ffffff04];

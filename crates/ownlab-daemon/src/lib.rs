@@ -26,6 +26,7 @@ mod api;
 mod apply;
 mod cloudinit;
 mod daemon;
+mod databases;
 mod events;
 mod inner;
 mod instance;

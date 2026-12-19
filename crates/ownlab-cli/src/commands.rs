@@ -100,6 +100,10 @@ pub enum Command {
     /// Inspect and trigger scheduled jobs.
     #[command(subcommand)]
     Job(JobCommand),
+    /// Managed databases (Postgres): create, connect, stats, backups,
+    /// restores.
+    #[command(subcommand, alias = "database")]
+    Db(crate::db::DbCommand),
     /// The built-in OCI registry (`[registry]` in config.toml): push images
     /// to it, run workloads from it.
     #[command(subcommand)]
@@ -165,6 +169,7 @@ impl Command {
             Self::Bucket(_) => "bucket",
             Self::Secret(_) => "secret",
             Self::Job(_) => "job",
+            Self::Db(_) => "db",
             Self::Registry(_) => "registry",
             Self::Diff { .. } => "diff",
             Self::Apply { .. } => "apply",

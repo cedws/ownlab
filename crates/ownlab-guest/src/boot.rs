@@ -251,6 +251,20 @@ fn mount_api_filesystems() -> Result<()> {
     )?;
     // Point /dev/ptmx at this devpts instance.
     mount_bind(in_root("/dev/pts/ptmx"), in_root("/dev/ptmx")).context("bind /dev/ptmx")?;
+    // The links udev or a container runtime would make; devtmpfs has none.
+    // Shells need /dev/fd for process substitution (`<(...)`), which image
+    // entrypoints use (the official Postgres one does).
+    for (link, target) in [
+        ("/dev/fd", "/proc/self/fd"),
+        ("/dev/stdin", "/proc/self/fd/0"),
+        ("/dev/stdout", "/proc/self/fd/1"),
+        ("/dev/stderr", "/proc/self/fd/2"),
+    ] {
+        let p = in_root(link);
+        if fs::symlink_metadata(&p).is_err() {
+            std::os::unix::fs::symlink(target, &p).with_context(|| format!("linking {link}"))?;
+        }
+    }
     mount_fs(
         "shm",
         &in_root("/dev/shm"),

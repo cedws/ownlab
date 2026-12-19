@@ -134,6 +134,17 @@ function OverviewTab({ v }: { v: WorkloadView }) {
 
   return (
     <Page>
+      {v.database && (
+        <div className="mb-6">
+          <Note tone="blue">
+            The server of database{" "}
+            <Link className="font-mono underline" to={`/p/${v.project}/databases/${v.database}`}>
+              {v.database}
+            </Link>
+            : it changes with the database, which has its stats, backups, and settings.
+          </Note>
+        </div>
+      )}
       {(v.warnings?.length ?? 0) > 0 && (
         <div className="mb-6 space-y-2">
           {v.warnings!.map((x) => (
@@ -184,13 +195,13 @@ function OverviewTab({ v }: { v: WorkloadView }) {
               <thead>
                 <tr>
                   <th>Instance</th>
-                  <th>State</th>
-                  <th>Addresses</th>
-                  <th className="w-36">Memory</th>
-                  <th>CPU</th>
-                  <th>Restarts</th>
-                  <th>Started</th>
-                  <th />
+                  <th className="w-36">State</th>
+                  <th className="w-56">Addresses</th>
+                  <th className="w-40">Memory</th>
+                  <th className="w-20">CPU</th>
+                  <th className="w-24">Restarts</th>
+                  <th className="w-24">Started</th>
+                  <th className="w-44" />
                 </tr>
               </thead>
               <tbody>
@@ -398,10 +409,10 @@ function RunsTab({ v }: { v: WorkloadView }) {
             <thead>
               <tr>
                 <th>Run</th>
-                <th>Status</th>
-                <th>Trigger</th>
-                <th>Started</th>
-                <th>Duration</th>
+                <th className="w-32">Status</th>
+                <th className="w-28">Trigger</th>
+                <th className="w-28">Started</th>
+                <th className="w-24">Duration</th>
                 <th>Instance</th>
               </tr>
             </thead>

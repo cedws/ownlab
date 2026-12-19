@@ -17,12 +17,13 @@ use anyhow::{Context, Result, anyhow, bail};
 use http_body_util::BodyExt;
 use ownlab_api::Manifest;
 use ownlab_api::api::{
-    ApplyRequest, ApplyResponse, BucketView, DaemonInfo, JobRun, NetworkView, RestoreRequest,
+    ApplyRequest, ApplyResponse, BackupStatus, BackupView, BucketView, DaemonInfo, DatabaseStats,
+    DatabaseView, JobRun, NetworkView, RestoreBackupRequest, RestoreReport, RestoreRequest,
     S3Credentials, SecretValue, SecretView, TrashedView, VolumeView, WorkloadPatch, WorkloadView,
 };
 use ownlab_api::guest::frame;
 use ownlab_api::name::Name;
-use ownlab_api::resource::{BucketSpec, NetworkSpec, VolumeSpec, WorkloadSpec};
+use ownlab_api::resource::{BucketSpec, DatabaseSpec, NetworkSpec, VolumeSpec, WorkloadSpec};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
@@ -357,9 +358,68 @@ impl Server {
                 Ok(format!("set secret {n}"))
             }
             "apply" => self.apply(a, a.bool("dry_run")).await,
+
+            "list_databases" => pretty(
+                &c.get::<Vec<DatabaseView>>(&self.path(a, "/databases")?)
+                    .await?,
+            ),
+            "get_database" => pretty(&c.get::<DatabaseView>(&self.database(a, "")?).await?),
+            "database_stats" => {
+                pretty(&c.get::<DatabaseStats>(&self.database(a, "/stats")?).await?)
+            }
+            "create_database" => {
+                let spec: DatabaseSpec = a.parse("spec")?;
+                pretty(
+                    &c.post::<_, DatabaseView>(&self.path(a, "/databases")?, &spec)
+                        .await?,
+                )
+            }
+            "delete_database" => {
+                pretty(&c.delete_json::<TrashedView>(&self.database(a, "")?).await?)
+            }
+            "list_backups" => {
+                let path = match a.opt_str("database")? {
+                    Some(n) => self.path(a, &format!("/databases/{}/backups", name(n)?))?,
+                    None => self.path(a, "/backups")?,
+                };
+                pretty(&c.get::<Vec<BackupView>>(&path).await?)
+            }
+            "backup_database" => {
+                let b: BackupView = c
+                    .post(&self.database(a, "/backups?wait=true")?, &())
+                    .await?;
+                if b.status == BackupStatus::Failed {
+                    bail!(
+                        "backup {} failed: {}",
+                        b.id,
+                        b.error.as_deref().unwrap_or_default()
+                    );
+                }
+                pretty(&b)
+            }
+            "restore_database" => {
+                let req = RestoreBackupRequest {
+                    backup: a.str("backup")?.to_owned(),
+                };
+                pretty(
+                    &c.post::<_, RestoreReport>(&self.database(a, "/restore")?, &req)
+                        .await?,
+                )
+            }
+            "delete_backup" => {
+                let id = a.str("backup")?;
+                c.delete(&self.path(a, &format!("/backups/{}", q(id)))?)
+                    .await?;
+                Ok(format!("deleted backup {id}"))
+            }
             "s3_credentials" => pretty(&c.get::<S3Credentials>("/v1/s3/credentials").await?),
             _ => Err(anyhow!("unknown tool `{tool}`")),
         }
+    }
+
+    /// The API path of the database named by `name`, plus `rest`.
+    fn database(&self, a: &Args, rest: &str) -> Result<String> {
+        self.path(a, &format!("/databases/{}{rest}", name(a.str("name")?)?))
     }
 
     /// The API path of the workload named by `name`, plus `rest`.
@@ -725,6 +785,10 @@ fn none() -> Value {
 
 fn workload_name() -> Value {
     json!({ "name": { "type": "string", "description": "Workload name." } })
+}
+
+fn database_name() -> Value {
+    json!({ "name": { "type": "string", "description": "Database name." } })
 }
 
 fn resource_name() -> Value {
@@ -1129,6 +1193,115 @@ static TOOLS: &[Tool] = &[
         effect: Effect::Destructive,
         properties: || json!({ "id": { "type": "string", "description": "Trash ID from list_trash." } }),
         required: &["id"],
+        project: true,
+    },
+    Tool {
+        name: "list_databases",
+        description: "List a project's managed databases (Postgres): state, version, where \
+                      workloads connect, data size, backups.",
+        effect: Effect::Read,
+        properties: none,
+        required: &[],
+        project: true,
+    },
+    Tool {
+        name: "get_database",
+        description: "Show a managed database.",
+        effect: Effect::Read,
+        properties: database_name,
+        required: &["name"],
+        project: true,
+    },
+    Tool {
+        name: "database_stats",
+        description: "A database server's stats from SQL: rates over the last hour \
+                      (transactions, rows, cache hits, WAL, connections), its databases, \
+                      client sessions and their queries, the largest tables, and the \
+                      costliest statements (pg_stat_statements).",
+        effect: Effect::Read,
+        properties: database_name,
+        required: &["name"],
+        project: true,
+    },
+    Tool {
+        name: "create_database",
+        description: "Create a managed Postgres database: its own microVM and volume, a \
+                      generated password. Workloads of the project on its networks connect to \
+                      `<name>.<network>.ownlab.internal:5432`; its URL is in secret \
+                      `<name>-url` (pass it as env `DATABASE_URL` with that secret).",
+        effect: Effect::Write,
+        properties: || {
+            json!({ "spec": { "type": "object", "properties": {
+                "name": { "type": "string" },
+                "engine": { "type": "string", "enum": ["postgres", "timescaledb"],
+                    "description": "postgres (default), or timescaledb: Postgres with the TimescaleDB extension. Fixed once created." },
+                "image": { "type": "string", "description": "Default cgr.dev/chainguard/postgres:latest, or docker.io/timescale/timescaledb:latest-pg18 for timescaledb." },
+                "cpus": { "type": "integer" },
+                "memory": { "type": "string", "description": "e.g. \"2GiB\" (default 1GiB)." },
+                "storage": { "type": "string", "description": "Data volume size, fixed once created (default 10GiB)." },
+                "networks": { "type": "array", "items": { "type": "string" } },
+                "user": { "type": "string", "description": "Superuser (default postgres)." },
+                "database": { "type": "string", "description": "Initial database (default: the name with _ for -)." },
+                "config": { "type": "object", "description": "Server settings, e.g. {\"max_connections\": 200}." },
+                "env": { "type": "object", "description": "Server env: \"value\" or {\"secret\": \"NAME\"}." },
+                "query_stats": { "type": "boolean", "description": "Load pg_stat_statements (default true)." },
+                "backup": { "type": "object", "properties": {
+                    "schedule": { "type": "string", "description": "Cron, e.g. \"0 3 * * *\"." },
+                    "timezone": { "type": "string" },
+                    "keep": { "type": "integer", "description": "Scheduled backups to keep (default 7)." },
+                }, "required": ["schedule"] },
+            }, "required": ["name"] } })
+        },
+        required: &["spec"],
+        project: true,
+    },
+    Tool {
+        name: "delete_database",
+        description: "Delete a database. Its data volume is kept in the project's trash \
+                      (list_trash) until purged; its backups are kept.",
+        effect: Effect::Write,
+        properties: database_name,
+        required: &["name"],
+        project: true,
+    },
+    Tool {
+        name: "list_backups",
+        description: "List backups, of one database or of every database of the project.",
+        effect: Effect::Read,
+        properties: || json!({ "database": { "type": "string", "description": "Only this database's." } }),
+        required: &[],
+        project: true,
+    },
+    Tool {
+        name: "backup_database",
+        description: "Back up a running database now (pg_dump of each of its databases plus \
+                      roles, taken live) and wait for it.",
+        effect: Effect::Write,
+        properties: database_name,
+        required: &["name"],
+        project: true,
+    },
+    Tool {
+        name: "restore_database",
+        description: "Replace all of a database's data with a backup's (from any database of \
+                      the project). Clients are cut off until it is done. Its current data is \
+                      backed up first, and its old volume is kept in the trash.",
+        effect: Effect::Destructive,
+        properties: || {
+            json!({
+                "name": { "type": "string", "description": "Database to restore into." },
+                "backup": { "type": "string", "description": "Backup ID from list_backups." },
+            })
+        },
+        required: &["name", "backup"],
+        project: true,
+    },
+    Tool {
+        name: "delete_backup",
+        description: "Delete a backup's files for good.",
+        effect: Effect::Destructive,
+        properties: || json!({ "backup": { "type": "string", "description": "Backup ID." } }),
+        required: &["backup"],
         project: true,
     },
     Tool {

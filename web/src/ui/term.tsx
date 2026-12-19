@@ -100,11 +100,14 @@ export function Console({
   workload,
   kind,
   instance,
+  argv,
 }: {
   project: string;
   workload: string;
   kind: "container" | "vm";
   instance?: string;
+  /** What a container session runs instead of a shell. */
+  argv?: string[];
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>("connecting");
@@ -112,6 +115,7 @@ export function Console({
   const [session, setSession] = useState(0);
   const [command, setCommand] = useState("");
   const [full, setFull] = useState(false);
+  const initial = JSON.stringify(argv ?? SHELL);
 
   useEffect(() => {
     if (!el.current) return;
@@ -122,8 +126,8 @@ export function Console({
 
     let path: string;
     if (kind === "container") {
-      const argv = command.trim() ? ["/bin/sh", "-c", command.trim()] : SHELL;
-      const q = new URLSearchParams({ argv: JSON.stringify(argv), tty: "true" });
+      const run = command.trim() ? ["/bin/sh", "-c", command.trim()] : JSON.parse(initial);
+      const q = new URLSearchParams({ argv: JSON.stringify(run), tty: "true" });
       if (instance) q.set("instance", instance);
       path = `/api/v1${wl(project, workload)}/exec/ws?${q}`;
     } else {
@@ -205,7 +209,7 @@ export function Console({
     };
     // `command` is read when (re)connecting only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, workload, kind, instance, session]);
+  }, [project, workload, kind, instance, session, initial]);
 
   return (
     <div

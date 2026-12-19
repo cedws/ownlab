@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, proj } from "../lib/api";
-import { age, bytes, dateTime } from "../lib/format";
+import { age, bytes, dateTime, nameError } from "../lib/format";
 import { useNow } from "../lib/live";
 import { useBuckets, useInfo, useNetworks, useSecrets, useTrash, useVolumes } from "../lib/queries";
 import { Icon } from "../ui/icons";
@@ -28,6 +28,18 @@ function OriginBadge({ origin }: { origin: string }) {
       manifest
     </Badge>
   ) : null;
+}
+
+/** Marks what a database made: it changes with the database. */
+function DatabaseBadge({ project, database }: { project: string; database?: string | null }) {
+  if (!database) return null;
+  return (
+    <Link to={`/p/${project}/databases/${database}`} title={`Managed by database ${database}`}>
+      <Badge tone="blue" className="h-4 px-1 text-[9px]">
+        db · {database}
+      </Badge>
+    </Link>
+  );
 }
 
 function ListPage<T>({
@@ -177,7 +189,7 @@ export function Networks() {
           <CreateDialog
             title="New network"
             close={close}
-            disabled={!f.name}
+            disabled={!f.name || !!nameError(f.name)}
             submit={async () => {
               await api.post(`${proj(project)}/networks`, {
                 name: f.name,
@@ -187,7 +199,7 @@ export function Networks() {
               refresh();
             }}
           >
-            <Field label="Name">{(id) => <input id={id} className="input-mono" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
+            <Field label="Name" error={nameError(f.name)}>{(id) => <input id={id} className="input-mono" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
             <Field label="Policy" hint="Isolated: members reach each other only where `allow` rules say so. Open: all members reach each other.">
               {(id) => (
                 <select id={id} className="input-mono" value={f.policy} onChange={(e) => setF({ ...f, policy: e.target.value })}>
@@ -205,9 +217,9 @@ export function Networks() {
       head={
         <>
           <th>Name</th>
-          <th>Subnet</th>
-          <th>Policy</th>
-          <th className="w-10" />
+          <th className="w-44">Subnet</th>
+          <th className="w-32">Policy</th>
+          <th className="w-14" />
         </>
       }
       row={(n) => (
@@ -262,13 +274,13 @@ export function Volumes() {
           <CreateDialog
             title="New volume"
             close={close}
-            disabled={!f.name}
+            disabled={!f.name || !!nameError(f.name)}
             submit={async () => {
               await api.post(`${proj(project)}/volumes`, { name: f.name, size: f.size });
               refresh();
             }}
           >
-            <Field label="Name">{(id) => <input id={id} className="input-mono" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
+            <Field label="Name" error={nameError(f.name)}>{(id) => <input id={id} className="input-mono" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
             <Field label="Size">{(id) => <input id={id} className="input-mono" value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} />}</Field>
           </CreateDialog>
         ),
@@ -276,9 +288,9 @@ export function Volumes() {
       head={
         <>
           <th>Name</th>
-          <th>Size</th>
-          <th>Attached to</th>
-          <th className="w-10" />
+          <th className="w-28">Size</th>
+          <th className="w-56">Attached to</th>
+          <th className="w-14" />
         </>
       }
       row={(v) => (
@@ -286,6 +298,7 @@ export function Volumes() {
           <td>
             <div className="flex items-center gap-2 font-mono text-[12.5px]">
               {v.spec.name} <OriginBadge origin={v.origin} />
+              <DatabaseBadge project={project} database={v.database} />
             </div>
           </td>
           <td className="font-mono text-[12px] text-fg-2">{v.spec.size}</td>
@@ -296,6 +309,7 @@ export function Volumes() {
                 {
                   label: "Delete",
                   danger: true,
+                  disabled: !!v.database,
                   onClick: async () =>
                     (await confirm({
                       title: `Delete volume ${v.spec.name}?`,
@@ -315,6 +329,15 @@ export function Volumes() {
 
 // ---------------------------------------------------------------------------
 
+/** `SecretAccessKey` or `secret_access_key` -> `Secret access key`. */
+function words(key: string): string {
+  const s = key
+    .replace(/_/g, " ")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 function S3Credentials() {
   const info = useInfo();
   const [show, setShow] = useState(false);
@@ -327,8 +350,8 @@ function S3Credentials() {
     <Section title="S3 access (host)" className="mt-8">
       <div className="card px-4 py-3">
         <div className="flex items-center gap-4">
-          <span className="label w-24">Endpoint</span>
-          <span className="flex-1 font-mono text-[12px]">{info.data?.s3_endpoint ?? "not published"}</span>
+          <span className="label w-40 shrink-0">Endpoint</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{info.data?.s3_endpoint ?? "not published"}</span>
           {!show && (
             <button className="btn-secondary btn-sm" onClick={() => setShow(true)}>
               Reveal credentials
@@ -337,9 +360,12 @@ function S3Credentials() {
         </div>
         {show && creds.data && (
           <div className="mt-2 divide-y divide-line border-t border-line">
-            {Object.entries(creds.data).map(([k, v]) => (
+            {Object.entries(creds.data)
+              // The endpoint is shown above.
+              .filter(([k]) => k.toLowerCase() !== "endpoint")
+              .map(([k, v]) => (
               <div key={k} className="flex items-center gap-4 py-2">
-                <span className="label w-24">{k.replace(/_/g, " ")}</span>
+                <span className="label w-40 shrink-0">{words(k)}</span>
                 <span className="flex-1 truncate font-mono text-[12px]">{String(v)}</span>
                 <CopyButton text={String(v)} />
               </div>
@@ -372,13 +398,13 @@ export function Buckets() {
           <CreateDialog
             title="New bucket"
             close={close}
-            disabled={!f.name}
+            disabled={!f.name || !!nameError(f.name)}
             submit={async () => {
               await api.post(`${proj(project)}/buckets`, { name: f.name, ...(f.quota ? { quota: f.quota } : {}) });
               refresh();
             }}
           >
-            <Field label="Name">{(id) => <input id={id} className="input-mono" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
+            <Field label="Name" error={nameError(f.name)}>{(id) => <input id={id} className="input-mono" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
             <Field label="Quota" hint="Optional, e.g. 10GiB">
               {(id) => <input id={id} className="input-mono" value={f.quota} onChange={(e) => setF({ ...f, quota: e.target.value })} />}
             </Field>
@@ -388,11 +414,11 @@ export function Buckets() {
       head={
         <>
           <th>Name</th>
-          <th>Objects</th>
-          <th>Size</th>
-          <th>Quota</th>
+          <th className="w-24">Objects</th>
+          <th className="w-28">Size</th>
+          <th className="w-28">Quota</th>
           <th>Grants</th>
-          <th className="w-10" />
+          <th className="w-14" />
         </>
       }
       row={(b) => (
@@ -448,7 +474,7 @@ function SetSecret({ project, name, close }: { project: string; name?: string; c
       }}
     >
       {!name && (
-        <Field label="Name">{(id) => <input id={id} className="input-mono" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
+        <Field label="Name" error={nameError(f.name)}>{(id) => <input id={id} className="input-mono" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
       )}
       <Field label="Value" hint="Stored encrypted; never shown again. Instances using it get the new value when they restart.">
         {(id) => (
@@ -488,23 +514,29 @@ export function Secrets() {
         head={
           <>
             <th>Name</th>
-            <th>Updated</th>
-            <th className="w-10" />
+            <th className="w-32">Updated</th>
+            <th className="w-14" />
           </>
         }
         row={(s) => (
           <tr key={s.name}>
-            <td className="font-mono text-[12.5px]">{s.name}</td>
+            <td>
+              <div className="flex items-center gap-2 font-mono text-[12.5px]">
+                {s.name}
+                <DatabaseBadge project={project} database={s.database} />
+              </div>
+            </td>
             <td className="font-mono text-[12px] text-fg-3" title={dateTime(s.updated_at)}>
               {age(s.updated_at, now)} ago
             </td>
             <td>
               <Menu
                 items={[
-                  { label: "Set value", onClick: () => setEditing(s.name) },
+                  { label: "Set value", onClick: () => setEditing(s.name), disabled: !!s.database },
                   {
                     label: "Delete",
                     danger: true,
+                    disabled: !!s.database,
                     onClick: async () =>
                       (await confirm({ title: `Delete secret ${s.name}?`, body: "Workloads that use it fail to start until it is set again.", confirm: "Delete", danger: true })) &&
                       act(() => api.del(`${proj(project)}/secrets/${s.name}`).then(refresh), `Deleted ${s.name}`),
@@ -539,10 +571,10 @@ export function Trash() {
       head={
         <>
           <th>Name</th>
-          <th>Kind</th>
-          <th>Size</th>
-          <th>Deleted</th>
-          <th>By</th>
+          <th className="w-24">Kind</th>
+          <th className="w-28">Size</th>
+          <th className="w-28">Deleted</th>
+          <th className="w-20">By</th>
           <th className="w-48" />
         </>
       }

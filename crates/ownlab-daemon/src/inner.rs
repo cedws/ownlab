@@ -131,8 +131,10 @@ async fn main(cfg: Config) -> Result<()> {
         },
         store,
         cfg,
+        dbs: crate::databases::Runtime::default(),
     });
     crate::sched::recover(&d)?;
+    crate::databases::backup::recover(&d)?;
     let services = Services(d.clone());
 
     // API.
@@ -216,6 +218,7 @@ async fn main(cfg: Config) -> Result<()> {
     });
     tokio::spawn(crate::reconcile::run(d.clone()));
     tokio::spawn(crate::sched::run(d.clone()));
+    tokio::spawn(crate::databases::run(d.clone()));
     tracing::info!(socket = %d.cfg.socket.display(), "ready");
 
     let mut term = signal(SignalKind::terminate())?;

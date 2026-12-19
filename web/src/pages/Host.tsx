@@ -24,6 +24,7 @@ import {
   cx,
   useAction,
   useConfirm,
+  Ticks,
 } from "../ui/kit";
 
 // ---------------------------------------------------------------------------
@@ -108,9 +109,9 @@ export function Registry() {
                   <table className="table">
                     <thead>
                       <tr>
-                        <th>Repository</th>
+                        <th className="w-72">Repository</th>
                         <th>Tags</th>
-                        <th>Manifests</th>
+                        <th className="w-28">Manifests</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -162,11 +163,11 @@ export function Registry() {
                     <thead>
                       <tr>
                         <th>Name</th>
-                        <th>Access</th>
+                        <th className="w-32">Access</th>
                         <th>Repositories</th>
-                        <th>Created</th>
-                        <th>Expires</th>
-                        <th className="w-20" />
+                        <th className="w-48">Created</th>
+                        <th className="w-48">Expires</th>
+                        <th className="w-24" />
                       </tr>
                     </thead>
                     <tbody>
@@ -380,10 +381,10 @@ export function Tailnet() {
                     <thead>
                       <tr>
                         <th>Service</th>
-                        <th>Workload</th>
+                        <th className="w-40">Workload</th>
                         <th>Endpoints</th>
                         <th>Addresses</th>
-                        <th>Status</th>
+                        <th className="w-32">Status</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -461,11 +462,11 @@ export function EventsPage() {
           <table className="table">
             <thead>
               <tr>
-                <th className="w-36">Time</th>
-                <th>Project</th>
-                <th>Kind</th>
-                <th>Resource</th>
-                <th>Action</th>
+                <th className="w-40">Time</th>
+                <th className="w-28">Project</th>
+                <th className="w-24">Kind</th>
+                <th className="w-48">Resource</th>
+                <th className="w-36">Action</th>
                 <th>Detail</th>
               </tr>
             </thead>
@@ -483,7 +484,7 @@ export function EventsPage() {
                   </td>
                   <td className={actionClass(e.action)}>{e.action}</td>
                   <td className="max-w-[420px] truncate text-fg-3" title={e.detail}>
-                    {e.detail}
+                    {e.detail && <Ticks text={e.detail} />}
                   </td>
                 </tr>
               ))}

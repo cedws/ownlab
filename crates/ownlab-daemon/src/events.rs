@@ -103,6 +103,13 @@ pub fn changes(project: &Name, old: &Project, new: &Project) -> Vec<Event> {
     let mut out = Vec::new();
     diff(&mut out, project, "network", &old.networks, &new.networks);
     diff(&mut out, project, "secret", &old.secrets, &new.secrets);
+    diff(
+        &mut out,
+        project,
+        "database",
+        &old.databases,
+        &new.databases,
+    );
     // A deleted volume or bucket goes to the trash: say so rather than
     // "deleted", and say when it is restored or purged.
     let trashed: Vec<_> = new
@@ -226,6 +233,7 @@ mod tests {
                     size: bytesize::ByteSize::gib(1),
                 },
                 origin: Origin::Cli,
+                database: None,
             },
         );
         let mut trashed = live.clone();
@@ -253,6 +261,7 @@ mod tests {
             VolumeRecord {
                 spec: spec.clone(),
                 origin: Origin::Cli,
+                database: None,
             },
         );
         assert_eq!(

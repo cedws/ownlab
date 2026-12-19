@@ -148,7 +148,7 @@ export function Apply() {
             <span className="label">
               ownlab.toml {dirty && <span className="ml-1 text-warn">· modified</span>}
             </span>
-            <span className="font-mono text-[11px] text-fg-4">the same format as `ownlab apply`</span>
+            <span className="font-mono text-[11px] text-fg-4">the same format as ownlab apply</span>
           </div>
           <textarea
             className={cx(

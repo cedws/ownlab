@@ -3,8 +3,14 @@
 //! One table maps `"<kind>/<project>/<name>"` to JSON records. Job runs live
 //! under `"run/<project>/<workload>/<run id>"`, deleted volumes and buckets
 //! under `"trash/<project>/<id>"`, registry tokens under
-//! `"registry-token/<name>"`, and the web console's passkeys under
-//! `"passkey/<credential id>"` (their user handle is `"web-user"`).
+//! `"registry-token/<name>"`, the web console's passkeys under
+//! `"passkey/<credential id>"` (their user handle is `"web-user"`), and
+//! database backups under `"backup/<project>/<id>"`.
+//!
+//! A managed database (`"database/<project>/<name>"`) runs as a workload,
+//! keeps its data on a volume, and has secrets; those records carry
+//! `database` naming it, and are made and removed with it
+//! ([`crate::databases::materialize`]).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -13,9 +19,9 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use ipnet::Ipv4Net;
 use ownlab_api::Manifest;
-use ownlab_api::api::{JobRun, Origin, TrashedResource};
+use ownlab_api::api::{BackupView, JobRun, Origin, TrashedResource};
 use ownlab_api::name::Name;
-use ownlab_api::resource::{BucketSpec, NetworkSpec, VolumeSpec, WorkloadSpec};
+use ownlab_api::resource::{BucketSpec, DatabaseSpec, NetworkSpec, VolumeSpec, WorkloadSpec};
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -34,6 +40,9 @@ pub struct NetworkRecord {
 pub struct VolumeRecord {
     pub spec: VolumeSpec,
     pub origin: Origin,
+    /// The database whose data it holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<Name>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -57,6 +66,9 @@ pub struct SecretRecord {
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
     pub origin: Origin,
+    /// The database that owns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<Name>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -71,6 +83,15 @@ pub struct WorkloadRecord {
     /// restarted (so a one-off doesn't run again after a daemon restart).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed: Option<u64>,
+    /// The database whose server this is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<Name>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DatabaseRecord {
+    pub spec: DatabaseSpec,
+    pub origin: Origin,
 }
 
 /// A registry token. Only a hash of its secret is kept.
@@ -111,6 +132,7 @@ pub struct Project {
     pub buckets: BTreeMap<Name, BucketRecord>,
     pub secrets: BTreeMap<Name, SecretRecord>,
     pub workloads: BTreeMap<Name, WorkloadRecord>,
+    pub databases: BTreeMap<Name, DatabaseRecord>,
     /// Deleted volumes and buckets by trash id.
     pub trash: BTreeMap<String, TrashRecord>,
 }
@@ -120,18 +142,31 @@ impl Project {
     pub fn to_manifest(&self, project: &Name) -> Manifest {
         let mut m = Manifest::empty(project.clone());
         m.networks = self.networks.values().map(|r| r.spec.clone()).collect();
-        m.volumes = self.volumes.values().map(|r| r.spec.clone()).collect();
+        // What a database made is part of the database.
+        m.volumes = self
+            .volumes
+            .values()
+            .filter(|r| r.database.is_none())
+            .map(|r| r.spec.clone())
+            .collect();
         m.buckets = self.buckets.values().map(|r| r.spec.clone()).collect();
         m.secrets = self
             .secrets
-            .keys()
-            .map(|n| ownlab_api::resource::SecretSpec {
+            .iter()
+            .filter(|(_, r)| r.database.is_none())
+            .map(|(n, _)| ownlab_api::resource::SecretSpec {
                 name: n.clone(),
                 from_env: None,
                 from_file: None,
             })
             .collect();
-        m.workloads = self.workloads.values().map(|r| r.spec.clone()).collect();
+        m.workloads = self
+            .workloads
+            .values()
+            .filter(|r| r.database.is_none())
+            .map(|r| r.spec.clone())
+            .collect();
+        m.databases = self.databases.values().map(|r| r.spec.clone()).collect();
         m
     }
 }
@@ -186,7 +221,9 @@ impl Store {
     /// Every project that has at least one resource.
     pub fn projects(&self) -> Result<Vec<Name>> {
         let mut out = std::collections::BTreeSet::new();
-        for kind in ["network", "volume", "bucket", "secret", "workload", "trash"] {
+        for kind in [
+            "network", "volume", "bucket", "secret", "workload", "database", "trash",
+        ] {
             for (k, _) in self.scan(&format!("{kind}/"))? {
                 if let Some(p) = k.split('/').nth(1).and_then(|p| p.parse().ok()) {
                     out.insert(p);
@@ -221,6 +258,7 @@ impl Store {
             buckets: load(self, "bucket", project)?,
             secrets: load(self, "secret", project)?,
             workloads: load(self, "workload", project)?,
+            databases: load(self, "database", project)?,
             trash: load(self, "trash", project)?,
         })
     }
@@ -253,6 +291,7 @@ impl Store {
             sync!(buckets, "bucket");
             sync!(secrets, "secret");
             sync!(workloads, "workload");
+            sync!(databases, "database");
             sync!(trash, "trash");
         }
         txn.commit()?;
@@ -425,6 +464,41 @@ impl Store {
         Ok(())
     }
 
+    // ----- database backups -----
+
+    pub fn put_backup(&self, b: &BackupView) -> Result<()> {
+        self.put(
+            &format!("backup/{}/{}", b.project, b.id),
+            &serde_json::to_string(b)?,
+        )
+    }
+
+    /// Backups of a project, oldest first (ids sort by time).
+    pub fn backups(&self, project: &Name) -> Result<Vec<BackupView>> {
+        Ok(self
+            .scan_typed::<BackupView>(&format!("backup/{project}/"))?
+            .into_iter()
+            .map(|(_, v)| v)
+            .collect())
+    }
+
+    /// Every backup of every project.
+    pub fn all_backups(&self) -> Result<Vec<BackupView>> {
+        Ok(self
+            .scan_typed::<BackupView>("backup/")?
+            .into_iter()
+            .map(|(_, v)| v)
+            .collect())
+    }
+
+    pub fn delete_backup(&self, project: &Name, id: &str) -> Result<bool> {
+        let k = format!("backup/{project}/{id}");
+        let txn = self.db.begin_write()?;
+        let removed = txn.open_table(TABLE)?.remove(k.as_str())?.is_some();
+        txn.commit()?;
+        Ok(removed)
+    }
+
     // ----- job runs -----
 
     pub fn put_run(&self, run: &JobRun) -> Result<()> {
@@ -487,6 +561,7 @@ mod tests {
             VolumeRecord {
                 spec: volume("data"),
                 origin: Origin::Cli,
+                database: None,
             },
         );
         store

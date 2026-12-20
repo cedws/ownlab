@@ -20,6 +20,7 @@ pub enum ResourceKind {
     Secret,
     Workload,
     Database,
+    Policy,
 }
 
 impl fmt::Display for ResourceKind {
@@ -31,6 +32,7 @@ impl fmt::Display for ResourceKind {
             Self::Secret => "secret",
             Self::Workload => "workload",
             Self::Database => "database",
+            Self::Policy => "policy",
         })
     }
 }

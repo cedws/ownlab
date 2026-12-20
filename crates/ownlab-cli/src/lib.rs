@@ -12,6 +12,7 @@ mod engine;
 mod mcp;
 mod observe;
 mod parse;
+mod policy;
 mod registry;
 mod term;
 mod trash;
@@ -25,21 +26,18 @@ use clap::Parser;
 use http_body_util::BodyExt;
 use ownlab_api::Manifest;
 use ownlab_api::api::{
-    ApplyRequest, ApplyResponse, BucketView, DaemonInfo, ExecParams, JobRun, NetworkView,
-    S3Credentials, SecretValue, SecretView, TrashedView, VolumeView, WorkloadPatch, WorkloadView,
+    ApplyRequest, ApplyResponse, BucketView, DaemonInfo, ExecParams, JobRun, S3Credentials,
+    SecretValue, SecretView, TrashedView, VolumeView, WorkloadView,
 };
 use ownlab_api::name::Name;
-use ownlab_api::resource::{
-    Access, AllowRule, BucketGrant, BucketSpec, NetworkPolicy, NetworkSpec, RestartPolicy,
-    VolumeSpec, WorkloadKind, WorkloadSpec,
-};
+use ownlab_api::resource::{BucketSpec, RestartPolicy, VolumeSpec, WorkloadKind, WorkloadSpec};
 use ownlab_api::status::{ChangeAction, InstanceState, InstanceStatus};
 use ownlab_client::{Client, QUERY, utf8_percent_encode};
 use serde::Serialize;
 
 use commands::{
-    BucketCommand, EgressCommand, InstanceArgs, JobCommand, NetworkCommand, ProjectCommand, RmArgs,
-    RunArgs, SecretCommand, TailnetCommand, VmCommand, VolumeCommand, WebCommand, WorkloadCommand,
+    BucketCommand, InstanceArgs, JobCommand, ProjectCommand, RmArgs, RunArgs, SecretCommand,
+    TailnetCommand, VmCommand, VolumeCommand, WebCommand, WorkloadCommand,
 };
 pub use commands::{Command, DaemonArgs};
 
@@ -314,17 +312,17 @@ async fn dispatch(cli: Cli) -> Result<u8> {
                 );
             }
             let w: WorkloadView = ctx.client.post(&ctx.p("/workloads"), &spec).await?;
+            add_instance_rules(&ctx, &w.spec.name, &instance).await?;
             println!(
                 "created vm {} (attach with `ownlab console {}`)",
                 w.spec.name, w.spec.name
             );
         }
         Command::Workload(cmd) => return workload(&ctx, cmd).await,
-        Command::Egress(cmd) => egress(&ctx, cmd).await?,
+        Command::Policy(cmd) => policy::run(&ctx, cmd).await?,
         Command::Tailnet(cmd) => tailnet(&ctx, cmd).await?,
         Command::Web(cmd) => web(&ctx, cmd).await?,
         Command::Project(cmd) => project(&ctx, cmd).await?,
-        Command::Network(cmd) => network(&ctx, cmd).await?,
         Command::Volume(cmd) => volume(&ctx, cmd).await?,
         Command::Bucket(cmd) => bucket(&ctx, cmd).await?,
         Command::Secret(cmd) => secret(&ctx, cmd).await?,
@@ -380,8 +378,22 @@ async fn dispatch(cli: Cli) -> Result<u8> {
     Ok(0)
 }
 
-async fn patch(ctx: &Ctx, path: &str, p: &WorkloadPatch) -> Result<WorkloadView> {
-    ctx.client.patch(path, p).await
+/// The policy rules `--egress` and `--tailnet` stand for, added once the
+/// workload exists.
+async fn add_instance_rules(ctx: &Ctx, n: &Name, a: &InstanceArgs) -> Result<()> {
+    let mut rules = Vec::new();
+    if !a.egress.is_empty() {
+        rules.push(format!("{n} -> internet: {}", a.egress.join(", ")));
+    }
+    if !a.tailnet.is_empty() {
+        rules.push(format!("tailnet -> {n}:{}", a.tailnet.join(", ")));
+    }
+    if rules.is_empty() {
+        return Ok(());
+    }
+    policy::add(ctx, &rules)
+        .await
+        .with_context(|| format!("`{n}` was created, but adding to the policy failed"))
 }
 
 fn is_live(s: InstanceState) -> bool {
@@ -401,22 +413,22 @@ fn base_spec(n: &str, kind: WorkloadKind, image: &str, a: &InstanceArgs) -> Resu
     spec.cpus = a.cpus;
     spec.memory = a.memory;
     spec.user_data = a.user_data.as_deref().map(read_user_data).transpose()?;
-    spec.networks = a.networks.iter().map(|n| name(n)).collect::<Result<_>>()?;
     spec.ports = a
         .ports
         .iter()
         .map(|p| parse::port_mapping(p))
         .collect::<Result<_>>()?;
-    spec.egress = a
-        .egress
-        .iter()
-        .map(|e| e.parse().map_err(anyhow::Error::msg))
-        .collect::<Result<_>>()?;
-    spec.tailnet = a
-        .tailnet
-        .iter()
-        .map(|p| p.parse().map_err(anyhow::Error::msg))
-        .collect::<Result<_>>()?;
+    // Checked before anything is created; they become policy rules.
+    for e in &a.egress {
+        e.parse::<ownlab_api::net::EgressRule>()
+            .map_err(anyhow::Error::msg)
+            .context("--egress")?;
+    }
+    for p in &a.tailnet {
+        p.parse::<ownlab_api::net::PortSpec>()
+            .map_err(anyhow::Error::msg)
+            .context("--tailnet")?;
+    }
     spec.mounts = a
         .volumes
         .iter()
@@ -498,6 +510,7 @@ async fn run_container(ctx: &Ctx, args: RunArgs) -> Result<u8> {
         .collect::<Result<_>>()?;
 
     let w: WorkloadView = ctx.client.post(&ctx.p("/workloads"), &spec).await?;
+    add_instance_rules(ctx, &w.spec.name, &args.instance).await?;
     if !attached {
         println!("{}", w.spec.name);
         return Ok(0);
@@ -642,8 +655,7 @@ async fn ls(ctx: &Ctx) -> Result<()> {
     Ok(())
 }
 
-/// `ownlab workload ...`: the same verbs as the top level, and the old
-/// spellings of `egress` and `tailnet`.
+/// `ownlab workload ...`: the same verbs as the top level.
 async fn workload(ctx: &Ctx, cmd: WorkloadCommand) -> Result<u8> {
     match cmd {
         WorkloadCommand::Ls => ls(ctx).await?,
@@ -653,12 +665,6 @@ async fn workload(ctx: &Ctx, cmd: WorkloadCommand) -> Result<u8> {
         WorkloadCommand::Start(a) => start(ctx, &a.name).await?,
         WorkloadCommand::Stop(a) => stop(ctx, &a.name).await?,
         WorkloadCommand::Rm(a) => return rm_all(ctx, a).await,
-        WorkloadCommand::Egress { name, allow, deny } => {
-            egress_change(ctx, &name, allow, deny).await?;
-        }
-        WorkloadCommand::Tailnet { name, allow, deny } => {
-            tailnet_change(ctx, &name, allow, deny).await?;
-        }
     }
     Ok(0)
 }
@@ -691,55 +697,6 @@ async fn rm_all(ctx: &Ctx, args: RmArgs) -> Result<u8> {
     Ok(u8::from(failed))
 }
 
-async fn egress(ctx: &Ctx, cmd: EgressCommand) -> Result<()> {
-    match cmd {
-        EgressCommand::Allow {
-            workload,
-            destinations,
-        } => egress_change(ctx, &workload, destinations, Vec::new()).await,
-        EgressCommand::Deny {
-            workload,
-            destinations,
-        } => egress_change(ctx, &workload, Vec::new(), destinations).await,
-        EgressCommand::Ls { workload } => {
-            let ws = workloads(ctx, workload.as_deref()).await?;
-            if ctx.json(
-                &ws.iter()
-                    .map(|w| (&w.spec.name, &w.spec.egress))
-                    .collect::<BTreeMap<_, _>>(),
-            )? {
-                return Ok(());
-            }
-            let mut rows = vec![["WORKLOAD", "DESTINATION"].map(String::from).to_vec()];
-            for w in &ws {
-                rows.extend(
-                    w.spec
-                        .egress
-                        .iter()
-                        .map(|r| vec![w.spec.name.to_string(), r.to_string()]),
-                );
-            }
-            table(&rows);
-            Ok(())
-        }
-    }
-}
-
-async fn egress_change(ctx: &Ctx, n: &str, allow: Vec<String>, deny: Vec<String>) -> Result<()> {
-    let path = ctx.p(&format!("/workloads/{}", name(n)?));
-    for a in allow {
-        let rule = a.parse().map_err(anyhow::Error::msg)?;
-        patch(ctx, &path, &WorkloadPatch::AddEgress { rule }).await?;
-        println!("{n}: allowed egress to {a}");
-    }
-    for d in deny {
-        let rule = d.parse().map_err(anyhow::Error::msg)?;
-        patch(ctx, &path, &WorkloadPatch::RemoveEgress { rule }).await?;
-        println!("{n}: removed egress to {d}");
-    }
-    Ok(())
-}
-
 async fn web(ctx: &Ctx, cmd: WebCommand) -> Result<()> {
     match cmd {
         WebCommand::Reset { yes } => {
@@ -767,63 +724,7 @@ async fn web(ctx: &Ctx, cmd: WebCommand) -> Result<()> {
 async fn tailnet(ctx: &Ctx, cmd: TailnetCommand) -> Result<()> {
     match cmd {
         TailnetCommand::Status => observe::tailscale(ctx).await,
-        TailnetCommand::Expose { workload, ports } => {
-            tailnet_change(ctx, &workload, ports, Vec::new()).await
-        }
-        TailnetCommand::Unexpose { workload, ports } => {
-            tailnet_change(ctx, &workload, Vec::new(), ports).await
-        }
-        TailnetCommand::Ls { workload } => {
-            let ws = workloads(ctx, workload.as_deref()).await?;
-            if ctx.json(
-                &ws.iter()
-                    .map(|w| (&w.spec.name, &w.spec.tailnet))
-                    .collect::<BTreeMap<_, _>>(),
-            )? {
-                return Ok(());
-            }
-            let mut rows = vec![["WORKLOAD", "PORT"].map(String::from).to_vec()];
-            for w in &ws {
-                rows.extend(
-                    w.spec
-                        .tailnet
-                        .iter()
-                        .map(|p| vec![w.spec.name.to_string(), p.to_string()]),
-                );
-            }
-            table(&rows);
-            Ok(())
-        }
     }
-}
-
-async fn tailnet_change(ctx: &Ctx, n: &str, expose: Vec<String>, hide: Vec<String>) -> Result<()> {
-    let path = ctx.p(&format!("/workloads/{}", name(n)?));
-    for a in expose {
-        let port = a.parse().map_err(anyhow::Error::msg)?;
-        patch(ctx, &path, &WorkloadPatch::AddTailnet { port }).await?;
-        println!("{n}: exposed {a} to the tailnet");
-    }
-    for d in hide {
-        let port = d.parse().map_err(anyhow::Error::msg)?;
-        patch(ctx, &path, &WorkloadPatch::RemoveTailnet { port }).await?;
-        println!("{n}: stopped exposing {d} to the tailnet");
-    }
-    Ok(())
-}
-
-/// One workload, or all of them, in name order.
-async fn workloads(ctx: &Ctx, only: Option<&str>) -> Result<Vec<WorkloadView>> {
-    let mut ws: Vec<WorkloadView> = match only {
-        Some(n) => vec![
-            ctx.client
-                .get(&ctx.p(&format!("/workloads/{}", name(n)?)))
-                .await?,
-        ],
-        None => ctx.client.get(&ctx.p("/workloads")).await?,
-    };
-    ws.sort_by(|a, b| a.spec.name.cmp(&b.spec.name));
-    Ok(ws)
 }
 
 async fn rm(ctx: &Ctx, n: &str, force: bool) -> Result<()> {
@@ -931,7 +832,7 @@ async fn console(ctx: &Ctx, n: &str) -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------
-// Networks, volumes, buckets, secrets, jobs
+// Projects, volumes, buckets, secrets, jobs
 // ---------------------------------------------------------------------------
 
 async fn project(ctx: &Ctx, cmd: ProjectCommand) -> Result<()> {
@@ -951,85 +852,6 @@ async fn project(ctx: &Ctx, cmd: ProjectCommand) -> Result<()> {
                 .await?;
             println!("deleted project {n}");
         }
-    }
-    Ok(())
-}
-
-async fn network(ctx: &Ctx, cmd: NetworkCommand) -> Result<()> {
-    match cmd {
-        NetworkCommand::Create {
-            name: n,
-            subnet,
-            open,
-        } => {
-            let spec = NetworkSpec {
-                name: name(&n)?,
-                subnet: subnet.map(|s| s.parse()).transpose().context("--subnet")?,
-                policy: if open {
-                    NetworkPolicy::Open
-                } else {
-                    NetworkPolicy::Isolated
-                },
-            };
-            let v: NetworkView = ctx.client.post(&ctx.p("/networks"), &spec).await?;
-            println!("created network {} ({})", v.spec.name, v.subnet);
-        }
-        NetworkCommand::Ls => {
-            let ns: Vec<NetworkView> = ctx.client.get(&ctx.p("/networks")).await?;
-            if ctx.json(&ns)? {
-                return Ok(());
-            }
-            let mut rows = vec![["NETWORK", "SUBNET", "POLICY"].map(String::from).to_vec()];
-            for n in ns {
-                rows.push(vec![
-                    n.spec.name.to_string(),
-                    n.subnet.to_string(),
-                    kebab(&n.spec.policy),
-                ]);
-            }
-            table(&rows);
-        }
-        NetworkCommand::Rm { name: n } => {
-            ctx.client
-                .delete(&ctx.p(&format!("/networks/{}", name(&n)?)))
-                .await?;
-            println!("deleted network {n}");
-        }
-        NetworkCommand::Allow { network, from, to } => {
-            network_rule(ctx, true, &network, &from, &to).await?;
-        }
-        NetworkCommand::Deny { network, from, to } => {
-            network_rule(ctx, false, &network, &from, &to).await?;
-        }
-    }
-    Ok(())
-}
-
-async fn network_rule(ctx: &Ctx, add: bool, network: &str, from: &str, target: &str) -> Result<()> {
-    let (to, port) = target
-        .split_once(':')
-        .with_context(|| format!("`{target}` should be WORKLOAD:PORT[/tcp|udp]"))?;
-    let path = ctx.p(&format!("/workloads/{}", name(from)?));
-    let network = name(network)?;
-    for w in [from, to] {
-        let v: WorkloadView = ctx
-            .client
-            .get(&ctx.p(&format!("/workloads/{}", name(w)?)))
-            .await?;
-        if !v.spec.networks.contains(&network) {
-            bail!("`{w}` is not on network `{network}`");
-        }
-    }
-    let rule = AllowRule {
-        to: name(to)?,
-        port: port.parse().map_err(anyhow::Error::msg)?,
-    };
-    if add {
-        patch(ctx, &path, &WorkloadPatch::AddAllow { rule }).await?;
-        println!("{from} may now reach {to} on {port}");
-    } else {
-        patch(ctx, &path, &WorkloadPatch::RemoveAllow { rule }).await?;
-        println!("{from} may no longer reach {to} on {port}");
     }
     Ok(())
 }
@@ -1135,36 +957,6 @@ async fn bucket(ctx: &Ctx, cmd: BucketCommand) -> Result<()> {
         }
         BucketCommand::Restore(a) => trash::restore(ctx, "bucket", a).await?,
         BucketCommand::Purge(a) => trash::purge(ctx, "bucket", a).await?,
-        BucketCommand::Grant {
-            bucket,
-            workload,
-            access,
-        } => {
-            let access: Access = serde_json::from_value(serde_json::Value::String(access))
-                .context("--access must be read, write, or read-write")?;
-            let grant = BucketGrant {
-                bucket: name(&bucket)?,
-                access,
-            };
-            let path = ctx.p(&format!("/workloads/{}", name(&workload)?));
-            patch(ctx, &path, &WorkloadPatch::GrantBucket { grant }).await?;
-            println!(
-                "granted {workload} {} access to bucket {bucket}",
-                kebab(&access)
-            );
-        }
-        BucketCommand::Revoke { bucket, workload } => {
-            let path = ctx.p(&format!("/workloads/{}", name(&workload)?));
-            patch(
-                ctx,
-                &path,
-                &WorkloadPatch::RevokeBucket {
-                    bucket: name(&bucket)?,
-                },
-            )
-            .await?;
-            println!("revoked {workload}'s access to bucket {bucket}");
-        }
         BucketCommand::Credentials => {
             let c: S3Credentials = ctx.client.get("/v1/s3/credentials").await?;
             if ctx.json(&c)? {

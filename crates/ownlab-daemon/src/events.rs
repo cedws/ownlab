@@ -101,6 +101,16 @@ pub fn changes(project: &Name, old: &Project, new: &Project) -> Vec<Event> {
         }
     }
     let mut out = Vec::new();
+    if old.policy.source != new.policy.source {
+        out.push(event(
+            project,
+            "policy",
+            project.as_str(),
+            None,
+            "updated",
+            None,
+        ));
+    }
     diff(&mut out, project, "network", &old.networks, &new.networks);
     diff(&mut out, project, "secret", &old.secrets, &new.secrets);
     diff(

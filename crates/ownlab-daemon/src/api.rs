@@ -14,17 +14,17 @@ use bytes::Bytes;
 use hyper_util::rt::TokioIo;
 use ownlab_api::Manifest;
 use ownlab_api::api::{
-    ApplyRequest, BucketView, DaemonInfo, ErrorBody, ExecParams, JobRun, LogParams, NetworkView,
-    Origin, RestoreRequest, RunTrigger, S3Credentials, SecretValue, SecretView, TrashedView,
-    VolumeView, WorkloadPatch, WorkloadView,
+    ApplyRequest, BucketView, DaemonInfo, ErrorBody, ExecParams, JobRun, LogParams, Origin,
+    PolicyParse, PolicySource, PolicyView, RestoreRequest, RunTrigger, S3Credentials, SecretValue,
+    SecretView, TrashedView, VolumeView, WorkloadView,
 };
 use ownlab_api::guest::AgentRequest;
 use ownlab_api::name::Name;
-use ownlab_api::resource::{BucketSpec, NetworkSpec, VolumeSpec, WorkloadKind, WorkloadSpec};
+use ownlab_api::resource::{BucketSpec, VolumeSpec, WorkloadKind, WorkloadSpec};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::daemon::Daemon;
-use crate::store::{BucketRecord, NetworkRecord, SecretRecord, VolumeRecord, WorkloadRecord};
+use crate::store::{BucketRecord, SecretRecord, VolumeRecord, WorkloadRecord};
 
 type D = State<Arc<Daemon>>;
 
@@ -86,9 +86,7 @@ pub fn router(d: Arc<Daemon>) -> Router {
         )
         .route(
             &format!("{p}/workloads/{{name}}"),
-            get(get_workload)
-                .delete(delete_workload)
-                .patch(patch_workload),
+            get(get_workload).delete(delete_workload),
         )
         .route(
             &format!("{p}/workloads/{{name}}/start"),
@@ -102,14 +100,8 @@ pub fn router(d: Arc<Daemon>) -> Router {
             &format!("{p}/workloads/{{name}}/runs"),
             get(runs).post(trigger),
         )
-        .route(
-            &format!("{p}/networks"),
-            get(list_networks).post(create_network),
-        )
-        .route(
-            &format!("{p}/networks/{{name}}"),
-            axum::routing::delete(delete_network),
-        )
+        .route(&format!("{p}/policy"), get(get_policy).put(set_policy))
+        .route(&format!("{p}/policy/parse"), post(parse_policy))
         .route(
             &format!("{p}/volumes"),
             get(list_volumes).post(create_volume),
@@ -311,6 +303,9 @@ async fn delete_project(State(d): D, Path(project): Path<String>) -> R<StatusCod
             "project `{project}` still has instances stopping; try again shortly"
         )));
     }
+    // What the daemon made for it, and its policy.
+    d.store
+        .save_project(&project, &p, &crate::store::Project::default())?;
     d.store.delete_project_rest(&project)?;
     let data = &d.cfg.data_dir;
     // Logs and VM disks of deleted workloads are of no use now.
@@ -351,7 +346,6 @@ fn left_in(p: &crate::store::Project, backups: usize) -> Vec<String> {
             "workload",
         ),
         (p.databases.len(), "database"),
-        (p.networks.len(), "network"),
         (
             p.volumes.values().filter(|v| v.database.is_none()).count(),
             "volume",
@@ -578,32 +572,7 @@ async fn delete_workload(
             .workloads
             .remove(&wname)
             .ok_or_else(|| NotFoundError(format!("workload `{wname}`")))?;
-        // Rules that lead to it would dangle; say which, and how to drop them.
-        let rules: Vec<String> = p
-            .workloads
-            .values()
-            .flat_map(|w| {
-                w.spec.allow.iter().filter(|r| r.to == wname).map(|r| {
-                    let net = w
-                        .spec
-                        .networks
-                        .iter()
-                        .find(|n| removed.spec.networks.contains(n))
-                        .map_or("<network>", |n| n.as_str());
-                    format!(
-                        "  ownlab network deny {net} {} {wname}:{}",
-                        w.spec.name, r.port
-                    )
-                })
-            })
-            .collect();
-        if !rules.is_empty() {
-            anyhow::bail!(
-                "other workloads have allow rules to `{wname}`; remove them first:\n{}",
-                rules.join("\n")
-            );
-        }
-        Ok(())
+        refuse_if_in_policy(p, "workload", &removed.spec.name)
     })
     .await
     .map_err(conflict_or)?;
@@ -738,82 +707,6 @@ async fn stop_workload(
         d.request_stop(&n);
     }
     Ok(StatusCode::NO_CONTENT)
-}
-
-async fn patch_workload(
-    State(d): D,
-    Path((project, wname)): Path<(String, String)>,
-    Json(patch): Json<WorkloadPatch>,
-) -> R<Json<WorkloadView>> {
-    let (project, wname) = (name(&project)?, name(&wname)?);
-    d.mutate(&project, |p| {
-        let w = p
-            .workloads
-            .get_mut(&wname)
-            .ok_or_else(|| NotFoundError(format!("workload `{wname}`")))?;
-        refuse_if_database(w.database.as_ref(), "workload", &wname)?;
-        let s = &mut w.spec;
-        match patch {
-            WorkloadPatch::AddEgress { rule } => {
-                if !s.egress.contains(&rule) {
-                    s.egress.push(rule);
-                }
-            }
-            WorkloadPatch::RemoveEgress { rule } => {
-                let before = s.egress.len();
-                s.egress.retain(|r| *r != rule);
-                if s.egress.len() == before {
-                    anyhow::bail!(NotFoundError(format!("egress rule {rule}")));
-                }
-            }
-            WorkloadPatch::AddAllow { rule } => {
-                if !s.allow.contains(&rule) {
-                    s.allow.push(rule);
-                }
-            }
-            WorkloadPatch::RemoveAllow { rule } => {
-                let before = s.allow.len();
-                s.allow.retain(|r| *r != rule);
-                if s.allow.len() == before {
-                    anyhow::bail!(NotFoundError(format!(
-                        "allow rule to {} port {}",
-                        rule.to, rule.port
-                    )));
-                }
-            }
-            WorkloadPatch::GrantBucket { grant } => {
-                s.buckets.retain(|g| g.bucket != grant.bucket);
-                s.buckets.push(grant);
-            }
-            WorkloadPatch::RevokeBucket { bucket } => {
-                let before = s.buckets.len();
-                s.buckets.retain(|g| g.bucket != bucket);
-                if s.buckets.len() == before {
-                    anyhow::bail!(NotFoundError(format!("grant on bucket `{bucket}`")));
-                }
-            }
-            WorkloadPatch::AddTailnet { port } => {
-                if !s.tailnet.contains(&port) {
-                    s.tailnet.push(port);
-                }
-            }
-            WorkloadPatch::RemoveTailnet { port } => {
-                let before = s.tailnet.len();
-                s.tailnet.retain(|p| *p != port);
-                if s.tailnet.len() == before {
-                    anyhow::bail!(NotFoundError(format!("tailnet port {port}")));
-                }
-            }
-        }
-        // Policy changes apply live; they don't restart instances.
-        w.origin = Origin::Cli;
-        Ok(())
-    })
-    .await
-    .map_err(conflict_or)?;
-    crate::network::refresh(&d).await;
-    let rec = load_workload(&d, &project, &wname)?;
-    Ok(Json(view(&d, &project, &rec)))
 }
 
 // ---------------------------------------------------------------------------
@@ -1189,61 +1082,83 @@ async fn trigger(State(d): D, Path((project, wname)): Path<(String, String)>) ->
 // Networks, volumes, buckets, secrets
 // ---------------------------------------------------------------------------
 
-async fn list_networks(State(d): D, Path(project): Path<String>) -> R<Json<Vec<NetworkView>>> {
+async fn get_policy(State(d): D, Path(project): Path<String>) -> R<Json<PolicyView>> {
     let project = name(&project)?;
     let p = d.store.load_project(&project)?;
-    Ok(Json(
-        p.networks
-            .values()
-            .map(|n| NetworkView {
-                project: project.clone(),
-                spec: n.spec.clone(),
-                subnet: n.subnet,
-                origin: n.origin,
-            })
-            .collect(),
-    ))
+    Ok(Json(policy_view(&project, &p)))
 }
 
-async fn create_network(
+fn policy_view(project: &Name, p: &crate::store::Project) -> PolicyView {
+    PolicyView {
+        project: project.clone(),
+        source: p.policy.source.clone(),
+        subnet: p
+            .networks
+            .values()
+            .next()
+            .map(|n| n.subnet)
+            .filter(|s| s.prefix_len() != 0),
+        origin: p.policy.origin,
+    }
+}
+
+async fn set_policy(
     State(d): D,
     Path(project): Path<String>,
-    Json(spec): Json<NetworkSpec>,
-) -> R<Json<NetworkView>> {
+    Json(body): Json<PolicySource>,
+) -> R<Json<PolicyView>> {
     let project = name(&project)?;
-    let n = spec.name.clone();
     d.mutate(&project, |p| {
-        if p.networks.contains_key(&spec.name) {
-            anyhow::bail!(ConflictError(format!(
-                "network `{}` already exists",
-                spec.name
-            )));
-        }
-        p.networks.insert(
-            spec.name.clone(),
-            NetworkRecord {
-                spec,
-                subnet: ipnet::Ipv4Net::default(),
-                origin: Origin::Cli,
-            },
-        );
+        p.policy = crate::store::PolicyRecord {
+            source: body.source,
+            origin: Origin::Cli,
+        };
         Ok(())
     })
     .await
     .map_err(conflict_or)?;
     crate::network::refresh(&d).await;
-    let rec = d
-        .store
-        .load_project(&project)?
-        .networks
-        .remove(&n)
-        .ok_or_else(|| ApiError::not_found("network"))?;
-    Ok(Json(NetworkView {
-        project,
-        spec: rec.spec,
-        subnet: rec.subnet,
-        origin: rec.origin,
-    }))
+    let p = d.store.load_project(&project)?;
+    Ok(Json(policy_view(&project, &p)))
+}
+
+/// What a policy text would mean for the project, without changing it.
+async fn parse_policy(
+    State(d): D,
+    Path(project): Path<String>,
+    Json(body): Json<PolicySource>,
+) -> R<Json<PolicyParse>> {
+    let project = name(&project)?;
+    let p = d.store.load_project(&project)?;
+    let (policy, mut errors) = ownlab_api::policy::Policy::parse(&body.source);
+    let endpoints = p.workloads.keys().collect();
+    let buckets = p.buckets.keys().collect();
+    errors.extend(policy.check(&endpoints, &buckets));
+    errors.sort_by_key(|e| e.line);
+    Ok(Json(PolicyParse { policy, errors }))
+}
+
+/// Refuse to delete what the project's policy names, quoting its rules
+/// (they would no longer make sense).
+pub(crate) fn refuse_if_in_policy(
+    p: &crate::store::Project,
+    kind: &str,
+    n: &Name,
+) -> anyhow::Result<()> {
+    let (policy, _) = ownlab_api::policy::Policy::parse(&p.policy.source);
+    let lines: Vec<String> = policy
+        .rules
+        .iter()
+        .filter(|r| r.names(n))
+        .map(|r| format!("  {}: {r}", r.line))
+        .collect();
+    if lines.is_empty() {
+        return Ok(());
+    }
+    anyhow::bail!(ConflictError(format!(
+        "the policy names {kind} `{n}`; change these rules first (`ownlab policy edit`):\n{}",
+        lines.join("\n")
+    )))
 }
 
 /// Refuse to change by hand what a database made: it is managed with the
@@ -1279,21 +1194,6 @@ pub(crate) fn refuse_if_used(
         "{kind} `{n}` is used by workload{s} {}",
         users.join(", ")
     )))
-}
-
-async fn delete_network(State(d): D, Path((project, n)): Path<(String, String)>) -> R<StatusCode> {
-    let (project, n) = (name(&project)?, name(&n)?);
-    d.mutate(&project, |p| {
-        refuse_if_used(p, "network", &n, |w| w.networks.contains(&n))?;
-        p.networks
-            .remove(&n)
-            .ok_or_else(|| NotFoundError(format!("network `{n}`")))?;
-        Ok(())
-    })
-    .await
-    .map_err(conflict_or)?;
-    crate::network::refresh(&d).await;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn list_volumes(State(d): D, Path(project): Path<String>) -> R<Json<Vec<VolumeView>>> {
@@ -1451,7 +1351,7 @@ async fn delete_bucket(
 ) -> R<Json<TrashedView>> {
     let (project, n) = (name(&project)?, name(&n)?);
     let view = crate::trash::delete(&d, &project, crate::trash::Kind::Bucket, &n, |p| {
-        refuse_if_used(p, "bucket", &n, |w| w.buckets.iter().any(|g| g.bucket == n))
+        refuse_if_in_policy(p, "bucket", &n)
     })
     .await
     .map_err(conflict_or)?;

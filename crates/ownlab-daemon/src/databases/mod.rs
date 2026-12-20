@@ -32,7 +32,7 @@ use anyhow::{Result, bail};
 use ownlab_api::api::DatabaseSample;
 use ownlab_api::error::ValidationError;
 use ownlab_api::name::Name;
-use ownlab_api::net::{PortMapping, PortSpec, Protocol};
+use ownlab_api::net::{PortMapping, Protocol};
 use ownlab_api::resource::{
     DATABASE_MOUNT, DATABASE_PGDATA, DatabaseEngine, DatabaseSpec, EnvValue, Mount, RestartPolicy,
     SettingValue, VolumeSpec, WorkloadKind, WorkloadSpec,
@@ -40,7 +40,7 @@ use ownlab_api::resource::{
 use ownlab_api::status::InstanceState;
 use time::OffsetDateTime;
 
-use crate::daemon::{DEFAULT_NETWORK, Daemon};
+use crate::daemon::Daemon;
 use crate::store::{Project, SecretRecord, VolumeRecord, WorkloadRecord};
 
 /// Session options that keep a session's statements out of
@@ -135,25 +135,18 @@ impl Drop for Busy {
     }
 }
 
-/// The network clients reach a database on (its first, or the default one).
-pub fn first_network(spec: &DatabaseSpec) -> Name {
-    spec.networks
-        .first()
-        .cloned()
-        .unwrap_or_else(|| DEFAULT_NETWORK.parse().expect("valid name"))
-}
-
-/// The name workloads connect to.
-pub fn host(spec: &DatabaseSpec) -> String {
-    format!("{}.{}.ownlab.internal", spec.name, first_network(spec))
+/// The name workloads connect to, on the project's network.
+pub fn host(p: &Project, spec: &DatabaseSpec) -> String {
+    let net = crate::policy::network(p).map_or(crate::policy::DEFAULT_NETWORK, Name::as_str);
+    format!("{}.{net}.ownlab.internal", spec.name)
 }
 
 /// `postgres://user:password@host:port/database`.
-pub fn url(spec: &DatabaseSpec, password: &str) -> String {
+pub fn url(p: &Project, spec: &DatabaseSpec, password: &str) -> String {
     format!(
         "postgres://{}:{password}@{}:{}/{}",
         spec.user(),
-        host(spec),
+        host(p, spec),
         spec.engine.port(),
         spec.database()
     )
@@ -248,13 +241,9 @@ pub fn workload_spec(db: &DatabaseSpec) -> WorkloadSpec {
         restart: RestartPolicy::Always,
         env,
         secrets: Vec::new(),
-        // As `Daemon::normalize` would make it, so that the spec stays the
-        // same from one commit to the next (a change restarts the server).
-        networks: if db.networks.is_empty() {
-            vec![first_network(db)]
-        } else {
-            db.networks.clone()
-        },
+        // Networking comes from the project's policy
+        // (`crate::policy::derive`).
+        networks: Vec::new(),
         ports: db
             .host_port
             .map(|host| PortMapping {
@@ -265,16 +254,9 @@ pub fn workload_spec(db: &DatabaseSpec) -> WorkloadSpec {
             })
             .into_iter()
             .collect(),
-        allow: Vec::new(),
+        flows: Vec::new(),
         egress: Vec::new(),
-        tailnet: if db.tailnet {
-            vec![PortSpec {
-                port: db.engine.port(),
-                protocol: Protocol::Tcp,
-            }]
-        } else {
-            Vec::new()
-        },
+        tailnet: Vec::new(),
         service: None,
         mounts: vec![Mount {
             volume: db.name.clone(),
@@ -342,7 +324,7 @@ pub fn materialize(p: &mut Project) -> Result<()> {
                 value
             }
         };
-        let url = url(db, &password);
+        let url = url(p, db, &password);
         match p.secrets.get_mut(&url_name) {
             Some(s) if s.database != mine => return Err(clash("secret")),
             Some(s) if s.value == url => {}
@@ -436,40 +418,6 @@ pub fn change_problems(old: &Project, new: &Project) -> Vec<ValidationError> {
         fixed("user", o.user().into(), n.user().into());
         fixed("database", o.database(), n.database());
         fixed("engine", o.engine.to_string(), n.engine.to_string());
-    }
-    out
-}
-
-/// Implicit allow rules: every live instance of the project may connect to
-/// its databases' servers on the networks they share, unless the database
-/// is being restored.
-pub fn allow_rules(
-    d: &Daemon,
-    projects: &BTreeMap<Name, Project>,
-    live: &[&crate::daemon::Instance],
-) -> Vec<(std::net::Ipv4Addr, std::net::Ipv4Addr, u16)> {
-    let mut out = Vec::new();
-    for server in live {
-        let project = &server.status.project;
-        let Some(db) = projects
-            .get(project)
-            .and_then(|p| p.databases.get(&server.status.workload))
-        else {
-            continue;
-        };
-        if d.dbs.in_maintenance(project, &db.spec.name) {
-            continue;
-        }
-        for client in live {
-            if client.status.project != *project || client.status.name == server.status.name {
-                continue;
-            }
-            for a in &client.nets {
-                if let Some(b) = server.nets.iter().find(|b| b.network == a.network) {
-                    out.push((a.ip, b.ip, db.spec.engine.port()));
-                }
-            }
-        }
     }
     out
 }
@@ -603,7 +551,7 @@ pub fn view(
             .filter(|i| !matches!(i.state, InstanceState::Exited | InstanceState::Failed))
             .map(|i| i.name.clone()),
         stopped,
-        host: host(spec),
+        host: host(p, spec),
         port: spec.engine.port(),
         version,
         volume_bytes: d.volumes.usage(project.as_str(), spec.name.as_str()),
@@ -692,10 +640,6 @@ mod tests {
             p.secrets[&"app-db-url".parse::<Name>().unwrap()].value,
             format!("postgres://postgres:{pw}@app-db.default.ownlab.internal:5432/app_db")
         );
-
-        // On the default network when it names none, as the daemon would
-        // put it: so its spec doesn't change from one commit to the next.
-        assert_eq!(w.spec.networks, ["default".parse::<Name>().unwrap()]);
 
         // Nothing changes the second time; the password is kept.
         let before = p.clone();

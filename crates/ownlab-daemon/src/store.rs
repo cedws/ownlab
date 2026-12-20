@@ -5,7 +5,8 @@
 //! under `"trash/<project>/<id>"`, registry tokens under
 //! `"registry-token/<name>"`, the web console's passkeys under
 //! `"passkey/<credential id>"` (their user handle is `"web-user"`), and
-//! database backups under `"backup/<project>/<id>"`.
+//! database backups under `"backup/<project>/<id>"`. A project's policy is
+//! `"policy/<project>/policy"`.
 //!
 //! A managed database (`"database/<project>/<name>"`) runs as a workload,
 //! keeps its data on a volume, and has secrets; those records carry
@@ -33,6 +34,13 @@ const TABLE: TableDefinition<&str, &str> = TableDefinition::new("state");
 pub struct NetworkRecord {
     pub spec: NetworkSpec,
     pub subnet: Ipv4Net,
+    pub origin: Origin,
+}
+
+/// A project's policy, as written ([`ownlab_api::policy`]).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PolicyRecord {
+    pub source: String,
     pub origin: Origin,
 }
 
@@ -127,6 +135,11 @@ pub struct PasskeyRecord {
 /// Every resource of one project.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Project {
+    /// Who may talk to whom. Workloads' derived networking fields follow it
+    /// ([`crate::policy::derive`]).
+    pub policy: PolicyRecord,
+    /// The project's network (one, made by the daemon; see
+    /// [`ownlab_api::resource::NetworkSpec`]).
     pub networks: BTreeMap<Name, NetworkRecord>,
     pub volumes: BTreeMap<Name, VolumeRecord>,
     pub buckets: BTreeMap<Name, BucketRecord>,
@@ -141,7 +154,7 @@ impl Project {
     /// The project as a manifest (secrets without sources).
     pub fn to_manifest(&self, project: &Name) -> Manifest {
         let mut m = Manifest::empty(project.clone());
-        m.networks = self.networks.values().map(|r| r.spec.clone()).collect();
+        m.policy.clone_from(&self.policy.source);
         // What a database made is part of the database.
         m.volumes = self
             .volumes
@@ -164,7 +177,7 @@ impl Project {
             .workloads
             .values()
             .filter(|r| r.database.is_none())
-            .map(|r| r.spec.clone())
+            .map(|r| r.spec.declared())
             .collect();
         m.databases = self.databases.values().map(|r| r.spec.clone()).collect();
         m
@@ -189,7 +202,9 @@ impl Store {
         let txn = db.begin_write()?;
         txn.open_table(TABLE)?;
         txn.commit()?;
-        Ok(Self { db: Arc::new(db) })
+        let store = Self { db: Arc::new(db) };
+        crate::policy::migrate(&store.db, TABLE).context("moving networking rules to policies")?;
+        Ok(store)
     }
 
     /// All (key, value) pairs whose key starts with `prefix`.
@@ -223,6 +238,7 @@ impl Store {
         let mut out = std::collections::BTreeSet::new();
         for kind in [
             "network", "volume", "bucket", "secret", "workload", "database", "trash", "backup",
+            "policy",
         ] {
             for (k, _) in self.scan(&format!("{kind}/"))? {
                 if let Some(p) = k.split('/').nth(1).and_then(|p| p.parse().ok()) {
@@ -252,7 +268,13 @@ impl Store {
                 })
                 .collect()
         }
-        Ok(Project {
+        let policy = self
+            .get(&key("policy", project.as_str(), "policy"))?
+            .map(|v| serde_json::from_str(&v).context("decoding the policy"))
+            .transpose()?
+            .unwrap_or_default();
+        let mut p = Project {
+            policy,
             networks: load(self, "network", project)?,
             volumes: load(self, "volume", project)?,
             buckets: load(self, "bucket", project)?,
@@ -260,7 +282,15 @@ impl Store {
             workloads: load(self, "workload", project)?,
             databases: load(self, "database", project)?,
             trash: load(self, "trash", project)?,
-        })
+        };
+        crate::policy::derive(&mut p);
+        Ok(p)
+    }
+
+    fn get(&self, key: &str) -> Result<Option<String>> {
+        let txn = self.db.begin_read()?;
+        let table = txn.open_table(TABLE)?;
+        Ok(table.get(key)?.map(|v| v.value().to_owned()))
     }
 
     /// Replace a project's resources with `new` in one transaction.
@@ -293,6 +323,12 @@ impl Store {
             sync!(workloads, "workload");
             sync!(databases, "database");
             sync!(trash, "trash");
+            let k = key("policy", project.as_str(), "policy");
+            if new.policy == PolicyRecord::default() {
+                table.remove(k.as_str())?;
+            } else if old.policy != new.policy {
+                table.insert(k.as_str(), serde_json::to_string(&new.policy)?.as_str())?;
+            }
         }
         txn.commit()?;
         Ok(())

@@ -7,10 +7,8 @@ use time::OffsetDateTime;
 
 use crate::manifest::Manifest;
 use crate::name::Name;
-use crate::net::{EgressRule, PortSpec};
-use crate::resource::{
-    AllowRule, BucketGrant, BucketSpec, DatabaseSpec, NetworkSpec, VolumeSpec, WorkloadSpec,
-};
+use crate::policy::{Policy, PolicyError};
+use crate::resource::{BucketSpec, DatabaseSpec, VolumeSpec, WorkloadSpec};
 use crate::status::{InstanceStatus, PlannedChange};
 
 /// Who last wrote a resource.
@@ -72,19 +70,31 @@ pub struct WorkloadView {
     pub warnings: Vec<String>,
 }
 
-/// Incremental changes to a workload, used by imperative commands such as
-/// `ownlab bucket grant` and `ownlab network allow`.
+/// A project's policy (see [`crate::policy`]).
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "op", rename_all = "kebab-case")]
-pub enum WorkloadPatch {
-    AddEgress { rule: EgressRule },
-    RemoveEgress { rule: EgressRule },
-    AddAllow { rule: AllowRule },
-    RemoveAllow { rule: AllowRule },
-    GrantBucket { grant: BucketGrant },
-    RevokeBucket { bucket: Name },
-    AddTailnet { port: PortSpec },
-    RemoveTailnet { port: PortSpec },
+pub struct PolicyView {
+    pub project: Name,
+    pub source: String,
+    /// The subnet the project's instances get addresses from, once it has
+    /// any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subnet: Option<ipnet::Ipv4Net>,
+    #[serde(default)]
+    pub origin: Origin,
+}
+
+/// Body of `PUT .../policy` and `POST .../policy/parse`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PolicySource {
+    pub source: String,
+}
+
+/// What a policy text means, for editors: the rules that parse, and the
+/// problems with the rest (syntax, and names the project doesn't have).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PolicyParse {
+    pub policy: Policy,
+    pub errors: Vec<PolicyError>,
 }
 
 /// Query parameters of the exec upgrade endpoint.
@@ -118,15 +128,6 @@ pub struct LogParams {
 // ---------------------------------------------------------------------------
 // Other resources
 // ---------------------------------------------------------------------------
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NetworkView {
-    pub project: Name,
-    pub spec: NetworkSpec,
-    /// The subnet in use (allocated if the spec didn't set one).
-    pub subnet: ipnet::Ipv4Net,
-    pub origin: Origin,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VolumeView {

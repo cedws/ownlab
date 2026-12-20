@@ -3,17 +3,15 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Result, bail};
-use ownlab_api::Manifest;
 use ownlab_api::api::{ApplyRequest, ApplyResponse, Origin};
 use ownlab_api::name::Name;
 use ownlab_api::status::{ChangeAction, PlannedChange, ResourceKind};
 use serde::Serialize;
 use time::OffsetDateTime;
 
-use crate::daemon::{DEFAULT_NETWORK, Daemon};
+use crate::daemon::Daemon;
 use crate::store::{
-    BucketRecord, DatabaseRecord, NetworkRecord, Project, SecretRecord, VolumeRecord,
-    WorkloadRecord,
+    BucketRecord, DatabaseRecord, PolicyRecord, Project, SecretRecord, VolumeRecord, WorkloadRecord,
 };
 
 /// Field-level differences between two serializable values.
@@ -33,6 +31,33 @@ fn field_diff<T: Serialize>(old: &T, new: &T) -> Vec<String> {
             format!("{k}: {old} -> {new}")
         })
         .collect()
+}
+
+/// Lines removed (`-`) and added (`+`) between two texts, ignoring blank
+/// lines and comments' positions.
+fn line_diff(old: &str, new: &str) -> Vec<String> {
+    let lines = |s: &str| -> Vec<String> {
+        s.lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let (a, b) = (lines(old), lines(new));
+    let mut out: Vec<String> = a
+        .iter()
+        .filter(|l| !b.contains(l))
+        .map(|l| format!("- {l}"))
+        .collect();
+    out.extend(
+        b.iter()
+            .filter(|l| !a.contains(l))
+            .map(|l| format!("+ {l}")),
+    );
+    if out.is_empty() {
+        out.push("layout or comments changed".into());
+    }
+    out
 }
 
 /// Render two values for a diff line; long values are cut down to the
@@ -103,31 +128,7 @@ fn diff_map<R, S: Serialize + PartialEq>(
     }
 }
 
-/// Fill in what the daemon would add on its own, so an unchanged file
-/// produces an empty diff.
-fn normalize_manifest(m: &mut Manifest) {
-    let default: Name = DEFAULT_NETWORK.parse().expect("valid");
-    let mut needs = false;
-    for w in &mut m.workloads {
-        if w.networks.is_empty() {
-            w.networks.push(default.clone());
-            needs = true;
-        }
-    }
-    // A database without networks joins the default one (its workload gets
-    // it in `Daemon::normalize`).
-    needs |= m.databases.iter().any(|db| db.networks.is_empty());
-    if needs && !m.networks.iter().any(|n| n.name == default) {
-        m.networks.push(ownlab_api::resource::NetworkSpec {
-            name: default,
-            subnet: None,
-            policy: ownlab_api::resource::NetworkPolicy::Isolated,
-        });
-    }
-}
-
-pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<ApplyResponse> {
-    normalize_manifest(&mut req.manifest);
+pub async fn apply(d: &std::sync::Arc<Daemon>, req: ApplyRequest) -> Result<ApplyResponse> {
     if let Err(errs) = req.manifest.validate() {
         bail!(ownlab_api::Error::Invalid(errs));
     }
@@ -138,11 +139,6 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
 
     // Plan.
     let mut changes = Vec::new();
-    let nets: BTreeMap<Name, _> = m
-        .networks
-        .iter()
-        .map(|n| (n.name.clone(), n.clone()))
-        .collect();
     let vols: BTreeMap<Name, _> = m
         .volumes
         .iter()
@@ -166,15 +162,20 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
     let never = |_: &Name| false;
     // What databases made comes and goes with them.
     let db_volume = |n: &Name| old.volumes.get(n).is_some_and(|v| v.database.is_some());
-    diff_map(
-        ResourceKind::Network,
-        &old.networks,
-        &nets,
-        |r| &r.spec,
-        req.prune,
-        never,
-        &mut changes,
-    );
+    // A partial manifest without a policy keeps the project's.
+    let policy = if m.policy.is_empty() && !req.prune {
+        old.policy.source.clone()
+    } else {
+        m.policy.clone()
+    };
+    if policy != old.policy.source {
+        changes.push(PlannedChange {
+            kind: ResourceKind::Policy,
+            name: project.clone(),
+            action: ChangeAction::Update,
+            details: line_diff(&old.policy.source, &policy),
+        });
+    }
     diff_map(
         ResourceKind::Volume,
         &old.volumes,
@@ -251,7 +252,7 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
                 action: ChangeAction::Replace,
                 details: vec![format!("kind: {} -> {}", r.spec.kind, spec.kind)],
             }),
-            Some(r) if r.spec != *spec => changes.push(PlannedChange {
+            Some(r) if r.spec.declared() != *spec => changes.push(PlannedChange {
                 kind: ResourceKind::Workload,
                 name: name.clone(),
                 action: ChangeAction::Update,
@@ -365,22 +366,10 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
             },
         );
     }
-    for n in &m.networks {
-        let subnet = old
-            .networks
-            .get(&n.name)
-            .filter(|r| r.spec.subnet == n.subnet)
-            .map(|r| r.subnet)
-            .unwrap_or_default();
-        new.networks.insert(
-            n.name.clone(),
-            NetworkRecord {
-                spec: n.clone(),
-                subnet,
-                origin: Origin::Apply,
-            },
-        );
-    }
+    new.policy = PolicyRecord {
+        source: policy,
+        origin: Origin::Apply,
+    };
     for v in &m.volumes {
         new.volumes.insert(
             v.name.clone(),
@@ -417,7 +406,7 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, mut req: ApplyRequest) -> Result<
     let mut resized = Vec::new();
     for w in &m.workloads {
         let rec = match old.workloads.get(&w.name) {
-            Some(r) if r.spec == *w => WorkloadRecord {
+            Some(r) if r.spec.declared() == *w => WorkloadRecord {
                 origin: Origin::Apply,
                 ..r.clone()
             },

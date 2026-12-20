@@ -27,14 +27,16 @@ from a single binary.
   flow (`TPROXY`), and the host-side supervisor opens the matching TCP or UDP
   socket on the host, so the kernel's own TCP/IP stack carries every flow. Workloads use routed TAP
   devices with atomic `nftables` rules,
-  source-address anti-spoofing, explicit east-west `allow` rules, and
+  and source-address anti-spoofing. Each project has one policy, a few lines
+  of text (or a graph in the web console), that says exactly what may talk
+  to what: workloads, databases, buckets, the tailnet, and the internet, with
   hostname-aware egress filtering.
 - **Declarative and imperative workflows**: Manage a project with an
   `ownlab.toml` manifest (`diff`, `apply`, `export`) or drive it interactively
   from the CLI. Both update the same reconciled desired state in `redb`.
 - **Built-in S3 object storage**: SigV4-authenticated S3-compatible endpoint
-  for both workloads and operators, with per-workload grants and immediate
-  revocation.
+  for both workloads and operators, with per-workload access from the policy
+  and immediate revocation.
 - **Instance metadata and OIDC identity**: Session-protected metadata service
   at `169.254.169.254` providing instance identity, user data, granted secrets,
   short-lived S3 credentials, and ES256-signed OIDC JWTs.
@@ -217,29 +219,29 @@ Run a one-off container and follow its output:
 ownlab run --rm docker.io/library/alpine:3.21 -- echo "hello from microVM"
 ```
 
-Create a network, persistent volume, secret, and services with explicit
+Create a persistent volume, secret, and services with explicit
 connectivity:
 
 ```sh
-ownlab network create backend --subnet 10.80.0.0/24
 ownlab volume create pgdata --size 20GiB
 printf 's3cr3t' | ownlab secret set pg-pass
 
 ownlab run -d --name db \
   --cpus 2 --memory 2GiB \
-  --network backend \
   --volume pgdata:/var/lib/postgresql/data \
   -e POSTGRES_PASSWORD@secret=pg-pass \
   docker.io/library/postgres:17
 
 ownlab run -d --name api \
-  --network backend \
   --port 8080:80 \
   --egress api.stripe.com:443 \
   ghcr.io/example/api:latest
 
-ownlab network allow backend api db:5432/tcp
+ownlab policy allow 'api -> db:5432'
+ownlab policy show
 ```
+
+(`--egress` adds `api -> internet: api.stripe.com:443` to the policy.)
 
 Inspect and interact with running workloads:
 
@@ -276,9 +278,13 @@ A project can be described in an `ownlab.toml` manifest (see
 ```toml
 project = "shop"
 
-[[network]]
-name   = "backend"
-subnet = "10.80.0.0/24"
+# Who may talk to whom (see "Networking and DNS").
+policy = """
+api -> db:5432
+api -> internet: api.stripe.com:443
+api -> bucket:uploads (read-write)
+tailnet -> api:80
+"""
 
 [[volume]]
 name = "pgdata"
@@ -297,7 +303,6 @@ kind     = "container"
 image    = "docker.io/library/postgres:17"
 cpus     = 2
 memory   = "2GiB"
-networks = ["backend"]
 restart  = "always"
 
   [workload.env]
@@ -317,20 +322,10 @@ restart  = "always"
 name     = "api"
 kind     = "container"
 image    = "ghcr.io/example/api:latest"
-networks = ["backend"]
-egress   = ["api.stripe.com:443"]
 
   [[workload.ports]]
   host  = 8080
   guest = 80
-
-  [[workload.allow]]
-  to   = "db"
-  port = "5432/tcp"
-
-  [[workload.buckets]]
-  bucket = "uploads"
-  access = "read-write"
 ```
 
 Preview, converge, or export a project's desired state:
@@ -379,8 +374,8 @@ project has resources, trashed items, or database backups, and says which.
 Once empty, deleting it clears its job history and logs. The web console's
 project menu does the same, listing what is left with links to delete it.
 
-Most workload changes replace its instances. Changes to network policy and
-bucket grants apply in place, and on x86_64 so do changes to `cpus` and
+Most workload changes replace its instances. Changes to the policy apply in
+place, and on x86_64 so do changes to `cpus` and
 `memory`: running instances are resized live (CPU and virtio-mem hotplug).
 If an instance can't be resized live, for example because the guest doesn't
 support hotplug, it is replaced instead.
@@ -475,20 +470,39 @@ use Docker for such stacks.
 
 ## Networking and DNS
 
-Networks are isolated by default (`policy = "isolated"`): instances cannot
-reach each other or the internet unless permitted.
+Each project has one network (its subnet is allocated automatically) and one
+policy. Nothing may talk to anything until a line of the policy says so:
 
-- **East-west traffic**: Add `allow` rules between workloads on a shared
-  network (`ownlab network allow`), or create a network with `--open` to allow
-  all traffic among its members.
-- **Egress**: Add `egress` rules (`host:port`, `cidr:port`, or `*:port`) in the
-  manifest or with `ownlab egress allow <workload> <destination>…`
-  (`ownlab egress ls` shows them). Hostname rules (including wildcards
-  such as `*.amazonaws.com:443`) are learned dynamically from DNS answers for
-  their TTL; answers pointing at private or other non-public addresses are
-  ignored (see below). Workloads with no egress rules have external DNS
-  queries refused.
-  Denied traffic is refused (TCP reset or ICMP), so clients fail fast.
+```text
+# workloads and databases, by name; TCP unless written /udp
+api -> db:5432
+web -> api                                # any port
+{web, api} <-> {web, api}                 # both ways, among all of them
+* -> metrics:9100                         # * is every workload and database
+
+# the internet: host, *.domain, cidr, or *:port for any public address
+api -> internet: api.stripe.com:443, *.amazonaws.com:443
+
+# buckets: read (the default), write, or read-write
+api -> bucket:uploads (read-write)
+
+# reachable from the tailnet (subnet route); ports required
+tailnet -> api:443
+```
+
+Set it with `policy = """..."""` in the manifest, `ownlab policy edit` (in
+`$EDITOR`, checked before it is saved), `ownlab policy set FILE`, or one line
+at a time with `ownlab policy allow 'api -> db:5432'` and `ownlab policy deny`
+(by rule or line number). The web console's Policy page shows it as a graph
+beside the text: draw a connection and a line is added; edit the text and the
+graph follows. Changes apply to running instances at once. A workload or
+bucket a rule names can't be deleted until the rule is removed.
+
+- **Egress**: Hostname rules (including wildcards such as
+  `*.amazonaws.com:443`) are learned dynamically from DNS answers for their
+  TTL; answers pointing at private or other non-public addresses are ignored
+  (see below). Workloads with no internet rule have external DNS queries
+  refused. Denied traffic is refused (TCP reset or ICMP), so clients fail fast.
 - **Private destinations**: `*:port` and ranges such as `0.0.0.0/0:port` mean
   the public internet. They never include private, shared (tailnet, carrier
   NAT), loopback, link-local, or other non-public ranges, so a workload can't
@@ -502,9 +516,9 @@ reach each other or the internet unless permitted.
   (already in use) is reported by `ownlab ls` and `ownlab events`, and
   retried every 30 seconds.
 - **Internal DNS**: Every instance resolves names under `ownlab.internal`:
-  - `<workload>.<network>.ownlab.internal` (and search-domain shorthand
+  - `<workload>.default.ownlab.internal` (and search-domain shorthand
     `<workload>`)
-  - `<instance>.<workload>.<network>.ownlab.internal`
+  - `<instance>.<workload>.default.ownlab.internal`
   - `metadata.ownlab.internal` (`169.254.169.254`)
   - `s3.ownlab.internal` and `<bucket>.s3.ownlab.internal` (`169.254.169.253`)
 
@@ -519,8 +533,7 @@ ownlab tailnet status
 ```
 
 Once routes are approved in your tailnet, expose individual workload ports with
-`tailnet = ["8080/tcp"]` or `ownlab tailnet expose <workload> 8080/tcp`
-(`ownlab tailnet ls` shows what is exposed).
+a policy rule such as `tailnet -> api:8080`.
 Pointing split DNS for `ownlab.internal` at the node's Tailscale IP resolves
 `<workload>.<project>.ownlab.internal` for exposed workloads.
 
@@ -547,8 +560,8 @@ endpoints = ["https:443:3000"]
 tailscaled serves `https://grafana.<tailnet>.ts.net` with the Service's
 certificate and proxies each connection to one of the workload's running
 instances. TCP endpoints (`"tcp:22"`) pass connections through unchanged. A Service is
-reached through tailscaled rather than the subnet route, so `tailnet` ports
-aren't needed for it, and listing the same ports there would let the subnet
+reached through tailscaled rather than the subnet route, so `tailnet ->`
+rules aren't needed for it, and listing the same ports there would let the subnet
 route bypass the Service's grants.
 
 One-time setup in the tailnet:
@@ -620,11 +633,12 @@ OIDC discovery documents are served without a session at
 
 ### S3 buckets
 
-Create buckets and grant workload access (`read`, `write`, or `read-write`):
+Create buckets and give workloads access in the policy (`read`, `write`, or
+`read-write`):
 
 ```sh
 ownlab bucket create uploads
-ownlab bucket grant uploads --workload api --access read-write
+ownlab policy allow 'api -> bucket:uploads (read-write)'
 ```
 
 Workloads obtain temporary, instance-bound SigV4 credentials from the metadata
@@ -643,8 +657,8 @@ Admin credentials address buckets as `<project>.<bucket>`, or `<bucket>` in the
 
 A `[[database]]` is a managed Postgres server: ownlab runs it in a microVM of
 its own, on a volume of its own, with a password it generates and keeps.
-Every workload of the project on the database's networks can connect to it,
-without an `allow` rule, at `<name>.<network>.ownlab.internal:5432`. Its URL,
+Workloads the policy lets in (`api -> app-db:5432`, or `ownlab db create
+--client api`) connect to it at `<name>.default.ownlab.internal:5432`. Its URL,
 password included, is in the secret `<name>-url`, and the password alone in
 `<name>-password`:
 
@@ -745,8 +759,8 @@ kept until deleted.
 
 With `[tailscale]` enabled, the daemon serves a web console: an overview of
 the host, every project's workloads (live state, metrics, logs, a shell in a
-container or a VM's serial console, job runs, egress and tailnet ports),
-networks, volumes, buckets, secrets, the trash, the project's manifest (edit,
+container or a VM's serial console, job runs), the policy (a graph and its
+text, side by side), volumes, buckets, secrets, the trash, the project's manifest (edit,
 diff, and apply it as TOML), the registry, the tailnet, and the event log. It
 updates live from the daemon's event stream.
 

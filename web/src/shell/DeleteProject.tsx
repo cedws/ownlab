@@ -6,7 +6,6 @@ import {
   useBackups,
   useBuckets,
   useDatabases,
-  useNetworks,
   useSecrets,
   useTrash,
   useVolumes,
@@ -34,7 +33,6 @@ export function DeleteProject({ project, onClose }: { project: string; onClose: 
   const qs = {
     workloads: useWorkloads(project),
     databases: useDatabases(project),
-    networks: useNetworks(project),
     volumes: useVolumes(project),
     buckets: useBuckets(project),
     secrets: useSecrets(project),
@@ -47,7 +45,6 @@ export function DeleteProject({ project, onClose }: { project: string; onClose: 
   const left: { label: string; n: number; to: string }[] = [
     { label: "workload", n: own(qs.workloads.data)?.length ?? 0, to: `${p}/workloads` },
     { label: "database", n: qs.databases.data?.length ?? 0, to: `${p}/databases` },
-    { label: "network", n: qs.networks.data?.length ?? 0, to: `${p}/networks` },
     { label: "volume", n: own(qs.volumes.data)?.length ?? 0, to: `${p}/volumes` },
     { label: "bucket", n: qs.buckets.data?.length ?? 0, to: `${p}/buckets` },
     { label: "secret", n: own(qs.secrets.data)?.length ?? 0, to: `${p}/secrets` },

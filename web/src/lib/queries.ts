@@ -8,7 +8,7 @@ import type {
   DatabaseStats,
   DatabaseView,
   JobRun,
-  NetworkView,
+  PolicyView,
   RegistryStatus,
   RegistryToken,
   SecretView,
@@ -46,8 +46,8 @@ export const useRuns = (project: string, name: string, enabled = true) =>
     enabled,
   });
 
-export const useNetworks = (project: string) =>
-  useQuery({ queryKey: ["networks", project], queryFn: () => api.get<NetworkView[]>(`${proj(project)}/networks`) });
+export const usePolicy = (project: string) =>
+  useQuery({ queryKey: ["policy", project], queryFn: () => api.get<PolicyView>(`${proj(project)}/policy`) });
 
 export const useVolumes = (project: string) =>
   useQuery({ queryKey: ["volumes", project], queryFn: () => api.get<VolumeView[]>(`${proj(project)}/volumes`) });

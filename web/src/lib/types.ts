@@ -54,16 +54,11 @@ export interface WorkloadSpec {
   restart: RestartPolicy;
   env?: Record<string, EnvValue>;
   secrets?: string[];
-  networks?: string[];
   ports?: PortMapping[];
-  allow?: unknown[];
-  egress?: string[];
-  tailnet?: string[];
   service?: ServiceSpec;
   mounts?: Mount[];
   scratch?: unknown;
   limits?: unknown;
-  buckets?: { bucket: string; access: string }[];
   nested_containers?: boolean;
   sockets?: { name: string; path: string }[];
   schedule?: string;
@@ -121,11 +116,34 @@ export interface InstanceStats {
   restarts: number;
 }
 
-export interface NetworkView {
+/** A project's policy (who may talk to whom), as written. */
+export interface PolicyView {
   project: string;
-  spec: { name: string; subnet?: string; policy: "isolated" | "open" };
-  subnet: string;
+  source: string;
+  /** The subnet the project's instances get addresses from. */
+  subnet?: string;
   origin: Origin;
+}
+
+export type PolicyGroup = { kind: "all" } | { kind: "names"; names: string[] };
+export type PolicySource = { kind: "tailnet" } | { kind: "group"; group: PolicyGroup };
+export type PolicyTarget =
+  /** `ports` like "5432/tcp"; none means any port. */
+  | { kind: "group"; group: PolicyGroup; ports: string[] }
+  /** `targets` like "api.stripe.com:443/tcp". */
+  | { kind: "internet"; targets: string[] }
+  | { kind: "bucket"; bucket: string; access: "read" | "write" | "read-write" };
+
+export interface PolicyRule {
+  line: number;
+  from: PolicySource;
+  to: PolicyTarget;
+  both?: boolean;
+}
+
+export interface PolicyParse {
+  policy: { rules: PolicyRule[] };
+  errors: { line: number; message: string }[];
 }
 
 export interface VolumeView {
@@ -281,13 +299,11 @@ export interface DatabaseSpec {
   cpus?: number;
   memory?: string;
   storage?: string;
-  networks?: string[];
   user?: string;
   database?: string;
   config?: Record<string, SettingValue>;
   env?: Record<string, EnvValue>;
   query_stats?: boolean;
-  tailnet?: boolean;
   host_port?: number;
   backup?: BackupPolicy;
 }

@@ -13,10 +13,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ValidationError};
 use crate::name::Name;
-use crate::net::{EgressTarget, Protocol};
+use crate::net::Protocol;
+use crate::policy::Policy;
 use crate::resource::{
-    BucketSpec, ConcurrencyPolicy, DATABASE_RESERVED_ENV, DatabaseSpec, EnvValue, NetworkSpec,
-    SecretSpec, ServiceSpec, SettingValue, VolumeSpec, WorkloadKind, WorkloadSpec, is_setting_name,
+    BucketSpec, ConcurrencyPolicy, DATABASE_RESERVED_ENV, DatabaseSpec, EnvValue, SecretSpec,
+    ServiceSpec, SettingValue, VolumeSpec, WorkloadKind, WorkloadSpec, is_setting_name,
     is_sql_identifier,
 };
 
@@ -33,14 +34,15 @@ pub const MAX_SOCKET_PATH: usize = 107;
 /// A parsed `ownlab.toml`.
 ///
 /// Field names are singular so that TOML arrays of tables read naturally:
-/// `[[workload]]`, `[[network]]`.
+/// `[[workload]]`, `[[bucket]]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
     #[serde(default = "default_project")]
     pub project: Name,
-    #[serde(default, rename = "network", skip_serializing_if = "Vec::is_empty")]
-    pub networks: Vec<NetworkSpec>,
+    /// Who may talk to whom ([`crate::policy`]). Empty: nothing may.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub policy: String,
     #[serde(default, rename = "volume", skip_serializing_if = "Vec::is_empty")]
     pub volumes: Vec<VolumeSpec>,
     #[serde(default, rename = "bucket", skip_serializing_if = "Vec::is_empty")]
@@ -62,7 +64,7 @@ impl Manifest {
     pub fn empty(project: Name) -> Self {
         Self {
             project,
-            networks: Vec::new(),
+            policy: String::new(),
             volumes: Vec::new(),
             buckets: Vec::new(),
             secrets: Vec::new(),
@@ -73,7 +75,7 @@ impl Manifest {
 
     /// Parse and validate a manifest.
     pub fn from_toml(s: &str) -> Result<Self, Error> {
-        let manifest: Self = toml::from_str(s)?;
+        let manifest: Self = toml::from_str(s).map_err(legacy_hint)?;
         let mut errs = manifest.check_secret_sources().err().unwrap_or_default();
         errs.extend(manifest.validate().err().unwrap_or_default());
         if !errs.is_empty() {
@@ -111,7 +113,6 @@ impl Manifest {
     pub fn validate(&self) -> Result<(), Vec<ValidationError>> {
         let mut errs = Vec::new();
 
-        let networks = unique(&mut errs, "network", self.networks.iter().map(|n| &n.name));
         let volumes = unique(&mut errs, "volume", self.volumes.iter().map(|v| &v.name));
         let buckets = unique(&mut errs, "bucket", self.buckets.iter().map(|b| &b.name));
         let mut secrets = unique(&mut errs, "secret", self.secrets.iter().map(|s| &s.name));
@@ -141,14 +142,7 @@ impl Manifest {
         }
         secrets.extend(db_secrets.iter().map(|(s, _)| s));
         for db in &self.databases {
-            check_database(
-                db,
-                &networks,
-                &volumes,
-                &workload_names,
-                &secrets,
-                &mut errs,
-            );
+            check_database(db, &volumes, &workload_names, &secrets, &mut errs);
         }
 
         for v in &self.volumes {
@@ -178,11 +172,6 @@ impl Manifest {
             check_workload_fields(w, &mut err);
 
             // References.
-            for (i, n) in w.networks.iter().enumerate() {
-                if !networks.contains(n) {
-                    err(&format!("networks[{i}]"), format!("unknown network `{n}`"));
-                }
-            }
             for (i, m) in w.mounts.iter().enumerate() {
                 if !volumes.contains(&m.volume) {
                     err(
@@ -198,14 +187,6 @@ impl Manifest {
                             "volume `{}` is already mounted by workload `{other}`",
                             m.volume
                         ),
-                    );
-                }
-            }
-            for (i, g) in w.buckets.iter().enumerate() {
-                if !buckets.contains(&g.bucket) {
-                    err(
-                        &format!("buckets[{i}]"),
-                        format!("unknown bucket `{}`", g.bucket),
                     );
                 }
             }
@@ -235,25 +216,18 @@ impl Manifest {
                     format!("service `{}` is also served by `{other}`", svc.name),
                 );
             }
-            for (i, rule) in w.allow.iter().enumerate() {
-                let field = format!("allow[{i}].to");
-                if rule.to == w.name {
-                    err(
-                        &field,
-                        "a workload does not need a rule to reach itself".into(),
-                    );
-                    continue;
-                }
-                match workloads.get(&rule.to) {
-                    None => err(&field, format!("unknown workload `{}`", rule.to)),
-                    Some(target) if !target.networks.iter().any(|n| w.networks.contains(n)) => err(
-                        &field,
-                        format!("`{}` and `{}` share no network", w.name, rule.to),
-                    ),
-                    Some(_) => {}
-                }
-            }
         }
+
+        // The policy, and the names it uses.
+        let endpoints: BTreeSet<&Name> = workloads
+            .keys()
+            .copied()
+            .chain(self.databases.iter().map(|d| &d.name))
+            .collect();
+        let (policy, mut problems) = Policy::parse(&self.policy);
+        problems.extend(policy.check(&endpoints, &buckets));
+        problems.sort_by_key(|e| e.line);
+        errs.extend(problems.into_iter().map(ValidationError::from));
 
         if errs.is_empty() { Ok(()) } else { Err(errs) }
     }
@@ -263,7 +237,6 @@ impl Manifest {
 /// (a workload and a volume named like it, and its secrets) don't clash.
 fn check_database(
     db: &DatabaseSpec,
-    networks: &BTreeSet<&Name>,
     volumes: &BTreeSet<&Name>,
     workloads: &BTreeSet<&Name>,
     secrets: &BTreeSet<&Name>,
@@ -311,11 +284,6 @@ fn check_database(
             ".image",
             "must not be empty (omit it for the default)".into(),
         );
-    }
-    for (i, n) in db.networks.iter().enumerate() {
-        if !networks.contains(n) {
-            err(&format!(".networks[{i}]"), format!("unknown network `{n}`"));
-        }
     }
     if let Some(user) = &db.user
         && !is_sql_identifier(user)
@@ -419,14 +387,6 @@ fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
             err(
                 &format!("ports[{i}]"),
                 format!("{}: only TCP ports can be published", p.host),
-            );
-        }
-    }
-    for (i, rule) in w.egress.iter().enumerate() {
-        if matches!(rule.target, EgressTarget::Cidr(ipnet::IpNet::V6(_))) {
-            err(
-                &format!("egress[{i}]"),
-                format!("`{rule}`: instances only have IPv4 addresses, so IPv6 rules never match"),
             );
         }
     }
@@ -576,6 +536,23 @@ fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
     }
 }
 
+/// Point manifests from before policies at what replaced their fields.
+fn legacy_hint(e: toml::de::Error) -> Error {
+    let msg = e.message();
+    let legacy = [
+        "`network`",
+        "`networks`",
+        "`allow`",
+        "`egress`",
+        "`buckets`",
+        "`tailnet`",
+    ];
+    if msg.starts_with("unknown field") && legacy.iter().any(|f| msg.contains(f)) {
+        return Error::Legacy(e);
+    }
+    Error::Toml(e)
+}
+
 /// Record duplicate names as errors and return the set of names seen.
 fn unique<'a>(
     errs: &mut Vec<ValidationError>,
@@ -613,9 +590,12 @@ mod tests {
             .find(|w| w.name.as_str() == "api")
             .unwrap();
         assert_eq!(api.replicas, 1);
-        assert_eq!(api.buckets[0].access, Access::ReadWrite);
-        assert!(matches!(&api.egress[0].target, EgressTarget::Host(h) if h == "api.stripe.com"));
-        assert_eq!(api.allow[0].port.port, 5432);
+        let policy = Policy::parse_strict(&m.policy).unwrap();
+        let names: Vec<Name> = m.workloads.iter().map(|w| w.name.clone()).collect();
+        let e = &policy.effective(&names)[&api.name];
+        assert_eq!(e.buckets[0].access, Access::ReadWrite);
+        assert_eq!(e.egress[0].to_string(), "api.stripe.com:443/tcp");
+        assert_eq!(e.flows[0].port.unwrap().port, 5432);
 
         let db = m
             .workloads
@@ -679,7 +659,6 @@ mod tests {
         };
         fails("user = \"bad name\"", ".user");
         fails("database = \"x;drop\"", ".database");
-        fails("networks = [\"nope\"]", ".networks[0]");
         fails(
             "[database.env]\nPOSTGRES_PASSWORD = \"x\"",
             ".env.POSTGRES_PASSWORD",
@@ -724,33 +703,49 @@ mod tests {
     #[test]
     fn reports_bad_references() {
         let src = r#"
-            [[network]]
-            name = "a"
-            [[network]]
-            name = "b"
+            policy = """
+            x -> y:80
+            x -> ghost:80
+            x -> bucket:nope
+            x => y
+            """
 
             [[workload]]
             name = "x"
             kind = "container"
             image = "alpine"
-            networks = ["a", "nope"]
             disk = "10GiB"
-            allow = [{ to = "y", port = "80" }, { to = "ghost", port = "80" }]
 
             [[workload]]
             name = "y"
             kind = "container"
             image = "alpine"
-            networks = ["b"]
         "#;
         let Err(Error::Invalid(errs)) = Manifest::from_toml(src) else {
             panic!("expected validation errors");
         };
         let paths: Vec<_> = errs.iter().map(|e| e.path.as_str()).collect();
-        assert!(paths.contains(&"workload[x].networks[1]"), "{paths:?}");
         assert!(paths.contains(&"workload[x].disk"), "{paths:?}");
-        assert!(paths.contains(&"workload[x].allow[0].to"), "{paths:?}");
-        assert!(paths.contains(&"workload[x].allow[1].to"), "{paths:?}");
+        // The first line follows `"""` directly.
+        assert_eq!(
+            paths
+                .iter()
+                .filter(|p| p.starts_with("policy"))
+                .collect::<Vec<_>>(),
+            [&"policy:2", &"policy:3", &"policy:4"]
+        );
+    }
+
+    #[test]
+    fn legacy_fields_point_at_the_policy() {
+        for src in [
+            "[[network]]\nname = \"a\"\n",
+            "[[workload]]\nname=\"a\"\nkind=\"vm\"\nimage=\"/x\"\negress=[\"*:443\"]\n",
+        ] {
+            let err = Manifest::from_toml(src).unwrap_err();
+            assert!(matches!(err, Error::Legacy(_)), "{err}");
+            assert!(err.to_string().contains("policy"), "{err}");
+        }
     }
 
     #[test]

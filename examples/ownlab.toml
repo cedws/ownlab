@@ -3,13 +3,19 @@
 #   ownlab diff  -f examples/ownlab.toml
 #   ownlab apply -f examples/ownlab.toml
 #
-# Nothing here can talk to anything unless a rule below says so.
+# Nothing here can talk to anything unless the policy says so.
 
 project = "shop"
 
-[[network]]
-name   = "backend"
-subnet = "10.80.0.0/24"
+# Who may talk to whom: one rule per line. Ports are TCP unless written
+# `/udp`; a rule without ports allows any port.
+policy = """
+api            -> db:5432
+nightly-report -> db:5432
+api            -> internet: api.stripe.com:443
+api            -> bucket:uploads (read-write)
+nightly-report -> bucket:uploads (read)
+"""
 
 [[volume]]
 name = "pgdata"
@@ -22,14 +28,13 @@ name = "uploads"
 name = "pg-pass"
 from_env = "SHOP_PG_PASSWORD"     # read from the environment of `ownlab apply`
 
-# --- Database: reachable only by workloads that have an allow rule to it ---
+# --- Database: reachable only by workloads the policy lets in ---
 [[workload]]
 name     = "db"
 kind     = "container"
 image    = "docker.io/library/postgres:17"
 cpus     = 2
 memory   = "2GiB"
-networks = ["backend"]
 restart  = "always"
 
   [workload.env]
@@ -51,21 +56,11 @@ name     = "api"
 kind     = "container"
 image    = "ghcr.io/example/api:latest"
 replicas = 1
-networks = ["backend"]
-egress   = ["api.stripe.com:443"]
 
   [[workload.ports]]
   host     = 8080
   guest    = 80
   protocol = "tcp"
-
-  [[workload.allow]]          # api -> db:5432
-  to   = "db"
-  port = "5432/tcp"
-
-  [[workload.buckets]]
-  bucket = "uploads"
-  access = "read-write"
 
   [workload.scratch]
   size = "4GiB"               # ephemeral, destroyed with the instance
@@ -79,12 +74,3 @@ schedule    = "0 3 * * *"
 timezone    = "Europe/Amsterdam"
 concurrency = "forbid"        # skip a run while the previous one is still going
 timeout     = "30m"
-networks    = ["backend"]
-
-  [[workload.allow]]
-  to   = "db"
-  port = "5432/tcp"
-
-  [[workload.buckets]]
-  bucket = "uploads"
-  access = "read"

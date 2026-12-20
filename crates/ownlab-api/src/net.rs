@@ -43,7 +43,7 @@ impl fmt::Display for Protocol {
 }
 
 /// A port, optionally with a protocol: `"5432"`, `"5432/tcp"`, `"53/udp"`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct PortSpec {
     pub port: u16,

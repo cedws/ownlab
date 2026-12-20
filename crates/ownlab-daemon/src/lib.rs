@@ -33,6 +33,7 @@ mod instance;
 mod logfile;
 mod network;
 mod paths;
+mod policy;
 mod reconcile;
 mod registry;
 mod sched;

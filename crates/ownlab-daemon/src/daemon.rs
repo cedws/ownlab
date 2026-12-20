@@ -24,9 +24,6 @@ use tokio::sync::{Notify, broadcast, mpsc};
 use crate::paths::Config;
 use crate::store::{NetworkRecord, Project, Store};
 
-/// The name of the network workloads join when they don't list any.
-pub const DEFAULT_NETWORK: &str = "default";
-
 /// S3 credentials of the operator (stored under `keys/`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminKeys {
@@ -476,35 +473,26 @@ impl Daemon {
         Ok(new)
     }
 
-    /// Give workloads without networks the project's default network
-    /// (created on demand), and allocate subnets for networks without one.
+    /// Make what the project's resources imply: databases' workloads,
+    /// volumes, and secrets, the project's network (once it has a workload)
+    /// and its subnet, and workloads' networking from the policy.
     pub fn normalize(&self, project: &Name, p: &mut Project) -> Result<()> {
-        crate::databases::materialize(p)?;
-        let default: Name = DEFAULT_NETWORK.parse().expect("valid name");
-        let mut needs_default = false;
-        for w in p.workloads.values_mut() {
-            if w.spec.networks.is_empty() {
-                w.spec.networks.push(default.clone());
-                needs_default = true;
-            }
-        }
-        // Databases without networks are on the default one.
-        needs_default |= p.databases.values().any(|d| d.spec.networks.is_empty());
-        if needs_default && !p.networks.contains_key(&default) {
+        if (!p.workloads.is_empty() || !p.databases.is_empty()) && p.networks.is_empty() {
+            let name: Name = crate::policy::DEFAULT_NETWORK.parse().expect("valid name");
             p.networks.insert(
-                default.clone(),
+                name.clone(),
                 NetworkRecord {
-                    spec: NetworkSpec {
-                        name: default,
-                        subnet: None,
-                        policy: ownlab_api::resource::NetworkPolicy::Isolated,
-                    },
+                    spec: NetworkSpec { name, subnet: None },
                     subnet: Ipv4Net::default(),
                     origin: Origin::Cli,
                 },
             );
         }
-        self.allocate_subnets(project, p)
+        // Databases' URLs name the network.
+        crate::databases::materialize(p)?;
+        self.allocate_subnets(project, p)?;
+        crate::policy::derive(p);
+        Ok(())
     }
 
     /// Assign subnets to networks whose record has none yet, and check

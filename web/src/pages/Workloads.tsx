@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, proj, wl } from "../lib/api";
 import { age, nameError, pct, until } from "../lib/format";
 import { useNow, useStats } from "../lib/live";
-import { useInfo, useNetworks, useSecrets, useVolumes, useWorkloads } from "../lib/queries";
+import { useInfo, useSecrets, useVolumes, useWorkloads } from "../lib/queries";
+import { addRules } from "../lib/policy";
 import { vmImagesFor } from "../lib/vmImages";
 import type { EnvValue, Mount, PortMapping, WorkloadSpec, WorkloadView } from "../lib/types";
 import { kindIcon, workloadState } from "../shell/Shell";
@@ -319,7 +320,6 @@ function CreateWorkload({ project, open, onClose }: { project: string; open: boo
   const info = useInfo();
   const qc = useQueryClient();
   const nav = useNavigate();
-  const networks = useNetworks(project);
   const volumes = useVolumes(project);
   const secrets = useSecrets(project);
   const [kind, setKind] = useState<"container" | "vm">("container");
@@ -331,7 +331,6 @@ function CreateWorkload({ project, open, onClose }: { project: string; open: boo
     memory: "512MiB",
     replicas: "1",
     restart: "on-failure",
-    networks: [] as string[],
     ports: "",
     env: "",
     mounts: "",
@@ -358,16 +357,21 @@ function CreateWorkload({ project, open, onClose }: { project: string; open: boo
         restart: f.restart as WorkloadSpec["restart"],
       };
       if (f.command.trim()) spec.command = shellSplit(f.command.trim());
-      if (f.networks.length) spec.networks = f.networks;
       if (f.ports.trim()) spec.ports = parsePorts(f.ports);
       if (f.env.trim()) spec.env = parseEnv(f.env);
       if (f.mounts.trim()) spec.mounts = parseMounts(f.mounts);
-      if (f.egress.trim()) spec.egress = lines(f.egress);
-      if (f.tailnet.trim()) spec.tailnet = lines(f.tailnet);
       if (f.schedule.trim()) spec.schedule = f.schedule.trim();
       if (f.nested) spec.nested_containers = true;
       setBusy(true);
       await api.post(`${proj(project)}/workloads`, spec);
+      // Its egress and tailnet ports are policy rules.
+      const rules: string[] = [];
+      if (f.egress.trim()) rules.push(`${spec.name} -> internet: ${lines(f.egress).join(", ")}`);
+      if (f.tailnet.trim()) rules.push(`tailnet -> ${spec.name}:${lines(f.tailnet).join(", ")}`);
+      await addRules(project, rules).catch((e) => {
+        throw new Error(`${spec.name} was created, but adding its rules to the policy failed: ${e.message}`);
+      });
+      qc.invalidateQueries({ queryKey: ["policy", project] });
       qc.invalidateQueries({ queryKey: ["workloads", project] });
       qc.invalidateQueries({ queryKey: ["projects"] });
       onClose();
@@ -492,32 +496,11 @@ function CreateWorkload({ project, open, onClose }: { project: string; open: boo
           )}
         </Field>
       </div>
-      <Field label="Networks" hint="Without any, it joins the project's default network.">
-        {() => (
-          <div className="flex flex-wrap gap-1.5">
-            {(networks.data ?? []).map((n) => {
-              const on = f.networks.includes(n.spec.name);
-              return (
-                <button
-                  key={n.spec.name}
-                  className={cx("btn btn-sm", on ? "border-accent-line bg-accent-bg text-accent" : "border-line-strong text-fg-3")}
-                  onClick={() =>
-                    setF({ ...f, networks: on ? f.networks.filter((x) => x !== n.spec.name) : [...f.networks, n.spec.name] })
-                  }
-                >
-                  {n.spec.name}
-                </button>
-              );
-            })}
-            {!networks.data?.length && <span className="text-fg-4">No networks yet.</span>}
-          </div>
-        )}
-      </Field>
       <div className="grid grid-cols-2 gap-x-4">
         <Field label="Published ports" hint="[BIND:]HOST:GUEST, one per line">
           {(id) => <textarea id={id} rows={2} className="input-mono h-auto py-1.5" placeholder="8080:80" value={f.ports} onChange={set("ports")} />}
         </Field>
-        <Field label="Tailnet ports" hint="PORT[/udp], reachable from the tailnet">
+        <Field label="Tailnet ports" hint="PORT[/udp], reachable from the tailnet (adds a policy rule)">
           {(id) => <textarea id={id} rows={2} className="input-mono h-auto py-1.5" placeholder="80" value={f.tailnet} onChange={set("tailnet")} />}
         </Field>
         <Field
@@ -537,7 +520,7 @@ function CreateWorkload({ project, open, onClose }: { project: string; open: boo
         >
           {(id) => <textarea id={id} rows={3} className="input-mono h-auto py-1.5" placeholder="data:/var/lib/data" value={f.mounts} onChange={set("mounts")} />}
         </Field>
-        <Field label="Egress" hint="host:port or cidr:port[/udp]; nothing else outside its networks is reachable">
+        <Field label="Egress" hint="host:port, cidr:port or *:port[/udp] (adds a policy rule); nothing else outside the project is reachable">
           {(id) => <textarea id={id} rows={2} className="input-mono h-auto py-1.5" placeholder="0.0.0.0/0:443" value={f.egress} onChange={set("egress")} />}
         </Field>
         <Field label="Schedule" hint="Cron: runs as a job instead of staying up">

@@ -674,7 +674,7 @@ function ConnectSection({ v }: { v: DatabaseView }) {
   const spec = v.spec;
   const urlSecret = `${spec.name}-url`;
   const masked = `postgres://${dbUser(spec)}:••••••••@${v.host}:${v.port}/${dbName(spec)}`;
-  const exposed = [spec.tailnet && "tailnet", spec.host_port && `host port ${spec.host_port}`].filter(Boolean).join(", ");
+  const exposed = spec.host_port ? `host port ${spec.host_port}` : "";
   return (
     <Section
       title="Connect"
@@ -714,11 +714,17 @@ function ConnectSection({ v }: { v: DatabaseView }) {
               {spec.name}-password · {urlSecret}
             </span>,
           ],
-          ["Exposed", exposed || "project only"],
+          ["Exposed", exposed || "through the policy"],
         ]}
       />
       <div className="mt-3 flex items-center gap-2 text-[12px] text-fg-3">
-        <span>Workloads of the project on its networks can connect; pass them the URL as a secret:</span>
+        <span>
+          Workloads the{" "}
+          <Link to={`/p/${encodeURIComponent(v.project)}/policy?focus=${encodeURIComponent(spec.name)}`} className="text-accent hover:underline">
+            policy
+          </Link>{" "}
+          lets in (<code className="font-mono">app -&gt; {spec.name}:{v.port}</code>) can connect; pass them the URL as a secret:
+        </span>
         <code className="rounded-[3px] bg-panel px-1.5 py-0.5 font-mono text-[11.5px] text-fg-2">
           -e DATABASE_URL@secret={urlSecret}
         </code>

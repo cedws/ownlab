@@ -23,8 +23,8 @@
 //! - anti-spoofing: packets from a TAP must carry that TAP's address, so the
 //!   source address reliably identifies the instance (used by the metadata
 //!   service, DNS, and S3);
-//! - east-west traffic is dropped unless an `allow` rule or an open network
-//!   permits it;
+//! - east-west traffic is dropped unless the project's policy permits it
+//!   (on a port, or on any);
 //! - egress to the uplink is dropped unless an egress rule matches; hostname
 //!   rules are resolved by [`dns`], which adds the answers to a timed set.
 //!   Rules for any destination (`*`) or a range that includes them never

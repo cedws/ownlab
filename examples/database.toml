@@ -6,14 +6,15 @@
 #   ownlab db backup ls app-db
 #
 # A database gets its own microVM, a data volume, and a generated password.
-# Every workload of the project on its networks can connect to it (no allow
-# rule needed) at `app-db.backend.ownlab.internal:5432`; its URL, password
-# included, is in the secret `app-db-url`.
+# Workloads the policy lets in connect to it at
+# `app-db.default.ownlab.internal:5432`; its URL, password included, is in
+# the secret `app-db-url`.
 
 project = "notes"
 
-[[network]]
-name = "backend"
+policy = """
+app -> app-db:5432
+"""
 
 [[database]]
 name     = "app-db"
@@ -22,7 +23,6 @@ name     = "app-db"
 cpus     = 2
 memory   = "2GiB"
 storage  = "20GiB"          # the data volume; fixed once created
-networks = ["backend"]
 user     = "notes"          # the superuser (default "postgres")
 database = "notes"          # created at first start (default: the name, _ for -)
 
@@ -45,7 +45,6 @@ database = "notes"          # created at first start (default: the name, _ for -
 name     = "app"
 kind     = "container"
 image    = "ghcr.io/example/notes:latest"
-networks = ["backend"]
 
   [workload.env]
   DATABASE_URL = { secret = "app-db-url" }

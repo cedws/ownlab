@@ -18,7 +18,7 @@ async fn main() {
             },
         ],
         allow: vec![(ip("10.80.0.2"), ip("10.80.0.3"), Proto::Tcp, 5432)],
-        open_networks: vec!["10.80.1.0/24".parse().unwrap()],
+        allow_any: vec![("10.80.1.2".parse().unwrap(), "10.80.1.3".parse().unwrap())],
         egress: vec![(
             ip("10.80.0.2"),
             "1.2.3.0/24".parse().unwrap(),

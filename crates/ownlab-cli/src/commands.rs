@@ -76,10 +76,11 @@ pub enum Command {
     /// without the `workload` prefix).
     #[command(subcommand)]
     Workload(WorkloadCommand),
-    /// Which destinations a workload may reach outside its networks.
+    /// Who may talk to whom: workloads, databases, buckets, the internet,
+    /// and the tailnet.
     #[command(subcommand)]
-    Egress(EgressCommand),
-    /// The daemon's Tailscale node, and which workload ports it exposes.
+    Policy(crate::policy::PolicyCommand),
+    /// The daemon's Tailscale node.
     #[command(subcommand)]
     Tailnet(TailnetCommand),
     /// The web console.
@@ -88,13 +89,10 @@ pub enum Command {
     /// List and delete projects.
     #[command(subcommand)]
     Project(ProjectCommand),
-    /// Manage networks and who may reach whom on them.
-    #[command(subcommand)]
-    Network(NetworkCommand),
     /// Manage persistent volumes.
     #[command(subcommand)]
     Volume(VolumeCommand),
-    /// Manage S3 buckets and grants.
+    /// Manage S3 buckets (the policy grants access to them).
     #[command(subcommand)]
     Bucket(BucketCommand),
     /// Manage secrets.
@@ -164,11 +162,10 @@ impl Command {
             Self::Rm(_) => "rm",
             Self::Vm(_) => "vm",
             Self::Workload(_) => "workload",
-            Self::Egress(_) => "egress",
+            Self::Policy(_) => "policy",
             Self::Tailnet(_) => "tailnet",
             Self::Web(_) => "web",
             Self::Project(_) => "project",
-            Self::Network(_) => "network",
             Self::Volume(_) => "volume",
             Self::Bucket(_) => "bucket",
             Self::Secret(_) => "secret",
@@ -279,16 +276,15 @@ pub struct InstanceArgs {
     /// Memory, e.g. `512MiB`.
     #[arg(long, default_value = "512MiB")]
     pub memory: ByteSize,
-    /// Join a network (repeatable).
-    #[arg(long = "network")]
-    pub networks: Vec<String>,
     /// Publish a TCP port: `[BIND:]HOST:GUEST` (repeatable).
     #[arg(long = "port")]
     pub ports: Vec<String>,
-    /// Allow egress: `host:port`, `cidr:port` (repeatable).
+    /// Allow egress: `host:port`, `cidr:port`, `*:port` (repeatable; adds a
+    /// policy rule).
     #[arg(long = "egress")]
     pub egress: Vec<String>,
-    /// Expose a port to the tailnet: `PORT[/tcp|udp]` (repeatable).
+    /// Expose a port to the tailnet: `PORT[/tcp|udp]` (repeatable; adds a
+    /// policy rule).
     #[arg(long = "tailnet")]
     pub tailnet: Vec<String>,
     /// Attach a volume: `VOLUME:/path[:ro]` (repeatable).
@@ -368,49 +364,6 @@ pub enum WorkloadCommand {
     Stop(WorkloadName),
     /// Delete a workload and its ephemeral storage.
     Rm(RmArgs),
-    /// Now `ownlab egress allow|deny`.
-    #[command(hide = true)]
-    Egress {
-        name: String,
-        #[arg(long)]
-        allow: Vec<String>,
-        #[arg(long)]
-        deny: Vec<String>,
-    },
-    /// Now `ownlab tailnet expose|unexpose`.
-    #[command(hide = true)]
-    Tailnet {
-        name: String,
-        #[arg(long)]
-        allow: Vec<String>,
-        #[arg(long)]
-        deny: Vec<String>,
-    },
-}
-
-#[derive(Debug, Subcommand)]
-pub enum EgressCommand {
-    /// Let a workload reach destinations outside its networks.
-    Allow {
-        /// The workload (see `ownlab ls`).
-        workload: String,
-        /// `host:port` (a name, or a wildcard like `*.example.com`),
-        /// `cidr:port`, or `*:port`.
-        #[arg(required = true)]
-        destinations: Vec<String>,
-    },
-    /// Stop letting a workload reach destinations (as given to `allow`).
-    Deny {
-        /// The workload (see `ownlab ls`).
-        workload: String,
-        #[arg(required = true)]
-        destinations: Vec<String>,
-    },
-    /// Show the destinations workloads may reach.
-    Ls {
-        /// Only this workload.
-        workload: Option<String>,
-    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -440,62 +393,6 @@ pub enum WebCommand {
 pub enum TailnetCommand {
     /// Show the daemon's Tailscale node (login URL, routes, DNS).
     Status,
-    /// Make workload ports reachable from the tailnet.
-    Expose {
-        /// The workload (see `ownlab ls`).
-        workload: String,
-        /// `PORT[/tcp|udp]`.
-        #[arg(required = true)]
-        ports: Vec<String>,
-    },
-    /// Stop exposing workload ports to the tailnet.
-    Unexpose {
-        /// The workload (see `ownlab ls`).
-        workload: String,
-        /// `PORT[/tcp|udp]`.
-        #[arg(required = true)]
-        ports: Vec<String>,
-    },
-    /// Show the ports workloads expose to the tailnet.
-    Ls {
-        /// Only this workload.
-        workload: Option<String>,
-    },
-}
-
-#[derive(Debug, Subcommand)]
-pub enum NetworkCommand {
-    /// Create a network. Its members can't reach each other until allowed.
-    Create {
-        name: String,
-        /// The network's address range (chosen automatically if omitted).
-        #[arg(long)]
-        subnet: Option<String>,
-        /// Let members reach each other on any port.
-        #[arg(long)]
-        open: bool,
-    },
-    /// List networks.
-    Ls,
-    /// Delete a network (no workload may be on it).
-    Rm { name: String },
-    /// Let one workload reach another on this network, e.g.
-    /// `ownlab network allow backend api db:5432/tcp`.
-    Allow {
-        network: String,
-        /// The workload that connects.
-        from: String,
-        /// The workload and port it may connect to: `WORKLOAD:PORT[/tcp|udp]`.
-        to: String,
-    },
-    /// Remove an allow rule (as given to `allow`).
-    Deny {
-        network: String,
-        /// The workload that connects.
-        from: String,
-        /// `WORKLOAD:PORT[/tcp|udp]`.
-        to: String,
-    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -560,21 +457,6 @@ pub enum BucketCommand {
     Restore(RestoreArgs),
     /// Delete deleted buckets' objects for good.
     Purge(PurgeArgs),
-    /// Give a workload access to a bucket.
-    Grant {
-        bucket: String,
-        #[arg(long)]
-        workload: String,
-        /// read, write, or read-write.
-        #[arg(long, default_value = "read")]
-        access: String,
-    },
-    /// Take a workload's access to a bucket away.
-    Revoke {
-        bucket: String,
-        #[arg(long)]
-        workload: String,
-    },
     /// Print admin S3 credentials as shell exports (for `aws`, `curl`, ...).
     Credentials,
 }
@@ -669,13 +551,19 @@ mod tests {
                 parses(&args);
             }
         }
-        parses(&["egress", "allow", "api", "example.com:443", "10.0.0.0/8:22"]);
-        parses(&["egress", "deny", "api", "example.com:443"]);
-        parses(&["egress", "ls"]);
+        parses(&["policy", "show"]);
+        parses(&[
+            "policy",
+            "allow",
+            "api -> db:5432",
+            "api -> internet: *:443",
+        ]);
+        parses(&["policy", "deny", "3"]);
+        parses(&["policy", "set", "-"]);
+        parses(&["policy", "check", "policy.txt"]);
+        parses(&["run", "alpine", "--egress", "*:443", "--tailnet", "80"]);
+        parses(&["db", "create", "pg", "--client", "api", "--tailnet"]);
         parses(&["tailnet", "status"]);
-        parses(&["tailnet", "expose", "api", "8080/tcp"]);
-        parses(&["tailnet", "ls", "api"]);
-        parses(&["network", "allow", "backend", "api", "db:5432/tcp"]);
         parses(&["registry", "status"]);
         parses(&["registry", "rm", "team/app:v1"]);
         parses(&[
@@ -701,7 +589,6 @@ mod tests {
             ])
             .is_err()
         );
-        parses(&["network", "deny", "backend", "api", "db:5432/tcp"]);
         for kind in ["volume", "bucket"] {
             parses(&[kind, "ls", "--deleted"]);
             parses(&[kind, "restore", "data"]);
@@ -711,10 +598,18 @@ mod tests {
             assert!(Cli::try_parse_from(["ownlab", kind, "purge"]).is_err());
             assert!(Cli::try_parse_from(["ownlab", kind, "purge", "x", "--all"]).is_err());
         }
-        // The old spellings still work.
+        // The old spelling still works.
         parses(&["tailscale"]);
-        parses(&["workload", "egress", "api", "--allow", "example.com:443"]);
-        parses(&["workload", "tailnet", "api", "--deny", "80"]);
+        // Networks and per-workload rules are the policy's now.
+        for gone in [
+            &["network", "ls"][..],
+            &["egress", "ls"],
+            &["bucket", "grant", "b"],
+        ] {
+            let mut argv = vec!["ownlab"];
+            argv.extend_from_slice(gone);
+            assert!(Cli::try_parse_from(&argv).is_err(), "{gone:?}");
+        }
     }
 
     #[test]

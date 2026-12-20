@@ -6,7 +6,6 @@ use std::net::{IpAddr, SocketAddr};
 
 use ownlab_api::name::Name;
 use ownlab_api::net::{EgressTarget, Protocol};
-use ownlab_api::resource::NetworkPolicy;
 use ownlab_api::status::InstanceState;
 use ownlab_net::firewall::{Endpoint, Policy, Proto};
 
@@ -33,13 +32,15 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
     let rt = d.rt();
     let live: Vec<_> = rt.instances.values().filter(|i| i.live()).collect();
 
-    for proj in projects.values() {
-        for net in proj.networks.values() {
-            if net.spec.policy == NetworkPolicy::Open {
-                policy.open_networks.push(net.subnet);
-            }
-        }
-    }
+    // A database being restored is cut off from everyone but the daemon
+    // until its data is back.
+    let restoring = |i: &crate::daemon::Instance| {
+        let (project, workload) = (&i.status.project, &i.status.workload);
+        d.dbs.in_maintenance(project, workload)
+            && projects
+                .get(project)
+                .is_some_and(|p| p.databases.contains_key(workload))
+    };
 
     for inst in &live {
         for a in &inst.nets {
@@ -56,17 +57,18 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
             continue;
         };
 
-        // East-west allow rules from this instance.
-        for rule in &spec.allow {
+        // East-west connections this instance may open.
+        for flow in &spec.flows {
             for dst in live
                 .iter()
-                .filter(|o| o.belongs_to(&inst.status.project, &rule.to))
+                .filter(|o| o.belongs_to(&inst.status.project, &flow.to) && !restoring(o))
             {
                 for a in &inst.nets {
                     if let Some(b) = dst.nets.iter().find(|b| b.network == a.network) {
-                        policy
-                            .allow
-                            .push((a.ip, b.ip, proto(rule.port.protocol), rule.port.port));
+                        match flow.port {
+                            Some(p) => policy.allow.push((a.ip, b.ip, proto(p.protocol), p.port)),
+                            None => policy.allow_any.push((a.ip, b.ip)),
+                        }
                     }
                 }
             }
@@ -92,14 +94,7 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
             policy.s3_clients.extend(inst.ips());
         }
 
-        // A database being restored is cut off from everyone but the
-        // daemon until its data is back.
-        if d.dbs
-            .in_maintenance(&inst.status.project, &inst.status.workload)
-            && projects
-                .get(&inst.status.project)
-                .is_some_and(|p| p.databases.contains_key(&inst.status.workload))
-        {
+        if restoring(inst) {
             continue;
         }
 
@@ -130,10 +125,6 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
             }
         }
     }
-    // Workloads reach their project's databases without allow rules.
-    for (src, dst, port) in crate::databases::allow_rules(d, &projects, &live) {
-        policy.allow.push((src, dst, Proto::Tcp, port));
-    }
     drop(rt);
 
     if d.cfg.s3_port() != 0 {
@@ -154,6 +145,8 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
     policy.endpoints.sort_by(|a, b| a.tap.cmp(&b.tap));
     policy.allow.sort();
     policy.allow.dedup();
+    policy.allow_any.sort();
+    policy.allow_any.dedup();
     policy.tailnet.sort();
     policy.tailnet.dedup();
     Ok((policy, publish))

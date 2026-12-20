@@ -18,9 +18,10 @@ use super::{Ctx, age, name, table};
 
 #[derive(Debug, Subcommand)]
 pub enum DbCommand {
-    /// Create a managed database (Postgres). Workloads of the project on
-    /// its networks can connect to it at `<name>.<network>.ownlab.internal`;
-    /// its URL is in the secret `<name>-url`.
+    /// Create a managed database (Postgres). Workloads the policy lets in
+    /// (`--client`, or `ownlab policy allow 'app -> <name>:5432'`) connect to
+    /// it at `<name>.<network>.ownlab.internal`; its URL is in the secret
+    /// `<name>-url`.
     Create(CreateArgs),
     /// List databases.
     Ls,
@@ -117,9 +118,9 @@ pub struct CreateArgs {
     /// Size of the data volume (fixed once created).
     #[arg(long, default_value = "10GiB")]
     pub storage: ByteSize,
-    /// Join a network (repeatable; default: the project's default network).
-    #[arg(long = "network")]
-    pub networks: Vec<String>,
+    /// A workload that may connect to it (repeatable; adds a policy rule).
+    #[arg(long = "client", value_name = "WORKLOAD")]
+    pub clients: Vec<String>,
     /// The superuser (default: postgres).
     #[arg(long)]
     pub user: Option<String>,
@@ -137,7 +138,7 @@ pub struct CreateArgs {
     /// Don't load `pg_stat_statements` (the console's query stats).
     #[arg(long)]
     pub no_query_stats: bool,
-    /// Make it reachable from the tailnet.
+    /// Make it reachable from the tailnet (adds a policy rule).
     #[arg(long)]
     pub tailnet: bool,
     /// Publish it on this host port.
@@ -169,7 +170,6 @@ fn spec(a: CreateArgs) -> Result<DatabaseSpec> {
         cpus: a.cpus,
         memory: a.memory,
         storage: a.storage,
-        networks: a.networks.iter().map(|n| name(n)).collect::<Result<_>>()?,
         user: a.user,
         database: a.database,
         config: a
@@ -183,7 +183,6 @@ fn spec(a: CreateArgs) -> Result<DatabaseSpec> {
             .map(|s| crate::parse::env(s))
             .collect::<Result<BTreeMap<_, _>>>()?,
         query_stats: !a.no_query_stats,
-        tailnet: a.tailnet,
         host_port: a.host_port,
         backup: a.backup_schedule.map(|schedule| BackupPolicy {
             schedule,
@@ -223,8 +222,31 @@ fn until(t: Option<time::OffsetDateTime>) -> String {
 pub async fn run(ctx: &Ctx, cmd: DbCommand) -> Result<u8> {
     match cmd {
         DbCommand::Create(a) => {
+            let mut rules = Vec::new();
+            for c in &a.clients {
+                name(c)?;
+            }
+            if !a.clients.is_empty() {
+                let clients = if a.clients.len() == 1 {
+                    a.clients[0].clone()
+                } else {
+                    format!("{{{}}}", a.clients.join(", "))
+                };
+                rules.push(format!("{clients} -> {}:{}", a.name, a.engine.port()));
+            }
+            if a.tailnet {
+                rules.push(format!("tailnet -> {}:{}", a.name, a.engine.port()));
+            }
             let s = spec(a)?;
             let v: DatabaseView = ctx.client.post(&ctx.p("/databases"), &s).await?;
+            if !rules.is_empty() {
+                crate::policy::add(ctx, &rules).await.with_context(|| {
+                    format!(
+                        "`{}` was created, but adding to the policy failed",
+                        v.spec.name
+                    )
+                })?;
+            }
             if !ctx.json(&v)? {
                 println!(
                     "created database {} (starting; `ownlab db show {}`)\n  workloads connect \
@@ -424,15 +446,8 @@ fn show(v: &DatabaseView) {
         let settings: Vec<String> = s.config.iter().map(|(k, v)| format!("{k}={v}")).collect();
         row("settings:", settings.join(", "));
     }
-    if s.tailnet || s.host_port.is_some() {
-        let mut exposed = Vec::new();
-        if s.tailnet {
-            exposed.push("tailnet".to_owned());
-        }
-        if let Some(p) = s.host_port {
-            exposed.push(format!("host port {p}"));
-        }
-        row("exposed:", exposed.join(", "));
+    if let Some(p) = s.host_port {
+        row("exposed:", format!("host port {p}"));
     }
     row(
         "backups:",

@@ -8,6 +8,14 @@ pub enum Error {
     #[error("failed to parse manifest: {0}")]
     Toml(toml::de::Error),
 
+    #[error(
+        "failed to parse manifest: {0}\nNetworks and the `networks`, `allow`, `egress`, \
+         `buckets`, and `tailnet` fields are replaced by the project's `policy`, e.g.\n\
+         policy = \"\"\"\napi -> db:5432\napi -> internet: api.stripe.com:443\n\
+         api -> bucket:uploads (read-write)\ntailnet -> api:443\n\"\"\""
+    )]
+    Legacy(toml::de::Error),
+
     #[error("invalid configuration:\n{}", format_all(.0))]
     Invalid(Vec<ValidationError>),
 }

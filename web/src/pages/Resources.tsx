@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, proj } from "../lib/api";
 import { age, bytes, dateTime, nameError } from "../lib/format";
 import { useNow } from "../lib/live";
-import { useBuckets, useInfo, useNetworks, useSecrets, useTrash, useVolumes } from "../lib/queries";
+import { useBuckets, useInfo, useSecrets, useTrash, useVolumes } from "../lib/queries";
 import { Icon } from "../ui/icons";
 import {
   Badge,
@@ -169,91 +169,6 @@ function CreateDialog({
 
 // ---------------------------------------------------------------------------
 
-export function Networks() {
-  const { project = "default" } = useParams();
-  const q = useNetworks(project);
-  const refresh = useInvalidate(["networks", project]);
-  const act = useAction();
-  const confirm = useConfirm();
-  const [f, setF] = useState({ name: "", policy: "isolated", subnet: "" });
-  return (
-    <ListPage
-      icon={<Icon.Network size={18} />}
-      title="Networks"
-      project={project}
-      query={q}
-      empty={{ title: "No networks", body: "Workloads join the project's default network unless they name others." }}
-      create={{
-        label: "New network",
-        render: (close) => (
-          <CreateDialog
-            title="New network"
-            close={close}
-            disabled={!f.name || !!nameError(f.name)}
-            submit={async () => {
-              await api.post(`${proj(project)}/networks`, {
-                name: f.name,
-                policy: f.policy,
-                ...(f.subnet ? { subnet: f.subnet } : {}),
-              });
-              refresh();
-            }}
-          >
-            <Field label="Name" error={nameError(f.name)}>{(id) => <input id={id} className="input-mono" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
-            <Field label="Policy" hint="Isolated: members reach each other only where `allow` rules say so. Open: all members reach each other.">
-              {(id) => (
-                <select id={id} className="input-mono" value={f.policy} onChange={(e) => setF({ ...f, policy: e.target.value })}>
-                  <option value="isolated">isolated</option>
-                  <option value="open">open</option>
-                </select>
-              )}
-            </Field>
-            <Field label="Subnet" hint="Optional; one is picked if empty.">
-              {(id) => <input id={id} className="input-mono" placeholder="10.80.20.0/24" value={f.subnet} onChange={(e) => setF({ ...f, subnet: e.target.value })} />}
-            </Field>
-          </CreateDialog>
-        ),
-      }}
-      head={
-        <>
-          <th>Name</th>
-          <th className="w-44">Subnet</th>
-          <th className="w-32">Policy</th>
-          <th className="w-14" />
-        </>
-      }
-      row={(n) => (
-        <tr key={n.spec.name}>
-          <td>
-            <div className="flex items-center gap-2 font-mono text-[12.5px]">
-              {n.spec.name} <OriginBadge origin={n.origin} />
-            </div>
-          </td>
-          <td className="font-mono text-[12px] text-fg-2">{n.subnet}</td>
-          <td>
-            <Badge tone={n.spec.policy === "open" ? "yellow" : "neutral"}>{n.spec.policy}</Badge>
-          </td>
-          <td>
-            <Menu
-              items={[
-                {
-                  label: "Delete",
-                  danger: true,
-                  onClick: async () =>
-                    (await confirm({ title: `Delete network ${n.spec.name}?`, body: "Workloads must leave it first.", confirm: "Delete", danger: true })) &&
-                    act(() => api.del(`${proj(project)}/networks/${n.spec.name}`).then(refresh), `Deleted ${n.spec.name}`),
-                },
-              ]}
-            />
-          </td>
-        </tr>
-      )}
-    />
-  );
-}
-
-// ---------------------------------------------------------------------------
-
 export function Volumes() {
   const { project = "default" } = useParams();
   const q = useVolumes(project);
@@ -391,7 +306,7 @@ export function Buckets() {
       title="Buckets"
       project={project}
       query={q}
-      empty={{ title: "No buckets", body: "S3 buckets that workloads get access to by grant." }}
+      empty={{ title: "No buckets", body: "S3 buckets. Workloads get access through the project's policy (`api -> bucket:uploads`)." }}
       create={{
         label: "New bucket",
         render: (close) => (

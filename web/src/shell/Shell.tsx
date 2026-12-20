@@ -207,7 +207,7 @@ function Sidebar({ project, user }: { project: string; user: string | null }) {
           <NavItem to={`${p}/workloads`} end icon={<Icon.Container />} label="Workloads" count={workloads.data?.length} />
           <ResourceTree project={project} />
           <NavItem to={`${p}/databases`} icon={<Icon.Database />} label="Databases" count={databases.data?.length || undefined} />
-          <NavItem to={`${p}/networks`} icon={<Icon.Network />} label="Networks" />
+          <NavItem to={`${p}/policy`} icon={<Icon.Network />} label="Policy" />
           <NavItem to={`${p}/volumes`} icon={<Icon.Volume />} label="Volumes" />
           <NavItem to={`${p}/buckets`} icon={<Icon.Bucket />} label="Buckets" />
           <NavItem to={`${p}/secrets`} icon={<Icon.Secret />} label="Secrets" />

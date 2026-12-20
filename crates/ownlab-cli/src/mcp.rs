@@ -18,12 +18,13 @@ use http_body_util::BodyExt;
 use ownlab_api::Manifest;
 use ownlab_api::api::{
     ApplyRequest, ApplyResponse, BackupStatus, BackupView, BucketView, DaemonInfo, DatabaseStats,
-    DatabaseView, JobRun, NetworkView, RestoreBackupRequest, RestoreReport, RestoreRequest,
-    S3Credentials, SecretValue, SecretView, TrashedView, VolumeView, WorkloadPatch, WorkloadView,
+    DatabaseView, JobRun, PolicyParse, PolicySource, PolicyView, RestoreBackupRequest,
+    RestoreReport, RestoreRequest, S3Credentials, SecretValue, SecretView, TrashedView, VolumeView,
+    WorkloadView,
 };
 use ownlab_api::guest::frame;
 use ownlab_api::name::Name;
-use ownlab_api::resource::{BucketSpec, DatabaseSpec, NetworkSpec, VolumeSpec, WorkloadSpec};
+use ownlab_api::resource::{BucketSpec, DatabaseSpec, VolumeSpec, WorkloadSpec};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
@@ -40,15 +41,17 @@ const MAX_MAX_BYTES: usize = 1 << 20;
 
 const INSTRUCTIONS: &str = "\
 ownlab is a rootless cloud in a box on this machine: containers (OCI images in \
-microVMs), full VMs (cloud disk images), networks, volumes, S3 buckets, \
-secrets, and scheduled jobs. Resources live in projects; every tool takes an \
+microVMs), full VMs (cloud disk images), managed Postgres databases, volumes, \
+S3 buckets, secrets, and scheduled jobs. Resources live in projects; every tool takes an \
 optional `project`, defaulting to the one this server was started with.
 
-Networking is deny by default: a workload reaches nothing outside its \
-networks unless it has egress rules (`host:port`, `cidr:port`, `*:port`, \
-e.g. `pypi.org:443`, `*:53/udp`), and members of an isolated network reach \
-each other only through allow rules. Change these with `update_workload`; \
-they apply to running instances without restarting them.
+Networking is deny by default: each project has a policy, one rule per line, \
+and nothing it doesn't allow is possible. `api -> db:5432` (TCP unless `/udp`), \
+`{web, api} <-> {web, api}` (both ways, any port), `api -> internet: \
+pypi.org:443, *:53/udp`, `api -> bucket:uploads (read-write)`, `tailnet -> \
+api:443`, `* -> metrics:9100` (every workload and database). Read it with \
+`get_policy`, check a change with `check_policy`, save it with `set_policy`; \
+changes apply to running instances without restarting them.
 
 Workload specs use the field names of a `[[workload]]` table in \
 `ownlab.toml`. To change anything else about an existing workload (image, \
@@ -233,9 +236,23 @@ impl Server {
                 &c.get::<ownlab_api::status::TailscaleStatus>("/v1/tailscale")
                     .await?,
             ),
-            "list_networks" => pretty(
-                &c.get::<Vec<NetworkView>>(&self.path(a, "/networks")?)
-                    .await?,
+            "get_policy" => {
+                let v: PolicyView = c.get(&self.path(a, "/policy")?).await?;
+                Ok(if v.source.trim().is_empty() {
+                    "(empty: nothing may talk to anything)".into()
+                } else {
+                    v.source
+                })
+            }
+            "check_policy" => pretty(
+                &c.post::<_, PolicyParse>(
+                    &self.path(a, "/policy/parse")?,
+                    &PolicySource {
+                        source: a.str("source")?.to_owned(),
+                    },
+                )
+                .await?
+                .errors,
             ),
             "list_volumes" => pretty(&c.get::<Vec<VolumeView>>(&self.path(a, "/volumes")?).await?),
             "list_buckets" => pretty(&c.get::<Vec<BucketView>>(&self.path(a, "/buckets")?).await?),
@@ -290,16 +307,15 @@ impl Server {
                 c.delete(&path).await?;
                 Ok(format!("deleted {}", a.str("name")?))
             }
-            "update_workload" => {
-                let mut patch = a.0.clone();
-                patch.remove("project");
-                patch.remove("name");
-                let patch: WorkloadPatch = serde_json::from_value(Value::Object(patch))
-                    .context("invalid change; see the tool's input schema")?;
-                pretty(
-                    &c.patch::<_, WorkloadView>(&self.workload(a, "")?, &patch)
-                        .await?,
+            "set_policy" => {
+                c.put::<_, PolicyView>(
+                    &self.path(a, "/policy")?,
+                    &PolicySource {
+                        source: a.str("source")?.to_owned(),
+                    },
                 )
+                .await?;
+                Ok("policy saved".into())
             }
             "trigger_job" => pretty(
                 &c.post::<_, JobRun>(&self.workload(a, "/runs")?, &json!({}))
@@ -308,13 +324,6 @@ impl Server {
             "exec" => self.exec(a).await,
             "console" => self.console(a).await,
 
-            "create_network" => {
-                let spec: NetworkSpec = a.parse("spec")?;
-                pretty(
-                    &c.post::<_, NetworkView>(&self.path(a, "/networks")?, &spec)
-                        .await?,
-                )
-            }
             "create_volume" => {
                 let spec: VolumeSpec = a.parse("spec")?;
                 c.post_unit(&self.path(a, "/volumes")?, &spec).await?;
@@ -348,7 +357,7 @@ impl Server {
                     .await?;
                 Ok(format!("purged trash entry {id}; its data is deleted"))
             }
-            "delete_network" | "delete_secret" => {
+            "delete_secret" => {
                 let kind = tool.trim_start_matches("delete_");
                 let n = name(a.str("name")?)?;
                 c.delete(&self.path(a, &format!("/{kind}s/{n}"))?).await?;
@@ -911,11 +920,20 @@ static TOOLS: &[Tool] = &[
         project: false,
     },
     Tool {
-        name: "list_networks",
-        description: "List a project's networks, their subnets and policies.",
+        name: "get_policy",
+        description: "Show the project's policy: who may talk to whom.",
         effect: Effect::Read,
         properties: none,
         required: &[],
+        project: true,
+    },
+    Tool {
+        name: "check_policy",
+        description: "Check a policy text against the project without saving it; returns its \
+                      problems by line (empty when it is fine).",
+        effect: Effect::Read,
+        properties: || json!({ "source": { "type": "string" } }),
+        required: &["source"],
         project: true,
     },
     Tool {
@@ -995,14 +1013,9 @@ static TOOLS: &[Tool] = &[
                         "restart": { "enum": ["never", "on-failure", "always"] },
                         "env": { "type": "object", "description": "Values are strings, or {\"secret\": \"<name>\"}." },
                         "secrets": { "type": "array", "items": { "type": "string" } },
-                        "networks": { "type": "array", "items": { "type": "string" } },
                         "ports": { "type": "array", "items": { "type": "object", "properties": {
                             "host": { "type": "integer" }, "guest": { "type": "integer" },
                             "protocol": { "enum": ["tcp", "udp"] }, "bind": { "type": "string" } } } },
-                        "allow": { "type": "array", "items": { "type": "object", "properties": {
-                            "to": { "type": "string" }, "port": { "type": "string", "description": "e.g. \"5432/tcp\"." } } } },
-                        "egress": { "type": "array", "items": { "type": "string" }, "description": "e.g. \"pypi.org:443\", \"*:53/udp\"." },
-                        "tailnet": { "type": "array", "items": { "type": "string" } },
                         "service": { "type": "object", "description": "Serve as a Tailscale Service (defined in the tailnet).", "properties": {
                             "name": { "type": "string", "description": "Service name without `svc:`." },
                             "endpoints": { "type": "array", "items": { "type": "string" }, "description": "type:port[:workload-port], type https, http or tcp, e.g. \"https:443:8080\"." },
@@ -1013,8 +1026,6 @@ static TOOLS: &[Tool] = &[
                         "limits": { "type": "object", "properties": {
                             "disk_bandwidth": { "type": "string" }, "disk_iops": { "type": "integer" },
                             "network_bandwidth": { "type": "string" } } },
-                        "buckets": { "type": "array", "items": { "type": "object", "properties": {
-                            "bucket": { "type": "string" }, "access": { "enum": ["read", "write", "read-write"] } } } },
                         "nested_containers": { "type": "boolean" },
                         "sockets": { "type": "array", "items": { "type": "object", "properties": {
                             "name": { "type": "string" }, "path": { "type": "string" } } } },
@@ -1063,28 +1074,13 @@ static TOOLS: &[Tool] = &[
         project: true,
     },
     Tool {
-        name: "update_workload",
-        description: "Change a workload's network policy or bucket grants. Applies to running \
-                      instances without a restart. `op` picks the change and which other \
-                      field it needs: add-egress/remove-egress take `rule` (\"host:port\"), \
-                      add-allow/remove-allow take `rule` ({\"to\": workload, \"port\": \
-                      \"5432/tcp\"}), grant-bucket takes `grant` ({\"bucket\", \"access\"}), \
-                      revoke-bucket takes `bucket`, add-tailnet/remove-tailnet take `port`.",
+        name: "set_policy",
+        description: "Replace the project's policy (the whole text; get_policy first). Applies \
+                      to running instances without a restart. Refused with its problems if any \
+                      rule doesn't parse or names what the project doesn't have.",
         effect: Effect::Write,
-        properties: || {
-            with_workload(json!({
-                "op": { "enum": [
-                    "add-egress", "remove-egress", "add-allow", "remove-allow",
-                    "grant-bucket", "revoke-bucket", "add-tailnet", "remove-tailnet",
-                ] },
-                "rule": { "description": "Egress rule string, or allow rule object." },
-                "grant": { "type": "object", "properties": {
-                    "bucket": { "type": "string" }, "access": { "enum": ["read", "write", "read-write"] } } },
-                "bucket": { "type": "string" },
-                "port": { "type": "string", "description": "e.g. \"443\" or \"53/udp\"." },
-            }))
-        },
-        required: &["name", "op"],
+        properties: || json!({ "source": { "type": "string" } }),
+        required: &["source"],
         project: true,
     },
     Tool {
@@ -1125,29 +1121,6 @@ static TOOLS: &[Tool] = &[
                 "max_bytes": { "type": "integer", "minimum": 1, "description": MAX_BYTES },
             }))
         },
-        required: &["name"],
-        project: true,
-    },
-    Tool {
-        name: "create_network",
-        description: "Create a network. Members of an isolated network (the default) reach each \
-                      other only through allow rules; an open network lets them talk freely.",
-        effect: Effect::Write,
-        properties: || {
-            json!({ "spec": { "type": "object", "properties": {
-                "name": { "type": "string" },
-                "subnet": { "type": "string", "description": "e.g. \"10.80.0.0/24\" (allocated if omitted)." },
-                "policy": { "enum": ["isolated", "open"] },
-            }, "required": ["name"] } })
-        },
-        required: &["spec"],
-        project: true,
-    },
-    Tool {
-        name: "delete_network",
-        description: "Delete a network that no workload uses.",
-        effect: Effect::Destructive,
-        properties: resource_name,
         required: &["name"],
         project: true,
     },
@@ -1250,8 +1223,8 @@ static TOOLS: &[Tool] = &[
     Tool {
         name: "create_database",
         description: "Create a managed Postgres database: its own microVM and volume, a \
-                      generated password. Workloads of the project on its networks connect to \
-                      `<name>.<network>.ownlab.internal:5432`; its URL is in secret \
+                      generated password. Workloads the policy lets in (`app -> <name>:5432`) \
+                      connect to `<name>.<network>.ownlab.internal:5432`; its URL is in secret \
                       `<name>-url` (pass it as env `DATABASE_URL` with that secret).",
         effect: Effect::Write,
         properties: || {
@@ -1263,7 +1236,6 @@ static TOOLS: &[Tool] = &[
                 "cpus": { "type": "integer" },
                 "memory": { "type": "string", "description": "e.g. \"2GiB\" (default 1GiB)." },
                 "storage": { "type": "string", "description": "Data volume size, fixed once created (default 10GiB)." },
-                "networks": { "type": "array", "items": { "type": "string" } },
                 "user": { "type": "string", "description": "Superuser (default postgres)." },
                 "database": { "type": "string", "description": "Initial database (default: the name with _ for -)." },
                 "config": { "type": "object", "description": "Server settings, e.g. {\"max_connections\": 200}." },

@@ -10,6 +10,7 @@ pub mod guest;
 pub mod manifest;
 pub mod name;
 pub mod net;
+pub mod policy;
 pub mod resource;
 pub mod status;
 

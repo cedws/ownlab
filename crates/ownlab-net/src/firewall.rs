@@ -43,8 +43,8 @@ pub struct Policy {
     pub endpoints: Vec<Endpoint>,
     /// East-west: (src, dst, proto, port).
     pub allow: Vec<(Ipv4Addr, Ipv4Addr, Proto, u16)>,
-    /// Networks with `policy = "open"`.
-    pub open_networks: Vec<Ipv4Net>,
+    /// East-west on any port: (src, dst).
+    pub allow_any: Vec<(Ipv4Addr, Ipv4Addr)>,
     /// Egress to address ranges: (src, dst range, proto, port). Callers
     /// pass ranges through [`crate::public_part`].
     pub egress: Vec<(Ipv4Addr, Ipv4Net, Proto, u16)>,
@@ -125,6 +125,14 @@ impl Policy {
                 .allow
                 .iter()
                 .map(|&(a, b, p, port)| Element::new(flow(a, b, p, port)))
+                .collect::<Vec<_>>(),
+        );
+        let allow_any4 = t.set(
+            &SetSpec::new("allow_any4", &[KeyType::Ipv4Addr, KeyType::Ipv4Addr]),
+            &self
+                .allow_any
+                .iter()
+                .map(|&(a, b)| Element::new(vec![ip(a), ip(b)]))
                 .collect::<Vec<_>>(),
         );
         let egress4 = t.set(
@@ -282,12 +290,14 @@ impl Policy {
                 .lookup(&FLOW_FIELDS, &allow4, false)
                 .accept(),
         );
-        for &net in &self.open_networks {
-            t.rule(
-                "forward",
-                &rule().iif(taps).oif(taps).source(net).dest_in(net).accept(),
-            );
-        }
+        t.rule(
+            "forward",
+            &rule()
+                .iif(taps)
+                .oif(taps)
+                .lookup(&[Field::SourceAddr, Field::DestAddr], &allow_any4, false)
+                .accept(),
+        );
         t.rule(
             "forward",
             &rule()

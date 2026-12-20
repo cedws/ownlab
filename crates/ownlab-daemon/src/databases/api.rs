@@ -194,7 +194,7 @@ async fn credentials(
     Path((project, db)): Path<(String, String)>,
 ) -> R<Json<DatabaseCredentials>> {
     let (project, db) = (name(&project)?, name(&db)?);
-    let (_, rec) = load(&d, &project, &db)?;
+    let (p, rec) = load(&d, &project, &db)?;
     let spec = &rec.spec;
     let password = super::password(&d, &project, spec)?;
     let (Some(password_secret), Some(url_secret)) = (spec.password_secret(), spec.url_secret())
@@ -203,10 +203,10 @@ async fn credentials(
     };
     Ok(Json(DatabaseCredentials {
         user: spec.user().into(),
-        url: super::url(spec, &password),
+        url: super::url(&p, spec, &password),
         password,
         database: spec.database(),
-        host: super::host(spec),
+        host: super::host(&p, spec),
         port: spec.engine.port(),
         password_secret,
         url_secret,

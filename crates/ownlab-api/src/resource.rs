@@ -14,33 +14,24 @@ use serde::{Deserialize, Serialize};
 
 use crate::name::Name;
 use crate::net::{EgressRule, PortMapping, PortSpec, ServiceEndpoint};
+use crate::policy::Flow;
 
 // ---------------------------------------------------------------------------
 // Network
 // ---------------------------------------------------------------------------
 
-/// An isolated L2 network: one bridge inside ownlab's network namespace.
+/// A project's network: the subnet its instances get addresses from.
+/// Every project has one, made by the daemon; who may talk to whom is the
+/// project's [policy](crate::policy).
+///
+/// Unknown fields are accepted: records from before policies have a
+/// `policy` field.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct NetworkSpec {
     pub name: Name,
     /// Subnet for IPAM. If omitted, ownlab allocates one from its pool.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subnet: Option<IpNet>,
-    #[serde(default)]
-    pub policy: NetworkPolicy,
-}
-
-/// East-west traffic policy within a network.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum NetworkPolicy {
-    /// Members cannot talk to each other except through explicit `allow`
-    /// rules. This is the default.
-    #[default]
-    Isolated,
-    /// Members can reach each other on any port.
-    Open,
 }
 
 // ---------------------------------------------------------------------------
@@ -180,17 +171,21 @@ pub struct WorkloadSpec {
 
     // --- networking ---
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub networks: Vec<Name>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ports: Vec<PortMapping>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub allow: Vec<AllowRule>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// The fields below are derived from the project's policy by the daemon
+    /// (never written in a manifest or stored): the networks it joins (the
+    /// project's one), the connections it may open to other workloads, its
+    /// egress, the ports the tailnet reaches, and its bucket grants.
+    #[serde(skip)]
+    pub networks: Vec<Name>,
+    #[serde(skip)]
+    pub flows: Vec<Flow>,
+    #[serde(skip)]
     pub egress: Vec<EgressRule>,
-    /// Ports reachable from the tailnet, when the daemon is connected to
-    /// Tailscale. Empty means the workload isn't exposed there.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip)]
     pub tailnet: Vec<PortSpec>,
+    #[serde(skip)]
+    pub buckets: Vec<BucketGrant>,
     /// Serve the workload on the tailnet as a Tailscale Service, so the
     /// tailnet policy can grant access to it by name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -204,8 +199,6 @@ pub struct WorkloadSpec {
     /// Disk and network throughput limits.
     #[serde(default, skip_serializing_if = "Limits::is_unlimited")]
     pub limits: Limits,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub buckets: Vec<BucketGrant>,
 
     // --- nested containers (containers only) ---
     /// Prepare the guest for running containers itself (Docker, Podman,
@@ -254,7 +247,8 @@ impl WorkloadSpec {
     /// job history, which only change how many instances or runs are kept.
     pub fn same_runtime(&self, other: &Self) -> bool {
         let strip = |s: &Self| Self {
-            allow: Vec::new(),
+            networks: Vec::new(),
+            flows: Vec::new(),
             egress: Vec::new(),
             tailnet: Vec::new(),
             service: None,
@@ -269,6 +263,20 @@ impl WorkloadSpec {
     /// Equal apart from what [`same_runtime`](Self::same_runtime) ignores
     /// and the vCPU count and memory, which running instances can be
     /// resized to without a restart.
+    /// The spec as written: without what the daemon derives from the
+    /// project's policy.
+    #[must_use]
+    pub fn declared(&self) -> Self {
+        Self {
+            networks: Vec::new(),
+            flows: Vec::new(),
+            egress: Vec::new(),
+            tailnet: Vec::new(),
+            buckets: Vec::new(),
+            ..self.clone()
+        }
+    }
+
     pub fn same_except_size(&self, other: &Self) -> bool {
         let strip = |s: &Self| Self {
             cpus: 0,
@@ -315,15 +323,6 @@ impl WorkloadSpec {
 pub enum EnvValue {
     Literal(String),
     Secret { secret: Name },
-}
-
-/// Permission for this workload to open connections to another workload.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AllowRule {
-    /// Target workload. It must share at least one network with this one.
-    pub to: Name,
-    pub port: PortSpec,
 }
 
 /// A persistent volume attached to a workload.
@@ -497,7 +496,7 @@ fn default_keep() -> u32 {
 
 /// A managed database: a database server in a microVM, with its data on a
 /// volume, credentials in secrets, stats, and backups. Workloads of the
-/// project that share a network with it can connect to it.
+/// project that the policy lets reach it can connect to it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DatabaseSpec {
@@ -517,8 +516,6 @@ pub struct DatabaseSpec {
     /// Size of the data volume. It can't be changed once the database exists.
     #[serde(default = "default_db_storage")]
     pub storage: ByteSize,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub networks: Vec<Name>,
 
     /// The superuser (`POSTGRES_USER`). Fixed when the database is created.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -540,9 +537,6 @@ pub struct DatabaseSpec {
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub query_stats: bool,
 
-    /// Reachable from the tailnet on its port.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub tailnet: bool,
     /// Publish it on this host port.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_port: Option<u16>,

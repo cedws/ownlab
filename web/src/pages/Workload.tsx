@@ -1,7 +1,5 @@
 import { useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
-import { api, wl } from "../lib/api";
 import { age, bytes, dateTime, pct, rate, until } from "../lib/format";
 import { useNow, useStats } from "../lib/live";
 import { useRuns, useWorkload } from "../lib/queries";
@@ -24,10 +22,10 @@ import {
   StateBadge,
   Tabs,
   cx,
-  useAction,
 } from "../ui/kit";
 import { Console, LogView } from "../ui/term";
 import { useWorkloadActions } from "./Workloads";
+import { RulesFor } from "./Policy";
 
 export function WorkloadPage() {
   const { project = "default", name = "" } = useParams();
@@ -223,13 +221,17 @@ function OverviewTab({ v }: { v: WorkloadView }) {
             ["Entrypoint", s.entrypoint ? <span className="font-mono text-[12px]">{s.entrypoint.join(" ")}</span> : null],
             ["Restart", s.restart],
             ["Replicas", s.replicas],
-            ["Networks", s.networks?.join(", ") || "default"],
             [
               "Ports",
               (s.ports ?? []).map((p) => `${p.bind ? p.bind + ":" : ""}${p.host}→${p.guest}/${p.protocol}`).join(", ") || null,
             ],
             ["Volumes", (s.mounts ?? []).map((m) => `${m.volume}:${m.path}${m.read_only ? ":ro" : ""}`).join(", ") || null],
-            ["Tailnet", s.tailnet?.join(", ") || null],
+            [
+              "Network",
+              <Link to={`/p/${encodeURIComponent(v.project)}/policy?focus=${encodeURIComponent(s.name)}`} className="text-accent hover:underline">
+                See the project's policy
+              </Link>,
+            ],
             ["Service", s.service ? `svc:${s.service.name} (${s.service.endpoints.join(", ")})` : null],
             ["Schedule", s.schedule ? `${s.schedule}${s.timezone ? ` (${s.timezone})` : ""} · next ${until(v.next_run, now)}` : null],
             ["Sockets", (s.sockets ?? []).map((x) => `${x.name}=${x.path}`).join(", ") || null],
@@ -446,69 +448,21 @@ function RunsTab({ v }: { v: WorkloadView }) {
 }
 
 function AccessTab({ v }: { v: WorkloadView }) {
-  const qc = useQueryClient();
-  const act = useAction();
-  const [egress, setEgress] = useState("");
-  const [tailnet, setTailnet] = useState("");
-  const patch = (body: unknown, ok: string) =>
-    act(async () => {
-      await api.patch(wl(v.project, v.spec.name), body);
-      qc.invalidateQueries({ queryKey: ["workload", v.project] });
-      qc.invalidateQueries({ queryKey: ["workloads", v.project] });
-    }, ok);
-
   return (
     <Page>
-      <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
-        <Section title="Egress">
-          <p className="mb-3 text-fg-3">Destinations outside its networks it may reach: host:port or cidr:port[/udp].</p>
-          <div className="card divide-y divide-line">
-            {(v.spec.egress ?? []).map((r) => (
-              <div key={r} className="flex h-10 items-center gap-3 px-4">
-                <span className="flex-1 font-mono text-[12px]">{r}</span>
-                <button className="btn-ghost btn-sm text-err" onClick={() => patch({ op: "remove-egress", rule: r }, `Removed ${r}`)}>
-                  Remove
-                </button>
-              </div>
-            ))}
-            {!v.spec.egress?.length && <div className="px-4 py-3 text-fg-4">No egress: only its networks.</div>}
-            <form
-              className="flex gap-2 p-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (egress.trim()) patch({ op: "add-egress", rule: egress.trim() }, `Allowed ${egress.trim()}`).then(() => setEgress(""));
-              }}
-            >
-              <input className="input-mono" placeholder="api.example.com:443" value={egress} onChange={(e) => setEgress(e.target.value)} />
-              <button className="btn-secondary">Add</button>
-            </form>
-          </div>
-        </Section>
-        <Section title="Tailnet ports">
-          <p className="mb-3 text-fg-3">Ports reachable from the tailnet at the instance's address (subnet routing).</p>
-          <div className="card divide-y divide-line">
-            {(v.spec.tailnet ?? []).map((p) => (
-              <div key={p} className="flex h-10 items-center gap-3 px-4">
-                <span className="flex-1 font-mono text-[12px]">{p}</span>
-                <button className="btn-ghost btn-sm text-err" onClick={() => patch({ op: "remove-tailnet", port: p }, `Unexposed ${p}`)}>
-                  Remove
-                </button>
-              </div>
-            ))}
-            {!v.spec.tailnet?.length && <div className="px-4 py-3 text-fg-4">Not exposed to the tailnet.</div>}
-            <form
-              className="flex gap-2 p-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (tailnet.trim()) patch({ op: "add-tailnet", port: tailnet.trim() }, `Exposed ${tailnet.trim()}`).then(() => setTailnet(""));
-              }}
-            >
-              <input className="input-mono" placeholder="80 or 53/udp" value={tailnet} onChange={(e) => setTailnet(e.target.value)} />
-              <button className="btn-secondary">Expose</button>
-            </form>
-          </div>
-        </Section>
-      </div>
+      <Section
+        title="Policy rules"
+        actions={
+          <Link to={`/p/${encodeURIComponent(v.project)}/policy?focus=${encodeURIComponent(v.spec.name)}`} className="btn-secondary btn-sm">
+            Edit policy
+          </Link>
+        }
+      >
+        <p className="mb-3 text-fg-3">
+          What it may reach and what may reach it, from the project's policy. Changes apply to running instances.
+        </p>
+        <RulesFor project={v.project} name={v.spec.name} />
+      </Section>
       {v.spec.service && (
         <Section title="Tailscale Service">
           <Properties

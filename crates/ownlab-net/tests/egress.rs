@@ -369,30 +369,40 @@ async fn ownlab() -> Result<()> {
     let firewall = Firewall::new()?;
     let any_server: ipnet::Ipv4Net = "203.0.113.0/24".parse()?;
     let host_net: ipnet::Ipv4Net = format!("{HOST_IP}/32").parse()?;
+    let policy = Policy {
+        endpoints: vec![Endpoint {
+            tap: "titest".into(),
+            ip: INSTANCE,
+        }],
+        egress: vec![
+            (INSTANCE, any_server, Proto::Tcp, ECHO),
+            (INSTANCE, any_server, Proto::Tcp, CLOSED),
+            (INSTANCE, any_server, Proto::Udp, UDP_ECHO),
+            (INSTANCE, any_server, Proto::Udp, UDP_HELD),
+            // Allowed by policy, refused by the uplink.
+            (INSTANCE, host_net, Proto::Tcp, ECHO),
+            // A private range named explicitly.
+            (INSTANCE, "192.168.77.0/24".parse()?, Proto::Tcp, ECHO),
+        ],
+        egress_any: vec![(INSTANCE, Proto::Tcp, ANY_PORT)],
+        hosts: vec![(INSTANCE, "learned.example".into(), Proto::Tcp, LEARNED_PORT)],
+        ..Policy::default()
+    };
+    // The instance resolves the name before any rule allows it (nothing
+    // is installed), then the rule is added: the address it cached must
+    // be allowed without another lookup.
+    let before = Policy {
+        hosts: Vec::new(),
+        ..policy.clone()
+    };
+    firewall.apply(&before).await.context("firewall")?;
     firewall
-        .apply(&Policy {
-            endpoints: vec![Endpoint {
-                tap: "titest".into(),
-                ip: INSTANCE,
-            }],
-            egress: vec![
-                (INSTANCE, any_server, Proto::Tcp, ECHO),
-                (INSTANCE, any_server, Proto::Tcp, CLOSED),
-                (INSTANCE, any_server, Proto::Udp, UDP_ECHO),
-                (INSTANCE, any_server, Proto::Udp, UDP_HELD),
-                // Allowed by policy, refused by the uplink.
-                (INSTANCE, host_net, Proto::Tcp, ECHO),
-                // A private range named explicitly.
-                (INSTANCE, "192.168.77.0/24".parse()?, Proto::Tcp, ECHO),
-            ],
-            egress_any: vec![(INSTANCE, Proto::Tcp, ANY_PORT)],
-            ..Policy::default()
-        })
-        .await
-        .context("firewall")?;
-    firewall
-        .learn_egress(INSTANCE, &[(LEARNED, 60)], &[(Proto::Tcp, LEARNED_PORT)])
+        .learn_egress(INSTANCE, "learned.example", &[(LEARNED, 60)], &[])
         .await?;
+    firewall
+        .apply(&policy)
+        .await
+        .context("reapplying the firewall")?;
 
     ownlab_net::egress::start(
         ownlab_net::uplink::Uplink::new(dir.join("uplink.sock")),

@@ -107,11 +107,13 @@ pub enum Answer {
 pub trait Backend: Send + Sync + 'static {
     /// `name` is lowercase without the trailing dot.
     fn answer(&self, client: Ipv4Addr, name: &str, qtype: u16) -> Answer;
-    /// Called with A records from an upstream answer when `learn` was
-    /// non-empty. The reply is sent once the returned future completes.
+    /// Called with the A records of every upstream answer, for `name`,
+    /// with the ports `answer` said to allow them on (possibly none). The
+    /// reply is sent once the returned future completes.
     fn learned(
         &self,
         client: Ipv4Addr,
+        name: String,
         addrs: Vec<(Ipv4Addr, u32)>,
         ports: Vec<(Proto, u16)>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
@@ -302,13 +304,15 @@ pub async fn serve(
                 Answer::Refused => build_response(&query, RCODE_REFUSED, false, &[], 0),
                 Answer::Forward { learn } => match forward(&query, &packet, upstream).await {
                     Ok(resp) => {
-                        if !learn.is_empty() {
-                            let addrs = answer_addresses(&resp);
-                            if !addrs.is_empty() {
-                                // Install before replying, so the client's
-                                // first connection is already allowed.
-                                backend.learned(client, addrs, learn).await;
-                            }
+                        // Every answer, matched by a rule or not: the client
+                        // caches it, and a rule added later must cover it.
+                        let addrs = answer_addresses(&resp);
+                        if !addrs.is_empty() {
+                            // Install before replying, so the client's
+                            // first connection is already allowed.
+                            backend
+                                .learned(client, query.name.clone(), addrs, learn)
+                                .await;
                         }
                         resp
                     }

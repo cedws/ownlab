@@ -127,6 +127,18 @@ pub fn public_part(range: Ipv4Net) -> Vec<Ipv4Net> {
     out
 }
 
+/// Does an egress hostname rule's `pattern` match `name` (lowercase, no
+/// trailing dot)? `*.example.com` matches subdomains, not the domain itself.
+pub fn host_matches(pattern: &str, name: &str) -> bool {
+    let pattern = pattern.trim_end_matches('.').to_ascii_lowercase();
+    match pattern.strip_prefix("*.") {
+        Some(suffix) => name
+            .strip_suffix(suffix)
+            .is_some_and(|rest| rest.ends_with('.')),
+        None => pattern == name,
+    }
+}
+
 /// Is `ip` a Tailscale node address?
 pub fn is_tailnet(ip: Ipv4Addr) -> bool {
     u32::from(ip) >> (32 - TAILNET_V4_PREFIX) == u32::from(TAILNET_V4) >> (32 - TAILNET_V4_PREFIX)
@@ -140,6 +152,18 @@ mod tests {
 
     fn n(s: &str) -> Ipv4Net {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn host_patterns() {
+        assert!(host_matches("api.stripe.com", "api.stripe.com"));
+        assert!(!host_matches("api.stripe.com", "evil.api.stripe.com"));
+        assert!(host_matches(
+            "*.amazonaws.com",
+            "s3.eu-west-1.amazonaws.com"
+        ));
+        assert!(!host_matches("*.amazonaws.com", "amazonaws.com"));
+        assert!(!host_matches("*.amazonaws.com", "notamazonaws.com"));
     }
 
     #[test]

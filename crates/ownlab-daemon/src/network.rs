@@ -85,7 +85,8 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
                         }
                     }
                     EgressTarget::Any => policy.egress_any.push((ip, p, rule.port.port)),
-                    EgressTarget::Cidr(ipnet::IpNet::V6(_)) | EgressTarget::Host(_) => {}
+                    EgressTarget::Host(h) => policy.hosts.push((ip, h.clone(), p, rule.port.port)),
+                    EgressTarget::Cidr(ipnet::IpNet::V6(_)) => {}
                 }
             }
         }

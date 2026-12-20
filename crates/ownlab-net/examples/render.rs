@@ -28,6 +28,7 @@ async fn main() {
         egress_any: vec![(ip("10.80.0.3"), Proto::Udp, 53)],
         s3_clients: vec![ip("10.80.0.2")],
         tailnet: vec![("10.80.0.2".parse().unwrap(), Proto::Tcp, 80)],
+        hosts: vec![(ip("10.80.0.2"), "api.stripe.com".into(), Proto::Tcp, 443)],
     };
     let firewall = ownlab_net::firewall::Firewall::new().unwrap();
     firewall.apply(&p).await.unwrap();

@@ -246,16 +246,6 @@ impl ownlab_s3::Backend for Services {
     }
 }
 
-/// Does egress rule host `pattern` match `name`? `*.example.com` matches
-/// subdomains.
-fn host_matches(pattern: &str, name: &str) -> bool {
-    let pattern = pattern.trim_end_matches('.').to_ascii_lowercase();
-    match pattern.strip_prefix("*.") {
-        Some(suffix) => name.ends_with(&format!(".{suffix}")),
-        None => pattern == name,
-    }
-}
-
 impl ownlab_net::dns::Backend for Services {
     fn answer(&self, client: Ipv4Addr, name: &str, qtype: u16) -> Answer {
         if ownlab_net::is_tailnet(client) {
@@ -329,7 +319,7 @@ impl ownlab_net::dns::Backend for Services {
             .egress
             .iter()
             .filter_map(|r| match &r.target {
-                EgressTarget::Host(h) if host_matches(h, name) => {
+                EgressTarget::Host(h) if ownlab_net::host_matches(h, name) => {
                     Some((crate::network::proto(r.port.protocol), r.port.port))
                 }
                 _ => None,
@@ -341,30 +331,15 @@ impl ownlab_net::dns::Backend for Services {
     fn learned(
         &self,
         client: Ipv4Addr,
+        name: String,
         addrs: Vec<(Ipv4Addr, u32)>,
         ports: Vec<(Proto, u16)>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
         let d = self.0.clone();
         Box::pin(async move {
-            if let Err(e) = d.firewall.learn_egress(client, &addrs, &ports).await {
+            if let Err(e) = d.firewall.learn_egress(client, &name, &addrs, &ports).await {
                 tracing::warn!("learning egress addresses: {e:#}");
             }
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::host_matches;
-
-    #[test]
-    fn host_patterns() {
-        assert!(host_matches("api.stripe.com", "api.stripe.com"));
-        assert!(!host_matches("api.stripe.com", "evil.api.stripe.com"));
-        assert!(host_matches(
-            "*.amazonaws.com",
-            "s3.eu-west-1.amazonaws.com"
-        ));
-        assert!(!host_matches("*.amazonaws.com", "amazonaws.com"));
     }
 }

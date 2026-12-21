@@ -41,6 +41,20 @@ pub struct DaemonInfo {
     pub arch: String,
 }
 
+/// `GET /v1/config`: the daemon's settings, as `config.toml` has them.
+/// `PATCH` takes changes by name (`{"registry.enabled": true}`; `null`
+/// removes one); `POST /v1/restart` applies them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConfigView {
+    pub file: String,
+    pub settings: serde_json::Value,
+    /// The running daemon was started with other settings.
+    pub restart_needed: bool,
+    /// Why the file can't be used; `settings` are then the running ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
 // ---------------------------------------------------------------------------
 // Workloads
 // ---------------------------------------------------------------------------

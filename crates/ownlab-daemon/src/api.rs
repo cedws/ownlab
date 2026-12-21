@@ -1,6 +1,7 @@
 //! The REST API served on the daemon's unix socket.
 
 mod resources;
+mod settings;
 mod terminal;
 mod workloads;
 
@@ -23,13 +24,13 @@ pub(crate) use resources::refuse_if_used;
 use resources::{
     create_bucket, create_volume, delete_bucket, delete_secret, delete_volume, get_policy,
     list_buckets, list_secrets, list_trash, list_volumes, parse_policy, purge_trashed,
-    restore_trashed, set_policy, set_secret,
+    restore_trashed, set_policy, set_secret, update_bucket, update_volume,
 };
 pub(crate) use terminal::{bridge_console, console_hub, open_exec};
 use terminal::{console, exec, logs};
 use workloads::{
     create_workload, delete_workload, get_workload, list_workloads, runs, start_workload,
-    stop_workload, trigger,
+    stop_workload, trigger, update_workload,
 };
 
 type D = State<Arc<Daemon>>;
@@ -104,6 +105,8 @@ pub fn router(d: Arc<Daemon>) -> Router {
     let p = "/v1/projects/{project}";
     Router::new()
         .route("/v1/info", get(info))
+        .route("/v1/config", get(settings::show).patch(settings::change))
+        .route("/v1/restart", post(settings::restart))
         .route("/v1/projects", get(projects))
         .route(p, axum::routing::delete(delete_project))
         .route("/v1/events", get(events))
@@ -118,7 +121,9 @@ pub fn router(d: Arc<Daemon>) -> Router {
         )
         .route(
             &format!("{p}/workloads/{{name}}"),
-            get(get_workload).delete(delete_workload),
+            get(get_workload)
+                .put(update_workload)
+                .delete(delete_workload),
         )
         .route(
             &format!("{p}/workloads/{{name}}/start"),
@@ -140,7 +145,7 @@ pub fn router(d: Arc<Daemon>) -> Router {
         )
         .route(
             &format!("{p}/volumes/{{name}}"),
-            axum::routing::delete(delete_volume),
+            put(update_volume).delete(delete_volume),
         )
         .route(
             &format!("{p}/buckets"),
@@ -148,7 +153,7 @@ pub fn router(d: Arc<Daemon>) -> Router {
         )
         .route(
             &format!("{p}/buckets/{{name}}"),
-            axum::routing::delete(delete_bucket),
+            put(update_bucket).delete(delete_bucket),
         )
         .route(&format!("{p}/trash"), get(list_trash))
         .route(

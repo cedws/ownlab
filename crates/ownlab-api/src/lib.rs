@@ -12,6 +12,7 @@ pub mod name;
 pub mod net;
 pub mod policy;
 pub mod resource;
+pub mod size;
 pub mod status;
 
 pub use error::{Error, ValidationError};

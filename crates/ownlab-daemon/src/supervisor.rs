@@ -49,10 +49,35 @@ pub fn run(cfg: &Config) -> Result<()> {
     if let Some(m) = metrics {
         m.shutdown();
     }
-    result
+    if result? {
+        drop(runtime);
+        return Err(start_again());
+    }
+    Ok(())
 }
 
-async fn supervise(cfg: &Config) -> Result<()> {
+/// Replace this process with a new daemon, which keeps its PID, so whatever
+/// runs it (systemd, a terminal) doesn't notice. Only returns if that fails.
+fn start_again() -> anyhow::Error {
+    use std::os::unix::process::CommandExt as _;
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(e) => return e.into(),
+    };
+    // If the binary was replaced meanwhile, run the new one.
+    let exe = exe
+        .to_str()
+        .and_then(|s| s.strip_suffix(" (deleted)"))
+        .map_or(exe.clone(), Into::into);
+    tracing::info!("restarting");
+    let e = std::process::Command::new(&exe)
+        .args(std::env::args_os().skip(1))
+        .exec();
+    anyhow::anyhow!("restarting {}: {e}", exe.display())
+}
+
+/// Returns whether the daemon is to be started again.
+async fn supervise(cfg: &Config) -> Result<bool> {
     tracing::info!(
         data_dir = %cfg.data_dir.display(),
         socket = %cfg.socket.display(),
@@ -118,10 +143,14 @@ async fn supervise(cfg: &Config) -> Result<()> {
     let result = tokio::select! {
         status = child.wait() => {
             let status = status?;
-            if status.success() { Ok(()) } else { Err(anyhow::anyhow!("inner daemon exited: {status}")) }
+            match status.code() {
+                Some(0) => Ok(false),
+                Some(crate::RESTART_EXIT) => Ok(true),
+                _ => Err(anyhow::anyhow!("inner daemon exited: {status}")),
+            }
         }
-        _ = term.recv() => shutdown(&mut child).await,
-        _ = int.recv() => shutdown(&mut child).await,
+        _ = term.recv() => shutdown(&mut child).await.map(|()| false),
+        _ = int.recv() => shutdown(&mut child).await.map(|()| false),
     };
     // The inner daemon leads a process group that holds every VMM it
     // started. If it crashed, or left anything behind on shutdown, those

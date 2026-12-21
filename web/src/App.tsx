@@ -14,6 +14,7 @@ import { Buckets, Secrets, Trash, Volumes } from "./pages/Resources";
 import { PolicyPage } from "./pages/Policy";
 import { EventsPage, Registry, Settings, Tailnet } from "./pages/Host";
 import { Apply } from "./pages/Apply";
+import { RestartProvider } from "./pages/Config";
 import { DatabasePage, Databases } from "./pages/Databases";
 
 export function App() {
@@ -58,30 +59,32 @@ export function App() {
   return (
     <ToastProvider>
       <ConfirmProvider>
-        <EventsProvider>
-          <Routes>
-            <Route element={<Shell user={auth.data.user} />}>
-              <Route index element={<Overview />} />
-              <Route path="p/:project" element={<Navigate to="workloads" replace />} />
-              <Route path="p/:project/workloads" element={<Workloads />} />
-              <Route path="p/:project/workloads/:name/*" element={<WorkloadPage />} />
-              <Route path="p/:project/databases" element={<Databases />} />
-              <Route path="p/:project/databases/:name/*" element={<DatabasePage />} />
-              <Route path="p/:project/policy" element={<PolicyPage />} />
-              <Route path="p/:project/networks" element={<Navigate to="../policy" relative="path" replace />} />
-              <Route path="p/:project/volumes" element={<Volumes />} />
-              <Route path="p/:project/buckets" element={<Buckets />} />
-              <Route path="p/:project/secrets" element={<Secrets />} />
-              <Route path="p/:project/trash" element={<Trash />} />
-              <Route path="p/:project/apply" element={<Apply />} />
-              <Route path="registry" element={<Registry />} />
-              <Route path="tailnet" element={<Tailnet />} />
-              <Route path="events" element={<EventsPage />} />
-              <Route path="settings" element={<Settings />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Route>
-          </Routes>
-        </EventsProvider>
+        <RestartProvider>
+          <EventsProvider>
+            <Routes>
+              <Route element={<Shell user={auth.data.user} />}>
+                <Route index element={<Overview />} />
+                <Route path="p/:project" element={<Navigate to="workloads" replace />} />
+                <Route path="p/:project/workloads" element={<Workloads />} />
+                <Route path="p/:project/workloads/:name/*" element={<WorkloadPage />} />
+                <Route path="p/:project/databases" element={<Databases />} />
+                <Route path="p/:project/databases/:name/*" element={<DatabasePage />} />
+                <Route path="p/:project/policy" element={<PolicyPage />} />
+                <Route path="p/:project/networks" element={<Navigate to="../policy" relative="path" replace />} />
+                <Route path="p/:project/volumes" element={<Volumes />} />
+                <Route path="p/:project/buckets" element={<Buckets />} />
+                <Route path="p/:project/secrets" element={<Secrets />} />
+                <Route path="p/:project/trash" element={<Trash />} />
+                <Route path="p/:project/apply" element={<Apply />} />
+                <Route path="registry" element={<Registry />} />
+                <Route path="tailnet" element={<Tailnet />} />
+                <Route path="events" element={<EventsPage />} />
+                <Route path="settings" element={<Settings />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Route>
+            </Routes>
+          </EventsProvider>
+        </RestartProvider>
       </ConfirmProvider>
     </ToastProvider>
   );

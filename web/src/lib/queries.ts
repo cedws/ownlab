@@ -4,6 +4,7 @@ import { api, proj, wl } from "./api";
 import type {
   BackupView,
   BucketView,
+  ConfigView,
   DaemonInfo,
   DatabaseStats,
   DatabaseView,
@@ -20,6 +21,9 @@ import type {
 
 export const useInfo = () =>
   useQuery({ queryKey: ["info"], queryFn: () => api.get<DaemonInfo>("/info"), staleTime: 300_000 });
+
+export const useConfig = () =>
+  useQuery({ queryKey: ["config"], queryFn: () => api.get<ConfigView>("/config") });
 
 export const useProjects = () =>
   useQuery({ queryKey: ["projects"], queryFn: () => api.get<string[]>("/projects") });

@@ -16,7 +16,8 @@ use crate::paths::Config;
 use crate::services::Services;
 use crate::store::Store;
 
-pub fn run(cfg: &Config) -> Result<()> {
+/// Run until told to stop; returns whether to start again.
+pub fn run(cfg: &Config) -> Result<bool> {
     // Must happen while single-threaded.
     ownlab_net::ns::enter(&cfg.resolv_conf())?;
     raise_fd_limit();
@@ -111,10 +112,7 @@ async fn assign_subnets6(d: &Arc<Daemon>) {
 /// /48 chosen the first time and kept.
 fn load_prefix6(cfg: &Config) -> Result<ipnet::Ipv6Net> {
     if let Some(p) = cfg.settings.ipv6_prefix {
-        anyhow::ensure!(
-            p.prefix_len() <= 56,
-            "ipv6_prefix {p} is too small: projects need a /64 each (use /56 or larger)"
-        );
+        cfg.check_ipv6_prefix()?;
         return Ok(p.trunc());
     }
     let path = cfg.keys_dir().join("ipv6-prefix");
@@ -136,7 +134,7 @@ fn load_prefix6(cfg: &Config) -> Result<ipnet::Ipv6Net> {
     Ok(prefix)
 }
 
-async fn main(cfg: Config) -> Result<()> {
+async fn main(cfg: Config) -> Result<bool> {
     for dir in [
         cfg.keys_dir(),
         cfg.images_dir(),
@@ -191,6 +189,7 @@ async fn main(cfg: Config) -> Result<()> {
         ipv6_egress: std::sync::atomic::AtomicBool::new(false),
         rt: std::sync::Mutex::new(Runtime::default()),
         reconcile: tokio::sync::Notify::new(),
+        restart: tokio::sync::Notify::new(),
         write_lock: tokio::sync::Mutex::new(()),
         net_lock: tokio::sync::Mutex::new(()),
         publish,
@@ -305,10 +304,11 @@ async fn main(cfg: Config) -> Result<()> {
 
     let mut term = signal(SignalKind::terminate())?;
     let mut int = signal(SignalKind::interrupt())?;
-    tokio::select! {
-        _ = term.recv() => {}
-        _ = int.recv() => {}
-    }
+    let restart = tokio::select! {
+        _ = term.recv() => false,
+        _ = int.recv() => false,
+        () = d.restart.notified() => true,
+    };
     tracing::info!("stopping instances");
     d.shutting_down.store(true, Ordering::SeqCst);
     if let Some(ts) = &d.tailscale {
@@ -316,7 +316,7 @@ async fn main(cfg: Config) -> Result<()> {
     }
     crate::reconcile::stop_all(&d).await;
     let _ = std::fs::remove_file(&d.cfg.socket);
-    Ok(())
+    Ok(restart)
 }
 
 /// Build the container initramfs from this very binary.

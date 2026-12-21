@@ -5,6 +5,7 @@ import { api, proj } from "../lib/api";
 import { age, bytes, dateTime, nameError } from "../lib/format";
 import { useNow } from "../lib/live";
 import { useBuckets, useInfo, useSecrets, useTrash, useVolumes } from "../lib/queries";
+import type { BucketView, VolumeView } from "../lib/types";
 import { Icon } from "../ui/icons";
 import {
   Badge,
@@ -116,8 +117,10 @@ function CreateDialog({
   close,
   children,
   disabled,
+  action = "Create",
 }: {
   title: string;
+  action?: string;
   submit: () => Promise<unknown>;
   close: () => void;
   children: ReactNode;
@@ -148,7 +151,7 @@ function CreateDialog({
             Cancel
           </button>
           <button className="btn-primary" disabled={busy || disabled} onClick={go}>
-            Create
+            {action}
           </button>
         </>
       }
@@ -167,6 +170,40 @@ function CreateDialog({
   );
 }
 
+/** Change the one thing about a volume or bucket that can be: its size. */
+function EditSize({
+  title,
+  label,
+  hint,
+  value,
+  required,
+  close,
+  save,
+}: {
+  title: string;
+  label: string;
+  hint: string;
+  value: string;
+  required?: boolean;
+  close: () => void;
+  save: (size: string) => Promise<unknown>;
+}) {
+  const [size, setSize] = useState(value);
+  return (
+    <CreateDialog
+      title={title}
+      action="Save"
+      close={close}
+      disabled={size.trim() === value || (required && !size.trim())}
+      submit={() => save(size.trim())}
+    >
+      <Field label={label} hint={hint}>
+        {(id) => <input id={id} className="input-mono" autoFocus value={size} onChange={(e) => setSize(e.target.value)} />}
+      </Field>
+    </CreateDialog>
+  );
+}
+
 // ---------------------------------------------------------------------------
 
 export function Volumes() {
@@ -176,7 +213,9 @@ export function Volumes() {
   const act = useAction();
   const confirm = useConfirm();
   const [f, setF] = useState({ name: "", size: "1GiB" });
+  const [editing, setEditing] = useState<VolumeView | null>(null);
   return (
+    <>
     <ListPage
       icon={<Icon.Volume size={18} />}
       title="Volumes"
@@ -221,6 +260,7 @@ export function Volumes() {
           <td>
             <Menu
               items={[
+                { label: "Resize", disabled: !!v.database, onClick: () => setEditing(v) },
                 {
                   label: "Delete",
                   danger: true,
@@ -239,6 +279,21 @@ export function Volumes() {
         </tr>
       )}
     />
+    {editing && (
+      <EditSize
+        title={`Resize ${editing.spec.name}`}
+        label="Size"
+        hint="It can only grow, when an instance next attaches it: restart the workload that uses it. In a VM, then run `resize2fs` on its device."
+        value={editing.spec.size}
+        required
+        close={() => setEditing(null)}
+        save={async (size) => {
+          await api.put(`${proj(project)}/volumes/${editing.spec.name}`, { ...editing.spec, size });
+          refresh();
+        }}
+      />
+    )}
+    </>
   );
 }
 
@@ -306,7 +361,9 @@ export function Buckets() {
   const act = useAction();
   const confirm = useConfirm();
   const [f, setF] = useState({ name: "", quota: "" });
+  const [editing, setEditing] = useState<BucketView | null>(null);
   return (
+    <>
     <ListPage
       icon={<Icon.Bucket size={18} />}
       title="Buckets"
@@ -365,6 +422,7 @@ export function Buckets() {
           <td>
             <Menu
               items={[
+                { label: "Edit quota", onClick: () => setEditing(b) },
                 {
                   label: "Delete",
                   danger: true,
@@ -383,6 +441,20 @@ export function Buckets() {
       )}
       footer={<S3Credentials />}
     />
+    {editing && (
+      <EditSize
+        title={`Quota of ${editing.spec.name}`}
+        label="Quota"
+        hint="E.g. 10GiB; empty for none. Objects already stored are kept."
+        value={editing.spec.quota ?? ""}
+        close={() => setEditing(null)}
+        save={async (quota) => {
+          await api.put(`${proj(project)}/buckets/${editing.spec.name}`, { name: editing.spec.name, ...(quota && { quota }) });
+          refresh();
+        }}
+      />
+    )}
+    </>
   );
 }
 

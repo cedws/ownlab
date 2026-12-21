@@ -12,6 +12,7 @@ import { age, time } from "../lib/format";
 import { signOut } from "../lib/passkey";
 import { Badge, Dot, cx, stateTone, Ticks } from "../ui/kit";
 import { Icon } from "../ui/icons";
+import { RestartBanner } from "../pages/Config";
 import { DeleteProject } from "./DeleteProject";
 import type { WorkloadView } from "../lib/types";
 
@@ -359,6 +360,7 @@ export function Shell({ user }: { user: string | null }) {
             </div>
           )}
         </header>
+        <RestartBanner />
         <main className="min-h-0 flex-1 overflow-y-auto">
           <Outlet />
         </main>

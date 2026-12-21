@@ -21,6 +21,15 @@ export interface DaemonInfo {
   arch?: string;
 }
 
+/** The daemon's `config.toml`. */
+export interface ConfigView {
+  file: string;
+  settings: Record<string, unknown>;
+  restart_needed: boolean;
+  /** Why the file can't be used. */
+  error?: string;
+}
+
 export interface PortMapping {
   bind?: string;
   host: number;
@@ -57,14 +66,18 @@ export interface WorkloadSpec {
   ports?: PortMapping[];
   service?: ServiceSpec;
   mounts?: Mount[];
-  scratch?: unknown;
-  limits?: unknown;
+  scratch?: { size: string };
+  limits?: { disk_bandwidth?: string; disk_iops?: number; network_bandwidth?: string };
   nested_containers?: boolean;
   sockets?: { name: string; path: string }[];
   schedule?: string;
   timezone?: string;
   concurrency?: string;
   timeout?: string;
+  history?: number;
+  disk?: string;
+  ssh_keys?: string[];
+  user_data?: string;
   [k: string]: unknown;
 }
 

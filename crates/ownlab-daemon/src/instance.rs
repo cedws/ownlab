@@ -1033,7 +1033,11 @@ async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)>
             .await?;
         base.path
     } else {
-        d.images.vm_disk_base(&disk, image)?
+        let base = d.images.vm_disk_base(&disk, image)?;
+        if let Some(size) = plan.spec.disk {
+            d.images.grow_vm_disk(&disk, size.as_u64()).await?;
+        }
+        base
     };
     if plan.slot.is_some() {
         crate::daemon::write_lease(&d.cfg.vm_lease(project, workload, slot), &plan.nets)?;

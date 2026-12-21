@@ -64,8 +64,9 @@ from a single binary.
   the host's own Tailscale node.
 - **Web console**: A live web UI served over HTTPS on the tailnet and signed
   in with passkeys: workloads with live metrics, logs, a shell in containers
-  and the serial console of VMs in the browser, every resource, manifests, the
-  registry, and the event log.
+  and the serial console of VMs in the browser, forms to create and edit every
+  resource and the daemon's settings, manifests, the registry, and the event
+  log.
 - **Agent control over MCP**: `ownlab mcp` serves the Model Context Protocol
   on stdio, so an AI agent can run and manage everything the CLI can, or only
   inspect with `--read-only`.
@@ -213,6 +214,10 @@ enabled = false
 # genisoimage = "/usr/bin/genisoimage"
 # tailscaled = "/usr/bin/tailscaled"
 ```
+
+The web console's Settings page edits everything here but `[tools]`, keeping
+the file's comments. The daemon reads the file when it starts, so a change
+applies after a restart, which stops every instance and starts it again.
 
 State is stored under `$XDG_DATA_HOME/ownlab` (`OWNLAB_DATA_DIR`) and runtime
 sockets under `$XDG_RUNTIME_DIR/ownlab`, or `/tmp/ownlab-<uid>` if
@@ -410,6 +415,14 @@ place, and on x86_64 so do changes to `cpus` and
 `memory`: running instances are resized live (CPU and virtio-mem hotplug).
 If an instance can't be resized live, for example because the guest doesn't
 support hotplug, it is replaced instead.
+
+### Growing storage
+
+A volume's `size`, a VM's `disk`, and a database's `storage` can be raised,
+never lowered. A volume grows when an instance next attaches it, so restart
+the workload that mounts it; changing a VM's `disk` or a database's `storage`
+restarts it. File systems grow along, except on a volume mounted in a full
+VM: run `resize2fs` on its device there.
 
 ### VM sandboxing and guest health
 
@@ -731,7 +744,7 @@ password included, is in the secret `<name>-url`, and the password alone in
 [[database]]
 name    = "app-db"
 memory  = "2GiB"
-storage = "20GiB"                  # the data volume; fixed once created
+storage = "20GiB"                  # the data volume; can grow, not shrink
 # image = "cgr.dev/chainguard/postgres:latest"  # the default
 # user = "postgres"                # the superuser; fixed once created
 # database = "app_db"              # created at first start; fixed once created
@@ -832,6 +845,12 @@ container or a VM's serial console, job runs), the policy (a graph and its
 text, side by side), volumes, buckets, secrets, the trash, the project's manifest (edit,
 diff, and apply it as TOML), the registry, the tailnet, and the event log. It
 updates live from the daemon's event stream.
+
+Everything a manifest can say about a workload, database, volume, or bucket
+can be edited in a form, except its name and kind. Edits change what the
+daemon has, and so the project's manifest as the console and `ownlab export`
+give it, but not a manifest file of your own: applying that again undoes
+them, unless you update it first.
 
 1. **Joining the tailnet.** Until the node is on a tailnet, the setup page at
    `http://<host>:8090` (on every interface, `setup_port` and `setup_bind`)

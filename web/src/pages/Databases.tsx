@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
-import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router";
+import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, proj } from "../lib/api";
 import { age, bytes, dateTime, nameError, parseSize, pct, rate, until } from "../lib/format";
 import { useNow } from "../lib/live";
-import { db, useBackups, useDatabase, useDatabaseStats, useDatabases, usePolicy } from "../lib/queries";
+import { db, useBackups, useDatabase, useDatabaseStats, useDatabases, usePolicy, useSecrets } from "../lib/queries";
 import { addRules } from "../lib/policy";
+import { configRows, envRows, rowsConfig, rowsEnv } from "../lib/spec";
 import type {
   BackupView,
   DatabaseCredentials,
@@ -15,6 +16,7 @@ import type {
   DatabaseView,
   RestoreReport,
 } from "../lib/types";
+import { Check, Rows } from "../ui/form";
 import { Icon } from "../ui/icons";
 import {
   Badge,
@@ -36,6 +38,7 @@ import {
   cx,
   useAction,
   useConfirm,
+  useToast,
   Ticks,
 } from "../ui/kit";
 import { Console, LogView } from "../ui/term";
@@ -136,6 +139,7 @@ export function Databases() {
   const nav = useNavigate();
   const now = useNow(10_000);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<DatabaseView | null>(null);
   const icon = <Icon.Database size={18} />;
   return (
     <>
@@ -230,6 +234,7 @@ export function Databases() {
                         <Menu
                           items={[
                             { label: "Back up now", onClick: () => actions.backup(v.spec.name), disabled: v.state !== "running" || !!v.busy },
+                            { label: "Edit", onClick: () => setEditing(v), disabled: !!v.busy },
                             { label: "Delete", danger: true, onClick: () => actions.remove(v.spec.name) },
                           ]}
                         />
@@ -241,58 +246,101 @@ export function Databases() {
           </div>
         )}
       </Page>
-      {creating && <CreateDatabase project={project} close={() => setCreating(false)} />}
+      {creating && <DatabaseForm project={project} close={() => setCreating(false)} />}
+      {editing && <DatabaseForm project={project} edit={editing} close={() => setEditing(null)} />}
     </>
   );
 }
 
-function CreateDatabase({ project, close }: { project: string; close: () => void }) {
+function databaseFields(s: DatabaseSpec) {
+  return {
+    name: s.name,
+    engine: engineOf(s),
+    image: s.image ?? "",
+    cpus: String(s.cpus ?? 1),
+    memory: s.memory ?? "1GiB",
+    storage: s.storage ?? "10GiB",
+    user: s.user ?? "",
+    database: s.database ?? "",
+    config: configRows(s.config),
+    env: envRows(s.env),
+    queryStats: s.query_stats !== false,
+    backups: !!s.backup,
+    schedule: s.backup?.schedule ?? "0 3 * * *",
+    timezone: s.backup?.timezone ?? "",
+    keep: String(s.backup?.keep ?? 7),
+  };
+}
+type DatabaseFields = ReturnType<typeof databaseFields>;
+
+/** `base` with what differs between `before` and `f`. */
+function databaseSpec(base: DatabaseSpec, before: DatabaseFields, f: DatabaseFields): DatabaseSpec {
+  const spec: DatabaseSpec = { ...base, name: f.name };
+  const changed = (...keys: (keyof DatabaseFields)[]) =>
+    keys.some((k) => JSON.stringify(f[k]) !== JSON.stringify(before[k]));
+  const whole = (what: string, s: string) => {
+    if (!/^[1-9]\d*$/.test(s.trim())) throw new Error(`${what}: \`${s}\` is not a whole number of at least 1`);
+    return +s;
+  };
+  if (changed("engine")) spec.engine = f.engine;
+  if (changed("image")) spec.image = f.image.trim() || undefined;
+  if (changed("cpus")) spec.cpus = whole("vCPUs", f.cpus);
+  if (changed("memory")) spec.memory = f.memory.trim();
+  if (changed("storage")) spec.storage = f.storage.trim();
+  if (changed("user")) spec.user = f.user.trim() || undefined;
+  if (changed("database")) spec.database = f.database.trim() || undefined;
+  if (changed("config")) spec.config = rowsConfig(f.config, base.config);
+  if (changed("env")) spec.env = rowsEnv(f.env);
+  if (changed("queryStats")) spec.query_stats = f.queryStats;
+  if (changed("backups", "schedule", "timezone", "keep"))
+    spec.backup = f.backups
+      ? { schedule: f.schedule.trim(), timezone: f.timezone.trim() || undefined, keep: whole("Backups to keep", f.keep) }
+      : undefined;
+  return spec;
+}
+
+/** What a new database starts from: backed up every night. */
+const NEW_DATABASE: DatabaseSpec = {
+  name: "",
+  cpus: 1,
+  memory: "1GiB",
+  storage: "10GiB",
+  backup: { schedule: "0 3 * * *", keep: 7 },
+};
+
+function DatabaseForm({ project, edit, close }: { project: string; edit?: DatabaseView; close: () => void }) {
   const actions = useDatabaseActions(project);
+  const secrets = useSecrets(project);
   const nav = useNavigate();
-  const [f, setF] = useState({
-    name: "",
-    engine: "postgres" as Engine,
-    image: "",
-    cpus: "1",
-    memory: "1GiB",
-    storage: "10GiB",
-    settings: "",
-    schedule: "0 3 * * *",
-    backups: true,
-    keep: "7",
-  });
+  const toast = useToast();
+  const [base] = useState<DatabaseSpec>(() => edit?.spec ?? NEW_DATABASE);
+  const [before] = useState(() => databaseFields(base));
+  const [f, setF] = useState(before);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-
-  const settings: Record<string, string> = {};
-  const bad: string[] = [];
-  for (const line of f.settings.split("\n")) {
-    if (!line.trim()) continue;
-    const i = line.indexOf("=");
-    if (i < 1) bad.push(line.trim());
-    else settings[line.slice(0, i).trim()] = line.slice(i + 1).trim();
-  }
   const sizeError = (s: string) => (parseSize(s) == null ? "a size, like 1GiB" : undefined);
+  const untouched = !!edit && JSON.stringify(f) === JSON.stringify(before);
+  const onlyBackups =
+    JSON.stringify({ ...f, backups: 0, schedule: 0, timezone: 0, keep: 0 }) ===
+    JSON.stringify({ ...before, backups: 0, schedule: 0, timezone: 0, keep: 0 });
+  const invalid = busy || untouched || !f.name || !!nameError(f.name) || !!sizeError(f.memory) || !!sizeError(f.storage);
 
   const go = async () => {
+    if (invalid) return;
     setBusy(true);
     setError(null);
     try {
-      const spec: DatabaseSpec = {
-        name: f.name,
-        cpus: Number(f.cpus) || 1,
-        memory: f.memory,
-        storage: f.storage,
-        ...(f.engine !== "postgres" && { engine: f.engine }),
-        ...(f.image.trim() && { image: f.image.trim() }),
-        ...(Object.keys(settings).length && { config: settings }),
-        ...(f.backups && f.schedule.trim() && { backup: { schedule: f.schedule.trim(), keep: Number(f.keep) || 7 } }),
-      };
-      await api.post(`${proj(project)}/databases`, spec);
+      const spec = databaseSpec(base, before, f);
+      if (edit) {
+        await api.put(db(project, spec.name), spec);
+        toast("ok", `Saved ${spec.name}`);
+      } else {
+        await api.post(`${proj(project)}/databases`, spec);
+      }
       actions.refresh();
       close();
-      nav(`/p/${project}/databases/${f.name}`);
+      if (!edit) nav(`/p/${project}/databases/${f.name}`);
     } catch (e) {
       setError(e);
     } finally {
@@ -305,18 +353,23 @@ function CreateDatabase({ project, close }: { project: string; close: () => void
       open
       wide
       onClose={close}
-      title="New database"
+      title={edit ? `Edit ${edit.spec.name}` : "New database"}
       footer={
         <>
+          {edit && !untouched && (
+            <span className="mr-auto text-[12px] text-fg-3">
+              {onlyBackups ? "The server keeps running." : "The server restarts, which cuts its connections."}
+            </span>
+          )}
           <button className="btn-secondary" onClick={close}>
             Cancel
           </button>
           <button
             className="btn-primary"
-            disabled={busy || !f.name || !!nameError(f.name) || bad.length > 0 || !!sizeError(f.memory) || !!sizeError(f.storage)}
+            disabled={invalid}
             onClick={go}
           >
-            Create
+            {edit ? "Save" : "Create"}
           </button>
         </>
       }
@@ -327,31 +380,43 @@ function CreateDatabase({ project, close }: { project: string; close: () => void
           go();
         }}
       >
-        <div className="mb-5 grid grid-cols-2 gap-2">
-          {(Object.keys(ENGINES) as Engine[]).map((k) => (
-            <button
-              key={k}
-              type="button"
-              className={cx(
-                "flex items-start gap-3 rounded-[4px] border p-3 text-left transition-colors",
-                f.engine === k ? "border-accent-line bg-accent-bg" : "border-line-strong hover:border-fg-4",
-              )}
-              onClick={() => setF({ ...f, engine: k })}
-            >
-              <span className={f.engine === k ? "text-accent" : "text-fg-3"}>
-                <Icon.Database size={18} />
-              </span>
-              <span>
-                <span className="block font-medium">{ENGINES[k].label}</span>
-                <span className="block text-[12px] text-fg-3">{ENGINES[k].about}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        {edit?.origin === "apply" && (
+          <div className="mb-4">
+            <Note tone="blue">
+              This database came from a manifest file. The file isn't changed: applying it again undoes what you save
+              here, unless you copy the project's current manifest from its Manifest page first.
+            </Note>
+          </div>
+        )}
+        {!edit && (
+          <div className="mb-5 grid grid-cols-2 gap-2">
+            {(Object.keys(ENGINES) as Engine[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                className={cx(
+                  "flex items-start gap-3 rounded-[4px] border p-3 text-left transition-colors",
+                  f.engine === k ? "border-accent-line bg-accent-bg" : "border-line-strong hover:border-fg-4",
+                )}
+                onClick={() => setF({ ...f, engine: k })}
+              >
+                <span className={f.engine === k ? "text-accent" : "text-fg-3"}>
+                  <Icon.Database size={18} />
+                </span>
+                <span>
+                  <span className="block font-medium">{ENGINES[k].label}</span>
+                  <span className="block text-[12px] text-fg-3">{ENGINES[k].about}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-x-4">
-          <Field label="Name" error={nameError(f.name)} hint={f.name && `Workloads connect to ${f.name}.<network>.ownlab.internal:5432`}>
-            {(id) => <input id={id} className="input-mono" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value.toLowerCase() })} placeholder="app-db" />}
-          </Field>
+          {!edit && (
+            <Field label="Name" error={nameError(f.name)} hint={f.name && `Workloads connect to ${f.name}.<network>.ownlab.internal:5432`}>
+              {(id) => <input id={id} className="input-mono" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value.toLowerCase() })} placeholder="app-db" />}
+            </Field>
+          )}
           <Field label="Image" hint={ENGINES[f.engine].imageHint}>
             {(id) => <input id={id} className="input-mono" value={f.image} onChange={set("image")} placeholder={ENGINES[f.engine].image} />}
           </Field>
@@ -359,40 +424,64 @@ function CreateDatabase({ project, close }: { project: string; close: () => void
           <Field label="Memory" error={sizeError(f.memory)}>
             {(id) => <input id={id} className="input-mono" value={f.memory} onChange={set("memory")} />}
           </Field>
-          <Field label="Storage" hint="The data volume's size. Fixed once created." error={sizeError(f.storage)}>
+          <Field label="Storage" hint="The data volume's size. It can grow later, not shrink." error={sizeError(f.storage)}>
             {(id) => <input id={id} className="input-mono" value={f.storage} onChange={set("storage")} />}
           </Field>
-          <Field label="Scheduled backups" hint={f.backups ? "Cron, in UTC. Keeps the newest ones." : "Off: back up by hand."}>
-            {(id) => (
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={f.backups}
-                  onChange={(e) => setF({ ...f, backups: e.target.checked })}
-                  aria-label="Scheduled backups"
-                />
-                <input id={id} className="input-mono" value={f.schedule} onChange={set("schedule")} disabled={!f.backups} />
-                <span className="shrink-0 text-[12px] text-fg-3">keep</span>
-                <input className="input-mono w-16" value={f.keep} onChange={set("keep")} disabled={!f.backups} aria-label="Backups to keep" />
-              </div>
-            )}
-          </Field>
         </div>
-        <Field
+        <Check label="Back up on a schedule" checked={f.backups} onChange={(backups) => setF({ ...f, backups })} />
+        {f.backups && (
+          <div className="grid grid-cols-3 gap-x-4">
+            <Field label="Schedule" hint="Cron">
+              {(id) => <input id={id} className="input-mono" value={f.schedule} onChange={set("schedule")} />}
+            </Field>
+            <Field label="Time zone" hint="Defaults to the host's">
+              {(id) => <input id={id} className="input-mono" value={f.timezone} onChange={set("timezone")} placeholder="Europe/London" />}
+            </Field>
+            <Field label="Keep" hint="Older scheduled backups are deleted">
+              {(id) => <input id={id} type="number" min={1} className="input-mono" value={f.keep} onChange={set("keep")} />}
+            </Field>
+          </div>
+        )}
+        <Rows
           label="Server settings"
-          hint="One per line, e.g. shared_buffers=256MB. Passed to postgres as -c options."
-          error={bad.length ? `not NAME=VALUE: ${bad.join(", ")}` : undefined}
-        >
-          {(id) => (
-            <textarea
-              id={id}
-              className="input-mono h-24 py-2"
-              value={f.settings}
-              onChange={set("settings")}
-              placeholder={"max_connections=200\nwork_mem=16MB"}
-            />
-          )}
-        </Field>
+          hint="Passed to postgres as `-c` options."
+          add="Add setting"
+          columns={[
+            { key: "name", placeholder: "max_connections", width: "w-64" },
+            { key: "value", placeholder: "200" },
+          ]}
+          rows={f.config}
+          onChange={(config) => setF({ ...f, config })}
+        />
+        <Rows
+          label="Environment"
+          add="Add variable"
+          fresh={{ kind: "value" }}
+          columns={(r) => [
+            { key: "name", placeholder: "NAME", width: "w-52" },
+            { key: "kind", width: "w-24", options: [{ value: "value", label: "value" }, { value: "secret", label: "secret" }] },
+            r.kind === "secret"
+              ? { key: "value", options: (secrets.data ?? []).map((s) => ({ value: s.name, label: s.name })), placeholder: "choose a secret" }
+              : { key: "value", multiline: true },
+          ]}
+          rows={f.env}
+          onChange={(env) => setF({ ...f, env })}
+        />
+        <Check
+          label="Query stats (load pg_stat_statements)"
+          checked={f.queryStats}
+          onChange={(queryStats) => setF({ ...f, queryStats })}
+        />
+        {!edit && (
+          <div className="grid grid-cols-2 gap-x-4">
+            <Field label="User" hint="The superuser. Fixed once created.">
+              {(id) => <input id={id} className="input-mono" value={f.user} onChange={set("user")} placeholder="postgres" />}
+            </Field>
+            <Field label="Database" hint="Made at first start. Fixed once created.">
+              {(id) => <input id={id} className="input-mono" value={f.database} onChange={set("database")} placeholder={f.name.replaceAll("-", "_") || "(the name)"} />}
+            </Field>
+          </div>
+        )}
         <button type="submit" hidden />
       </form>
       {error != null && <ErrorNote error={error} />}
@@ -411,6 +500,18 @@ export function DatabasePage() {
   const server = useWorkloadActions(project);
   const nav = useNavigate();
   const base = `/p/${encodeURIComponent(project)}/databases/${encodeURIComponent(name)}`;
+
+  // `?edit` opens the form, from any tab.
+  const [params, setParams] = useSearchParams();
+  const setEdit = (on: boolean) =>
+    setParams(
+      (p) => {
+        if (on) p.set("edit", "");
+        else p.delete("edit");
+        return p;
+      },
+      { replace: true },
+    );
 
   if (q.isPending) return <Page><Loading what={name} /></Page>;
   if (q.error || !q.data) {
@@ -448,6 +549,9 @@ export function DatabasePage() {
                 <Icon.Stop size={12} /> Stop
               </button>
             )}
+            <button className="btn-secondary" disabled={!!v.busy} onClick={() => setEdit(true)}>
+              Edit
+            </button>
             <button className="btn-danger" onClick={() => actions.remove(name, () => nav(`/p/${project}/databases`))}>
               Delete
             </button>
@@ -485,6 +589,7 @@ export function DatabasePage() {
         <Route path="psql" element={<PsqlTab v={v} />} />
         <Route path="*" element={<Navigate to={base} replace />} />
       </Routes>
+      {params.has("edit") && <DatabaseForm key={name} project={project} edit={v} close={() => setEdit(false)} />}
     </>
   );
 }
@@ -1083,7 +1188,14 @@ function BackupsTab({ v }: { v: DatabaseView }) {
         <Empty
           icon={<Icon.Download />}
           title="No backups yet"
-          body={v.spec.backup ? `The next one is ${until(v.next_backup, now)}.` : "Back it up now, or give it a schedule in its manifest."}
+          body={v.spec.backup ? `The next one is ${until(v.next_backup, now)}.` : "Back it up now, or on a schedule."}
+          action={
+            !v.spec.backup && (
+              <Link className="btn-secondary" to="?edit">
+                Set a schedule
+              </Link>
+            )
+          }
         />
       ) : (
         <div className="card overflow-hidden">
@@ -1171,9 +1283,16 @@ function SettingsTab({ v }: { v: DatabaseView }) {
   return (
     <Page>
       {note}
-      <Section title="Configured">
+      <Section
+        title="Configured"
+        actions={
+          <Link className="btn-secondary btn-sm" to="?edit">
+            Edit
+          </Link>
+        }
+      >
         {configured.length === 0 && env.length === 0 ? (
-          <div className="card px-4 py-3 text-fg-3">The image's defaults. Set server settings and environment in the manifest.</div>
+          <div className="card px-4 py-3 text-fg-3">The image's defaults.</div>
         ) : (
           <div className="card divide-y divide-line font-mono text-[12px]">
             {configured.map(([k, val]) => (

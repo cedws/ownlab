@@ -340,10 +340,10 @@ pub fn materialize(p: &mut Project) -> Result<()> {
             }
         }
 
-        // The volume. Its size is fixed once it exists.
-        match p.volumes.get(name) {
+        // The volume, which grows with `storage`.
+        match p.volumes.get_mut(name) {
             Some(v) if v.database != mine => return Err(clash("volume")),
-            Some(_) => {}
+            Some(v) => v.spec.size = v.spec.size.max(db.storage),
             None => {
                 p.volumes.insert(
                     name.clone(),
@@ -409,7 +409,13 @@ pub fn change_problems(old: &Project, new: &Project) -> Vec<ValidationError> {
                 ));
             }
         };
-        fixed("storage", o.storage.to_string(), n.storage.to_string());
+        if n.storage < o.storage {
+            fixed(
+                "storage",
+                o.storage.to_string(),
+                format!("{}, smaller", n.storage),
+            );
+        }
         fixed("user", o.user().into(), n.user().into());
         fixed("database", o.database(), n.database());
         fixed("engine", o.engine.to_string(), n.engine.to_string());
@@ -725,10 +731,19 @@ mod tests {
     #[test]
     fn fixed_fields() {
         let a = project(&[db("name = \"a\"")]);
-        let b = project(&[db("name = \"a\"\nstorage = \"20GiB\"\nuser = \"admin\"")]);
+        let b = project(&[db("name = \"a\"\nstorage = \"5GiB\"\nuser = \"admin\"")]);
         let problems = change_problems(&a, &b);
         let paths: Vec<_> = problems.iter().map(|e| e.path.as_str()).collect();
         assert_eq!(paths, ["database[a].storage", "database[a].user"]);
+        // Storage grows, and the volume with it.
+        let mut p = a.clone();
+        p.databases.values_mut().next().unwrap().spec.storage = ByteSize::gib(20);
+        assert_eq!(change_problems(&a, &p), []);
+        materialize(&mut p).unwrap();
+        assert_eq!(
+            p.volumes.values().next().unwrap().spec.size,
+            ByteSize::gib(20)
+        );
         assert_eq!(change_problems(&a, &a), []);
     }
 }

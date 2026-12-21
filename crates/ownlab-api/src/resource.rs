@@ -43,6 +43,7 @@ pub struct NetworkSpec {
 #[serde(deny_unknown_fields)]
 pub struct VolumeSpec {
     pub name: Name,
+    #[serde(with = "crate::size")]
     pub size: ByteSize,
 }
 
@@ -51,7 +52,11 @@ pub struct VolumeSpec {
 #[serde(deny_unknown_fields)]
 pub struct BucketSpec {
     pub name: Name,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        with = "crate::size::option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub quota: Option<ByteSize>,
 }
 
@@ -155,7 +160,7 @@ pub struct WorkloadSpec {
 
     #[serde(default = "default_cpus")]
     pub cpus: u32,
-    #[serde(default = "default_memory")]
+    #[serde(with = "crate::size", default = "default_memory")]
     pub memory: ByteSize,
     #[serde(default = "default_replicas")]
     pub replicas: u32,
@@ -228,7 +233,11 @@ pub struct WorkloadSpec {
 
     // --- VM only (except user_data) ---
     /// Root disk size (VMs only). The base image is grown to this size.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        with = "crate::size::option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub disk: Option<ByteSize>,
     /// SSH public keys injected through cloud-init (VMs only).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -260,9 +269,6 @@ impl WorkloadSpec {
         strip(self) == strip(other)
     }
 
-    /// Equal apart from what [`same_runtime`](Self::same_runtime) ignores
-    /// and the vCPU count and memory, which running instances can be
-    /// resized to without a restart.
     /// The spec as written: without what the daemon derives from the
     /// project's policy.
     #[must_use]
@@ -277,6 +283,9 @@ impl WorkloadSpec {
         }
     }
 
+    /// Equal apart from what [`same_runtime`](Self::same_runtime) ignores
+    /// and the vCPU count and memory, which running instances can be
+    /// resized to without a restart.
     pub fn same_except_size(&self, other: &Self) -> bool {
         let strip = |s: &Self| Self {
             cpus: 0,
@@ -350,13 +359,21 @@ pub struct SocketSpec {
 #[serde(deny_unknown_fields)]
 pub struct Limits {
     /// Throughput across all of the instance's disks, e.g. `"50MiB"`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        with = "crate::size::option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub disk_bandwidth: Option<ByteSize>,
     /// I/O operations across all of the instance's disks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk_iops: Option<u64>,
     /// Throughput of each network interface, in each direction.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        with = "crate::size::option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub network_bandwidth: Option<ByteSize>,
 }
 
@@ -370,6 +387,7 @@ impl Limits {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScratchSpec {
+    #[serde(with = "crate::size")]
     pub size: ByteSize,
 }
 
@@ -511,10 +529,10 @@ pub struct DatabaseSpec {
 
     #[serde(default = "default_cpus")]
     pub cpus: u32,
-    #[serde(default = "default_db_memory")]
+    #[serde(with = "crate::size", default = "default_db_memory")]
     pub memory: ByteSize,
-    /// Size of the data volume. It can't be changed once the database exists.
-    #[serde(default = "default_db_storage")]
+    /// Size of the data volume. It can grow, not shrink.
+    #[serde(with = "crate::size", default = "default_db_storage")]
     pub storage: ByteSize,
 
     /// The superuser (`POSTGRES_USER`). Fixed when the database is created.

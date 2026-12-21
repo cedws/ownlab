@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, request } from "../lib/api";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
+import { api, proj, request } from "../lib/api";
 import { age, bytes, dateTime, time } from "../lib/format";
 import { useEvents, useNow } from "../lib/live";
 import { passkeysSupported, registerPasskey } from "../lib/passkey";
-import { useInfo, useRegistry, useRegistryTokens, useTailscale } from "../lib/queries";
-import type { Passkey, RegistryTokenCreated } from "../lib/types";
+import { useInfo, useProjects, useRegistry, useRegistryTokens, useTailscale } from "../lib/queries";
+import type { Passkey, RegistryTokenCreated, WorkloadView } from "../lib/types";
 import { actionClass } from "../shell/Shell";
 import { Icon } from "../ui/icons";
 import {
@@ -26,6 +27,7 @@ import {
   useConfirm,
   Ticks,
 } from "../ui/kit";
+import { ConfigSections, EnableButton, RestartButton, SettingsButton } from "./Config";
 
 // ---------------------------------------------------------------------------
 // Registry
@@ -54,6 +56,7 @@ export function Registry() {
         actions={
           r.enabled && (
             <>
+              <SettingsButton group="registry" />
               <button
                 className="btn-secondary"
                 onClick={() =>
@@ -75,7 +78,9 @@ export function Registry() {
       />
       <Page>
         {!r.enabled ? (
-          <Empty icon={<Icon.Registry />} title="The registry is off" body="Enable [registry] in the daemon's config.toml." />
+          <Empty icon={<Icon.Registry />} title="The registry is off" body="A built-in OCI registry to push images to, and run them from."
+            action={<EnableButton setting="registry.enabled" label="Turn on the registry" />}
+          />
         ) : (
           <>
             {r.tailnet_error && (
@@ -331,10 +336,13 @@ export function Tailnet() {
             )}
           </span>
         }
+        actions={t.enabled && <SettingsButton group="tailscale" />}
       />
       <Page>
         {!t.enabled ? (
-          <Empty icon={<Icon.Tailnet />} title="Tailscale is off" body="Enable [tailscale] in the daemon's config.toml." />
+          <Empty icon={<Icon.Tailnet />} title="Tailscale is off" body="Join a tailnet to reach workloads, and this console, from your devices."
+            action={<EnableButton setting="tailscale.enabled" label="Turn on Tailscale" />}
+          />
         ) : (
           <>
             {t.error && (
@@ -374,7 +382,7 @@ export function Tailnet() {
                 <Empty title="No routes" body="Workloads with tailnet ports are routed here." />
               )}
             </Section>
-            <Section title="Services">
+            <Section title="Services" actions={!!t.services?.length && <ServeWorkload small />}>
               {t.services?.length ? (
                 <div className="card overflow-hidden">
                   <table className="table">
@@ -416,12 +424,57 @@ export function Tailnet() {
                   </table>
                 </div>
               ) : (
-                <Empty title="No services" body="Give a workload a [service] in its manifest to serve it as a Tailscale Service." />
+                <Empty
+                  title="No services"
+                  body="A Tailscale Service gives a workload a name and address of its own on the tailnet."
+                  action={<ServeWorkload />}
+                />
               )}
             </Section>
           </>
         )}
       </Page>
+    </>
+  );
+}
+
+/** Pick a workload, then fill in its service. */
+function ServeWorkload({ small }: { small?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const projects = useProjects();
+  const lists = useQueries({
+    queries: (open ? (projects.data ?? []) : []).map((p) => ({
+      queryKey: ["workloads", p],
+      queryFn: () => api.get<WorkloadView[]>(`${proj(p)}/workloads`),
+    })),
+  });
+  // A database's server can't be edited itself.
+  const workloads = lists.flatMap((l) => l.data ?? []).filter((w) => !w.database && !w.spec.service);
+  return (
+    <>
+      <button className={cx("btn-secondary", small && "btn-sm")} onClick={() => setOpen(true)}>
+        <Icon.Plus size={12} /> Serve a workload
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Serve which workload?">
+        {projects.isPending || lists.some((l) => l.isPending) ? (
+          <Loading what="workloads" />
+        ) : workloads.length === 0 ? (
+          <div className="text-fg-3">There are no workloads that aren't served already.</div>
+        ) : (
+          <div className="card divide-y divide-line">
+            {workloads.map((w) => (
+              <Link
+                key={`${w.project}/${w.spec.name}`}
+                className="flex h-10 items-center px-4 font-mono text-[12.5px] hover:bg-hover"
+                to={`/p/${encodeURIComponent(w.project)}/workloads/${encodeURIComponent(w.spec.name)}/access?edit=service`}
+              >
+                <span className="text-fg-4">{w.project}/</span>
+                {w.spec.name}
+              </Link>
+            ))}
+          </div>
+        )}
+      </Modal>
     </>
   );
 }
@@ -566,7 +619,8 @@ export function Settings() {
             registers a new one.
           </p>
         </Section>
-        <Section title="Daemon">
+        <ConfigSections />
+        <Section title="Daemon" actions={<RestartButton />}>
           <Properties
             cols={1}
             rows={[

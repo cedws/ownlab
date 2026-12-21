@@ -336,7 +336,7 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, req: ApplyRequest) -> Result<Appl
             workloads: old
                 .workloads
                 .iter()
-                .filter(|(_, r)| r.database.is_some())
+                .filter(|(n, r)| r.database.is_some() || wls.contains_key(*n))
                 .map(|(n, r)| (n.clone(), r.clone()))
                 .collect(),
             volumes: old
@@ -411,45 +411,23 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, req: ApplyRequest) -> Result<Appl
     }
     let mut resized = Vec::new();
     for w in &m.workloads {
-        let rec = match old.workloads.get(&w.name) {
-            Some(r) if r.spec.declared() == *w => WorkloadRecord {
-                origin: Origin::Apply,
-                ..r.clone()
-            },
-            // Policy-only changes apply to running instances in place.
-            Some(r) if r.spec.same_runtime(w) => WorkloadRecord {
-                spec: w.clone(),
-                origin: Origin::Apply,
-                ..r.clone()
-            },
-            // So do size changes: running instances are resized live (or
-            // replaced if they can't be; see `resize_workload`).
-            Some(r) if r.spec.same_except_size(w) => {
-                resized.push(w.name.clone());
-                WorkloadRecord {
-                    spec: w.clone(),
-                    origin: Origin::Apply,
-                    ..r.clone()
+        match new
+            .workloads
+            .get_mut(&w.name)
+            .filter(|r| r.database.is_none())
+        {
+            Some(r) => {
+                if r.update(w.clone(), Origin::Apply) {
+                    resized.push(w.name.clone());
                 }
             }
-            Some(r) => WorkloadRecord {
-                spec: w.clone(),
-                stopped: r.stopped,
-                origin: Origin::Apply,
-                generation: r.generation + 1,
-                completed: None,
-                database: None,
-            },
-            None => WorkloadRecord {
-                spec: w.clone(),
-                stopped: false,
-                origin: Origin::Apply,
-                generation: 1,
-                completed: None,
-                database: None,
-            },
-        };
-        new.workloads.insert(w.name.clone(), rec);
+            None => {
+                new.workloads.insert(
+                    w.name.clone(),
+                    WorkloadRecord::new(w.clone(), Origin::Apply),
+                );
+            }
+        }
     }
     // Databases' records first, so the volumes of deleted ones go to the
     // trash with the others.

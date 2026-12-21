@@ -54,10 +54,16 @@ pub use paths::Config;
 /// Set in the environment of the inner daemon process.
 const INNER_ENV: &str = "OWNLAB_DAEMON_INNER";
 
+/// The inner daemon's exit status when it wants to be started again.
+const RESTART_EXIT: i32 = 75;
+
 /// Run the daemon until shutdown.
 pub fn run(config: &Config) -> Result<()> {
     if std::env::var_os(INNER_ENV).is_some() {
-        inner::run(config)
+        if inner::run(config)? {
+            std::process::exit(RESTART_EXIT);
+        }
+        Ok(())
     } else {
         supervisor::run(config)
     }

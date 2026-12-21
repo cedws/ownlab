@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router";
+import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router";
 import { age, bytes, dateTime, pct, rate, until } from "../lib/format";
 import { useNow, useStats } from "../lib/live";
 import { useRuns, useWorkload } from "../lib/queries";
@@ -25,6 +25,7 @@ import {
 } from "../ui/kit";
 import { Console, LogView } from "../ui/term";
 import { useWorkloadActions } from "./Workloads";
+import { WorkloadForm } from "./WorkloadForm";
 import { RulesFor } from "./Policy";
 
 export function WorkloadPage() {
@@ -33,6 +34,18 @@ export function WorkloadPage() {
   const actions = useWorkloadActions(project);
   const nav = useNavigate();
   const base = `/p/${encodeURIComponent(project)}/workloads/${encodeURIComponent(name)}`;
+  // `?edit` opens the form (`?edit=service` at that part), from any tab.
+  const [params, setParams] = useSearchParams();
+  const editing = params.get("edit");
+  const setEdit = (part: string | null) =>
+    setParams(
+      (p) => {
+        if (part === null) p.delete("edit");
+        else p.set("edit", part);
+        return p;
+      },
+      { replace: true },
+    );
 
   if (w.isPending) return <Page><Loading what={name} /></Page>;
   if (w.error || !w.data) {
@@ -77,6 +90,11 @@ export function WorkloadPage() {
             <button className="btn-secondary" onClick={() => actions.restart(name)} disabled={v.stopped}>
               <Icon.Restart size={12} /> Restart
             </button>
+            {!v.database && (
+              <button className="btn-secondary" onClick={() => setEdit("")}>
+                Edit
+              </button>
+            )}
             <button className="btn-danger" onClick={() => actions.remove(name, () => nav(`/p/${project}/workloads`))}>
               Delete
             </button>
@@ -103,6 +121,15 @@ export function WorkloadPage() {
         <Route path="spec" element={<SpecTab v={v} />} />
         <Route path="*" element={<Navigate to={base} replace />} />
       </Routes>
+      {editing !== null && !v.database && (
+        <WorkloadForm
+          key={name}
+          project={project}
+          edit={v}
+          focus={editing === "service" ? "service" : undefined}
+          onClose={() => setEdit(null)}
+        />
+      )}
     </>
   );
 }
@@ -212,7 +239,16 @@ function OverviewTab({ v }: { v: WorkloadView }) {
         )}
       </Section>
 
-      <Section title="Configuration">
+      <Section
+        title="Configuration"
+        actions={
+          !v.database && (
+            <Link className="btn-secondary btn-sm" to="?edit">
+              Edit
+            </Link>
+          )
+        }
+      >
         <Properties
           rows={[
             ["Image", <span className="font-mono text-[12px]">{s.image}</span>],
@@ -234,6 +270,17 @@ function OverviewTab({ v }: { v: WorkloadView }) {
             ],
             ["Service", s.service ? `svc:${s.service.name} (${s.service.endpoints.join(", ")})` : null],
             ["Schedule", s.schedule ? `${s.schedule}${s.timezone ? ` (${s.timezone})` : ""} · next ${until(v.next_run, now)}` : null],
+            ["Disk", s.disk ?? s.scratch?.size ?? null],
+            [
+              "Limits",
+              [
+                s.limits?.disk_bandwidth && `disk ${s.limits.disk_bandwidth}/s`,
+                s.limits?.disk_iops && `${s.limits.disk_iops} IOPS`,
+                s.limits?.network_bandwidth && `network ${s.limits.network_bandwidth}/s`,
+              ]
+                .filter(Boolean)
+                .join(" · ") || null,
+            ],
             ["Sockets", (s.sockets ?? []).map((x) => `${x.name}=${x.path}`).join(", ") || null],
             ["Managed by", v.origin === "apply" ? "manifest (ownlab apply)" : "CLI / console"],
           ]}
@@ -274,7 +321,7 @@ function InstanceRow({ i, v, now }: { i: InstanceStatus; v: WorkloadView; now: n
       </td>
       <td className="font-mono text-[11.5px] text-fg-3">
         {i.addresses.map((a) => (
-          <div key={a.network} className="flex items-center gap-1">
+          <div key={a.ip} className="flex items-center gap-1">
             <span className="text-fg-4">{a.network}</span> {a.ip}
             <CopyButton text={a.ip} className="size-5" />
           </div>
@@ -463,8 +510,18 @@ function AccessTab({ v }: { v: WorkloadView }) {
         </p>
         <RulesFor project={v.project} name={v.spec.name} />
       </Section>
-      {v.spec.service && (
-        <Section title="Tailscale Service">
+      <Section
+        title="Tailscale Service"
+        actions={
+          v.spec.service &&
+          !v.database && (
+            <Link className="btn-secondary btn-sm" to="?edit=service">
+              Edit
+            </Link>
+          )
+        }
+      >
+        {v.spec.service ? (
           <Properties
             cols={1}
             rows={[
@@ -473,8 +530,17 @@ function AccessTab({ v }: { v: WorkloadView }) {
               ["App caps", v.spec.service.app_caps?.join(", ") || null],
             ]}
           />
-        </Section>
-      )}
+        ) : (
+          <div className="card flex items-center justify-between gap-4 px-4 py-3 text-fg-3">
+            Not served under a name of its own on the tailnet.
+            {!v.database && (
+              <Link className="btn-secondary btn-sm" to="?edit=service">
+                Serve it
+              </Link>
+            )}
+          </div>
+        )}
+      </Section>
     </Page>
   );
 }
@@ -484,14 +550,15 @@ function SpecTab({ v }: { v: WorkloadView }) {
   return (
     <Page>
       <div className="mb-3 flex items-center justify-between">
-        <p className="text-fg-3">
-          The workload as the daemon stores it. To change it, edit the project's{" "}
-          <Link className="text-accent hover:underline" to={`/p/${v.project}/apply`}>
-            manifest
-          </Link>
-          .
-        </p>
-        <CopyButton text={json} />
+        <p className="text-fg-3">The workload as the daemon stores it, and as the project's manifest has it.</p>
+        <div className="flex items-center gap-2">
+          {!v.database && (
+            <Link className="btn-secondary btn-sm" to="?edit">
+              Edit
+            </Link>
+          )}
+          <CopyButton text={json} />
+        </div>
       </div>
       <pre className="card overflow-x-auto p-4 font-mono text-[12px] leading-relaxed text-fg-2">{json}</pre>
     </Page>

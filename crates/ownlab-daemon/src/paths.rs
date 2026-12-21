@@ -26,10 +26,10 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// `config.toml`. Every field is optional.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
     /// Guest kernel for containers (uncompressed `Image` / `vmlinux`). When
@@ -68,7 +68,7 @@ pub struct Settings {
 /// node's name, with passkey sign-in), and until the node has joined a
 /// tailnet, a setup page with the login link is served over HTTP on the
 /// host's network.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WebSettings {
     /// Defaults to true when `[tailscale]` is enabled; the console needs it.
@@ -84,7 +84,7 @@ pub struct WebSettings {
 
 /// `[registry]`: a built-in OCI registry to push images to (from CI) and
 /// run them from.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RegistrySettings {
     pub enabled: bool,
@@ -104,7 +104,7 @@ pub struct RegistrySettings {
 }
 
 /// `[metrics]`: push OpenTelemetry metrics over OTLP/HTTP.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MetricsSettings {
     /// Collector base URL, e.g. `http://localhost:4318`; metrics are posted
@@ -118,7 +118,7 @@ pub struct MetricsSettings {
 }
 
 /// `[tailscale]`: join a tailnet as a subnet router for instances.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TailscaleSettings {
     pub enabled: bool,
@@ -135,7 +135,7 @@ pub struct TailscaleSettings {
     pub tags: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ToolSettings {
     pub cloud_hypervisor: Option<PathBuf>,
@@ -175,6 +175,36 @@ pub struct Config {
     /// Lowest host port the supervisor may bind
     /// (`net.ipv4.ip_unprivileged_port_start` of the host's namespace).
     pub unprivileged_port_start: u16,
+}
+
+impl Settings {
+    pub fn parse(text: &str) -> Result<Self> {
+        toml::from_str(text).map_err(|e| {
+            let hint = if e.message().contains("unknown field `pasta`") {
+                "\nownlab no longer uses pasta (it has a built-in egress relay); delete the \
+                 `pasta` line"
+            } else {
+                ""
+            };
+            anyhow::anyhow!("{e}{hint}")
+        })
+    }
+}
+
+impl Tools {
+    fn find(t: &ToolSettings) -> Self {
+        Self {
+            cloud_hypervisor: tool(t.cloud_hypervisor.as_ref(), &["cloud-hypervisor"]),
+            mkfs_erofs: tool(t.mkfs_erofs.as_ref(), &["mkfs.erofs"]),
+            mkfs_ext4: tool(t.mkfs_ext4.as_ref(), &["mkfs.ext4"]),
+            qemu_img: tool(t.qemu_img.as_ref(), &["qemu-img"]),
+            genisoimage: tool(
+                t.genisoimage.as_ref(),
+                &["genisoimage", "mkisofs", "xorrisofs"],
+            ),
+            tailscaled: tool(t.tailscaled.as_ref(), &["tailscaled"]),
+        }
+    }
 }
 
 fn which(name: &str) -> Option<PathBuf> {
@@ -220,33 +250,16 @@ impl Config {
         let socket = socket.unwrap_or_else(|| runtime_dir.join("ownlab.sock"));
 
         let settings: Settings = match std::fs::read_to_string(&config_file) {
-            Ok(s) => toml::from_str(&s).map_err(|e| {
-                let hint = if e.message().contains("unknown field `pasta`") {
-                    "\nownlab no longer uses pasta (it has a built-in egress relay); delete the \
-                     `pasta` line"
-                } else {
-                    ""
-                };
-                anyhow::anyhow!("parsing {}: {e}{hint}", config_file.display())
-            })?,
+            Ok(s) => {
+                Settings::parse(&s).with_context(|| format!("parsing {}", config_file.display()))?
+            }
             // Only the default location is optional.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound && !explicit_config => {
                 Settings::default()
             }
             Err(e) => return Err(e).with_context(|| format!("reading {}", config_file.display())),
         };
-        let t = &settings.tools;
-        let tools = Tools {
-            cloud_hypervisor: tool(t.cloud_hypervisor.as_ref(), &["cloud-hypervisor"]),
-            mkfs_erofs: tool(t.mkfs_erofs.as_ref(), &["mkfs.erofs"]),
-            mkfs_ext4: tool(t.mkfs_ext4.as_ref(), &["mkfs.ext4"]),
-            qemu_img: tool(t.qemu_img.as_ref(), &["qemu-img"]),
-            genisoimage: tool(
-                t.genisoimage.as_ref(),
-                &["genisoimage", "mkisofs", "xorrisofs"],
-            ),
-            tailscaled: tool(t.tailscaled.as_ref(), &["tailscaled"]),
-        };
+        let tools = Tools::find(&settings.tools);
 
         // Read before the daemon enters namespaces of its own.
         let unprivileged_port_start =
@@ -264,6 +277,30 @@ impl Config {
             tools,
             unprivileged_port_start,
         })
+    }
+
+    /// What a daemon started with `settings` would run with, if it could
+    /// start.
+    pub fn with_settings(&self, settings: Settings) -> Result<Self> {
+        let cfg = Self {
+            tools: Tools::find(&settings.tools),
+            settings,
+            ..self.clone()
+        };
+        cfg.check_required_tools()?;
+        cfg.check_guest_artifacts()?;
+        cfg.check_ipv6_prefix()?;
+        Ok(cfg)
+    }
+
+    pub fn check_ipv6_prefix(&self) -> Result<()> {
+        if let Some(p) = self.settings.ipv6_prefix {
+            anyhow::ensure!(
+                p.prefix_len() <= 56,
+                "ipv6_prefix {p} is too small: projects need a /64 each (use /56 or larger)"
+            );
+        }
+        Ok(())
     }
 
     /// Create the runtime and data directories readable only by the current

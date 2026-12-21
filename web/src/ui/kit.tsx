@@ -437,7 +437,7 @@ export function Modal({
         </div>
         <div className="px-5 py-4">{children}</div>
         {footer && (
-          <div className="flex items-center justify-end gap-2 border-t border-line bg-base/40 px-5 py-3">{footer}</div>
+          <div className="sticky bottom-0 flex items-center justify-end gap-2 rounded-b-[5px] border-t border-line bg-raise px-5 py-3">{footer}</div>
         )}
       </div>
     </div>,

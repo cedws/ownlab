@@ -10,7 +10,7 @@ use ownlab_api::api::{
 use ownlab_api::name::Name;
 use ownlab_api::resource::{BucketSpec, VolumeSpec, WorkloadSpec};
 
-use super::{ConflictError, D, NotFoundError, R, name};
+use super::{ApiError, ConflictError, D, NotFoundError, R, name};
 use crate::store::{BucketRecord, Project, SecretRecord, VolumeRecord};
 
 pub(super) async fn get_policy(State(d): D, Path(project): Path<String>) -> R<Json<PolicyView>> {
@@ -170,6 +170,31 @@ pub(super) async fn create_volume(
     Ok(StatusCode::CREATED)
 }
 
+/// Change a volume's size. It can only grow, and does so when an instance
+/// next attaches it.
+pub(super) async fn update_volume(
+    State(d): D,
+    Path((project, n)): Path<(String, String)>,
+    Json(spec): Json<VolumeSpec>,
+) -> R<StatusCode> {
+    let (project, n) = (name(&project)?, name(&n)?);
+    if spec.name != n {
+        return Err(ApiError::bad("a volume can't be renamed"));
+    }
+    d.mutate(&project, |p| {
+        let rec = p
+            .volumes
+            .get_mut(&n)
+            .ok_or_else(|| NotFoundError(format!("volume `{n}`")))?;
+        refuse_if_database(rec.database.as_ref(), "volume", &n)?;
+        rec.spec = spec;
+        rec.origin = Origin::Cli;
+        Ok(())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Soft delete: the volume goes to the trash with its data (see
 /// [`crate::trash`]).
 pub(super) async fn delete_volume(
@@ -260,6 +285,29 @@ pub(super) async fn create_bucket(
     })
     .await?;
     Ok(StatusCode::CREATED)
+}
+
+/// Change a bucket's quota.
+pub(super) async fn update_bucket(
+    State(d): D,
+    Path((project, n)): Path<(String, String)>,
+    Json(spec): Json<BucketSpec>,
+) -> R<StatusCode> {
+    let (project, n) = (name(&project)?, name(&n)?);
+    if spec.name != n {
+        return Err(ApiError::bad("a bucket can't be renamed"));
+    }
+    d.mutate(&project, |p| {
+        let rec = p
+            .buckets
+            .get_mut(&n)
+            .ok_or_else(|| NotFoundError(format!("bucket `{n}`")))?;
+        rec.spec = spec;
+        rec.origin = Origin::Cli;
+        Ok(())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Soft delete: the bucket goes to the trash with its objects (see

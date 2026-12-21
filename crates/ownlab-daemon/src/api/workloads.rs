@@ -72,14 +72,8 @@ pub(super) async fn get_workload(
     Ok(Json(view(&d, &project, &rec)))
 }
 
-pub(super) async fn create_workload(
-    State(d): D,
-    Path(project): Path<String>,
-    Json(spec): Json<WorkloadSpec>,
-) -> R<Json<WorkloadView>> {
-    let project = name(&project)?;
-    let wname = spec.name.clone();
-    // Say so now, not on the first boot, when a VM's local image is missing.
+/// Say so now, not on the first boot, when a VM's local image is missing.
+fn check_vm_image(spec: &WorkloadSpec) -> R<()> {
     if spec.kind == WorkloadKind::Vm
         && !spec.image.starts_with("http://")
         && !spec.image.starts_with("https://")
@@ -96,6 +90,17 @@ pub(super) async fn create_workload(
             )
         }));
     }
+    Ok(())
+}
+
+pub(super) async fn create_workload(
+    State(d): D,
+    Path(project): Path<String>,
+    Json(spec): Json<WorkloadSpec>,
+) -> R<Json<WorkloadView>> {
+    let project = name(&project)?;
+    let wname = spec.name.clone();
+    check_vm_image(&spec)?;
     d.mutate(&project, |p| {
         if p.workloads.contains_key(&spec.name) {
             anyhow::bail!(ConflictError(format!(
@@ -103,22 +108,50 @@ pub(super) async fn create_workload(
                 spec.name
             )));
         }
-        p.workloads.insert(
-            spec.name.clone(),
-            WorkloadRecord {
-                spec,
-                stopped: false,
-                origin: Origin::Cli,
-                generation: 1,
-                completed: None,
-                database: None,
-            },
-        );
+        p.workloads
+            .insert(spec.name.clone(), WorkloadRecord::new(spec, Origin::Cli));
         Ok(())
     })
     .await?;
     let rec = load_workload(&d, &project, &wname)?;
     Ok(Json(view(&d, &project, &rec)))
+}
+
+/// Replace a workload's spec, as applying a manifest would: instances are
+/// only replaced if the change needs it.
+pub(super) async fn update_workload(
+    State(d): D,
+    Path((project, wname)): Path<(String, String)>,
+    Json(spec): Json<WorkloadSpec>,
+) -> R<Json<WorkloadView>> {
+    let (project, wname) = (name(&project)?, name(&wname)?);
+    if spec.name != wname {
+        return Err(ApiError::bad("a workload can't be renamed"));
+    }
+    let old = load_workload(&d, &project, &wname)?;
+    if old.spec.image != spec.image {
+        check_vm_image(&spec)?;
+    }
+    let resized = d
+        .mutate(&project, |p| {
+            let rec = p
+                .workloads
+                .get_mut(&wname)
+                .ok_or_else(|| NotFoundError(format!("workload `{wname}`")))?;
+            refuse_if_database(rec.database.as_ref(), "workload", &wname)?;
+            if rec.spec.kind != spec.kind {
+                anyhow::bail!(ConflictError(format!(
+                    "workload `{wname}` is a {}; delete it to make a {} of that name",
+                    rec.spec.kind, spec.kind
+                )));
+            }
+            Ok(rec.update(spec, Origin::Cli))
+        })
+        .await?;
+    if resized {
+        crate::instance::resize_workload(&d, &project, &wname).await;
+    }
+    get_workload(State(d), Path((project.to_string(), wname.to_string()))).await
 }
 
 pub(super) async fn delete_workload(

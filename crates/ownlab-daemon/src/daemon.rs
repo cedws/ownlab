@@ -164,6 +164,8 @@ pub struct Daemon {
     pub ipv6_egress: AtomicBool,
     pub rt: Mutex<Runtime>,
     pub reconcile: Notify,
+    /// Shut down and start again, reading `config.toml` anew.
+    pub restart: Notify,
     /// Serializes read-modify-write cycles on the store.
     pub write_lock: tokio::sync::Mutex<()>,
     /// Serializes firewall/publish updates.
@@ -788,12 +790,39 @@ impl Daemon {
             .into_iter()
             .filter(|e| !before.contains(e))
             .chain(crate::databases::change_problems(old, new))
+            .chain(shrinks(old, new))
             .collect();
         if !fresh.is_empty() {
             bail!(ownlab_api::Error::Invalid(fresh));
         }
         Ok(())
     }
+}
+
+/// Volumes and VM disks made smaller: they only grow.
+fn shrinks(old: &Project, new: &Project) -> Vec<ValidationError> {
+    let mut out = Vec::new();
+    let mut check = |path: String, before: bytesize::ByteSize, after: bytesize::ByteSize| {
+        if after < before {
+            out.push(ValidationError::new(
+                path,
+                format!("can't shrink ({before} -> {after})"),
+            ));
+        }
+    };
+    for (name, n) in &new.volumes {
+        // A database's is checked as its `storage`.
+        if let Some(o) = old.volumes.get(name).filter(|_| n.database.is_none()) {
+            check(format!("volume[{name}].size"), o.spec.size, n.spec.size);
+        }
+    }
+    for (name, n) in &new.workloads {
+        let before = old.workloads.get(name).and_then(|o| o.spec.disk);
+        if let (Some(before), Some(after)) = (before, n.spec.disk) {
+            check(format!("workload[{name}].disk"), before, after);
+        }
+    }
+    out
 }
 
 /// Remove a deleted workload's VM disks and logs once its instances are

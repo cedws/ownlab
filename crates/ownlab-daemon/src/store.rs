@@ -101,6 +101,34 @@ pub struct WorkloadRecord {
     pub database: Option<Name>,
 }
 
+impl WorkloadRecord {
+    pub fn new(spec: WorkloadSpec, origin: Origin) -> Self {
+        Self {
+            spec,
+            stopped: false,
+            origin,
+            generation: 1,
+            completed: None,
+            database: None,
+        }
+    }
+
+    /// Give the workload a new spec. Its instances are replaced (a new
+    /// generation) only if they have to be. Returns whether the running ones
+    /// are to be resized instead ([`crate::instance::resize_workload`]).
+    pub fn update(&mut self, spec: WorkloadSpec, origin: Origin) -> bool {
+        self.origin = origin;
+        let live = self.spec.same_runtime(&spec);
+        let resized = !live && self.spec.same_except_size(&spec);
+        if !live && !resized {
+            self.generation += 1;
+            self.completed = None;
+        }
+        self.spec = spec;
+        resized
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DatabaseRecord {
     pub spec: DatabaseSpec,

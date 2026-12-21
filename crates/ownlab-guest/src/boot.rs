@@ -226,7 +226,33 @@ fn mount_volumes(config: &GuestConfig, disks: &HashMap<String, PathBuf>) -> Resu
             flags,
             data,
         )?;
+        if !m.read_only
+            && let Err(e) = grow_ext4(dev, &in_root(&m.path))
+        {
+            log!("growing the filesystem on {}: {e:#}", m.path);
+        }
         log!("mounted volume {} on {}", m.serial, m.path);
+    }
+    Ok(())
+}
+
+/// Grow a mounted ext4 filesystem to its whole device, which is larger
+/// than the filesystem once the volume's size was raised. Does nothing if it
+/// already fills it.
+fn grow_ext4(dev: &std::path::Path, mounted: &str) -> Result<()> {
+    use std::io::{Seek as _, SeekFrom};
+    use std::os::fd::AsRawFd as _;
+    /// `_IOW('f', 16, __u64)`: the new size in blocks.
+    const EXT4_IOC_RESIZE_FS: libc::Ioctl = 0x4008_6610;
+
+    let bytes = std::fs::File::open(dev)?.seek(SeekFrom::End(0))?;
+    let dir = std::fs::File::open(mounted)?;
+    let blocks: u64 = bytes / rustix::fs::fstatvfs(&dir)?.f_frsize;
+    // SAFETY: `dir` is open on an ext4 filesystem, and the request reads
+    // one u64 from the pointer.
+    let ret = unsafe { libc::ioctl(dir.as_raw_fd(), EXT4_IOC_RESIZE_FS, &raw const blocks) };
+    if ret < 0 {
+        return Err(std::io::Error::last_os_error().into());
     }
     Ok(())
 }

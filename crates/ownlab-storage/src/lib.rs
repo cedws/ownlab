@@ -97,7 +97,9 @@ impl VolumeStore {
         self.path(project, name).exists()
     }
 
-    /// Create the volume if it doesn't exist yet.
+    /// Create the volume if it doesn't exist yet, or make its device larger
+    /// if `size` has grown (the guest grows the filesystem when it mounts
+    /// it). It never shrinks.
     pub async fn ensure(&self, project: &str, name: &str, size: u64) -> Result<PathBuf> {
         let path = self.path(project, name);
         if !path.exists() {
@@ -107,6 +109,14 @@ impl VolumeStore {
             create_ext4(&self.mkfs, &partial, size, name).await?;
             tokio::fs::File::open(&partial).await?.sync_all().await?;
             tokio::fs::rename(&partial, &path).await?;
+        } else if tokio::fs::metadata(&path).await?.len() < size {
+            let file = tokio::fs::OpenOptions::new()
+                .write(true)
+                .open(&path)
+                .await?;
+            file.set_len(size)
+                .await
+                .with_context(|| format!("growing {}", path.display()))?;
         }
         Ok(path)
     }
@@ -195,6 +205,20 @@ mod tests {
             assert!(store.ensure("p", "data", 1 << 20).await.is_err());
             assert!(!store.exists("p", "data"));
         }
+    }
+
+    #[tokio::test]
+    async fn volumes_grow_and_never_shrink() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = VolumeStore::new(tmp.path(), "/bin/false");
+        let path = store.path("p", "data");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"precious").unwrap();
+        for (size, then) in [(4096, 4096), (1024, 4096)] {
+            store.ensure("p", "data", size).await.unwrap();
+            assert_eq!(std::fs::metadata(&path).unwrap().len(), then);
+        }
+        assert!(std::fs::read(&path).unwrap().starts_with(b"precious"));
     }
 
     #[tokio::test]

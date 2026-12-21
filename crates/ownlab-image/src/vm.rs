@@ -142,6 +142,35 @@ impl ImageStore {
         Ok(())
     }
 
+    /// Grow a VM's disk to `size` bytes, if it is smaller (cloud-init grows
+    /// the root filesystem when the VM boots). `disk` must have passed
+    /// [`vm_disk_base`](Self::vm_disk_base): `qemu-img` opens its base.
+    pub async fn grow_vm_disk(&self, disk: &Path, size: u64) -> Result<()> {
+        let (current, features) =
+            size_and_features(disk).with_context(|| format!("reading {}", disk.display()))?;
+        if size <= current {
+            return Ok(());
+        }
+        // The VM can write this header, and with a feature such as an
+        // external data file `qemu-img` would change other files. Disks are
+        // made with none; the lowest bit only says it wasn't closed cleanly.
+        if features & !1 != 0 {
+            bail!("{} has unexpected qcow2 features", disk.display());
+        }
+        let out = Command::new(&self.tools.qemu_img)
+            .args(["resize", "-q", "-f", "qcow2"])
+            .arg(disk)
+            .arg(size.to_string())
+            .kill_on_drop(true)
+            .output()
+            .await
+            .context("running qemu-img resize")?;
+        if !out.status.success() {
+            bail!("qemu-img resize: {}", String::from_utf8_lossy(&out.stderr));
+        }
+        Ok(())
+    }
+
     /// The base image a per-VM disk was made from, which stays the disk's
     /// even if the VM's `image` changes. `source` is that image now.
     ///
@@ -189,6 +218,24 @@ pub(crate) fn backing_file(disk: &Path) -> std::io::Result<Option<PathBuf>> {
     let mut name = vec![0; usize::try_from(len).unwrap_or_default()];
     file.read_exact_at(&mut name, offset)?;
     Ok(Some(std::ffi::OsString::from_vec(name).into()))
+}
+
+/// The virtual size in a qcow2 disk's header, and its incompatible
+/// features.
+fn size_and_features(disk: &Path) -> std::io::Result<(u64, u64)> {
+    use std::os::unix::fs::FileExt as _;
+    let mut header = [0u8; 80];
+    std::fs::File::open(disk)?.read_exact_at(&mut header, 0)?;
+    let number = |at: usize| {
+        header[at..at + 8]
+            .iter()
+            .fold(0u64, |n, b| n << 8 | u64::from(*b))
+    };
+    // Version 2 has no features: other fields follow.
+    if !header.starts_with(b"QFI\xfb\0\0\0\x03") {
+        return Err(std::io::Error::other("not a version 3 qcow2 disk"));
+    }
+    Ok((number(24), number(72)))
 }
 
 async fn download(url: &str, dest: &Path) -> Result<()> {

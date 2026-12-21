@@ -383,7 +383,6 @@ async fn ingress(d: Arc<Daemon>) {
             };
             let target = d.publish.borrow().get(&(bind, port)).cloned();
             let addr = match target {
-                Some(Target::S3) => SocketAddr::new(IpAddr::V4(ownlab_net::S3_IP), 80),
                 Some(Target::Registry) => crate::registry::LISTEN,
                 Some(Target::WebSetup) => crate::web::SETUP_LISTEN,
                 Some(Target::Instances(v)) if !v.is_empty() => {

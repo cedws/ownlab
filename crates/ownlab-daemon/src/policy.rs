@@ -175,6 +175,68 @@ pub fn migrate(db: &Database, table: TableDefinition<&str, &str>) -> Result<()> 
     Ok(())
 }
 
+/// Databases are no longer published on the host: a database that was
+/// (`host_port`) is made reachable from the tailnet instead, by a rule
+/// added to its project's policy.
+pub fn migrate_host_ports(db: &Database, table: TableDefinition<&str, &str>) -> Result<()> {
+    // (key, record, project, rule)
+    let mut found: Vec<(String, Value, String, String)> = Vec::new();
+    {
+        let txn = db.begin_read()?;
+        let t = txn.open_table(table)?;
+        for item in t.range("database/".."database0")? {
+            let (k, v) = item?;
+            let k = k.value().to_owned();
+            let rec = serde_json::from_str::<Value>(v.value()).with_context(|| k.clone())?;
+            if !spec(&rec).contains_key("host_port") {
+                continue;
+            }
+            let Some(project) = k.split('/').nth(1).map(str::to_owned) else {
+                continue;
+            };
+            let name = spec(&rec)
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            // Both engines listen on Postgres's port.
+            let rule = format!("tailnet -> {name}:5432");
+            found.push((k, rec, project, rule));
+        }
+    }
+    if found.is_empty() {
+        return Ok(());
+    }
+    let txn = db.begin_write()?;
+    {
+        let mut t = txn.open_table(table)?;
+        for (k, rec, project, rule) in &found {
+            tracing::info!(
+                project,
+                key = k,
+                "databases aren't published on the host any more; allowing the tailnet instead"
+            );
+            let pk = format!("policy/{project}/policy");
+            let mut policy = match t.get(pk.as_str())? {
+                Some(v) => serde_json::from_str::<crate::store::PolicyRecord>(v.value())?,
+                None => crate::store::PolicyRecord {
+                    source: String::new(),
+                    origin: ownlab_api::api::Origin::Cli,
+                },
+            };
+            if !policy.source.is_empty() && !policy.source.ends_with('\n') {
+                policy.source.push('\n');
+            }
+            policy.source.push_str(&format!(
+                "# Was published on the host (host_port); now reachable from the tailnet.\n{rule}\n"
+            ));
+            t.insert(pk.as_str(), serde_json::to_string(&policy)?.as_str())?;
+            t.insert(k.as_str(), strip(rec, &["host_port"])?.as_str())?;
+        }
+    }
+    txn.commit()?;
+    Ok(())
+}
+
 fn strip(rec: &Value, fields: &[&str]) -> Result<String> {
     let mut rec = rec.clone();
     if let Some(spec) = rec.get_mut("spec").and_then(Value::as_object_mut) {
@@ -448,6 +510,44 @@ mod tests {
             ],
             "{source}"
         );
+    }
+
+    #[test]
+    fn database_host_ports_become_tailnet_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("db.redb");
+        let table: TableDefinition<&str, &str> = TableDefinition::new("state");
+        {
+            let db = Database::create(&path).unwrap();
+            let txn = db.begin_write().unwrap();
+            {
+                let mut t = txn.open_table(table).unwrap();
+                t.insert(
+                    "database/p/pg",
+                    r#"{"spec":{"name":"pg","host_port":15432},"origin":"cli"}"#,
+                )
+                .unwrap();
+                t.insert(
+                    "policy/p/policy",
+                    r#"{"source":"api -> pg:5432","origin":"cli"}"#,
+                )
+                .unwrap();
+            }
+            txn.commit().unwrap();
+        }
+        let store = crate::store::Store::open(&path).unwrap();
+        let p = store.load_project(&"p".parse().unwrap()).unwrap();
+        assert!(
+            p.policy.source.starts_with("api -> pg:5432\n"),
+            "{}",
+            p.policy.source
+        );
+        assert!(
+            p.policy.source.ends_with("tailnet -> pg:5432\n"),
+            "{}",
+            p.policy.source
+        );
+        assert!(p.databases.contains_key(&"pg".parse::<Name>().unwrap()));
     }
 
     #[test]

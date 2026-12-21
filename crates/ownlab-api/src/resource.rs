@@ -537,10 +537,6 @@ pub struct DatabaseSpec {
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub query_stats: bool,
 
-    /// Publish it on this host port.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host_port: Option<u16>,
-
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backup: Option<BackupPolicy>,
 }

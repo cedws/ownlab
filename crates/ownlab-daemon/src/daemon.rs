@@ -135,7 +135,6 @@ pub type PublishMap = BTreeMap<(std::net::IpAddr, u16), Target>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Instances(Vec<std::net::SocketAddr>),
-    S3,
     Registry,
     /// The web console's setup page.
     WebSetup,
@@ -622,13 +621,6 @@ impl Daemon {
                         "is privileged (below {}) and the daemon runs without root; use a \
                          higher port, or lower net.ipv4.ip_unprivileged_port_start",
                         self.cfg.unprivileged_port_start
-                    ));
-                }
-                let s3 = self.cfg.s3_port();
-                if s3 != 0 && port.host == s3 && overlap(bind, default_bind) {
-                    problem(format!(
-                        "is the daemon's S3 endpoint (`s3_port` in {}); use another port",
-                        self.cfg.config_file.display()
                     ));
                 }
                 let registry = self.cfg.registry_port();

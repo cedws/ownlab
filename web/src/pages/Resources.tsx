@@ -262,12 +262,18 @@ function S3Credentials() {
     enabled: show,
   });
   return (
-    <Section title="S3 access (host)" className="mt-8">
+    <Section title="S3 from your devices" className="mt-8">
+      <p className="mb-3 text-fg-3">
+        Over the tailnet only, with the admin credentials (path-style requests, which the AWS CLI and SDKs use for a
+        custom endpoint). Workloads use the endpoints above, with credentials from the metadata service.
+      </p>
       <div className="card px-4 py-3">
         <div className="flex items-center gap-4">
           <span className="label w-40 shrink-0">Endpoint</span>
-          <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{info.data?.s3_endpoint ?? "not published"}</span>
-          {!show && (
+          <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
+            {info.data?.s3_endpoint ?? <span className="text-fg-4">not on the tailnet (needs Tailscale with HTTPS certificates)</span>}
+          </span>
+          {!show && info.data?.s3_endpoint && (
             <button className="btn-secondary btn-sm" onClick={() => setShow(true)}>
               Reveal credentials
             </button>
@@ -332,7 +338,8 @@ export function Buckets() {
           <th className="w-24">Objects</th>
           <th className="w-28">Size</th>
           <th className="w-28">Quota</th>
-          <th>Grants</th>
+          <th>From workloads</th>
+          <th>Access (policy)</th>
           <th className="w-14" />
         </>
       }
@@ -346,6 +353,12 @@ export function Buckets() {
           <td className="font-mono text-[12px] text-fg-2">{b.objects.toLocaleString()}</td>
           <td className="font-mono text-[12px] text-fg-2">{bytes(b.bytes)}</td>
           <td className="font-mono text-[12px] text-fg-3">{b.spec.quota ?? "—"}</td>
+          <td>
+            <span className="flex items-center gap-1 font-mono text-[11.5px] text-fg-2">
+              http://{b.spec.name}.s3.ownlab.internal
+              <CopyButton text={`http://${b.spec.name}.s3.ownlab.internal`} className="size-5" />
+            </span>
+          </td>
           <td className="font-mono text-[11.5px] text-fg-3">
             {b.grants.map(([w, access]) => `${w}:${access}`).join(", ") || "—"}
           </td>

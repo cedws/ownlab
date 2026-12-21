@@ -304,7 +304,6 @@ export interface DatabaseSpec {
   config?: Record<string, SettingValue>;
   env?: Record<string, EnvValue>;
   query_stats?: boolean;
-  host_port?: number;
   backup?: BackupPolicy;
 }
 

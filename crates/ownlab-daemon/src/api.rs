@@ -194,7 +194,7 @@ async fn info(State(d): D) -> Json<DaemonInfo> {
         version: env!("CARGO_PKG_VERSION").into(),
         data_dir: d.cfg.data_dir.display().to_string(),
         issuer: d.signer.issuer().to_owned(),
-        s3_endpoint: (d.cfg.s3_port() != 0).then(|| s3_endpoint(&d)),
+        s3_endpoint: s3_endpoint(&d),
         arch: std::env::consts::ARCH.into(),
     })
 }
@@ -386,22 +386,28 @@ async fn tailscale(State(d): D) -> Json<ownlab_api::status::TailscaleStatus> {
     )
 }
 
-fn s3_endpoint(d: &Daemon) -> String {
-    format!(
-        "http://{}",
-        std::net::SocketAddr::new(d.cfg.default_bind(), d.cfg.s3_port())
-    )
+/// S3 for operators: served on the tailnet only, never on the host.
+fn s3_endpoint(d: &Daemon) -> Option<String> {
+    d.tailscale
+        .as_ref()
+        .and_then(crate::tailscale::Tailscale::s3_endpoint)
 }
 
-async fn s3_credentials(State(d): D) -> Json<S3Credentials> {
-    Json(S3Credentials {
+async fn s3_credentials(State(d): D) -> R<Json<S3Credentials>> {
+    let endpoint = s3_endpoint(&d).ok_or_else(|| {
+        ApiError::conflict(
+            "S3 is served on the tailnet only, and isn't yet: it needs `[tailscale]` on, \
+             the node logged in with HTTPS certificates, and `s3_port` not 0",
+        )
+    })?;
+    Ok(Json(S3Credentials {
         access_key_id: d.admin.access_key.clone(),
         secret_access_key: d.admin.secret_key.clone(),
         token: None,
         expiration: None,
-        endpoint: s3_endpoint(&d),
+        endpoint,
         region: ownlab_s3::REGION.into(),
-    })
+    }))
 }
 
 async fn apply(

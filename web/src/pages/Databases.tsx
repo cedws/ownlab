@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, proj } from "../lib/api";
 import { age, bytes, dateTime, nameError, parseSize, pct, rate, until } from "../lib/format";
 import { useNow } from "../lib/live";
-import { db, useBackups, useDatabase, useDatabaseStats, useDatabases } from "../lib/queries";
+import { db, useBackups, useDatabase, useDatabaseStats, useDatabases, usePolicy } from "../lib/queries";
+import { addRules } from "../lib/policy";
 import type {
   BackupView,
   DatabaseCredentials,
@@ -674,7 +675,11 @@ function ConnectSection({ v }: { v: DatabaseView }) {
   const spec = v.spec;
   const urlSecret = `${spec.name}-url`;
   const masked = `postgres://${dbUser(spec)}:••••••••@${v.host}:${v.port}/${dbName(spec)}`;
-  const exposed = spec.host_port ? `host port ${spec.host_port}` : "";
+  const policy = usePolicy(v.project);
+  const qc = useQueryClient();
+  const tailnetRule = `tailnet -> ${spec.name}:${v.port}`;
+  const onTailnet = policy.data?.source.split("\n").some((l) => l.trim() === tailnetRule);
+  const tailnetHost = `${spec.name}.${v.project}.ownlab.internal:${v.port}`;
   return (
     <Section
       title="Connect"
@@ -714,7 +719,30 @@ function ConnectSection({ v }: { v: DatabaseView }) {
               {spec.name}-password · {urlSecret}
             </span>,
           ],
-          ["Exposed", exposed || "through the policy"],
+          [
+            "Tailnet",
+            onTailnet ? (
+              <span className="flex items-center gap-1 font-mono text-[12px]">
+                {tailnetHost}
+                <CopyButton text={tailnetHost} className="size-5" />
+              </span>
+            ) : (
+              <span className="flex items-center gap-2 text-fg-3">
+                not reachable
+                <button
+                  className="btn-ghost btn-sm"
+                  onClick={() =>
+                    act(async () => {
+                      await addRules(v.project, [tailnetRule]);
+                      qc.invalidateQueries({ queryKey: ["policy", v.project] });
+                    }, `Allowed ${tailnetRule}`)
+                  }
+                >
+                  Allow from the tailnet
+                </button>
+              </span>
+            ),
+          ],
         ]}
       />
       <div className="mt-3 flex items-center gap-2 text-[12px] text-fg-3">

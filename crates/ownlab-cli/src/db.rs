@@ -141,9 +141,6 @@ pub struct CreateArgs {
     /// Make it reachable from the tailnet (adds a policy rule).
     #[arg(long)]
     pub tailnet: bool,
-    /// Publish it on this host port.
-    #[arg(long)]
-    pub host_port: Option<u16>,
     /// Back it up on this cron schedule, e.g. `0 3 * * *`.
     #[arg(long, value_name = "CRON")]
     pub backup_schedule: Option<String>,
@@ -183,7 +180,6 @@ fn spec(a: CreateArgs) -> Result<DatabaseSpec> {
             .map(|s| crate::parse::env(s))
             .collect::<Result<BTreeMap<_, _>>>()?,
         query_stats: !a.no_query_stats,
-        host_port: a.host_port,
         backup: a.backup_schedule.map(|schedule| BackupPolicy {
             schedule,
             timezone: a.backup_timezone,
@@ -445,9 +441,6 @@ fn show(v: &DatabaseView) {
     if !s.config.is_empty() {
         let settings: Vec<String> = s.config.iter().map(|(k, v)| format!("{k}={v}")).collect();
         row("settings:", settings.join(", "));
-    }
-    if let Some(p) = s.host_port {
-        row("exposed:", format!("host port {p}"));
     }
     row(
         "backups:",

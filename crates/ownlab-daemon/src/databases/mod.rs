@@ -32,7 +32,6 @@ use anyhow::{Result, bail};
 use ownlab_api::api::DatabaseSample;
 use ownlab_api::error::ValidationError;
 use ownlab_api::name::Name;
-use ownlab_api::net::{PortMapping, Protocol};
 use ownlab_api::resource::{
     DATABASE_MOUNT, DATABASE_PGDATA, DatabaseEngine, DatabaseSpec, EnvValue, Mount, RestartPolicy,
     SettingValue, VolumeSpec, WorkloadKind, WorkloadSpec,
@@ -244,16 +243,9 @@ pub fn workload_spec(db: &DatabaseSpec) -> WorkloadSpec {
         // Networking comes from the project's policy
         // (`crate::policy::derive`).
         networks: Vec::new(),
-        ports: db
-            .host_port
-            .map(|host| PortMapping {
-                host,
-                guest: db.engine.port(),
-                protocol: Protocol::Tcp,
-                bind: None,
-            })
-            .into_iter()
-            .collect(),
+        // Never published on the host: workloads and the tailnet reach it
+        // as the policy allows.
+        ports: Vec::new(),
         flows: Vec::new(),
         egress: Vec::new(),
         tailnet: Vec::new(),

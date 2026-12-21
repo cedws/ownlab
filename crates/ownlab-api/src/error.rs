@@ -9,8 +9,9 @@ pub enum Error {
     Toml(toml::de::Error),
 
     #[error(
-        "failed to parse manifest: {0}\nNetworks and the `networks`, `allow`, `egress`, \
-         `buckets`, and `tailnet` fields are replaced by the project's `policy`, e.g.\n\
+        "failed to parse manifest: {0}\nNetworks, the `networks`, `allow`, `egress`, \
+         `buckets`, and `tailnet` fields, and databases' `host_port` are replaced by the \
+         project's `policy`, e.g.\n\
          policy = \"\"\"\napi -> db:5432\napi -> internet: api.stripe.com:443\n\
          api -> bucket:uploads (read-write)\ntailnet -> api:443\n\"\"\""
     )]

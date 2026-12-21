@@ -458,6 +458,7 @@ pub enum BucketCommand {
     /// Delete deleted buckets' objects for good.
     Purge(PurgeArgs),
     /// Print admin S3 credentials as shell exports (for `aws`, `curl`, ...).
+    /// The endpoint is on the tailnet only (`s3_port`), never the host.
     Credentials,
 }
 

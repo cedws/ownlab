@@ -204,6 +204,8 @@ impl Store {
         txn.commit()?;
         let store = Self { db: Arc::new(db) };
         crate::policy::migrate(&store.db, TABLE).context("moving networking rules to policies")?;
+        crate::policy::migrate_host_ports(&store.db, TABLE)
+            .context("moving databases' host ports to policies")?;
         Ok(store)
     }
 

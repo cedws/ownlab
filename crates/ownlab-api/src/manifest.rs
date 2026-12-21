@@ -157,11 +157,7 @@ impl Manifest {
         let workloads: BTreeMap<&Name, &WorkloadSpec> =
             self.workloads.iter().map(|w| (&w.name, w)).collect();
         let mut volume_users: BTreeMap<&Name, &Name> = BTreeMap::new();
-        let mut host_ports: BTreeMap<_, &Name> = self
-            .databases
-            .iter()
-            .filter_map(|d| Some(((d.host_port?, crate::net::Protocol::Tcp), &d.name)))
-            .collect();
+        let mut host_ports: BTreeMap<_, &Name> = BTreeMap::new();
         let mut services: BTreeMap<&Name, &Name> = BTreeMap::new();
 
         for w in &self.workloads {
@@ -546,6 +542,7 @@ fn legacy_hint(e: toml::de::Error) -> Error {
         "`egress`",
         "`buckets`",
         "`tailnet`",
+        "`host_port`",
     ];
     if msg.starts_with("unknown field") && legacy.iter().any(|f| msg.contains(f)) {
         return Error::Legacy(e);

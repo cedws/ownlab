@@ -59,6 +59,8 @@ const SERVE_RETRY: Duration = Duration::from_secs(60);
 struct ServeStatus {
     /// The registry's host name on the tailnet, once served.
     host: Option<String>,
+    /// The S3 endpoint's URL on the tailnet, once served.
+    s3: Option<String>,
     error: Option<String>,
 }
 
@@ -75,6 +77,8 @@ pub struct Tailscale {
     registry_port: Option<u16>,
     /// The tailnet HTTPS port to serve the web console on, if any.
     web_port: Option<u16>,
+    /// The tailnet HTTPS port to serve S3 on, if any.
+    s3_port: Option<u16>,
     serve: Mutex<ServeStatus>,
     relays: relay::Relays,
     shutdown: Notify,
@@ -101,6 +105,7 @@ impl Tailscale {
             settings,
             registry_port: cfg.registry_tailnet_port(),
             web_port: cfg.web_tailnet_port(),
+            s3_port: cfg.s3_tailnet_port(),
             serve: Mutex::default(),
             relays: relay::Relays::default(),
             shutdown: Notify::new(),
@@ -128,6 +133,11 @@ impl Tailscale {
     /// port unless it is 443), once it is served.
     pub fn registry_host(&self) -> Option<String> {
         self.serve_lock().host.clone()
+    }
+
+    /// The S3 endpoint's URL on the tailnet, once it is served.
+    pub fn s3_endpoint(&self) -> Option<String> {
+        self.serve_lock().s3.clone()
     }
 
     /// Why the registry isn't on the tailnet, if it should be.
@@ -270,6 +280,19 @@ impl Tailscale {
         if let Some(port) = self.web_port {
             mounts.push((port, "/", format!("http://{}", crate::web::LISTEN)));
         }
+        // S3, for operators' clients: path-style requests on a port of its
+        // own (bucket names would clash with the console's paths).
+        let s3_port = self
+            .s3_port
+            .filter(|p| Some(*p) != self.web_port && Some(*p) != self.registry_port);
+        if let Some(port) = s3_port {
+            mounts.push((port, "/", format!("http://{}", ownlab_net::S3_IP)));
+        } else if let Some(port) = self.s3_port {
+            tracing::warn!(
+                port,
+                "tailscale: S3 isn't served: its port is the console's or the registry's; set another `s3_port`"
+            );
+        }
         let mut config = json!({});
         let mut node_error = None;
         if !mounts.is_empty() {
@@ -381,14 +404,14 @@ impl Tailscale {
             }
         }
 
-        let registry_served = node_error.is_none()
+        let node_served = node_error.is_none()
             && applied
                 .done
                 .as_ref()
                 .is_some_and(|(c, _)| c.get("Web").is_some());
         {
             let mut serve = self.serve_lock();
-            let host = match (registry_served, self.registry_port, &node.dns_name) {
+            let host = match (node_served, self.registry_port, &node.dns_name) {
                 (true, Some(443), Some(dns)) => Some(dns.clone()),
                 (true, Some(port), Some(dns)) => Some(format!("{dns}:{port}")),
                 _ => None,
@@ -397,6 +420,11 @@ impl Tailscale {
                 tracing::info!(host = %host.as_deref().unwrap_or_default(), "tailscale: serving the registry");
             }
             serve.host = host;
+            // The node's mounts (registry, console, S3) are served together.
+            serve.s3 = match (node_served, s3_port, &node.dns_name) {
+                (true, Some(port), Some(dns)) => Some(format!("https://{dns}:{port}")),
+                _ => None,
+            };
             serve.error =
                 registry_error.or_else(|| self.registry_port.and_then(|_| applied.error.clone()));
         }

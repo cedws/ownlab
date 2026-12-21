@@ -143,7 +143,8 @@ with `--config` or `OWNLAB_CONFIG`). Every field is optional:
 # OIDC issuer URL placed into workload identity tokens
 issuer = "http://metadata.ownlab.internal"
 
-# Host port for the operator S3 endpoint (0 disables)
+# Tailnet HTTPS port the operator S3 endpoint is served on (0 disables; needs
+# [tailscale]). It is never published on the host.
 s3_port = 9000
 
 # Default host bind address for published ports (defaults to 127.0.0.1)
@@ -511,8 +512,8 @@ bucket a rule names can't be deleted until the rule is removed.
   own addresses and its tailscaled's `100.100.100.100` are never reachable.
 - **Published ports**: TCP only. Host ports bind to `127.0.0.1` by default
   unless `bind` is set in `config.toml` or on the port mapping. Ports below
-  `net.ipv4.ip_unprivileged_port_start` (usually 1024), the S3 port, and
-  ports another project publishes are refused; a port the host can't bind
+  `net.ipv4.ip_unprivileged_port_start` (usually 1024) and ports another
+  project publishes are refused; a port the host can't bind
   (already in use) is reported by `ownlab ls` and `ownlab events`, and
   retried every 30 seconds.
 - **Internal DNS**: Every instance resolves names under `ownlab.internal`:
@@ -641,9 +642,14 @@ ownlab bucket create uploads
 ownlab policy allow 'api -> bucket:uploads (read-write)'
 ```
 
-Workloads obtain temporary, instance-bound SigV4 credentials from the metadata
-service. Operators can export admin credentials for standard S3 clients such as
-the AWS CLI:
+Workloads reach S3 at `http://s3.ownlab.internal` (or
+`http://<bucket>.s3.ownlab.internal`) with temporary, instance-bound SigV4
+credentials from the metadata service.
+
+For operators, S3 is served on the tailnet only, never on the host:
+`https://<node>.<tailnet>.ts.net:9000` (`s3_port`), with the node's
+certificate. Export admin credentials for standard S3 clients such as the AWS
+CLI (which uses path-style requests for a custom endpoint):
 
 ```sh
 eval "$(ownlab bucket credentials)"
@@ -704,8 +710,11 @@ version than the database runs.
 
 The image can be any one built like the official `postgres` image (its
 entrypoint reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and
-`PGDATA`), such as `docker.io/library/postgres:18`. `tailnet = true` and
-`host_port = 5432` expose it beyond the project. The database's server is an
+`PGDATA`), such as `docker.io/library/postgres:18`. Only workloads and the
+tailnet can reach it, as the policy allows: `tailnet -> app-db:5432` makes it
+reachable from your devices at `app-db.<project>.ownlab.internal:5432` (with
+split DNS for `ownlab.internal`), and it is never published on the host. The
+database's server is an
 ordinary workload of its name (`ownlab logs app-db`, `ownlab stop app-db`), and
 its volume and secrets are listed with the others, marked as the database's:
 they change with the database, never by hand. Examples:

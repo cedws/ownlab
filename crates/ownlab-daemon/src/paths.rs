@@ -44,7 +44,9 @@ pub struct Settings {
     pub firmware: Option<PathBuf>,
     /// OIDC issuer URL put into identity tokens.
     pub issuer: Option<String>,
-    /// Host port where the S3 endpoint is published (0 disables).
+    /// Tailnet HTTPS port the S3 endpoint is served on, for operators'
+    /// S3 clients (0: not served). It needs `[tailscale]`; it is never
+    /// published on the host. Workloads reach S3 inside their project.
     pub s3_port: Option<u16>,
     /// Host address published ports bind to by default.
     pub bind: Option<IpAddr>,
@@ -460,8 +462,10 @@ impl Config {
             .setup_bind
             .unwrap_or(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
     }
-    pub fn s3_port(&self) -> u16 {
-        self.settings.s3_port.unwrap_or(9000)
+    /// The tailnet port to serve S3 on, if any.
+    pub fn s3_tailnet_port(&self) -> Option<u16> {
+        let port = self.settings.s3_port.unwrap_or(9000);
+        (self.settings.tailscale.enabled && port != 0).then_some(port)
     }
     pub fn default_bind(&self) -> IpAddr {
         self.settings

@@ -47,6 +47,13 @@ pub(crate) enum CmpOp {
     Neq = 1,
 }
 
+/// What to read of a packet's connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CtKey {
+    State = 0,
+    Direction = 1,
+}
+
 /// What a rule does with a packet it matches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -89,7 +96,8 @@ pub(crate) enum Expr {
         len: u32,
         mask: Vec<u8>,
     },
-    CtState {
+    Ct {
+        key: CtKey,
         dest: Reg,
     },
     Lookup {
@@ -174,11 +182,10 @@ impl Expr {
                     data(a, 5, &vec![0; mask.len()]);
                 }),
             ),
-            Self::CtState { dest } => (
+            Self::Ct { key, dest } => (
                 "ct",
                 Box::new(move |a| {
-                    // `NFT_CT_STATE`.
-                    a.be32(2, 0).be32(1, dest.0);
+                    a.be32(2, *key as u32).be32(1, dest.0);
                 }),
             ),
             Self::Lookup {

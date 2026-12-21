@@ -13,7 +13,9 @@
 //! of the project: it takes a backup of the current data first, cuts the
 //! database off from clients, moves its volume to the trash, starts the
 //! server on a fresh volume (a new cluster), and loads the dump into it
-//! (`psql` for the roles, `pg_restore --create` for each database).
+//! (`psql` for the roles, `pg_restore --create` for each database). If that
+//! fails, or the daemon stops meanwhile, the old data comes back
+//! ([`roll_back`]) before clients do.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -21,7 +23,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use ownlab_api::api::{BackupStatus, BackupTrigger, BackupView, Origin, RestoreReport};
+use ownlab_api::api::{
+    BackupStatus, BackupTrigger, BackupView, Origin, RestoreReport, TrashedResource,
+};
 use ownlab_api::name::Name;
 use ownlab_api::resource::{DatabaseEngine, DatabaseSpec};
 use ownlab_api::status::InstanceState;
@@ -31,7 +35,7 @@ use time::OffsetDateTime;
 use super::exec;
 use crate::api::{ConflictError, NotFoundError};
 use crate::daemon::Daemon;
-use crate::store::DatabaseRecord;
+use crate::store::Project;
 
 /// What a backup's directory holds, in `backup.json`.
 #[derive(Debug, Serialize, Deserialize)]
@@ -377,10 +381,10 @@ pub fn recover(d: &Daemon) -> Result<()> {
 }
 
 /// Start scheduled backups that are due.
-pub fn schedule(d: &Arc<Daemon>, databases: &[(Name, BTreeMap<Name, DatabaseRecord>)]) {
+pub fn schedule(d: &Arc<Daemon>, projects: &BTreeMap<Name, Arc<Project>>) {
     let now = OffsetDateTime::now_utc().unix_timestamp();
-    for (project, dbs) in databases {
-        for rec in dbs.values() {
+    for (project, p) in projects {
+        for rec in p.databases.values() {
             let name = &rec.spec.name;
             let Some(policy) = &rec.spec.backup else {
                 d.dbs.with(project, name, |s| s.next_backup = None);
@@ -490,21 +494,26 @@ pub async fn restore(
     });
     crate::network::refresh(d).await;
 
-    let result = replace_and_load(d, project, &spec, &from, &contents).await;
+    let mut result = async {
+        // What an earlier restore left, if it couldn't be undone then.
+        roll_back(d, project, target).await?;
+        replace_and_load(d, project, &spec, &from, &contents).await
+    }
+    .await;
+    if let Err(e) = result {
+        result = Err(match roll_back(d, project, target).await {
+            Ok(()) => e.context("the restore failed, and the database has its previous data again"),
+            Err(back) => e.context(format!(
+                "the restore failed, and so did bringing back the previous data ({back:#}); the \
+                 database stays cut off until another restore, or a restart of the daemon, does it"
+            )),
+        });
+    }
     drop(busy);
     crate::network::refresh(d).await;
     let (previous_data, warnings) = match result {
         Ok(v) => v,
         Err(e) => {
-            // Never leave the server stopped.
-            let _ = d
-                .mutate(project, |p| {
-                    if let Some(w) = p.workloads.get_mut(target) {
-                        w.stopped = false;
-                    }
-                    Ok(())
-                })
-                .await;
             d.events.emit(crate::events::event(
                 project,
                 "database",
@@ -532,6 +541,86 @@ pub async fn restore(
     })
 }
 
+/// Stop a database's server and wait until it has let go of its volume.
+async fn stop_server(d: &Arc<Daemon>, project: &Name, db: &Name) -> Result<()> {
+    d.mutate(project, |p| {
+        p.workloads
+            .get_mut(db)
+            .context("the database's workload is missing")?
+            .stopped = true;
+        Ok(())
+    })
+    .await?;
+    let live = || -> Vec<String> {
+        d.rt()
+            .instances
+            .values()
+            .filter(|i| i.live() && i.belongs_to(project, db))
+            .map(|i| i.status.name.clone())
+            .collect()
+    };
+    for n in live() {
+        d.request_stop(&n);
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
+    while !live().is_empty() {
+        if tokio::time::Instant::now() > deadline {
+            bail!("the server did not stop");
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    Ok(())
+}
+
+/// Undo a restore that didn't finish: the database gets the data back that
+/// was in its way, and its server starts again.
+pub async fn roll_back(d: &Arc<Daemon>, project: &Name, db: &Name) -> Result<()> {
+    let restoring = |p: &Project| p.databases.get(db).and_then(|r| r.restoring.clone());
+    if restoring(&*d.store.load_project(project)?).is_some() {
+        stop_server(d, project, db).await?;
+    }
+    let _guard = d.write_lock.lock().await;
+    let old = d.store.load_project(project)?;
+    let mut new = Project::clone(&old);
+    if let Some(id) = restoring(&old) {
+        // Data first: until the records are saved this can be done again.
+        d.volumes
+            .put_back(project.as_str(), &id, db.as_str())
+            .await?;
+        if let (Some(rec), Some(v)) = (new.trash.remove(&id), new.volumes.get_mut(db))
+            && let TrashedResource::Volume(spec) = rec.resource
+        {
+            v.spec = spec;
+        }
+        if let Some(rec) = new.databases.get_mut(db) {
+            rec.restoring = None;
+        }
+    }
+    if let Some(w) = new.workloads.get_mut(db) {
+        w.stopped = false;
+    }
+    d.commit(project, &old, new).await?;
+    Ok(())
+}
+
+/// Undo the restores the daemon was doing when it stopped. Runs before any
+/// instance starts.
+pub async fn recover_restores(d: &Arc<Daemon>) -> Result<()> {
+    for (project, p) in d.store.all()? {
+        for (db, _) in p.databases.iter().filter(|(_, r)| r.restoring.is_some()) {
+            match roll_back(d, &project, db).await {
+                Ok(()) => tracing::warn!(
+                    %project,
+                    database = %db,
+                    "the daemon stopped while restoring a backup: the previous data is back"
+                ),
+                Err(e) => tracing::error!(%project, database = %db, "undoing a restore: {e:#}"),
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Stop the server, swap its volume for a fresh one, start it, and load
 /// the backup. Returns the trash id of the old data and the warnings.
 async fn replace_and_load(
@@ -542,50 +631,28 @@ async fn replace_and_load(
     contents: &Contents,
 ) -> Result<(String, Vec<String>)> {
     let target = &spec.name;
-    // Stop the server and wait until it has let go of its volume.
-    d.mutate(project, |p| {
-        p.workloads
-            .get_mut(target)
-            .context("the database's workload is missing")?
-            .stopped = true;
-        Ok(())
-    })
-    .await?;
-    let names: Vec<String> = d
-        .rt()
-        .instances
-        .values()
-        .filter(|i| i.live() && i.belongs_to(project, target))
-        .map(|i| i.status.name.clone())
-        .collect();
-    for n in &names {
-        d.request_stop(n);
-    }
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
-    while d
-        .rt()
-        .instances
-        .values()
-        .any(|i| i.live() && i.belongs_to(project, target))
-    {
-        if tokio::time::Instant::now() > deadline {
-            bail!("the server did not stop");
-        }
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
+    stop_server(d, project, target).await?;
 
     // The old data goes to the trash; the database gets a new volume of
     // its name (made by `materialize` on commit) and starts again.
     let trash_id = {
         let _guard = d.write_lock.lock().await;
         let old = d.store.load_project(project)?;
-        let mut new = old.clone();
+        let mut new = Project::clone(&old);
+        // A server that never started has no image yet. Make one, so there
+        // always is something to put back.
+        d.volumes
+            .ensure(project.as_str(), target.as_str(), spec.storage.as_u64())
+            .await?;
         let id = crate::trash::take(&mut new, crate::trash::Kind::Volume, target, Origin::Cli)?;
+        new.databases
+            .get_mut(target)
+            .context("the database was deleted")?
+            .restoring = Some(id.clone());
         if let Some(w) = new.workloads.get_mut(target) {
             w.stopped = false;
         }
-        let new = d.commit(project, &old, new)?;
-        crate::trash::move_data(d, project, &id, &new.trash[&id]).await?;
+        d.commit(project, &old, new).await?;
         id
     };
     d.rt().instances.retain(|_, i| {
@@ -648,16 +715,8 @@ async fn replace_and_load(
             &mut tokio::io::sink(),
         )
         .await?;
-        if done.code != 0 {
-            let lines: Vec<String> = problems(&done.stderr).collect();
-            if lines.is_empty() {
-                warnings.push(format!(
-                    "pg_restore of `{}` exited with code {}",
-                    db.name, done.code
-                ));
-            }
-            warnings.extend(lines.into_iter().map(|l| format!("{}: {l}", db.name)));
-        }
+        let done = finished_restoring(done).with_context(|| format!("restoring `{}`", db.name))?;
+        warnings.extend(problems(&done.stderr).map(|l| format!("{}: {l}", db.name)));
     }
     if spec.engine == DatabaseEngine::Timescaledb {
         for db in &contents.databases {
@@ -699,6 +758,13 @@ async fn replace_and_load(
     {
         warnings.push(format!("analyzing the restored databases: {e:#}"));
     }
+    d.mutate(project, |p| {
+        if let Some(rec) = p.databases.get_mut(target) {
+            rec.restoring = None;
+        }
+        Ok(())
+    })
+    .await?;
     Ok((trash_id, warnings))
 }
 
@@ -736,12 +802,24 @@ fn compatible(d: &Daemon, project: &Name, spec: &DatabaseSpec, c: &Contents) -> 
     Ok(())
 }
 
+/// The end of what `pg_restore` says when it got through the whole dump
+/// though some statements failed, for which it exits with 1 too.
+const ERRORS_IGNORED: &str = "errors ignored on restore";
+
+/// Fail if `pg_restore` gave up (a damaged dump, a lost connection).
+fn finished_restoring(done: exec::Exited) -> Result<exec::Exited> {
+    if done.stderr.contains(ERRORS_IGNORED) {
+        return Ok(done);
+    }
+    done.ok("pg_restore")
+}
+
 /// Error lines of psql or `pg_restore` output, without the noise.
 fn problems(stderr: &str) -> impl Iterator<Item = String> + '_ {
     stderr
         .lines()
         .filter(|l| l.contains("ERROR") || l.contains("error:"))
-        .filter(|l| !l.contains("errors ignored on restore"))
+        .filter(|l| !l.contains(ERRORS_IGNORED))
         .map(|l| l.trim().to_owned())
         .take(50)
 }
@@ -971,6 +1049,19 @@ mod tests {
         assert_eq!(major("19.0"), Some(19));
         assert_eq!(major("18.7 (Debian 18.7-1.pgdg13+1)"), Some(18));
         assert_eq!(major(""), None);
+    }
+
+    #[test]
+    fn a_restore_that_gave_up_fails() {
+        let exited = |code, stderr: &str| exec::Exited {
+            code,
+            stderr: stderr.into(),
+        };
+        assert!(finished_restoring(exited(0, "")).is_ok());
+        let some = "pg_restore: error: x\npg_restore: warning: errors ignored on restore: 1\n";
+        assert!(finished_restoring(exited(1, some)).is_ok());
+        let none = "pg_restore: error: input file does not appear to be a valid archive\n";
+        assert!(finished_restoring(exited(1, none)).is_err());
     }
 
     #[test]

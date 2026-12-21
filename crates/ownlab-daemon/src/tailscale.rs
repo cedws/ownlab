@@ -93,6 +93,18 @@ impl Tailscale {
         if !settings.enabled {
             return None;
         }
+        let (registry_port, web_port) = (cfg.registry_tailnet_port(), cfg.web_tailnet_port());
+        let s3_port = cfg.s3_tailnet_port().filter(|port| {
+            let free = ![registry_port, web_port].contains(&Some(*port));
+            if !free {
+                tracing::warn!(
+                    port,
+                    "tailscale: S3 isn't served: its port is the console's or the registry's; \
+                     set another `s3_port`"
+                );
+            }
+            free
+        });
         Some(Self {
             tailscaled: cfg.tools.tailscaled.clone(),
             api: localapi::LocalApi::new(&cfg.runtime_dir.join("tailscaled.sock")),
@@ -104,9 +116,9 @@ impl Tailscale {
                 ..TailscaleStatus::default()
             }),
             settings,
-            registry_port: cfg.registry_tailnet_port(),
-            web_port: cfg.web_tailnet_port(),
-            s3_port: cfg.s3_tailnet_port(),
+            registry_port,
+            web_port,
+            s3_port,
             serve: Mutex::default(),
             relays: relay::Relays::default(),
             shutdown: Notify::new(),
@@ -283,16 +295,8 @@ impl Tailscale {
         }
         // S3, for operators' clients: path-style requests on a port of its
         // own (bucket names would clash with the console's paths).
-        let s3_port = self
-            .s3_port
-            .filter(|p| Some(*p) != self.web_port && Some(*p) != self.registry_port);
-        if let Some(port) = s3_port {
+        if let Some(port) = self.s3_port {
             mounts.push((port, "/", format!("http://{}", ownlab_net::S3_IP)));
-        } else if let Some(port) = self.s3_port {
-            tracing::warn!(
-                port,
-                "tailscale: S3 isn't served: its port is the console's or the registry's; set another `s3_port`"
-            );
         }
         let mut config = json!({});
         let mut node_error = None;
@@ -422,7 +426,7 @@ impl Tailscale {
             }
             serve.host = host;
             // The node's mounts (registry, console, S3) are served together.
-            serve.s3 = match (node_served, s3_port, &node.dns_name) {
+            serve.s3 = match (node_served, self.s3_port, &node.dns_name) {
                 (true, Some(port), Some(dns)) => Some(format!("https://{dns}:{port}")),
                 _ => None,
             };
@@ -548,16 +552,13 @@ struct WantedService {
 
 fn wanted_services(d: &Daemon) -> Vec<WantedService> {
     let mut out = Vec::new();
-    for project in d.store.projects().unwrap_or_default() {
-        let Ok(p) = d.store.load_project(&project) else {
-            continue;
-        };
-        for w in p.workloads.into_values() {
-            if let Some(spec) = w.spec.service {
+    for (project, p) in d.store.all().unwrap_or_default() {
+        for w in p.workloads.values() {
+            if let Some(spec) = &w.spec.service {
                 out.push(WantedService {
                     project: project.clone(),
-                    workload: w.spec.name,
-                    spec,
+                    workload: w.spec.name.clone(),
+                    spec: spec.clone(),
                     targets: Vec::new(),
                 });
             }

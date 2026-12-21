@@ -12,8 +12,8 @@
 //!
 //! Those records carry `database`, so exports, `apply --prune`, and the
 //! imperative commands for workloads, volumes, and secrets leave them
-//! alone. Workloads of the project that share a network with a database may
-//! connect to its port without allow rules ([`allow_rules`]).
+//! alone. The project's network policy decides who may connect to a
+//! database, as it does for workloads ([`crate::policy`]).
 //!
 //! The daemon itself talks to each server over SQL, from outside the guest,
 //! for stats ([`stats`]), and runs the server's own tools in the guest (as
@@ -40,7 +40,7 @@ use ownlab_api::status::InstanceState;
 use time::OffsetDateTime;
 
 use crate::daemon::Daemon;
-use crate::store::{Project, SecretRecord, VolumeRecord, WorkloadRecord};
+use crate::store::{DatabaseRecord, Project, SecretRecord, VolumeRecord, WorkloadRecord};
 
 /// Session options that keep a session's statements out of
 /// `pg_stat_statements` (the daemon's stats queries, dumps, and restores):
@@ -91,11 +91,14 @@ impl Runtime {
             .or_default())
     }
 
-    /// Databases being restored, which nobody but the daemon may reach.
-    pub fn in_maintenance(&self, project: &Name, db: &Name) -> bool {
-        self.lock()
-            .get(&(project.clone(), db.clone()))
-            .is_some_and(|s| s.maintenance)
+    /// Whether a database is being restored (or a restore failed and is yet
+    /// to be undone): nobody but the daemon may reach it.
+    pub fn in_maintenance(&self, project: &Name, rec: &DatabaseRecord) -> bool {
+        rec.restoring.is_some()
+            || self
+                .lock()
+                .get(&(project.clone(), rec.spec.name.clone()))
+                .is_some_and(|s| s.maintenance)
     }
 }
 
@@ -446,26 +449,21 @@ pub async fn run(d: Arc<Daemon>) {
         if d.shutting_down() {
             return;
         }
-        let databases = match d.store.projects().and_then(|ps| {
-            ps.into_iter()
-                .map(|p| Ok((p.clone(), d.store.load_project(&p)?.databases)))
-                .collect::<Result<Vec<_>>>()
-        }) {
+        let projects = match d.store.all() {
             Ok(v) => v,
             Err(e) => {
                 tracing::warn!("databases: {e:#}");
                 continue;
             }
         };
-        forget_gone(&d, &databases);
-        backup::schedule(&d, &databases);
+        forget_gone(&d, &projects);
+        backup::schedule(&d, &projects);
         if last_sample.elapsed() >= SAMPLE_EVERY {
             last_sample = tokio::time::Instant::now();
-            for (project, dbs) in &databases {
-                for rec in dbs.values() {
-                    let d = d.clone();
-                    let (project, spec) = (project.clone(), rec.spec.clone());
-                    tokio::spawn(async move { stats::sample(&d, &project, &spec).await });
+            for (project, p) in &projects {
+                for rec in p.databases.values() {
+                    let (d, project, rec) = (d.clone(), project.clone(), rec.clone());
+                    tokio::spawn(async move { stats::sample(&d, &project, &rec).await });
                 }
             }
         }
@@ -473,12 +471,9 @@ pub async fn run(d: Arc<Daemon>) {
 }
 
 /// Drop the runtime state of databases that no longer exist.
-fn forget_gone(d: &Daemon, databases: &[(Name, BTreeMap<Name, crate::store::DatabaseRecord>)]) {
+fn forget_gone(d: &Daemon, projects: &BTreeMap<Name, Arc<Project>>) {
     d.dbs.lock().retain(|(p, n), s| {
-        s.busy.is_some()
-            || databases
-                .iter()
-                .any(|(dp, dbs)| dp == p && dbs.contains_key(n))
+        s.busy.is_some() || projects.get(p).is_some_and(|p| p.databases.contains_key(n))
     });
 }
 
@@ -487,7 +482,7 @@ pub fn view(
     d: &Daemon,
     project: &Name,
     p: &Project,
-    rec: &crate::store::DatabaseRecord,
+    rec: &DatabaseRecord,
     backups: &[ownlab_api::api::BackupView],
 ) -> ownlab_api::api::DatabaseView {
     use ownlab_api::api::BackupStatus;
@@ -495,17 +490,16 @@ pub fn view(
     let w = p.workloads.get(&spec.name);
     let instances = d.instances_of(project, &spec.name);
     let current = instances.first();
-    let (version, busy, maintenance, next_backup, error) = d.dbs.with(project, &spec.name, |s| {
+    let (version, busy, next_backup, error) = d.dbs.with(project, &spec.name, |s| {
         (
             s.version.clone(),
             s.busy,
-            s.maintenance,
             s.next_backup.as_ref().map(|(_, t)| *t),
             s.error.clone(),
         )
     });
     let stopped = w.is_some_and(|w| w.stopped);
-    let state = if maintenance {
+    let state = if d.dbs.in_maintenance(project, rec) {
         "restoring".to_owned()
     } else if stopped
         && current.is_none_or(|i| matches!(i.state, InstanceState::Exited | InstanceState::Failed))
@@ -573,7 +567,6 @@ mod tests {
     use ownlab_api::api::Origin;
 
     use super::*;
-    use crate::store::DatabaseRecord;
 
     fn db(toml: &str) -> DatabaseSpec {
         let m = ownlab_api::Manifest::from_toml(&format!("[[database]]\n{toml}"))
@@ -589,6 +582,7 @@ mod tests {
                 DatabaseRecord {
                     spec: s.clone(),
                     origin: Origin::Cli,
+                    restoring: None,
                 },
             );
         }

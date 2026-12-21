@@ -216,6 +216,15 @@ async fn auth_state(State(d): D, headers: HeaderMap) -> Response {
     }
 }
 
+/// The tailnet address tailscaled says the request comes from (it replaces
+/// what clients send).
+fn peer(headers: &HeaderMap) -> &str {
+    headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+}
+
 /// Registering takes a session, except for the first passkey.
 fn may_register(d: &Daemon, headers: &HeaderMap) -> anyhow::Result<(bool, bool)> {
     let signed_in = session_token(headers).is_some_and(|t| d.web_auth.valid_session(t));
@@ -228,7 +237,7 @@ async fn register_options(State(d): D, headers: HeaderMap) -> Response {
         return error(StatusCode::SERVICE_UNAVAILABLE, "not on a tailnet");
     };
     match may_register(&d, &headers) {
-        Ok((true, _)) => match d.web_auth.register_options(&site) {
+        Ok((true, _)) => match d.web_auth.register_options(&site, peer(&headers)) {
             Ok(v) => axum::Json(v).into_response(),
             Err(e) => anyhow_error(StatusCode::INTERNAL_SERVER_ERROR, &e),
         },
@@ -249,24 +258,24 @@ async fn register(State(d): D, headers: HeaderMap, body: Bytes) -> Response {
         return error(StatusCode::UNAUTHORIZED, "sign in to add a passkey");
     }
     let label = tailnet_user(&headers).unwrap_or_else(|| "passkey".to_owned());
-    if let Err(e) = d.web_auth.register(&site, &body, &label, first) {
-        return anyhow_error(StatusCode::BAD_REQUEST, &e);
-    }
+    let session = match d.web_auth.register(&site, &body, &label, first) {
+        Ok(s) => s,
+        Err(e) => return anyhow_error(StatusCode::BAD_REQUEST, &e),
+    };
     tracing::info!(%label, "web: registered a passkey");
     let resp = axum::Json(json!({ "ok": true })).into_response();
-    if first {
+    match session {
         // The first passkey's holder is signed in right away.
-        with_cookie(resp, &Auth::cookie(&d.web_auth.new_session()))
-    } else {
-        resp
+        Some(token) => with_cookie(resp, &Auth::cookie(&token)),
+        None => resp,
     }
 }
 
-async fn login_options(State(d): D) -> Response {
+async fn login_options(State(d): D, headers: HeaderMap) -> Response {
     let Some(site) = site(&d) else {
         return error(StatusCode::SERVICE_UNAVAILABLE, "not on a tailnet");
     };
-    match d.web_auth.login_options(&site) {
+    match d.web_auth.login_options(&site, peer(&headers)) {
         Ok(v) => axum::Json(v).into_response(),
         Err(e) => anyhow_error(StatusCode::INTERNAL_SERVER_ERROR, &e),
     }

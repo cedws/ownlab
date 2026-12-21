@@ -5,12 +5,10 @@ use std::sync::Arc;
 
 use ownlab_api::api::S3Credentials;
 use ownlab_api::name::Name;
-use ownlab_api::net::EgressTarget;
 use ownlab_api::resource::{Access, WorkloadSpec};
 use ownlab_api::status::InstanceState;
 use ownlab_imds::{Identity, NetworkInfo};
 use ownlab_net::dns::{Answer, TYPE_AAAA};
-use ownlab_net::firewall::Proto;
 use ownlab_s3::{Credential, Grant, Principal};
 
 use crate::daemon::{Daemon, S3Session};
@@ -147,32 +145,41 @@ impl ownlab_imds::Backend for Services {
 
     fn s3_credentials(&self, ip: Ipv4Addr) -> Option<S3Credentials> {
         let (_, _, instance) = self.who(ip)?;
-        let random = |n| {
-            ownlab_imds::random_hex(n)
-                .inspect_err(|e| tracing::error!("issuing S3 credentials: {e:#}"))
-                .ok()
-        };
-        let access_key = format!("ASIA{}", random(8)?.to_uppercase());
-        let secret = random(20)?;
-        let token = random(32)?;
-        let expires = time::OffsetDateTime::now_utc() + S3_SESSION_TTL;
-        let mut rt = self.0.rt();
         let now = time::OffsetDateTime::now_utc();
-        rt.s3_sessions.retain(|_, s| s.expires > now);
-        rt.s3_sessions.insert(
-            access_key.clone(),
-            S3Session {
-                secret: secret.clone(),
-                token: token.clone(),
+        // SDKs ask again and again: hand out the same session while it has
+        // most of its time left.
+        let recent = self
+            .0
+            .rt()
+            .s3_sessions
+            .values()
+            .find(|s| s.instance == instance && s.expires - now > S3_SESSION_TTL / 2)
+            .cloned();
+        let session = if let Some(s) = recent {
+            s
+        } else {
+            let random = |n| {
+                ownlab_imds::random_hex(n)
+                    .inspect_err(|e| tracing::error!("issuing S3 credentials: {e:#}"))
+                    .ok()
+            };
+            let s = S3Session {
+                access_key: format!("ASIA{}", random(8)?.to_uppercase()),
+                secret: random(20)?,
+                token: random(32)?,
                 instance,
-                expires,
-            },
-        );
+                expires: now + S3_SESSION_TTL,
+            };
+            let mut rt = self.0.rt();
+            rt.s3_sessions.retain(|_, s| s.expires > now);
+            rt.s3_sessions.insert(s.access_key.clone(), s.clone());
+            s
+        };
         Some(S3Credentials {
-            access_key_id: access_key,
-            secret_access_key: secret,
-            token: Some(token),
-            expiration: Some(expires),
+            access_key_id: session.access_key,
+            secret_access_key: session.secret,
+            token: Some(session.token),
+            expiration: Some(session.expires),
             endpoint: format!("http://{}", ownlab_net::S3_IP),
             region: ownlab_s3::REGION.into(),
         })
@@ -237,10 +244,14 @@ impl ownlab_s3::Backend for Services {
     fn buckets(&self) -> Vec<(String, String)> {
         self.0
             .store
-            .all_buckets()
+            .all()
             .unwrap_or_default()
-            .into_iter()
-            .map(|(p, b)| (p.to_string(), b.to_string()))
+            .iter()
+            .flat_map(|(p, proj)| {
+                proj.buckets
+                    .keys()
+                    .map(move |b| (p.to_string(), b.to_string()))
+            })
             .collect()
     }
 }
@@ -327,17 +338,7 @@ impl ownlab_net::dns::Backend for Services {
         {
             return Answer::Records(Vec::new());
         }
-        let learn = spec
-            .egress
-            .iter()
-            .filter_map(|r| match &r.target {
-                EgressTarget::Host(h) if ownlab_net::host_matches(h, name) => {
-                    Some((crate::network::proto(r.port.protocol), r.port.port))
-                }
-                _ => None,
-            })
-            .collect::<Vec<(Proto, u16)>>();
-        Answer::Forward { learn }
+        Answer::Forward
     }
 
     fn learned(
@@ -345,11 +346,10 @@ impl ownlab_net::dns::Backend for Services {
         client: Ipv4Addr,
         name: String,
         addrs: Vec<(IpAddr, u32)>,
-        ports: Vec<(Proto, u16)>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
         let d = self.0.clone();
         Box::pin(async move {
-            if let Err(e) = d.firewall.learn_egress(client, &name, &addrs, &ports).await {
+            if let Err(e) = d.firewall.learn_egress(client, &name, &addrs).await {
                 tracing::warn!("learning egress addresses: {e:#}");
             }
         })

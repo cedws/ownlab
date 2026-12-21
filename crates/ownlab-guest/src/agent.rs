@@ -145,15 +145,6 @@ fn send(w: &Writer, kind: u8, payload: &[u8]) -> std::io::Result<()> {
         .write_all(&frame::encode(kind, payload))
 }
 
-fn read_frame(r: &mut impl Read) -> std::io::Result<(u8, Vec<u8>)> {
-    let mut hdr = [0u8; 5];
-    r.read_exact(&mut hdr)?;
-    let len = u32::from_be_bytes([hdr[1], hdr[2], hdr[3], hdr[4]]) as usize;
-    let mut payload = vec![0u8; len];
-    r.read_exact(&mut payload)?;
-    Ok((hdr[0], payload))
-}
-
 /// Copy everything from `src` to the client as `kind` frames; signal `done`
 /// at EOF (or EIO, which is how a pty master reports a closed slave).
 fn pump_output(mut src: impl Read + Send + 'static, w: Writer, kind: u8, done: mpsc::Sender<()>) {
@@ -275,7 +266,7 @@ fn exec(
     // Client -> process.
     std::thread::spawn(move || {
         let mut input = input;
-        while let Ok((kind, payload)) = read_frame(&mut reader) {
+        while let Ok((kind, payload)) = frame::read(&mut reader) {
             match (kind, &mut input) {
                 (frame::STDIN, Some(Input::Pipe(p))) => {
                     if p.write_all(&payload).is_err() {

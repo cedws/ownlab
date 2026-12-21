@@ -15,6 +15,11 @@ bytesize.workspace = true
 ipnet.workspace = true
 uuid.workspace = true
 time.workspace = true
+tokio = { workspace = true, optional = true }
+
+[features]
+# Reading guest frames from async streams (`guest::frame::read_async`).
+async = ["dep:tokio"]
 
 [dev-dependencies]
 serde_json.workspace = true

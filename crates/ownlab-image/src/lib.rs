@@ -16,6 +16,7 @@
 //!   plus the kernel modules it needs.
 
 mod firmware;
+mod gc;
 pub mod initrd;
 mod kernel;
 mod layers;
@@ -23,13 +24,14 @@ mod oci;
 mod pinned;
 mod vm;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
+pub use gc::InUse;
 pub use vm::VmImage;
 
 /// External tools used by the image store.
@@ -77,16 +79,19 @@ pub struct LocalImage {
 }
 
 /// Bumped when cached root filesystems should be rebuilt on the next pull:
-/// 1 keeps the files' modification times (0 set them all to 1970).
-pub const IMAGE_FORMAT: u32 = 1;
+/// 1 keeps the files' modification times (0 set them all to 1970), 2 their
+/// extended attributes (file capabilities).
+pub const IMAGE_FORMAT: u32 = 2;
 
 /// On-disk image cache under `<data_dir>/images`.
 #[derive(Debug, Clone)]
 pub struct ImageStore {
     dir: PathBuf,
     tools: Tools,
-    /// Serializes concurrent pulls of the same reference.
+    /// One lock per reference, digest, or file being fetched or built.
     locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
+    /// Pinned files whose SHA-256 was checked.
+    verified: Arc<std::sync::Mutex<HashSet<PathBuf>>>,
 }
 
 impl ImageStore {
@@ -95,17 +100,27 @@ impl ImageStore {
             dir: dir.into(),
             tools,
             locks: Arc::default(),
+            verified: Arc::default(),
         }
     }
 
-    pub fn dir(&self) -> &Path {
-        &self.dir
-    }
-
-    async fn lock_for(&self, key: &str) -> Arc<Mutex<()>> {
+    /// Wait for the lock called `key`.
+    async fn lock(&self, key: &str) -> OwnedMutexGuard<()> {
         let mut locks = self.locks.lock().await;
-        Arc::clone(locks.entry(key.to_owned()).or_default())
+        // Those only the map refers to aren't held or waited for.
+        locks.retain(|_, l| Arc::strong_count(l) > 1);
+        let lock = Arc::clone(locks.entry(key.to_owned()).or_default());
+        drop(locks);
+        lock.lock_owned().await
     }
+}
+
+/// Set a file's modification time to now. Best effort.
+fn touch(path: &Path) {
+    let _ = std::fs::File::options()
+        .append(true)
+        .open(path)
+        .and_then(|f| f.set_modified(std::time::SystemTime::now()));
 }
 
 /// Filesystem-safe name for an arbitrary string (a reference or URL).

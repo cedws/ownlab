@@ -28,6 +28,7 @@ mod cloudinit;
 mod daemon;
 mod databases;
 mod events;
+mod housekeeping;
 mod inner;
 mod instance;
 mod logfile;

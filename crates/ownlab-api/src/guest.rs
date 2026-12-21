@@ -100,6 +100,50 @@ pub mod frame {
     /// Payload: UTF-8 error message (e.g. command not found).
     pub const ERROR: u8 = 6;
 
+    /// The largest payload accepted. The length comes from the other side,
+    /// which in one direction is a guest nobody trusts.
+    pub const MAX_PAYLOAD: usize = 4 << 20;
+
+    fn parse_header(h: [u8; 5]) -> std::io::Result<(u8, usize)> {
+        let len = u32::from_be_bytes([h[1], h[2], h[3], h[4]]) as usize;
+        if len > MAX_PAYLOAD {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("a frame of {len} bytes"),
+            ));
+        }
+        Ok((h[0], len))
+    }
+
+    /// Read one frame: its kind and payload.
+    pub fn read(r: &mut impl std::io::Read) -> std::io::Result<(u8, Vec<u8>)> {
+        let mut header = [0; 5];
+        r.read_exact(&mut header)?;
+        let (kind, len) = parse_header(header)?;
+        let mut payload = vec![0; len];
+        r.read_exact(&mut payload)?;
+        Ok((kind, payload))
+    }
+
+    /// [`read`] from an async stream.
+    #[cfg(feature = "async")]
+    pub async fn read_async(
+        r: &mut (impl tokio::io::AsyncRead + Unpin),
+    ) -> std::io::Result<(u8, Vec<u8>)> {
+        use tokio::io::AsyncReadExt as _;
+        let mut header = [0; 5];
+        r.read_exact(&mut header).await?;
+        let (kind, len) = parse_header(header)?;
+        let mut payload = vec![0; len];
+        r.read_exact(&mut payload).await?;
+        Ok((kind, payload))
+    }
+
+    /// The exit code in the payload of an [`EXIT`] frame (-1 if malformed).
+    pub fn exit_code(payload: &[u8]) -> i32 {
+        payload.try_into().map_or(-1, i32::from_be_bytes)
+    }
+
     /// Encode one frame.
     pub fn encode(kind: u8, payload: &[u8]) -> Vec<u8> {
         let len = u32::try_from(payload.len()).expect("frame payload under 4 GiB");
@@ -108,5 +152,26 @@ pub mod frame {
         out.extend_from_slice(&len.to_be_bytes());
         out.extend_from_slice(payload);
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::frame;
+
+    #[test]
+    fn frames_round_trip_and_are_limited() {
+        let mut stream = frame::encode(frame::STDOUT, b"hi");
+        stream.extend(frame::encode(frame::EXIT, &7i32.to_be_bytes()));
+        let mut r = stream.as_slice();
+        assert_eq!(
+            frame::read(&mut r).unwrap(),
+            (frame::STDOUT, b"hi".to_vec())
+        );
+        let (kind, payload) = frame::read(&mut r).unwrap();
+        assert_eq!((kind, frame::exit_code(&payload)), (frame::EXIT, 7));
+        let huge = [frame::STDOUT, 0xff, 0xff, 0xff, 0xff];
+        let e = frame::read(&mut huge.as_slice()).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::InvalidData);
     }
 }

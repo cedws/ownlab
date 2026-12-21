@@ -93,11 +93,8 @@ async fn watch_ipv6(d: Arc<Daemon>) {
 
 /// Give networks made before instances had IPv6 addresses (or outside a
 /// changed prefix) a /64 of the host's prefix.
-async fn assign_subnets6(d: &Daemon) {
-    for project in d.store.projects().unwrap_or_default() {
-        let Ok(p) = d.store.load_project(&project) else {
-            continue;
-        };
+async fn assign_subnets6(d: &Arc<Daemon>) {
+    for (project, p) in d.store.all().unwrap_or_default() {
         if p.networks
             .values()
             .all(|n| n.subnet6.is_some_and(|s| d.prefix6.contains(&s)))
@@ -283,7 +280,9 @@ async fn main(cfg: Config) -> Result<()> {
     tokio::spawn(publisher(d.clone()));
 
     gc_vm_dirs(&d);
+    d.rt().leases = crate::daemon::read_leases(&d.cfg.vms_dir());
     crate::trash::recover(&d).await;
+    crate::databases::backup::recover_restores(&d).await?;
     crate::network::refresh(&d).await;
     tokio::spawn(watch_ipv6(d.clone()));
     tokio::spawn(crate::tailscale::run(d.clone()));
@@ -301,6 +300,7 @@ async fn main(cfg: Config) -> Result<()> {
     tokio::spawn(crate::reconcile::run(d.clone()));
     tokio::spawn(crate::sched::run(d.clone()));
     tokio::spawn(crate::databases::run(d.clone()));
+    tokio::spawn(crate::housekeeping::run(d.clone()));
     tracing::info!(socket = %d.cfg.socket.display(), "ready");
 
     let mut term = signal(SignalKind::terminate())?;
@@ -490,7 +490,7 @@ async fn ingress(d: Arc<Daemon>) {
 /// restart can cut that short, and a new VM with the same name must not
 /// inherit an old disk. Runs before any instance starts.
 fn gc_vm_dirs(d: &Daemon) {
-    let root = d.cfg.data_dir.join("vms");
+    let root = d.cfg.vms_dir();
     let Ok(projects) = std::fs::read_dir(&root) else {
         return;
     };
@@ -500,7 +500,7 @@ fn gc_vm_dirs(d: &Daemon) {
             .parse()
             .ok()
             .and_then(|p| d.store.load_project(&p).ok())
-            .map(|p| p.workloads)
+            .map(|p| p.workloads.clone())
             .unwrap_or_default();
         for dir in std::fs::read_dir(project_dir.path())
             .into_iter()

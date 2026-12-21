@@ -27,7 +27,7 @@ ownlab-guest = { path = "crates/ownlab-guest" }
 
 # Async / HTTP
 tokio = { version = "1.54", features = ["full"] }
-tokio-util = { version = "0.7", features = ["io"] }
+tokio-util = { version = "0.7", features = ["codec", "io"] }
 futures-util = "0.3"
 rtnetlink = { version = "0.24", default-features = false, features = ["tokio_socket"] }
 bytes = "1.12"
@@ -65,7 +65,6 @@ base64 = "0.23"
 percent-encoding = "2.3"
 getrandom = "0.4"
 cap-std = "4.0"
-cap-tempfile = "4.0"
 subtle = "2.6"
 webauthn_rp = { version = "0.3", default-features = false, features = ["bin", "serde_relaxed"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }

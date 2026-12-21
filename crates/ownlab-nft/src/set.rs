@@ -165,42 +165,30 @@ impl Element {
 /// past its last address. (A range reaching the end of the address space
 /// has no marker.)
 pub fn ranges(nets: &[Ipv4Net]) -> Vec<Element> {
-    let mut spans: Vec<(u64, u64)> = nets
+    let spans = nets
         .iter()
-        .map(|n| {
-            (
-                u64::from(u32::from(n.network())),
-                u64::from(u32::from(n.broadcast())),
-            )
-        })
-        .collect();
-    spans.sort_unstable();
-    let mut merged: Vec<(u64, u64)> = Vec::new();
-    for (start, end) in spans {
-        match merged.last_mut() {
-            Some(last) if start <= last.1 + 1 => last.1 = last.1.max(end),
-            _ => merged.push((start, end)),
-        }
-    }
-    let ip = |v: u64| Value::Ip(Ipv4Addr::from(u32::try_from(v).expect("in range")));
-    let mut out = Vec::new();
-    for (start, end) in merged {
-        out.push(Element::new(vec![ip(start)]));
-        if end < u64::from(u32::MAX) {
-            let mut marker = Element::new(vec![ip(end + 1)]);
-            marker.interval_end = true;
-            out.push(marker);
-        }
-    }
-    out
+        .map(|n| (n.network().to_bits().into(), n.broadcast().to_bits().into()));
+    range_elements(spans.collect(), u32::MAX.into(), |v| {
+        Ipv4Addr::from_bits(u32::try_from(v).expect("in range")).into()
+    })
 }
 
 /// [`ranges`] for IPv6.
 pub fn ranges6(nets: &[Ipv6Net]) -> Vec<Element> {
-    let mut spans: Vec<(u128, u128)> = nets
+    let spans = nets
         .iter()
-        .map(|n| (u128::from(n.network()), u128::from(n.broadcast())))
-        .collect();
+        .map(|n| (n.network().to_bits(), n.broadcast().to_bits()));
+    range_elements(spans.collect(), u128::MAX, |v| {
+        Ipv6Addr::from_bits(v).into()
+    })
+}
+
+/// `spans` are first and last addresses; `max` is the last there is.
+fn range_elements(
+    mut spans: Vec<(u128, u128)>,
+    max: u128,
+    ip: impl Fn(u128) -> Value,
+) -> Vec<Element> {
     spans.sort_unstable();
     let mut merged: Vec<(u128, u128)> = Vec::new();
     for (start, end) in spans {
@@ -209,11 +197,10 @@ pub fn ranges6(nets: &[Ipv6Net]) -> Vec<Element> {
             _ => merged.push((start, end)),
         }
     }
-    let ip = |v: u128| Value::Ip6(std::net::Ipv6Addr::from(v));
     let mut out = Vec::new();
     for (start, end) in merged {
         out.push(Element::new(vec![ip(start)]));
-        if end < u128::MAX {
+        if end < max {
             let mut marker = Element::new(vec![ip(end + 1)]);
             marker.interval_end = true;
             out.push(marker);
@@ -314,9 +301,23 @@ impl SetSpec {
     }
 }
 
-/// Add `elements` to the set (named `set`, or by `id` in the same batch).
-pub(crate) fn add_elements(
+impl From<Ipv4Addr> for Value {
+    fn from(ip: Ipv4Addr) -> Self {
+        Self::Ip(ip)
+    }
+}
+
+impl From<Ipv6Addr> for Value {
+    fn from(ip: Ipv6Addr) -> Self {
+        Self::Ip6(ip)
+    }
+}
+
+/// Add `elements` to the set (named `set`, or by `id` in the same batch),
+/// or delete them.
+pub(crate) fn change_elements(
     batch: &mut Batch,
+    change: MsgType,
     family: Family,
     table: &str,
     set: &str,
@@ -326,7 +327,11 @@ pub(crate) fn add_elements(
     if elements.is_empty() {
         return;
     }
-    batch.message(MsgType::NewSetElem, family.nfproto(), NLM_F_CREATE, |a| {
+    let flags = match change {
+        MsgType::DelSetElem => 0,
+        _ => NLM_F_CREATE,
+    };
+    batch.message(change, family.nfproto(), flags, |a| {
         a.string(1, table).string(2, set);
         if let Some(id) = id {
             a.be32(4, id);
@@ -339,11 +344,21 @@ pub(crate) fn add_elements(
     });
 }
 
-/// Elements for `set` to add to a table that is already loaded.
-pub fn elements_batch(family: Family, table: &str, set: &str, elements: &[Element]) -> Batch {
-    let mut batch = Batch::new();
-    add_elements(&mut batch, family, table, set, None, elements);
-    batch
+/// Put `elements` in a set of a table that is already loaded. Those already
+/// there get the new timeout, which takes deleting them first: older kernels
+/// leave an element that is added again as it was. (Adding them before that
+/// makes sure there is something to delete.)
+pub fn put_elements(
+    batch: &mut Batch,
+    family: Family,
+    table: &str,
+    set: &str,
+    elements: &[Element],
+) {
+    use MsgType::{DelSetElem, NewSetElem};
+    for change in [NewSetElem, DelSetElem, NewSetElem] {
+        change_elements(batch, change, family, table, set, None, elements);
+    }
 }
 
 #[cfg(test)]

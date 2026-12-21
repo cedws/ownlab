@@ -1,16 +1,13 @@
 //! Turning desired state + running instances into firewall rules and
 //! published ports.
 
-use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr};
 
-use ownlab_api::name::Name;
 use ownlab_api::net::{EgressTarget, Protocol};
 use ownlab_api::status::InstanceState;
 use ownlab_net::firewall::{Endpoint, Policy, Proto};
 
 use crate::daemon::{Daemon, PublishMap, Target};
-use crate::store::Project;
 
 pub fn proto(p: Protocol) -> Proto {
     match p {
@@ -21,11 +18,7 @@ pub fn proto(p: Protocol) -> Proto {
 
 /// Compute the policy and publish map from the current state.
 pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
-    let mut projects: BTreeMap<Name, Project> = BTreeMap::new();
-    for p in d.store.projects()? {
-        let proj = d.store.load_project(&p)?;
-        projects.insert(p, proj);
-    }
+    let projects = d.store.all()?;
 
     let mut policy = Policy::default();
     let mut publish = PublishMap::new();
@@ -36,10 +29,10 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
     // until its data is back.
     let restoring = |i: &crate::daemon::Instance| {
         let (project, workload) = (&i.status.project, &i.status.workload);
-        d.dbs.in_maintenance(project, workload)
-            && projects
-                .get(project)
-                .is_some_and(|p| p.databases.contains_key(workload))
+        projects
+            .get(project)
+            .and_then(|p| p.databases.get(workload))
+            .is_some_and(|rec| d.dbs.in_maintenance(project, rec))
     };
 
     for inst in &live {

@@ -23,9 +23,10 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 impl ImageStore {
-    /// `asset`, cached as `dir/<name>`: checked against its SHA-256 on each
-    /// call (the cached copy may be damaged), and downloaded from `url`
-    /// (into memory, up to `max_size` bytes) when it's missing or wrong.
+    /// `asset`, cached as `dir/<name>`: checked against its SHA-256 the
+    /// first time (the cached copy may be damaged), and downloaded from
+    /// `url` (into memory, up to `max_size` bytes) when it's missing or
+    /// wrong.
     /// `what` names it in logs and errors.
     pub(crate) async fn pinned(
         &self,
@@ -36,11 +37,19 @@ impl ImageStore {
         max_size: usize,
     ) -> Result<PathBuf> {
         let path = dir.join(asset.name);
-        let lock = self.lock_for(&path.to_string_lossy()).await;
-        let _guard = lock.lock().await;
+        let _guard = self.lock(&path.to_string_lossy()).await;
+        let verified = |path: &PathBuf| {
+            let mut verified = self.verified.lock().expect("verified lock");
+            verified.insert(path.clone());
+        };
 
+        if self.verified.lock().expect("verified lock").contains(&path) && path.exists() {
+            return Ok(path);
+        }
         if let Ok(cached) = tokio::fs::read(&path).await {
-            if sha256_hex(&cached) == asset.sha256 {
+            let digest = tokio::task::spawn_blocking(move || sha256_hex(&cached)).await?;
+            if digest == asset.sha256 {
+                verified(&path);
                 return Ok(path);
             }
             tracing::warn!(path = %path.display(), "cached {what} is damaged; downloading it again");
@@ -64,18 +73,24 @@ impl ImageStore {
         file.write_all(&bytes).await?;
         file.sync_all().await?;
         tokio::fs::rename(&partial, &path).await?;
+        verified(&path);
         Ok(path)
     }
 }
 
-/// GET `url` into memory, up to `max_size` bytes. Gives up on a stalled
-/// connection rather than waiting forever.
-async fn fetch(url: &str, max_size: usize) -> Result<Vec<u8>> {
+/// GET `url`, giving up on a stalled connection rather than waiting
+/// forever.
+pub(crate) async fn get(url: &str) -> Result<reqwest::Response> {
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(30))
         .read_timeout(Duration::from_secs(60))
         .build()?;
-    let resp = client.get(url).send().await?.error_for_status()?;
+    Ok(client.get(url).send().await?.error_for_status()?)
+}
+
+/// GET `url` into memory, up to `max_size` bytes.
+async fn fetch(url: &str, max_size: usize) -> Result<Vec<u8>> {
+    let resp = get(url).await?;
     let mut body = Vec::new();
     let mut stream = resp.bytes_stream();
     while let Some(chunk) = stream.next().await {

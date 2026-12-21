@@ -12,6 +12,8 @@
 //! still where a live resource's would be; [`recover`] finishes the move at
 //! the next start, before anything can attach it.
 
+use std::sync::Arc;
+
 use anyhow::{Context, Result};
 use ownlab_api::api::{Origin, TrashedResource, TrashedView};
 use ownlab_api::name::Name;
@@ -19,7 +21,7 @@ use time::OffsetDateTime;
 
 use crate::api::{ConflictError, NotFoundError};
 use crate::daemon::Daemon;
-use crate::store::{BucketRecord, Project, TrashRecord, VolumeRecord};
+use crate::store::{BucketRecord, DatabaseRecord, Project, TrashRecord, VolumeRecord};
 
 /// Volume or bucket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,8 +49,8 @@ fn new_id(p: &Project) -> String {
     }
 }
 
-/// Move a live volume or bucket of `p` to its trash (the record only; see
-/// [`move_data`]). Returns the trash id.
+/// Move a live volume or bucket of `p` to its trash (the record only;
+/// [`Daemon::commit`] moves the data). Returns the trash id.
 pub fn take(p: &mut Project, kind: Kind, name: &Name, by: Origin) -> Result<String> {
     let resource = match kind {
         Kind::Volume => p
@@ -61,22 +63,13 @@ pub fn take(p: &mut Project, kind: Kind, name: &Name, by: Origin) -> Result<Stri
             .map(|r| TrashedResource::Bucket(r.spec)),
     }
     .ok_or_else(|| NotFoundError(format!("{} `{name}`", kind.as_str())))?;
-    let id = new_id(p);
-    p.trash.insert(
-        id.clone(),
-        TrashRecord {
-            resource,
-            deleted_at: OffsetDateTime::now_utc(),
-            deleted_by: by,
-        },
-    );
-    Ok(id)
+    Ok(put(p, resource, by))
 }
 
 /// Send the volumes and buckets of `old` that `new` no longer has to
-/// `new`'s trash (`ownlab apply --prune`). Returns their trash ids.
-pub fn take_removed(old: &Project, new: &mut Project, by: Origin) -> Vec<String> {
-    let removed: Vec<TrashedResource> = old
+/// `new`'s trash (`ownlab apply --prune`).
+pub fn take_removed(old: &Project, new: &mut Project, by: Origin) {
+    let removed = old
         .volumes
         .iter()
         .filter(|(n, _)| !new.volumes.contains_key(*n))
@@ -86,27 +79,27 @@ pub fn take_removed(old: &Project, new: &mut Project, by: Origin) -> Vec<String>
                 .iter()
                 .filter(|(n, _)| !new.buckets.contains_key(*n))
                 .map(|(_, r)| TrashedResource::Bucket(r.spec.clone())),
-        )
-        .collect();
-    removed
-        .into_iter()
-        .map(|resource| {
-            let id = new_id(new);
-            new.trash.insert(
-                id.clone(),
-                TrashRecord {
-                    resource,
-                    deleted_at: OffsetDateTime::now_utc(),
-                    deleted_by: by,
-                },
-            );
-            id
-        })
-        .collect()
+        );
+    for resource in removed.collect::<Vec<_>>() {
+        put(new, resource, by);
+    }
 }
 
-/// Move a just-trashed resource's data into the trash. The caller holds
-/// the write lock.
+/// Add an entry to `p`'s trash. Returns its id.
+fn put(p: &mut Project, resource: TrashedResource, by: Origin) -> String {
+    let id = new_id(p);
+    p.trash.insert(
+        id.clone(),
+        TrashRecord {
+            resource,
+            deleted_at: OffsetDateTime::now_utc(),
+            deleted_by: by,
+        },
+    );
+    id
+}
+
+/// Move a just-trashed resource's data into the trash.
 pub async fn move_data(d: &Daemon, project: &Name, id: &str, rec: &TrashRecord) -> Result<()> {
     let p = project.as_str();
     match &rec.resource {
@@ -126,7 +119,7 @@ pub async fn move_data(d: &Daemon, project: &Name, id: &str, rec: &TrashRecord) 
 /// Soft-delete a volume or bucket: `check` runs on the project first and
 /// refuses if it is still in use.
 pub async fn delete(
-    d: &Daemon,
+    d: &Arc<Daemon>,
     project: &Name,
     kind: Kind,
     name: &Name,
@@ -134,20 +127,30 @@ pub async fn delete(
 ) -> Result<TrashedView> {
     let guard = d.write_lock.lock().await;
     let old = d.store.load_project(project)?;
-    let mut new = old.clone();
+    let mut new = Project::clone(&old);
     check(&new)?;
     let id = take(&mut new, kind, name, Origin::Cli)?;
-    let new = d.commit(project, &old, new)?;
-    let rec = &new.trash[&id];
-    move_data(d, project, &id, rec).await?;
+    let new = d.commit(project, &old, new).await?;
     drop(guard);
-    Ok(view(d, project, &id, rec).await)
+    Ok(view(d, project, &id, &new.trash[&id]).await)
+}
+
+/// The data a database restore replaces comes back if it fails.
+fn refuse_if_restoring(p: &Project, id: &str) -> Result<()> {
+    let restoring = |r: &&DatabaseRecord| r.restoring.as_deref() == Some(id);
+    if let Some(db) = p.databases.values().find(restoring) {
+        anyhow::bail!(ConflictError(format!(
+            "`{id}` is the previous data of database `{}`, which is being restored",
+            db.spec.name
+        )));
+    }
+    Ok(())
 }
 
 /// Bring a trash entry back as a live resource named `as_name` (by default
 /// its own name).
 pub async fn restore(
-    d: &Daemon,
+    d: &Arc<Daemon>,
     project: &Name,
     id: &str,
     as_name: Option<Name>,
@@ -159,9 +162,10 @@ pub async fn restore(
         .get(id)
         .ok_or_else(|| NotFoundError(format!("trash entry `{id}`")))?
         .clone();
+    refuse_if_restoring(&old, id)?;
     let name = as_name.unwrap_or_else(|| rec.resource.name().clone());
     let kind = rec.resource.kind();
-    let mut new = old.clone();
+    let mut new = Project::clone(&old);
     new.trash.remove(id);
     let taken = match &rec.resource {
         TrashedResource::Volume(_) => new.volumes.contains_key(&name),
@@ -203,7 +207,7 @@ pub async fn restore(
         TrashedResource::Bucket(_) => d.objects.restore_bucket(p, id, name.as_str()).await,
     }
     .with_context(|| format!("restoring the data of {kind} `{name}`"))?;
-    if let Err(e) = d.commit(project, &old, new) {
+    if let Err(e) = d.commit(project, &old, new).await {
         let back = match &rec.resource {
             TrashedResource::Volume(_) => d.volumes.trash(p, name.as_str(), id).await,
             TrashedResource::Bucket(_) => d.objects.trash_bucket(p, name.as_str(), id).await,
@@ -217,7 +221,7 @@ pub async fn restore(
 }
 
 /// Delete a trash entry and its data for good.
-pub async fn purge(d: &Daemon, project: &Name, id: &str) -> Result<TrashRecord> {
+pub async fn purge(d: &Arc<Daemon>, project: &Name, id: &str) -> Result<TrashRecord> {
     let _guard = d.write_lock.lock().await;
     let old = d.store.load_project(project)?;
     let rec = old
@@ -225,6 +229,7 @@ pub async fn purge(d: &Daemon, project: &Name, id: &str) -> Result<TrashRecord> 
         .get(id)
         .ok_or_else(|| NotFoundError(format!("trash entry `{id}`")))?
         .clone();
+    refuse_if_restoring(&old, id)?;
     // Data first: a crash in between leaves an entry without data, which
     // purging again clears, rather than data nothing refers to.
     let p = project.as_str();
@@ -232,9 +237,9 @@ pub async fn purge(d: &Daemon, project: &Name, id: &str) -> Result<TrashRecord> 
         TrashedResource::Volume(_) => d.volumes.purge(p, id).await,
         TrashedResource::Bucket(_) => d.objects.purge_bucket(p, id).await,
     }?;
-    let mut new = old.clone();
+    let mut new = Project::clone(&old);
     new.trash.remove(id);
-    d.commit(project, &old, new)?;
+    d.commit(project, &old, new).await?;
     tracing::info!(
         %project,
         %id,
@@ -264,10 +269,7 @@ pub async fn view(d: &Daemon, project: &Name, id: &str, rec: &TrashRecord) -> Tr
 /// entry still at the live location, with no live resource of that name to
 /// own it, belongs in the trash. Runs before any instance starts.
 pub async fn recover(d: &Daemon) {
-    for project in d.store.projects().unwrap_or_default() {
-        let Ok(p) = d.store.load_project(&project) else {
-            continue;
-        };
+    for (project, p) in d.store.all().unwrap_or_default() {
         for (id, rec) in &p.trash {
             let name = rec.resource.name();
             let ps = project.as_str();

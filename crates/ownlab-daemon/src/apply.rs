@@ -354,7 +354,7 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, req: ApplyRequest) -> Result<Appl
             ..Project::default()
         }
     } else {
-        old.clone()
+        Project::clone(&old)
     };
     if req.prune {
         new.databases.clear();
@@ -365,6 +365,10 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, req: ApplyRequest) -> Result<Appl
             DatabaseRecord {
                 spec: db.clone(),
                 origin: Origin::Apply,
+                restoring: old
+                    .databases
+                    .get(&db.name)
+                    .and_then(|r| r.restoring.clone()),
             },
         );
     }
@@ -450,36 +454,9 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, req: ApplyRequest) -> Result<Appl
     // Databases' records first, so the volumes of deleted ones go to the
     // trash with the others.
     crate::databases::materialize(&mut new)?;
-    let trashed = crate::trash::take_removed(&old, &mut new, Origin::Apply);
-    d.normalize(&project, &mut new)?;
-    d.check_change(&project, &old, &new)?;
-
-    // Side effects on storage before committing.
-    for name in new.buckets.keys() {
-        if !old.buckets.contains_key(name) {
-            d.objects
-                .create_bucket(project.as_str(), name.as_str())
-                .await?;
-        }
-    }
-    d.store.save_project(&project, &old, &new)?;
-    for e in crate::events::changes(&project, &old, &new) {
-        d.events.emit(e);
-    }
-    for id in &trashed {
-        crate::trash::move_data(d, &project, id, &new.trash[id]).await?;
-    }
-    let deleted: Vec<&Name> = old
-        .workloads
-        .keys()
-        .filter(|n| !new.workloads.contains_key(*n))
-        .collect();
+    crate::trash::take_removed(&old, &mut new, Origin::Apply);
+    d.commit(&project, &old, new).await?;
     drop(guard);
-    for name in deleted {
-        crate::api::workload_deleted(d, &project, name)?;
-    }
-    d.reconcile.notify_one();
-    crate::network::refresh(d).await;
     for name in &resized {
         crate::instance::resize_workload(d, &project, name).await;
     }

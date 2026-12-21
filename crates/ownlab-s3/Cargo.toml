@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ownlab-storage.workspace = true
 anyhow.workspace = true
 axum.workspace = true
 tokio.workspace = true
@@ -23,7 +24,6 @@ percent-encoding.workspace = true
 time.workspace = true
 uuid.workspace = true
 cap-std.workspace = true
-cap-tempfile.workspace = true
 subtle.workspace = true
 quick-xml.workspace = true
 httpdate.workspace = true

@@ -14,7 +14,8 @@ use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use bytes::Bytes;
-use futures_util::{SinkExt as _, StreamExt as _};
+use futures_util::stream::SplitStream;
+use futures_util::{SinkExt as _, Stream, StreamExt as _};
 use ownlab_api::api::ExecParams;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
@@ -41,8 +42,22 @@ async fn exec(
     ws.on_upgrade(move |socket| bridge_exec(socket, agent))
 }
 
+/// What a browser sends, until it closes the socket.
+fn input(rx: SplitStream<WebSocket>) -> impl Stream<Item = Bytes> {
+    rx.scan((), |(), msg| {
+        std::future::ready(match msg {
+            Ok(Message::Binary(b)) => Some(Some(b)),
+            Ok(Message::Text(t)) => Some(Some(t.into())),
+            Ok(Message::Close(_)) | Err(_) => None,
+            Ok(_) => Some(None),
+        })
+    })
+    .filter_map(std::future::ready)
+}
+
 async fn bridge_exec(socket: WebSocket, agent: tokio::net::UnixStream) {
-    let (mut tx, mut rx) = socket.split();
+    let (mut tx, rx) = socket.split();
+    let mut rx = std::pin::pin!(input(rx));
     let (mut ar, mut aw) = agent.into_split();
     let out = tokio::spawn(async move {
         let mut buf = vec![0u8; 16 * 1024];
@@ -62,15 +77,9 @@ async fn bridge_exec(socket: WebSocket, agent: tokio::net::UnixStream) {
         }
         let _ = tx.send(Message::Close(None)).await;
     });
-    while let Some(Ok(msg)) = rx.next().await {
-        match msg {
-            Message::Binary(b) => {
-                if aw.write_all(&b).await.is_err() {
-                    break;
-                }
-            }
-            Message::Close(_) => break,
-            _ => {}
+    while let Some(data) = rx.next().await {
+        if aw.write_all(&data).await.is_err() {
+            break;
         }
     }
     // The agent sees the end of input; the process gets EOF or SIGHUP.
@@ -88,36 +97,9 @@ async fn console(
         Err(e) => return e.into_response(),
     };
     ws.on_upgrade(move |socket| async move {
-        let (mut tx, mut rx) = socket.split();
-        let mut output = hub.output.subscribe();
-        let out = tokio::spawn(async move {
-            loop {
-                match output.recv().await {
-                    Ok(data) => {
-                        if tx.send(Message::Binary(data)).await.is_err() {
-                            break;
-                        }
-                    }
-                    // A slow client misses some output but stays attached.
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => {
-                        let _ = tx.send(Message::Close(None)).await;
-                        break;
-                    }
-                }
-            }
-        });
-        while let Some(Ok(msg)) = rx.next().await {
-            let data = match msg {
-                Message::Binary(b) => b,
-                Message::Text(t) => Bytes::copy_from_slice(t.as_bytes()),
-                Message::Close(_) => break,
-                _ => continue,
-            };
-            if hub.input.send(data).await.is_err() {
-                break;
-            }
-        }
-        out.abort();
+        let (output, rx) = socket.split();
+        let output =
+            output.with(|data| std::future::ready(Ok::<_, axum::Error>(Message::Binary(data))));
+        crate::api::bridge_console(&hub, input(rx), output).await;
     })
 }

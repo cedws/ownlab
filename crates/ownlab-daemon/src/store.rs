@@ -13,11 +13,11 @@
 //! `database` naming it, and are made and removed with it
 //! ([`crate::databases::materialize`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use ipnet::{Ipv4Net, Ipv6Net};
 use ownlab_api::Manifest;
 use ownlab_api::api::{BackupView, JobRun, Origin, TrashedResource};
@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
 const TABLE: TableDefinition<&str, &str> = TableDefinition::new("state");
+type Table<'t> = redb::Table<'t, &'static str, &'static str>;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct NetworkRecord {
@@ -104,6 +105,11 @@ pub struct WorkloadRecord {
 pub struct DatabaseRecord {
     pub spec: DatabaseSpec,
     pub origin: Origin,
+    /// While a backup is restored into it: the trash entry with the data
+    /// being replaced, which comes back if the restore fails
+    /// ([`crate::databases::backup::roll_back`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restoring: Option<String>,
 }
 
 /// A registry token. Only a hash of its secret is kept.
@@ -191,10 +197,24 @@ impl Project {
 #[derive(Debug, Clone)]
 pub struct Store {
     db: Arc<Database>,
+    /// Projects as loaded, which the reconciler, DNS, S3 and others ask for
+    /// all the time. Held while loading them, and what a write changes is
+    /// dropped after its commit, so nothing outdated stays.
+    cache: Arc<Mutex<Cache>>,
+}
+
+#[derive(Debug, Default)]
+struct Cache {
+    names: Option<Vec<Name>>,
+    projects: HashMap<Name, Arc<Project>>,
 }
 
 fn key(kind: &str, project: &str, name: &str) -> String {
     format!("{kind}/{project}/{name}")
+}
+
+fn run_key(run: &JobRun) -> String {
+    format!("run/{}/{}/{}", run.project, run.workload, run.id)
 }
 
 impl Store {
@@ -206,11 +226,33 @@ impl Store {
         let txn = db.begin_write()?;
         txn.open_table(TABLE)?;
         txn.commit()?;
-        let store = Self { db: Arc::new(db) };
+        let store = Self {
+            db: Arc::new(db),
+            cache: Arc::default(),
+        };
         crate::policy::migrate(&store.db, TABLE).context("moving networking rules to policies")?;
         crate::policy::migrate_host_ports(&store.db, TABLE)
             .context("moving databases' host ports to policies")?;
         Ok(store)
+    }
+
+    fn cache(&self) -> MutexGuard<'_, Cache> {
+        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Change the table in one transaction, which an error undoes.
+    fn write<T>(&self, f: impl FnOnce(&mut Table<'_>) -> Result<T>) -> Result<T> {
+        let txn = self.db.begin_write()?;
+        let out = f(&mut txn.open_table(TABLE)?)?;
+        txn.commit()?;
+        Ok(out)
+    }
+
+    /// Drop what is cached of a project a write changed.
+    fn changed(&self, project: &Name) {
+        let mut cache = self.cache();
+        cache.projects.remove(project);
+        cache.names = None;
     }
 
     /// All (key, value) pairs whose key starts with `prefix`.
@@ -241,21 +283,57 @@ impl Store {
 
     /// Every project that has at least one resource.
     pub fn projects(&self) -> Result<Vec<Name>> {
-        let mut out = std::collections::BTreeSet::new();
+        self.names(&mut self.cache())
+    }
+
+    fn names(&self, cache: &mut Cache) -> Result<Vec<Name>> {
+        if let Some(names) = &cache.names {
+            return Ok(names.clone());
+        }
+        let mut names = BTreeSet::new();
         for kind in [
             "network", "volume", "bucket", "secret", "workload", "database", "trash", "backup",
             "policy",
         ] {
             for (k, _) in self.scan(&format!("{kind}/"))? {
-                if let Some(p) = k.split('/').nth(1).and_then(|p| p.parse().ok()) {
-                    out.insert(p);
-                }
+                names.extend(k.split('/').nth(1).and_then(|p| p.parse().ok()));
             }
         }
-        Ok(out.into_iter().collect())
+        let names: Vec<Name> = names.into_iter().collect();
+        cache.names = Some(names.clone());
+        Ok(names)
     }
 
-    pub fn load_project(&self, project: &Name) -> Result<Project> {
+    /// Every project with its resources.
+    pub fn all(&self) -> Result<BTreeMap<Name, Arc<Project>>> {
+        let mut cache = self.cache();
+        self.names(&mut cache)?
+            .into_iter()
+            .map(|n| {
+                let p = self.cached(&mut cache, &n)?;
+                Ok((n, p))
+            })
+            .collect()
+    }
+
+    /// A project's resources (none if there is no such project).
+    pub fn load_project(&self, project: &Name) -> Result<Arc<Project>> {
+        self.cached(&mut self.cache(), project)
+    }
+
+    fn cached(&self, cache: &mut Cache, project: &Name) -> Result<Arc<Project>> {
+        if let Some(p) = cache.projects.get(project) {
+            return Ok(Arc::clone(p));
+        }
+        let p = Arc::new(self.read_project(project)?);
+        // Only ones that exist: anyone may ask for names that don't.
+        if *p != Project::default() {
+            cache.projects.insert(project.clone(), Arc::clone(&p));
+        }
+        Ok(p)
+    }
+
+    fn read_project(&self, project: &Name) -> Result<Project> {
         fn load<K: std::str::FromStr + Ord, T: DeserializeOwned>(
             s: &Store,
             kind: &str,
@@ -301,9 +379,7 @@ impl Store {
 
     /// Replace a project's resources with `new` in one transaction.
     pub fn save_project(&self, project: &Name, old: &Project, new: &Project) -> Result<()> {
-        let txn = self.db.begin_write()?;
-        {
-            let mut table = txn.open_table(TABLE)?;
+        self.write(|table| {
             macro_rules! sync {
                 ($field:ident, $kind:literal) => {
                     for name in old.$field.keys() {
@@ -335,50 +411,16 @@ impl Store {
             } else if old.policy != new.policy {
                 table.insert(k.as_str(), serde_json::to_string(&new.policy)?.as_str())?;
             }
-        }
-        txn.commit()?;
+            Ok(())
+        })?;
+        self.changed(project);
         Ok(())
-    }
-
-    /// Every network in every project (for subnet allocation).
-    pub fn all_networks(&self) -> Result<Vec<(Name, Name, NetworkRecord)>> {
-        Ok(self
-            .scan_typed::<NetworkRecord>("network/")?
-            .into_iter()
-            .filter_map(|(k, v)| {
-                let mut parts = k.split('/').skip(1);
-                Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, v))
-            })
-            .collect())
-    }
-
-    /// Every workload in every project.
-    pub fn all_workloads(&self) -> Result<Vec<(Name, WorkloadRecord)>> {
-        Ok(self
-            .scan_typed::<WorkloadRecord>("workload/")?
-            .into_iter()
-            .filter_map(|(k, v)| Some((k.split('/').nth(1)?.parse().ok()?, v)))
-            .collect())
-    }
-
-    /// Every bucket in every project.
-    pub fn all_buckets(&self) -> Result<Vec<(Name, Name)>> {
-        Ok(self
-            .scan("bucket/")?
-            .into_iter()
-            .filter_map(|(k, _)| {
-                let mut parts = k.split('/').skip(1);
-                Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
-            })
-            .collect())
     }
 
     /// Record that a workload generation ran to completion.
     pub fn mark_completed(&self, project: &Name, workload: &Name, generation: u64) -> Result<()> {
         let k = key("workload", project.as_str(), workload.as_str());
-        let txn = self.db.begin_write()?;
-        {
-            let mut table = txn.open_table(TABLE)?;
+        self.write(|table| {
             let current = table.get(k.as_str())?.map(|v| v.value().to_owned());
             if let Some(v) = current {
                 let mut rec: WorkloadRecord = serde_json::from_str(&v)?;
@@ -388,8 +430,9 @@ impl Store {
                     table.insert(k.as_str(), v.as_str())?;
                 }
             }
-        }
-        txn.commit()?;
+            Ok(())
+        })?;
+        self.changed(project);
         Ok(())
     }
 
@@ -406,25 +449,18 @@ impl Store {
     /// Add a token; false if one of that name exists.
     pub fn add_registry_token(&self, t: &RegistryTokenRecord) -> Result<bool> {
         let k = format!("registry-token/{}", t.name);
-        let txn = self.db.begin_write()?;
-        {
-            let mut table = txn.open_table(TABLE)?;
+        self.write(|table| {
             if table.get(k.as_str())?.is_some() {
                 return Ok(false);
             }
             table.insert(k.as_str(), serde_json::to_string(t)?.as_str())?;
-        }
-        txn.commit()?;
-        Ok(true)
+            Ok(true)
+        })
     }
 
     /// Remove a token; false if there was none.
     pub fn remove_registry_token(&self, name: &Name) -> Result<bool> {
-        let k = format!("registry-token/{name}");
-        let txn = self.db.begin_write()?;
-        let removed = txn.open_table(TABLE)?.remove(k.as_str())?.is_some();
-        txn.commit()?;
-        Ok(removed)
+        self.remove(&format!("registry-token/{name}"))
     }
 
     // ----- web console -----
@@ -439,80 +475,99 @@ impl Store {
 
     /// Add or update a passkey.
     pub fn put_passkey(&self, p: &PasskeyRecord) -> Result<()> {
-        self.put(&format!("passkey/{}", p.id), &serde_json::to_string(p)?)
+        self.put(&format!("passkey/{}", p.id), p)
+    }
+
+    /// Record the use of a passkey; false if it was removed meanwhile.
+    pub fn update_passkey(&self, p: &PasskeyRecord) -> Result<bool> {
+        let k = format!("passkey/{}", p.id);
+        self.write(|table| {
+            if table.get(k.as_str())?.is_none() {
+                return Ok(false);
+            }
+            table.insert(k.as_str(), serde_json::to_string(p)?.as_str())?;
+            Ok(true)
+        })
     }
 
     /// Add a passkey only if there are none yet (the first one is
     /// registered without signing in); false if there are.
     pub fn add_first_passkey(&self, p: &PasskeyRecord) -> Result<bool> {
-        let txn = self.db.begin_write()?;
-        {
-            let mut table = txn.open_table(TABLE)?;
-            if table
-                .range("passkey/".."passkey0")?
-                .next()
-                .transpose()?
-                .is_some()
-            {
+        self.write(|table| {
+            if table.range("passkey/".."passkey0")?.next().is_some() {
                 return Ok(false);
             }
             let k = format!("passkey/{}", p.id);
             table.insert(k.as_str(), serde_json::to_string(p)?.as_str())?;
-        }
-        txn.commit()?;
-        Ok(true)
+            Ok(true)
+        })
     }
 
-    /// Remove passkeys: one, or every one with `None`. Returns how many.
-    pub fn remove_passkeys(&self, id: Option<&str>) -> Result<usize> {
-        let keys: Vec<String> = match id {
-            Some(id) => vec![format!("passkey/{id}")],
-            None => self.scan("passkey/")?.into_iter().map(|(k, _)| k).collect(),
-        };
-        let txn = self.db.begin_write()?;
-        let mut n = 0;
-        {
-            let mut table = txn.open_table(TABLE)?;
-            for k in keys {
-                n += usize::from(table.remove(k.as_str())?.is_some());
+    /// Remove a passkey; false if there is none with that id. Refuses to
+    /// remove the only one.
+    pub fn remove_passkey(&self, id: &str) -> Result<bool> {
+        self.write(|table| {
+            if table.remove(format!("passkey/{id}").as_str())?.is_none() {
+                return Ok(false);
             }
-        }
-        txn.commit()?;
-        Ok(n)
+            if table.range("passkey/".."passkey0")?.next().is_none() {
+                bail!("this is the only passkey; register another before removing it");
+            }
+            Ok(true)
+        })
+    }
+
+    /// Remove every passkey. Returns how many there were.
+    pub fn remove_passkeys(&self) -> Result<usize> {
+        self.remove_all("passkey/")
     }
 
     /// The web console's user handle (hex), created on first use.
     pub fn web_user(&self, new: impl FnOnce() -> String) -> Result<String> {
-        let txn = self.db.begin_write()?;
-        let user = {
-            let mut table = txn.open_table(TABLE)?;
+        self.write(|table| {
             let existing = table.get("web-user")?.map(|v| v.value().to_owned());
             if let Some(u) = existing {
-                u
-            } else {
-                let u = new();
-                table.insert("web-user", u.as_str())?;
-                u
+                return Ok(u);
             }
-        };
-        txn.commit()?;
-        Ok(user)
+            let u = new();
+            table.insert("web-user", u.as_str())?;
+            Ok(u)
+        })
     }
 
-    fn put(&self, key: &str, value: &str) -> Result<()> {
-        let txn = self.db.begin_write()?;
-        txn.open_table(TABLE)?.insert(key, value)?;
-        txn.commit()?;
-        Ok(())
+    fn put(&self, key: &str, value: &impl Serialize) -> Result<()> {
+        let value = serde_json::to_string(value)?;
+        self.write(|table| {
+            table.insert(key, value.as_str())?;
+            Ok(())
+        })
+    }
+
+    /// Remove a key; false if it wasn't there.
+    fn remove(&self, key: &str) -> Result<bool> {
+        self.write(|table| Ok(table.remove(key)?.is_some()))
+    }
+
+    /// Remove every key that starts with `prefix`. Returns how many.
+    fn remove_all(&self, prefix: &str) -> Result<usize> {
+        self.write(|table| {
+            let mut n = 0;
+            // Keys are ASCII: nothing sorts between a prefix and this.
+            let end = format!("{prefix}\u{7f}");
+            table.retain_in(prefix..end.as_str(), |_, _| {
+                n += 1;
+                false
+            })?;
+            Ok(n)
+        })
     }
 
     // ----- database backups -----
 
     pub fn put_backup(&self, b: &BackupView) -> Result<()> {
-        self.put(
-            &format!("backup/{}/{}", b.project, b.id),
-            &serde_json::to_string(b)?,
-        )
+        self.put(&format!("backup/{}/{}", b.project, b.id), b)?;
+        self.changed(&b.project);
+        Ok(())
     }
 
     /// Backups of a project, oldest first (ids sort by time).
@@ -534,22 +589,15 @@ impl Store {
     }
 
     pub fn delete_backup(&self, project: &Name, id: &str) -> Result<bool> {
-        let k = format!("backup/{project}/{id}");
-        let txn = self.db.begin_write()?;
-        let removed = txn.open_table(TABLE)?.remove(k.as_str())?.is_some();
-        txn.commit()?;
+        let removed = self.remove(&format!("backup/{project}/{id}"))?;
+        self.changed(project);
         Ok(removed)
     }
 
     // ----- job runs -----
 
     pub fn put_run(&self, run: &JobRun) -> Result<()> {
-        let k = format!("run/{}/{}/{}", run.project, run.workload, run.id);
-        let v = serde_json::to_string(run)?;
-        let txn = self.db.begin_write()?;
-        txn.open_table(TABLE)?.insert(k.as_str(), v.as_str())?;
-        txn.commit()?;
-        Ok(())
+        self.put(&run_key(run), run)
     }
 
     /// Runs of a workload, oldest first (run ids sort by time).
@@ -563,36 +611,19 @@ impl Store {
 
     /// Forget the run history of a deleted workload.
     pub fn delete_runs(&self, project: &Name, workload: &Name) -> Result<()> {
-        for run in self.runs(project, workload)? {
-            self.delete_run(&run)?;
-        }
+        self.remove_all(&format!("run/{project}/{workload}/"))?;
         Ok(())
     }
 
     /// Forget what a deleted project leaves in the store besides its
     /// resources: job runs.
     pub fn delete_project_rest(&self, project: &Name) -> Result<()> {
-        let keys: Vec<String> = self
-            .scan(&format!("run/{project}/"))?
-            .into_iter()
-            .map(|(k, _)| k)
-            .collect();
-        let txn = self.db.begin_write()?;
-        {
-            let mut table = txn.open_table(TABLE)?;
-            for k in &keys {
-                table.remove(k.as_str())?;
-            }
-        }
-        txn.commit()?;
+        self.remove_all(&format!("run/{project}/"))?;
         Ok(())
     }
 
     pub fn delete_run(&self, run: &JobRun) -> Result<()> {
-        let k = format!("run/{}/{}/{}", run.project, run.workload, run.id);
-        let txn = self.db.begin_write()?;
-        txn.open_table(TABLE)?.remove(k.as_str())?;
-        txn.commit()?;
+        self.remove(&run_key(run))?;
         Ok(())
     }
 }
@@ -649,9 +680,16 @@ mod tests {
             TrashedResource::Volume(volume("data"))
         );
         assert_eq!(loaded.trash[&id].deleted_by, Origin::Apply);
+        // What was loaded before the change isn't handed out again, nor is
+        // the project once it is gone.
+        assert_eq!(store.all().unwrap()[&project], loaded);
         // A project with only trash is still a project (its data is kept).
         assert_eq!(store.projects().unwrap(), vec![project.clone()]);
         // Exports never mention the trash.
         assert_eq!(loaded.to_manifest(&project).volumes, Vec::new());
+        store
+            .save_project(&project, &loaded, &Project::default())
+            .unwrap();
+        assert!(store.all().unwrap().is_empty());
     }
 }

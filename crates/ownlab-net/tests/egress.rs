@@ -61,6 +61,10 @@ const UDP_DENIED: u16 = 5399; // listening, not allowed
 // socket, the way tailscaled holds its port.
 const UDP_HELD: u16 = 41641;
 
+// What the instance asks the stand-in for the daemon's DNS server to do.
+const FORGET: &[u8] = b"forget";
+const REVOKE: &[u8] = b"revoke";
+
 fn main() -> ExitCode {
     // `RUST_LOG=debug` shows the relay's and the uplink's logs.
     tracing_subscriber::fmt()
@@ -473,7 +477,7 @@ async fn ownlab() -> Result<()> {
     };
     firewall.apply(&before).await.context("firewall")?;
     firewall
-        .learn_egress(INSTANCE, "learned.example", &[(LEARNED.into(), 60)], &[])
+        .learn_egress(INSTANCE, "learned.example", &[(LEARNED.into(), 60)])
         .await?;
     firewall
         .apply(&policy)
@@ -489,24 +493,38 @@ async fn ownlab() -> Result<()> {
     let uplink = ownlab_net::uplink::Uplink::new(dir.join("uplink.sock"));
     ensure!(uplink.has_ipv6().await, "the host's IPv6 route isn't seen");
     links.set_ipv6_egress(true).await?;
-    // An AAAA answer for a name a rule allows.
-    firewall
-        .learn_egress(
-            INSTANCE,
-            "learned.example",
-            &[(SERVER6.into(), 60)],
-            &[(Proto::Tcp, LEARNED_PORT)],
-        )
-        .await?;
+    // An AAAA answer for a name a rule allows, twice: the second one renews
+    // the first.
+    for _ in 0..2 {
+        firewall
+            .learn_egress(INSTANCE, "learned.example", &[(SERVER6.into(), 60)])
+            .await?;
+    }
 
     // Stand-in for the daemon's DNS server: a plain wildcard bind of port
     // 53, which relayed DNS flows (to port 53 elsewhere) must not trip over.
+    // It also changes the policy when asked to.
     let dns = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 53)).await?;
     // Like tailscaled's socket.
     let _held = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, UDP_HELD)).await?;
     tokio::spawn(async move {
         let mut buf = [0u8; 512];
         while let Ok((n, from)) = dns.recv_from(&mut buf).await {
+            match &buf[..n] {
+                // Forget what was learned: rules without endpoints do.
+                FORGET => {
+                    firewall.apply(&Policy::default()).await.expect("no rules");
+                    firewall.apply(&policy).await.expect("rules");
+                }
+                REVOKE => {
+                    let revoked = Policy {
+                        endpoints: policy.endpoints.clone(),
+                        ..Policy::default()
+                    };
+                    firewall.apply(&revoked).await.expect("fewer rules");
+                }
+                _ => {}
+            }
             let mut reply = b"gateway:".to_vec();
             reply.extend_from_slice(&buf[..n]);
             let _ = dns.send_to(&reply, from).await;
@@ -735,16 +753,59 @@ async fn instance() -> Result<()> {
         .await;
     checks
         .run("DNS on the gateway still reaches the daemon", async {
-            let sock = UdpSocket::bind("0.0.0.0:0").await?;
-            sock.connect((GATEWAY, 53)).await?;
-            sock.send(b"q").await?;
-            let mut buf = [0u8; 64];
-            let n = tokio::time::timeout(Duration::from_secs(2), sock.recv(&mut buf)).await??;
-            ensure!(&buf[..n] == b"gateway:q", "got {:?}", &buf[..n]);
+            ask_gateway(b"q").await
+        })
+        .await;
+    checks
+        .run("open connections last as long as their rules", async {
+            let ruled = SocketAddr::from((SERVER, ECHO));
+            let learned = SocketAddr::from((LEARNED, LEARNED_PORT));
+            let ruled6 = v6(SERVER6, ECHO);
+            let mut open = Vec::new();
+            for to in [ruled, learned, ruled6] {
+                open.push(TcpStream::connect(to).await?);
+            }
+            for tcp in &mut open {
+                ping(tcp).await.context("while allowed")?;
+            }
+            // A learned address expiring only stops new connections.
+            ask_gateway(FORGET).await?;
+            for tcp in &mut open {
+                ping(tcp).await.context("after the address expired")?;
+            }
+            denied_tcp(learned).await?;
+            ask_gateway(REVOKE).await?;
+            for tcp in &mut open {
+                let to = tcp.peer_addr()?;
+                ensure!(ping(tcp).await.is_err(), "still connected to {to}");
+            }
             Ok(())
         })
         .await;
     checks.finish()
+}
+
+/// Send the daemon's stand-in a message.
+async fn ask_gateway(msg: &[u8]) -> Result<()> {
+    let sock = UdpSocket::bind("0.0.0.0:0").await?;
+    sock.connect((GATEWAY, 53)).await?;
+    sock.send(msg).await?;
+    let mut buf = [0u8; 64];
+    let n = tokio::time::timeout(Duration::from_secs(2), sock.recv(&mut buf)).await??;
+    let reply = &buf[..n];
+    ensure!(
+        reply.strip_prefix(b"gateway:") == Some(msg),
+        "got {reply:?}"
+    );
+    Ok(())
+}
+
+/// A few bytes there and back on an open connection to an echo server.
+async fn ping(tcp: &mut TcpStream) -> Result<()> {
+    tcp.write_all(b"ping").await?;
+    let mut buf = [0u8; 4];
+    tokio::time::timeout(Duration::from_secs(2), tcp.read_exact(&mut buf)).await??;
+    Ok(())
 }
 
 async fn udp_checks() -> Result<()> {

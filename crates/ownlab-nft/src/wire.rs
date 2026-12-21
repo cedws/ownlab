@@ -27,6 +27,7 @@ pub(crate) enum MsgType {
     NewRule = 6,
     NewSet = 9,
     NewSetElem = 12,
+    DelSetElem = 14,
 }
 
 /// Writes attributes into a buffer.

@@ -16,7 +16,9 @@
 //!
 //! **TCP**: each accepted connection gets a host connection to the same
 //! destination, and bytes are copied both ways. If the host can't connect,
-//! the client gets a reset.
+//! the client gets a reset. Keepalives notice when a side is gone, which
+//! includes an instance that may no longer reach the destination: the
+//! firewall drops its answers.
 //!
 //! **UDP**: one flow per (source, destination). A flow has a host socket
 //! connected to the destination and a *reply socket* here: transparent,
@@ -43,11 +45,11 @@ use ownlab_nft::{
 };
 use rustix::net::{AddressFamily, SocketFlags, SocketType};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
-use tokio::sync::Semaphore;
 
 use rtnetlink::RouteMessageBuilder;
 use rtnetlink::packet_route::route::{RouteScope, RouteType};
 
+use crate::limit::{Limiter, Slot};
 use crate::links::Links;
 use crate::uplink::Uplink;
 use crate::{RELAY_IP, RELAY_IP6, UPLINK, UPLINK_DUMMY_IP, UPLINK_IP, UPLINK_IP6};
@@ -62,10 +64,13 @@ const MARK: u32 = 0x6f6c;
 /// Where `mangle` sits among a hook's chains: after routing decisions
 /// that need the packet unmarked, before filtering.
 const MANGLE_PRIORITY: i32 = -150;
-/// Concurrent TCP connections.
-const MAX_TCP: usize = 4096;
-/// Concurrent UDP flows (each holds two file descriptors).
-const MAX_UDP: usize = 4096;
+/// Concurrent TCP connections, and as many UDP flows (each holds two file
+/// descriptors): of all instances, and of ownlab itself.
+const MAX_FLOWS: usize = 4096;
+/// The same for each instance, so one can't take those of the others.
+const MAX_INSTANCE_FLOWS: usize = 1024;
+/// TCP connections end when a side stops answering for about this long.
+const TCP_DEAD: Duration = Duration::from_secs(120);
 /// UDP flows end after this long without traffic...
 const UDP_IDLE: Duration = Duration::from_secs(180);
 /// ...or this long for DNS, where each query usually has its own flow.
@@ -296,12 +301,14 @@ impl Relay {
     async fn run(self) {
         let udp = Arc::new(Udp {
             uplink: self.uplink.clone(),
+            limits: Limits::new(),
             flows: Mutex::default(),
             ports: Mutex::default(),
         });
+        let tcp = Limits::new();
         tokio::join!(
-            tcp_loop(self.tcp, self.uplink.clone()),
-            tcp_loop(self.tcp6, self.uplink),
+            tcp_loop(self.tcp, self.uplink.clone(), tcp.clone()),
+            tcp_loop(self.tcp6, self.uplink, tcp),
             Arc::clone(&udp).run(self.udp),
             udp.run(self.udp6),
         );
@@ -372,11 +379,35 @@ fn reply_socket(local: SocketAddr, peer: SocketAddr) -> io::Result<UdpSocket> {
     UdpSocket::from_std(fd.into())
 }
 
-async fn tcp_loop(listener: TcpListener, uplink: Uplink) {
-    let limit = Arc::new(Semaphore::new(MAX_TCP));
+/// Limits on open flows.
+#[derive(Clone)]
+struct Limits {
+    instances: Arc<Limiter>,
+    own: Arc<Limiter>,
+}
+
+impl Limits {
+    fn new() -> Self {
+        Self {
+            instances: Limiter::new(MAX_FLOWS, MAX_INSTANCE_FLOWS),
+            own: Limiter::new(MAX_FLOWS, MAX_FLOWS),
+        }
+    }
+
+    fn acquire(&self, src: IpAddr) -> Option<Slot> {
+        let own: [IpAddr; 3] = [UPLINK_IP.into(), UPLINK_DUMMY_IP.into(), UPLINK_IP6.into()];
+        if own.contains(&src) {
+            self.own.acquire(src)
+        } else {
+            self.instances.acquire(src)
+        }
+    }
+}
+
+async fn tcp_loop(listener: TcpListener, uplink: Uplink, limits: Limits) {
     loop {
-        let client = match listener.accept().await {
-            Ok((client, _)) => client,
+        let (client, src) = match listener.accept().await {
+            Ok(accepted) => accepted,
             Err(e) => {
                 // E.g. out of file descriptors: back off instead of spinning.
                 tracing::warn!("egress: accept: {e}");
@@ -384,8 +415,8 @@ async fn tcp_loop(listener: TcpListener, uplink: Uplink) {
                 continue;
             }
         };
-        let Ok(permit) = Arc::clone(&limit).try_acquire_owned() else {
-            tracing::warn!("egress: too many TCP connections");
+        let Some(slot) = limits.acquire(src.ip()) else {
+            tracing::debug!(%src, "egress: too many TCP connections");
             reset(&client);
             continue;
         };
@@ -395,7 +426,7 @@ async fn tcp_loop(listener: TcpListener, uplink: Uplink) {
         };
         let uplink = uplink.clone();
         tokio::spawn(async move {
-            let _permit = permit;
+            let _slot = slot;
             match uplink.tcp(dst).await {
                 Ok(host) => relay_tcp(client, host).await,
                 Err(e) => {
@@ -411,7 +442,24 @@ async fn relay_tcp(mut client: TcpStream, mut host: TcpStream) {
     // The endpoints decide about Nagle; the relay forwards right away.
     let _ = client.set_nodelay(true);
     let _ = host.set_nodelay(true);
+    for side in [&client, &host] {
+        if let Err(e) = keepalive(side) {
+            tracing::debug!("egress: keepalive: {e}");
+        }
+    }
     let _ = tokio::io::copy_bidirectional(&mut client, &mut host).await;
+}
+
+/// Fail the connection once its peer hasn't answered for [`TCP_DEAD`].
+fn keepalive(tcp: &TcpStream) -> io::Result<()> {
+    use rustix::net::sockopt;
+    sockopt::set_tcp_keepidle(tcp, TCP_DEAD / 2)?;
+    sockopt::set_tcp_keepintvl(tcp, TCP_DEAD / 8)?;
+    sockopt::set_tcp_keepcnt(tcp, 4)?;
+    let ms = u32::try_from(TCP_DEAD.as_millis()).expect("small");
+    sockopt::set_tcp_user_timeout(tcp, ms)?;
+    sockopt::set_socket_keepalive(tcp, true)?;
+    Ok(())
 }
 
 /// Close with RST, as a refused connection would.
@@ -423,6 +471,7 @@ type FlowKey = (SocketAddr, SocketAddr);
 
 struct Udp {
     uplink: Uplink,
+    limits: Limits,
     /// Host sockets of live flows, by (source, destination).
     flows: Mutex<HashMap<FlowKey, Arc<UdpSocket>>>,
     /// Host port of each source and its number of live flows.
@@ -473,9 +522,10 @@ impl Udp {
         src: SocketAddr,
         dst: SocketAddr,
     ) -> io::Result<Arc<UdpSocket>> {
-        if lock(&self.flows).len() >= MAX_UDP {
-            return Err(io::Error::other("too many UDP flows"));
-        }
+        let slot = self
+            .limits
+            .acquire(src.ip())
+            .ok_or_else(|| io::Error::other("too many UDP flows"))?;
         let port = lock(&self.ports).get(&src).map_or(0, |p| p.0);
         let host = Arc::new(self.uplink.udp(dst, port).await?);
         let port = host.local_addr()?.port();
@@ -490,7 +540,11 @@ impl Udp {
         }
         tracing::debug!(%src, %dst, host_port = port, "egress: new UDP flow");
         lock(&self.flows).insert((src, dst), Arc::clone(&host));
-        tokio::spawn(Arc::clone(self).pump(src, dst, Arc::clone(&host), reply, port));
+        let pump = Arc::clone(self).pump(src, dst, Arc::clone(&host), reply, port);
+        tokio::spawn(async move {
+            let _slot = slot;
+            pump.await;
+        });
         Ok(host)
     }
 

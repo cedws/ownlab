@@ -6,7 +6,7 @@
 //! result is one tar containing only the surviving entries, which
 //! `mkfs.erofs --tar` turns into the root filesystem.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, hash_map};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 
@@ -76,26 +76,41 @@ fn normalize(path: &Path) -> Option<PathBuf> {
     Some(out)
 }
 
-/// Remove `dir` and all its descendants from `entries`.
-fn remove_tree(entries: &mut BTreeMap<PathBuf, (usize, usize)>, dir: &Path, keep_self: bool) {
-    let descendants: Vec<PathBuf> = entries
+/// Where an entry is: its layer, and its index in it.
+type Position = (usize, usize);
+
+/// A path of the merged filesystem.
+#[derive(Debug, Clone, Copy)]
+struct Node {
+    /// The entry that made it.
+    entry: Position,
+    /// The entry holding its content: the same one, except for hard links,
+    /// which keep the content they were made with when a later layer
+    /// replaces or deletes their target.
+    content: Position,
+}
+
+/// Remove what is under `dir` (and `dir` itself unless `keep_self`).
+fn remove_tree(nodes: &mut BTreeMap<PathBuf, Node>, dir: &Path, keep_self: bool) {
+    let gone: Vec<PathBuf> = nodes
         .range(dir.to_path_buf()..)
         .take_while(|(p, _)| p.starts_with(dir))
         .filter(|(p, _)| !(keep_self && p.as_path() == dir))
         .map(|(p, _)| p.clone())
         .collect();
-    for p in descendants {
-        entries.remove(&p);
+    for p in gone {
+        nodes.remove(&p);
     }
 }
 
-/// Pass 1: decide which (layer, entry index) pairs survive.
-fn surviving_entries(layers: &dyn LayerSource) -> Result<HashSet<(usize, usize)>> {
-    // path -> (layer, entry index)
-    let mut entries: BTreeMap<PathBuf, (usize, usize)> = BTreeMap::new();
-
+/// Pass 1: the paths that survive all layers.
+fn surviving(layers: &dyn LayerSource) -> Result<BTreeMap<PathBuf, Node>> {
+    let mut nodes: BTreeMap<PathBuf, Node> = BTreeMap::new();
     for layer in 0..layers.len() {
         let mut archive = tar::Archive::new(layers.open(layer)?);
+        // Whiteouts only hide lower layers, wherever they are in their own:
+        // apply the layer's entries after them.
+        let mut added = Vec::new();
         for (idx, entry) in archive.entries()?.enumerate() {
             let entry = entry.with_context(|| format!("reading layer {layer}"))?;
             let Some(path) = normalize(&entry.path()?) else {
@@ -104,73 +119,109 @@ fn surviving_entries(layers: &dyn LayerSource) -> Result<HashSet<(usize, usize)>
             let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
                 continue; // the root directory itself
             };
-            let parent = path.parent().unwrap_or(Path::new("")).to_path_buf();
-
+            let parent = path.parent().unwrap_or(Path::new(""));
             if name == OPAQUE_MARKER {
-                // Hide lower-layer contents of `parent`, keep the dir itself.
-                let lower: Vec<PathBuf> = entries
-                    .range(parent.clone()..)
-                    .take_while(|(p, _)| p.starts_with(&parent))
-                    .filter(|(p, (l, _))| *p != &parent && *l < layer)
-                    .map(|(p, _)| p.clone())
-                    .collect();
-                for p in lower {
-                    entries.remove(&p);
-                }
-                continue;
+                remove_tree(&mut nodes, parent, true);
+            } else if let Some(target) = name.strip_prefix(WHITEOUT_PREFIX) {
+                remove_tree(&mut nodes, &parent.join(target), false);
+            } else {
+                let kind = entry.header().entry_type();
+                let target = kind.is_hard_link().then(|| entry.link_name()).transpose()?;
+                let target = target.flatten().and_then(|t| normalize(&t));
+                added.push((path, (layer, idx), kind, target));
             }
-            if let Some(target) = name.strip_prefix(WHITEOUT_PREFIX) {
-                remove_tree(&mut entries, &parent.join(target), false);
-                continue;
-            }
-
-            let is_dir = entry.header().entry_type().is_dir();
-            if !is_dir {
+        }
+        for (path, entry, kind, target) in added {
+            let content = if kind.is_hard_link() {
+                let target = target.unwrap_or_default();
+                nodes
+                    .get(&target)
+                    .with_context(|| {
+                        format!(
+                            "layer {layer}: {} is a hard link to {}, which doesn't exist",
+                            path.display(),
+                            target.display()
+                        )
+                    })?
+                    .content
+            } else {
+                entry
+            };
+            if !kind.is_dir() {
                 // A file replacing a directory hides the whole subtree.
-                remove_tree(&mut entries, &path, false);
+                remove_tree(&mut nodes, &path, false);
             }
-            entries.insert(path, (layer, idx));
+            nodes.insert(path, Node { entry, content });
         }
     }
-    Ok(entries.into_values().collect())
+    Ok(nodes)
 }
 
 /// Write the merged tar to `out`.
 pub fn merge(layers: &dyn LayerSource, out: impl Write) -> Result<()> {
-    let keep = surviving_entries(layers)?;
+    // Which path each content is written at (its own, or if that is gone,
+    // the first link to it), and the links to it from other paths.
+    let mut files: HashMap<Position, PathBuf> = HashMap::new();
+    let mut links: HashMap<Position, (PathBuf, Position)> = HashMap::new();
+    let mut nodes: Vec<(PathBuf, Node)> = surviving(layers)?.into_iter().collect();
+    nodes.sort_by_key(|(_, n)| n.entry);
+    for (path, node) in nodes {
+        match files.entry(node.content) {
+            hash_map::Entry::Vacant(e) => {
+                e.insert(path);
+            }
+            hash_map::Entry::Occupied(_) => {
+                links.insert(node.entry, (path, node.content));
+            }
+        }
+    }
+
     let mut builder = tar::Builder::new(out);
     builder.follow_symlinks(false);
-
     for layer in 0..layers.len() {
         let mut archive = tar::Archive::new(layers.open(layer)?);
         for (idx, entry) in archive.entries()?.enumerate() {
             let mut entry = entry?;
-            if !keep.contains(&(layer, idx)) {
-                continue;
-            }
-            let Some(path) = normalize(&entry.path()?) else {
-                continue;
-            };
+            let position = (layer, idx);
             let mut header = entry.header().clone();
             // Long names/links are carried by PAX/GNU extension records that
             // `append_data`/`append_link` regenerate as needed.
-            let link = entry.link_name()?.map(std::borrow::Cow::into_owned);
-            match link {
-                Some(target)
-                    if header.entry_type().is_symlink() || header.entry_type().is_hard_link() =>
+            if let Some((path, content)) = links.get(&position) {
+                builder.append_link(&mut header, path, &files[content])?;
+            } else if let Some(path) = files.get(&position) {
+                copy_xattrs(&mut entry, &mut builder)?;
+                match entry
+                    .link_name()?
+                    .filter(|_| header.entry_type().is_symlink())
                 {
-                    let target = if header.entry_type().is_hard_link() {
-                        normalize(&target).unwrap_or(target)
-                    } else {
-                        target
-                    };
-                    builder.append_link(&mut header, &path, &target)?;
+                    Some(target) => builder.append_link(&mut header, path, &target)?,
+                    None => builder.append_data(&mut header, path, &mut entry)?,
                 }
-                _ => builder.append_data(&mut header, &path, &mut entry)?,
             }
         }
     }
     builder.finish()?;
+    Ok(())
+}
+
+/// Give the next entry of `builder` the extended attributes of `entry`
+/// (file capabilities, ACLs), which are PAX records too.
+fn copy_xattrs<W: Write>(
+    entry: &mut tar::Entry<impl Read>,
+    builder: &mut tar::Builder<W>,
+) -> Result<()> {
+    let mut xattrs: Vec<(String, Vec<u8>)> = Vec::new();
+    for record in entry.pax_extensions()?.into_iter().flatten() {
+        let record = record?;
+        if let Ok(key) = record.key()
+            && key.starts_with("SCHILY.xattr.")
+        {
+            xattrs.push((key.to_owned(), record.value_bytes().to_owned()));
+        }
+    }
+    if !xattrs.is_empty() {
+        builder.append_pax_extensions(xattrs.iter().map(|(k, v)| (k.as_str(), v.as_slice())))?;
+    }
     Ok(())
 }
 
@@ -193,6 +244,7 @@ mod tests {
     enum E<'a> {
         Dir(&'a str),
         File(&'a str, &'a str),
+        Link(&'a str, &'a str),
     }
 
     fn layer(entries: &[E]) -> Vec<u8> {
@@ -212,6 +264,11 @@ mod tests {
                     h.set_size(content.len() as u64);
                     b.append_data(&mut h, p, content.as_bytes()).unwrap();
                 }
+                E::Link(p, target) => {
+                    h.set_entry_type(tar::EntryType::Link);
+                    h.set_size(0);
+                    b.append_link(&mut h, p, target).unwrap();
+                }
             }
         }
         b.into_inner().unwrap()
@@ -221,10 +278,17 @@ mod tests {
         let mut out = Vec::new();
         merge(&MemLayers(layers), &mut out).unwrap();
         let mut archive = tar::Archive::new(std::io::Cursor::new(out));
-        let mut files = BTreeMap::new();
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
         for e in archive.entries().unwrap() {
             let mut e = e.unwrap();
             let path = e.path().unwrap().to_string_lossy().into_owned();
+            // A link must come after its target; it reads as its content.
+            if e.header().entry_type().is_hard_link() {
+                let target = e.link_name().unwrap().unwrap();
+                let content = files[target.to_str().unwrap()].clone();
+                files.insert(path, content);
+                continue;
+            }
             let mut s = String::new();
             e.read_to_string(&mut s).unwrap();
             files.insert(path, s);
@@ -257,6 +321,51 @@ mod tests {
         assert!(files.contains_key("var"));
         assert_eq!(files.get("new").map(String::as_str), Some("2"));
         assert!(!files.keys().any(|k| k.contains(".wh.")));
+    }
+
+    #[test]
+    fn hard_links_keep_their_content() {
+        use E::{File, Link};
+        let base = || layer(&[File("a", "old"), Link("b", "a"), Link("c", "b")]);
+        let content = |top: &[E]| {
+            let files = merged(vec![base(), layer(top)]);
+            let get = |p: &str| files.get(p).cloned().unwrap_or_else(|| "-".into());
+            [get("a"), get("b"), get("c")]
+        };
+        assert_eq!(content(&[]), ["old", "old", "old"]);
+        assert_eq!(content(&[File("a", "new")]), ["new", "old", "old"]);
+        assert_eq!(content(&[File(".wh.a", "")]), ["-", "old", "old"]);
+        assert_eq!(
+            content(&[File("b", "new"), Link("a", "b")]),
+            ["new", "new", "old"]
+        );
+        // A link to nothing is an error, not a broken image.
+        let mut out = Vec::new();
+        assert!(merge(&MemLayers(vec![layer(&[Link("x", "gone")])]), &mut out).is_err());
+    }
+
+    #[test]
+    fn extended_attributes_are_kept() {
+        let mut b = tar::Builder::new(Vec::new());
+        let caps = [("SCHILY.xattr.security.capability", &b"\x01\0\xff"[..])];
+        b.append_pax_extensions(caps).unwrap();
+        let mut h = tar::Header::new_gnu();
+        h.set_size(4);
+        let long = format!("{}/ping", "d".repeat(120));
+        b.append_data(&mut h, &long, &b"ping"[..]).unwrap();
+        let mut out = Vec::new();
+        merge(&MemLayers(vec![b.into_inner().unwrap()]), &mut out).unwrap();
+        let mut archive = tar::Archive::new(&out[..]);
+        let mut entry = archive.entries().unwrap().next().unwrap().unwrap();
+        assert_eq!(entry.path().unwrap().to_str(), Some(long.as_str()));
+        let kept: Vec<_> = entry
+            .pax_extensions()
+            .unwrap()
+            .unwrap()
+            .map(|r| r.unwrap())
+            .map(|r| (r.key().unwrap().to_owned(), r.value_bytes().to_owned()))
+            .collect();
+        assert_eq!(kept, [(caps[0].0.to_owned(), caps[0].1.to_owned())]);
     }
 
     #[test]

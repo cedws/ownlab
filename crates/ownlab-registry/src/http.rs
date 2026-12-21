@@ -14,6 +14,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use base64::Engine as _;
 use futures_util::TryStreamExt as _;
+use percent_encoding::percent_decode_str;
 use serde_json::json;
 use tokio_util::io::{ReaderStream, StreamReader};
 
@@ -123,6 +124,7 @@ impl From<Error> for ApiError {
             Error::ManifestInvalid(_) => (StatusCode::BAD_REQUEST, "MANIFEST_INVALID"),
             Error::ManifestBlobUnknown(_) => (StatusCode::BAD_REQUEST, "MANIFEST_BLOB_UNKNOWN"),
             Error::NameUnknown => (StatusCode::NOT_FOUND, "NAME_UNKNOWN"),
+            Error::StorageFull(_) => (StatusCode::INSUFFICIENT_STORAGE, "DENIED"),
             Error::Internal(e) => {
                 tracing::warn!("registry: {e:#}");
                 (StatusCode::INTERNAL_SERVER_ERROR, "UNKNOWN")
@@ -235,27 +237,8 @@ fn query(uri: &Uri, key: &str) -> Option<String> {
     let q = uri.query()?;
     q.split('&').find_map(|kv| {
         let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
-        (k == key).then(|| percent_decode(v))
+        (k == key).then(|| percent_decode_str(v).decode_utf8_lossy().into_owned())
     })
-}
-
-fn percent_decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%'
-            && let Some(hex) = b.get(i + 1..i + 3)
-            && let Ok(v) = u8::from_str_radix(std::str::from_utf8(hex).unwrap_or("-"), 16)
-        {
-            out.push(v);
-            i += 3;
-            continue;
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn body_reader(body: Body) -> impl tokio::io::AsyncRead + Unpin {
@@ -446,7 +429,11 @@ async fn dispatch(ctx: &Ctx, req: Request) -> R {
             let id = reg.start_upload(repo).await?;
             // Monolithic upload: the whole blob in this request.
             if let Some(d) = digest {
-                reg.finish(repo, &id, &d, body_reader(body)).await?;
+                if let Err(e) = reg.finish(repo, &id, &d, body_reader(body)).await {
+                    // The client never learns the upload's ID.
+                    let _ = reg.cancel(repo, &id).await;
+                    return Err(e.into());
+                }
                 return Ok(created(&format!("/v2/{repo}/blobs/{d}"), &d));
             }
             Ok(upload_response(StatusCode::ACCEPTED, repo, &id, 0))
@@ -708,14 +695,6 @@ mod tests {
         assert!(!g(&["team/*"]).covers("teamx/app"));
         assert!(g(&["app"]).covers("app"));
         assert!(!g(&["app"]).covers("app2"));
-    }
-
-    #[test]
-    fn query_values_are_decoded() {
-        assert_eq!(percent_decode("sha256%3Aab"), "sha256:ab");
-        assert_eq!(percent_decode("a%2Fb"), "a/b");
-        assert_eq!(percent_decode("100%"), "100%");
-        assert_eq!(percent_decode("%zz"), "%zz");
     }
 
     /// A push as docker does it (chunked upload, then the manifest), a

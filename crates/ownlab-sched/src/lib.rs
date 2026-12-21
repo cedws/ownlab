@@ -16,13 +16,11 @@ use anyhow::{Context, Result};
 use chrono::{DateTime, Local, TimeZone, Utc};
 use croner::Cron;
 
-/// Check a cron expression and optional IANA time zone.
+/// Check a cron expression and optional IANA time zone: both must be
+/// known, and the schedule must have a next occurrence (`0 0 30 2 *`, the
+/// 30th of February, never does).
 pub fn validate(expr: &str, timezone: Option<&str>) -> Result<()> {
-    Cron::from_str(expr).with_context(|| format!("invalid schedule `{expr}`"))?;
-    if let Some(tz) = timezone {
-        chrono_tz::Tz::from_str(tz).map_err(|_| anyhow::anyhow!("unknown time zone `{tz}`"))?;
-    }
-    Ok(())
+    next_after(expr, timezone, Utc::now().timestamp()).map(drop)
 }
 
 /// The first occurrence strictly after `after` (Unix seconds), as Unix
@@ -37,14 +35,14 @@ pub fn next_after(expr: &str, timezone: Option<&str>, after: i64) -> Result<i64>
         Some(tz) => {
             let tz = chrono_tz::Tz::from_str(tz)
                 .map_err(|_| anyhow::anyhow!("unknown time zone `{tz}`"))?;
-            cron.find_next_occurrence(&after_utc.with_timezone(&tz), false)?
-                .timestamp()
+            cron.find_next_occurrence(&after_utc.with_timezone(&tz), false)
+                .map(|t| t.timestamp())
         }
         None => cron
-            .find_next_occurrence(&after_utc.with_timezone(&Local), false)?
-            .timestamp(),
+            .find_next_occurrence(&after_utc.with_timezone(&Local), false)
+            .map(|t| t.timestamp()),
     };
-    Ok(next)
+    next.with_context(|| format!("schedule `{expr}` never runs"))
 }
 
 /// Exponential restart backoff: 1s, 2s, 4s, ... capped at 60s.
@@ -70,6 +68,10 @@ mod tests {
         validate("@hourly", Some("UTC")).unwrap();
         assert!(validate("61 * * * *", None).is_err());
         assert!(validate("@daily", Some("Mars/Base")).is_err());
+        // The 30th of February.
+        let never = validate("0 0 30 2 *", None).unwrap_err();
+        assert!(never.to_string().contains("never runs"), "{never}");
+        validate("0 0 29 2 *", None).unwrap();
         let next = next_after("*/10 * * * * *", Some("UTC"), 1_767_225_600).unwrap();
         assert_eq!(next, 1_767_225_610);
     }

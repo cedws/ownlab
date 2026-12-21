@@ -9,7 +9,7 @@ publish.workspace = true
 
 [dependencies]
 tempfile = "3"
-ownlab-api.workspace = true
+ownlab-api = { workspace = true, features = ["async"] }
 ownlab-client.workspace = true
 clap.workspace = true
 anyhow.workspace = true

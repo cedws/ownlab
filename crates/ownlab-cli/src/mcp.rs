@@ -561,29 +561,16 @@ impl Server {
         let (mut stdout, mut stderr) = (Tail::new(max), Tail::new(max));
         let mut errors = Vec::new();
         let read = async {
-            loop {
-                let mut header = [0u8; 5];
-                if r.read_exact(&mut header).await.is_err() {
-                    return None;
-                }
-                let len = u64::from(u32::from_be_bytes([
-                    header[1], header[2], header[3], header[4],
-                ]));
-                // Read in pieces: the length comes from the guest.
-                let mut payload = Vec::new();
-                (&mut r).take(len).read_to_end(&mut payload).await.ok()?;
-                match header[0] {
+            while let Ok((kind, payload)) = frame::read_async(&mut r).await {
+                match kind {
                     frame::STDOUT => stdout.push(&payload),
                     frame::STDERR => stderr.push(&payload),
                     frame::ERROR => errors.push(String::from_utf8_lossy(&payload).into_owned()),
-                    frame::EXIT if payload.len() == 4 => {
-                        return Some(i32::from_be_bytes([
-                            payload[0], payload[1], payload[2], payload[3],
-                        ]));
-                    }
+                    frame::EXIT => return Some(frame::exit_code(&payload)),
                     _ => {}
                 }
             }
+            None
         };
         let outcome = tokio::time::timeout(timeout, read).await;
         feeder.abort();

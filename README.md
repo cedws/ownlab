@@ -281,7 +281,11 @@ Restarting, resizing, or editing `user_data` doesn't repeat them (recreate the
 VM to start over with new user-data). Network settings are applied on every
 boot, so a changed address takes effect at the next restart. Changing a VM's
 SSH keys or volumes makes a new instance-id, so they're set up at its next
-boot (with new SSH host keys).
+boot (with new SSH host keys). Changing its `image` keeps the disk, made from
+the old image: recreate the VM to start over from the new one.
+
+Images are downloaded once and kept while a workload names them or a VM's disk
+is based on them, and for a week after their last use.
 
 ### Declarative workflow
 
@@ -526,8 +530,9 @@ Set it with `policy = """..."""` in the manifest, `ownlab policy edit` (in
 at a time with `ownlab policy allow 'api -> db:5432'` and `ownlab policy deny`
 (by rule or line number). The web console's Policy page shows it as a graph
 beside the text: draw a connection and a line is added; edit the text and the
-graph follows. Changes apply to running instances at once. A workload or
-bucket a rule names can't be deleted until the rule is removed.
+graph follows. Changes apply to running instances at once: removing a rule also
+cuts the connections it allowed. A workload or bucket a rule names can't be
+deleted until the rule is removed.
 
 - **Egress**: Hostname rules (including wildcards such as
   `*.amazonaws.com:443`) are learned dynamically from DNS answers for their
@@ -694,6 +699,11 @@ aws s3 ls s3://shop.uploads
 Admin credentials address buckets as `<project>.<bucket>`, or `<bucket>` in the
 `default` project.
 
+Conditional writes (`If-None-Match: *` and `If-Match`) work as on AWS.
+Multipart uploads that aren't completed within a week are dropped. Uploads, to
+buckets and to the registry, are refused while the host's disk has less than
+5 % (at most 5 GiB) free, so they can't fill it for everything else.
+
 ## Databases
 
 A `[[database]]` is a managed Postgres server: ownlab runs it in a microVM of
@@ -795,9 +805,10 @@ ownlab db restore app-db <id>         # from any database of the project
 A restore replaces all of the database's data. It backs up the current data
 first (`--no-backup` skips that), cuts the database off from its clients,
 moves its volume to the trash, starts the server on a new volume, then loads
-the roles with `psql` and each database with `pg_restore --create`. The
-superuser's password stays the database's. Deleted databases' backups are
-kept until deleted.
+the roles with `psql` and each database with `pg_restore --create`. If that
+fails, or the daemon stops meanwhile, the previous data is put back before
+clients can connect again. The superuser's password stays the database's.
+Deleted databases' backups are kept until deleted.
 
 ## Web console
 
@@ -824,9 +835,9 @@ updates live from the daemon's event stream.
    removed) under Settings while signed in. Lost them all? `ownlab web reset`
    on the host removes every passkey, so the next visitor registers one again.
 
-Sessions last 12 hours and end when the daemon restarts. The console only
-answers for its own name and refuses state-changing requests from other
-origins. With the registry on the same port, the registry keeps `/v2/`.
+Sessions last 12 hours and end when the daemon restarts or their passkey is
+removed. The console only answers for its own name and refuses state-changing
+requests from other origins. With the registry on the same port, the registry keeps `/v2/`.
 
 ## OCI registry
 
@@ -868,7 +879,8 @@ ownlab run -d --name api registry.ownlab.internal/team/api:1.4.0
 `ownlab registry ls` lists repositories and tags, `ownlab registry rm
 REPO:TAG` deletes a tag (`REPO@sha256:...` deletes an image and its tags),
 and `ownlab registry gc` deletes layers nothing refers to any more (keeping
-those pushed in the last hour, so a push in progress is safe).
+those pushed in the last hour, so a push in progress is safe). An upload nothing
+was sent to for a day is dropped.
 
 ## Observability and Jobs
 

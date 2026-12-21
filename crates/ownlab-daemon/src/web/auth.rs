@@ -39,8 +39,12 @@ use crate::store::{PasskeyRecord, Store};
 
 pub const COOKIE: &str = "__Host-ownlab-session";
 const SESSION_TTL: Duration = Duration::from_hours(12);
-/// Ceremonies in flight (they expire after five minutes).
-const CEREMONIES: usize = 64;
+/// Ceremonies in flight.
+const CEREMONIES: usize = 1024;
+/// Ceremonies each peer may start in the time they last, so that nobody can
+/// use up everyone's.
+const CEREMONIES_PER_PEER: usize = 32;
+const CEREMONY_TTL: Duration = Duration::from_mins(5);
 const MAX_SESSIONS: usize = 1024;
 
 type PubKey = CompressedPubKey<[u8; 32], [u8; 32], [u8; 48], Vec<u8>>;
@@ -84,8 +88,16 @@ pub struct Auth {
     store: Store,
     registrations: Mutex<FixedCapHashSet<RegistrationServerState<USER_HANDLE_MAX_LEN>>>,
     logins: Mutex<FixedCapHashSet<DiscoverableAuthenticationServerState>>,
-    /// SHA-256 of each session token → when it expires.
-    sessions: Mutex<HashMap<[u8; 32], Instant>>,
+    /// When each peer started its recent ceremonies.
+    started: Mutex<HashMap<String, Vec<Instant>>>,
+    /// By the SHA-256 of their tokens.
+    sessions: Mutex<HashMap<[u8; 32], Session>>,
+}
+
+struct Session {
+    /// The passkey it was opened with; removing that ends it.
+    passkey: String,
+    expires: Instant,
 }
 
 impl std::fmt::Debug for Auth {
@@ -108,7 +120,8 @@ impl Auth {
             store,
             registrations: Mutex::new(FixedCapHashSet::new(CEREMONIES)),
             logins: Mutex::new(FixedCapHashSet::new(CEREMONIES)),
-            sessions: Mutex::new(HashMap::new()),
+            started: Mutex::default(),
+            sessions: Mutex::default(),
         }
     }
 
@@ -121,24 +134,37 @@ impl Auth {
         self.store.passkeys()
     }
 
-    /// Remove a passkey; refuses to remove the last one (that would lock
-    /// the console until the next visitor registers theirs).
+    /// Remove a passkey and end its sessions; refuses to remove the last one
+    /// (that would lock the console until the next visitor registers
+    /// theirs).
     pub fn remove_passkey(&self, id: &str) -> Result<bool> {
-        let keys = self.store.passkeys()?;
-        if !keys.iter().any(|k| k.id == id) {
-            return Ok(false);
-        }
-        if keys.len() == 1 {
-            bail!("this is the only passkey; register another before removing it");
-        }
-        Ok(self.store.remove_passkeys(Some(id))? > 0)
+        let mut sessions = lock(&self.sessions);
+        let removed = self.store.remove_passkey(id)?;
+        sessions.retain(|_, s| s.passkey != id);
+        Ok(removed)
     }
 
     /// Remove every passkey and end every session (`ownlab web reset`).
     pub fn reset(&self) -> Result<usize> {
-        let n = self.store.remove_passkeys(None)?;
-        lock(&self.sessions).clear();
+        let mut sessions = lock(&self.sessions);
+        let n = self.store.remove_passkeys()?;
+        sessions.clear();
         Ok(n)
+    }
+
+    /// Count a ceremony `peer` starts; refuses if it has started too many.
+    fn count_ceremony(&self, peer: &str) -> Result<()> {
+        let mut started = lock(&self.started);
+        started.retain(|_, times| {
+            times.retain(|t| t.elapsed() < CEREMONY_TTL);
+            !times.is_empty()
+        });
+        let mine = started.entry(peer.to_owned()).or_default();
+        if mine.len() >= CEREMONIES_PER_PEER {
+            bail!("too many sign-ins in progress; try again in a few minutes");
+        }
+        mine.push(Instant::now());
+        Ok(())
     }
 
     fn user(&self) -> Result<UserHandle64> {
@@ -154,7 +180,8 @@ impl Auth {
 
     /// Start registering a passkey: the options for
     /// `navigator.credentials.create`.
-    pub fn register_options(&self, site: &Site) -> Result<serde_json::Value> {
+    pub fn register_options(&self, site: &Site, peer: &str) -> Result<serde_json::Value> {
+        self.count_ceremony(peer)?;
         let rp_id = site.rp_id()?;
         let user = self.user()?;
         let exclude = self
@@ -197,8 +224,15 @@ impl Auth {
     }
 
     /// Finish registering a passkey from the browser's response (its
-    /// `toJSON()` form). `first` registers it only if there are no others.
-    pub fn register(&self, site: &Site, response: &[u8], label: &str, first: bool) -> Result<()> {
+    /// `toJSON()` form). `first` registers it only if there are no others,
+    /// and signs its holder in: returns the session's token.
+    pub fn register(
+        &self,
+        site: &Site,
+        response: &[u8],
+        label: &str,
+        first: bool,
+    ) -> Result<Option<String>> {
         let registration = Registration::from_json_relaxed(response)
             .map_err(|e| anyhow!("the passkey response is malformed: {e}"))?;
         let challenge = registration
@@ -227,18 +261,22 @@ impl Auth {
             static_state: hex::encode(static_state),
             dynamic_state: hex::encode(dynamic_state),
         };
-        if first {
+        if !first {
+            self.store.put_passkey(&record)?;
+            return Ok(None);
+        }
+        self.new_session(&record.id, || {
             if !self.store.add_first_passkey(&record)? {
                 bail!("a passkey is already registered: sign in with it");
             }
-        } else {
-            self.store.put_passkey(&record)?;
-        }
-        Ok(())
+            Ok(())
+        })
+        .map(Some)
     }
 
     /// Start signing in: the options for `navigator.credentials.get`.
-    pub fn login_options(&self, site: &Site) -> Result<serde_json::Value> {
+    pub fn login_options(&self, site: &Site, peer: &str) -> Result<serde_json::Value> {
+        self.count_ceremony(peer)?;
         let rp_id = site.rp_id()?;
         let (server, client) = DiscoverableCredentialRequestOptions::passkey(&rp_id)
             .start_ceremony()
@@ -300,31 +338,44 @@ impl Auth {
         record.dynamic_state =
             hex::encode(cred.dynamic_state().encode().unwrap_or_else(|e| match e {}));
         record.last_used = Some(OffsetDateTime::now_utc());
-        self.store.put_passkey(&record)?;
-        Ok(self.new_session())
+        self.new_session(&record.id, || {
+            if !self.store.update_passkey(&record)? {
+                bail!("this passkey was removed");
+            }
+            Ok(())
+        })
     }
 
-    /// A new session token.
-    pub fn new_session(&self) -> String {
+    /// Open a session for a passkey once `save` has stored it, with no chance
+    /// for the passkey to be removed in between. Returns its token.
+    fn new_session(&self, passkey: &str, save: impl FnOnce() -> Result<()>) -> Result<String> {
         let mut b = [0u8; 32];
         getrandom::fill(&mut b).expect("the OS random number generator works");
         let token = hex::encode(b);
         let now = Instant::now();
         let mut sessions = lock(&self.sessions);
-        sessions.retain(|_, exp| *exp > now);
+        save()?;
+        sessions.retain(|_, s| s.expires > now);
         if sessions.len() >= MAX_SESSIONS
-            && let Some(oldest) = sessions.iter().min_by_key(|(_, e)| **e).map(|(k, _)| *k)
+            && let Some(oldest) = sessions
+                .iter()
+                .min_by_key(|(_, s)| s.expires)
+                .map(|(k, _)| *k)
         {
             sessions.remove(&oldest);
         }
-        sessions.insert(hash(&token), now + SESSION_TTL);
-        token
+        let session = Session {
+            passkey: passkey.to_owned(),
+            expires: now + SESSION_TTL,
+        };
+        sessions.insert(hash(&token), session);
+        Ok(token)
     }
 
     pub fn valid_session(&self, token: &str) -> bool {
         lock(&self.sessions)
             .get(&hash(token))
-            .is_some_and(|exp| *exp > Instant::now())
+            .is_some_and(|s| s.expires > Instant::now())
     }
 
     pub fn end_session(&self, token: &str) {
@@ -366,7 +417,7 @@ mod tests {
     fn ceremony_options() {
         let (a, _dir) = auth();
         // The `PublicKeyCredential*OptionsJSON` the frontend decodes.
-        let reg = a.register_options(&site()).unwrap();
+        let reg = a.register_options(&site(), "peer").unwrap();
         assert_eq!(reg["rp"]["id"], "ownlab.tail1.ts.net");
         assert_eq!(reg["authenticatorSelection"]["residentKey"], "required");
         assert_eq!(
@@ -378,25 +429,61 @@ mod tests {
             false
         );
         assert!(reg["challenge"].is_string() && reg["user"]["id"].is_string());
-        let login = a.login_options(&site()).unwrap();
+        let login = a.login_options(&site(), "peer").unwrap();
         assert_eq!(login["rpId"], "ownlab.tail1.ts.net");
         assert_eq!(login["userVerification"], "required");
         // The same user handle every time.
-        let again = a.register_options(&site()).unwrap();
+        let again = a.register_options(&site(), "peer").unwrap();
         assert_eq!(again["user"]["id"], reg["user"]["id"]);
     }
 
     #[test]
     fn sessions() {
         let (a, _dir) = auth();
-        let t = a.new_session();
+        let open = |id: &str| {
+            let record = PasskeyRecord {
+                id: id.into(),
+                label: "test".into(),
+                created_at: OffsetDateTime::now_utc(),
+                last_used: None,
+                static_state: String::new(),
+                dynamic_state: String::new(),
+            };
+            a.new_session(id, || a.store.put_passkey(&record)).unwrap()
+        };
+        let t = open("k1");
         assert!(a.valid_session(&t));
         assert!(!a.valid_session("nope"));
         a.end_session(&t);
         assert!(!a.valid_session(&t));
-        let t = a.new_session();
-        a.reset().unwrap();
-        assert!(!a.valid_session(&t));
+
+        // The only passkey stays, and so do its sessions.
+        let t1 = open("k1");
+        assert!(a.remove_passkey("k1").is_err());
+        assert_eq!(a.passkeys().unwrap().len(), 1);
+        assert!(a.valid_session(&t1));
+        // Removing one of two ends its sessions only.
+        let t2 = open("k2");
+        assert!(a.remove_passkey("k1").unwrap());
+        assert!(!a.remove_passkey("k1").unwrap());
+        assert!(!a.valid_session(&t1));
+        assert!(a.valid_session(&t2));
+
+        assert_eq!(a.reset().unwrap(), 1);
+        assert!(!a.valid_session(&t2));
+        // No session for a passkey that is gone by then.
+        assert!(a.new_session("k2", || bail!("gone")).is_err());
+        assert!(lock(&a.sessions).is_empty());
+    }
+
+    #[test]
+    fn one_peer_cannot_use_up_the_sign_ins() {
+        let (a, _dir) = auth();
+        for _ in 0..CEREMONIES_PER_PEER {
+            a.login_options(&site(), "one").unwrap();
+        }
+        assert!(a.login_options(&site(), "one").is_err());
+        a.login_options(&site(), "other").unwrap();
     }
 
     #[test]

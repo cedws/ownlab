@@ -4,7 +4,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use ipnet::{IpNet, Ipv4Net, Ipv6Net};
 
-use crate::expr::{CmpOp, Expr, MetaKey, PayloadBase, Reg};
+use crate::expr::{CmpOp, CtKey, Expr, MetaKey, PayloadBase, Reg};
 use crate::{Family, Reject, SetRef, Verdict};
 
 /// A transport protocol.
@@ -365,18 +365,36 @@ impl Rule {
     #[must_use]
     pub fn ct_state(self, states: &[CtState]) -> Self {
         let mask = states.iter().fold(0u32, |m, s| m | *s as u32);
-        self.push(Expr::CtState { dest: Reg::FIRST })
-            .push(Expr::Bitwise {
-                reg: Reg::FIRST,
-                len: 4,
-                // Connection states are in host byte order.
-                mask: mask.to_ne_bytes().to_vec(),
-            })
-            .push(Expr::Cmp {
-                src: Reg::FIRST,
-                op: CmpOp::Neq,
-                data: vec![0; 4],
-            })
+        self.push(Expr::Ct {
+            key: CtKey::State,
+            dest: Reg::FIRST,
+        })
+        .push(Expr::Bitwise {
+            reg: Reg::FIRST,
+            len: 4,
+            // Connection states are in host byte order.
+            mask: mask.to_ne_bytes().to_vec(),
+        })
+        .push(Expr::Cmp {
+            src: Reg::FIRST,
+            op: CmpOp::Neq,
+            data: vec![0; 4],
+        })
+    }
+
+    /// The packet comes from the side that didn't open the connection
+    /// (`ct direction reply`).
+    #[must_use]
+    pub fn ct_reply(self) -> Self {
+        self.push(Expr::Ct {
+            key: CtKey::Direction,
+            dest: Reg::FIRST,
+        })
+        .push(Expr::Cmp {
+            src: Reg::FIRST,
+            op: CmpOp::Eq,
+            data: vec![1],
+        })
     }
 
     /// There is a transparent socket for the packet (`socket transparent 1`).

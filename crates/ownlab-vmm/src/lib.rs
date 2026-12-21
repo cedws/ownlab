@@ -767,11 +767,11 @@ impl EventReader {
     }
 }
 
-/// Connect to a guest vsock port through cloud-hypervisor's hybrid vsock
-/// socket.
 /// How long the guest gets to accept a vsock connection.
 const VSOCK_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// Connect to a guest vsock port through cloud-hypervisor's hybrid vsock
+/// socket.
 pub async fn vsock_connect(socket: &Path, port: u32) -> Result<UnixStream> {
     let mut stream = UnixStream::connect(socket)
         .await

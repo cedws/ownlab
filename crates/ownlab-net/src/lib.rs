@@ -40,6 +40,7 @@ pub mod dns;
 pub mod egress;
 pub mod firewall;
 pub mod ipam;
+mod limit;
 pub mod links;
 pub mod ns;
 pub mod uplink;

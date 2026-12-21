@@ -17,20 +17,26 @@
 //!
 //! Keys are hashed so any key (slashes, long names, `a` next to `a/b`) maps
 //! to a valid file. Data files are immutable: a write puts the body in a
-//! fresh data file, then atomically replaces the metadata file (via
-//! [`cap_tempfile::TempFile::replace`]), which names the data file. Readers
-//! therefore always see matching metadata and data, and a reader that has
+//! fresh data file, then atomically replaces the metadata file, which names
+//! the data file, all synced to disk before the write is acknowledged. A
+//! reader that has
 //! opened a data file keeps reading it even if the object is overwritten
-//! meanwhile. Listing reads the metadata files, which is fine for the
-//! bucket sizes ownlab targets.
+//! meanwhile.
+//!
+//! The metadata files are the truth on disk; each bucket's are read once,
+//! into an index in memory that answers lookups and listings. The lock on
+//! the indexes also serializes changes, so readers always see matching
+//! metadata and data.
 //!
 //! `cap-std` is synchronous; the async methods run it on tokio's blocking
 //! pool, as `tokio::fs` does internally.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
+use std::ops::Bound;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use cap_std::ambient_authority;
@@ -80,12 +86,40 @@ pub struct UploadMeta {
     pub user_metadata: BTreeMap<String, String>,
 }
 
+/// A bucket's objects by key.
+type Index = BTreeMap<String, ObjectMeta>;
+
+/// The indexes of the buckets used so far, by `objects` directory.
+type Indexes = HashMap<PathBuf, Index>;
+
 #[derive(Debug, Clone)]
 pub struct Store {
     root: Arc<Dir>,
-    /// Serializes metadata swaps so that every replaced data file is
-    /// removed exactly once. Only held on the blocking pool.
-    commit_lock: Arc<Mutex<()>>,
+    path: Arc<PathBuf>,
+    /// Held while objects or buckets change. Only taken on the blocking
+    /// pool.
+    indexes: Arc<Mutex<Indexes>>,
+}
+
+/// What must hold for a write to go ahead (`If-None-Match`, `If-Match`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Precondition {
+    #[default]
+    None,
+    /// The key has no object yet.
+    Absent,
+    /// The key's object has this (quoted) `ETag`.
+    Matches(String),
+}
+
+impl Precondition {
+    fn holds(&self, current: Option<&ObjectMeta>) -> bool {
+        match self {
+            Self::None => true,
+            Self::Absent => current.is_none(),
+            Self::Matches(etag) => current.is_some_and(|m| m.etag == *etag),
+        }
+    }
 }
 
 /// A body being received, in the staging directory. Pass it to
@@ -102,6 +136,11 @@ pub struct Staged {
 impl Staged {
     fn path(&self) -> PathBuf {
         Path::new(STAGING).join(&self.name)
+    }
+
+    /// The whole body, as text.
+    pub fn read_to_string(&self) -> Result<String> {
+        Ok(String::from_utf8_lossy(&self.root.read(self.path())?).into_owned())
     }
 }
 
@@ -162,8 +201,41 @@ fn ignore_missing(r: std::io::Result<()>) -> std::io::Result<()> {
     }
 }
 
-fn read_meta(objects: &Dir, key: &str) -> Option<ObjectMeta> {
-    serde_json::from_slice(&objects.read(meta_name(key)).ok()?).ok()
+/// Read a bucket's metadata files.
+fn read_index(root: &Dir, objects: &Path) -> std::io::Result<Index> {
+    let mut index = Index::new();
+    for entry in root.open_dir(objects)?.entries()? {
+        let entry = entry?;
+        if !entry.file_name().to_string_lossy().ends_with(".json") {
+            continue;
+        }
+        let mut data = Vec::new();
+        entry.open()?.read_to_end(&mut data)?;
+        match serde_json::from_slice::<ObjectMeta>(&data) {
+            Ok(meta) => {
+                index.insert(meta.key.clone(), meta);
+            }
+            Err(e) => tracing::warn!(file = ?entry.file_name(), "damaged object metadata: {e}"),
+        }
+    }
+    Ok(index)
+}
+
+/// The index of the bucket at `objects`, read on first use.
+fn index<'a>(
+    root: &Dir,
+    indexes: &'a mut Indexes,
+    objects: &Path,
+) -> std::io::Result<&'a mut Index> {
+    if !indexes.contains_key(objects) {
+        indexes.insert(objects.to_owned(), read_index(root, objects)?);
+    }
+    Ok(indexes.get_mut(objects).expect("just inserted"))
+}
+
+/// Object count and total bytes.
+fn totals(index: &Index) -> (u64, u64) {
+    (index.len() as u64, index.values().map(|m| m.size).sum())
 }
 
 /// Create a new, empty staging file.
@@ -194,7 +266,8 @@ impl Store {
         ignore_missing(dir.remove_dir_all(".tmp")).context("clearing staging files")?;
         Ok(Self {
             root: Arc::new(dir),
-            commit_lock: Arc::default(),
+            path: Arc::new(root.to_owned()),
+            indexes: Arc::default(),
         })
     }
 
@@ -207,6 +280,37 @@ impl Store {
         tokio::task::spawn_blocking(move || f(&root))
             .await
             .context("storage task failed")?
+    }
+
+    /// Like [`Self::run`], holding the lock on the indexes.
+    async fn locked<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&Arc<Dir>, &mut Indexes) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let indexes = Arc::clone(&self.indexes);
+        self.run(move |root| {
+            f(
+                root,
+                &mut indexes.lock().unwrap_or_else(PoisonError::into_inner),
+            )
+        })
+        .await
+    }
+
+    /// Read from a bucket's index; one without a directory is empty.
+    async fn read<T: Send + 'static>(
+        &self,
+        project: &str,
+        bucket: &str,
+        f: impl FnOnce(&Index) -> T + Send + 'static,
+    ) -> Result<T> {
+        let objects = objects_path(project, bucket);
+        self.locked(move |root, indexes| match index(root, indexes, &objects) {
+            Ok(index) => Ok(f(index)),
+            Err(e) if is_not_found(&e) => Ok(f(&Index::new())),
+            Err(e) => Err(e.into()),
+        })
+        .await
     }
 
     pub async fn create_bucket(&self, project: &str, bucket: &str) -> Result<()> {
@@ -222,7 +326,8 @@ impl Store {
     /// Move a bucket and its objects to the trash, as `id`.
     pub async fn trash_bucket(&self, project: &str, bucket: &str, id: &str) -> Result<()> {
         let (from, to) = (bucket_path(project, bucket), trash_path(project, id));
-        self.run(move |root| {
+        self.locked(move |root, indexes| {
+            indexes.remove(&from.join("objects"));
             if let Some(parent) = to.parent() {
                 root.create_dir_all(parent)?;
             }
@@ -238,7 +343,8 @@ impl Store {
     /// bucket that is already there.
     pub async fn restore_bucket(&self, project: &str, id: &str, bucket: &str) -> Result<()> {
         let (from, to) = (trash_path(project, id), bucket_path(project, bucket));
-        self.run(move |root| {
+        self.locked(move |root, indexes| {
+            indexes.remove(&to.join("objects"));
             anyhow::ensure!(!root.exists(&to), "bucket data already exists");
             root.create_dir_all(Path::new(&to).parent().unwrap_or(Path::new("")))?;
             match root.rename(&from, root, &to) {
@@ -284,16 +390,14 @@ impl Store {
         Ok((staged, tokio::fs::File::from_std(file.into_std())))
     }
 
-    /// Remove a staging file that won't be committed.
-    pub async fn discard(&self, staged: Staged) {
-        let _ = self
-            .run(move |root| Ok(root.remove_file(staged.path())?))
-            .await;
+    /// Fail when the filesystem is nearly full.
+    pub fn check_space(&self) -> std::io::Result<()> {
+        ownlab_storage::check_free_space(&self.path)
     }
 
     pub async fn head(&self, project: &str, bucket: &str, key: &str) -> Option<ObjectMeta> {
-        let (objects, key) = (objects_path(project, bucket), key.to_owned());
-        self.run(move |root| Ok(read_meta(&root.open_dir(objects)?, &key)))
+        let key = key.to_owned();
+        self.read(project, bucket, move |index| index.get(&key).cloned())
             .await
             .ok()
             .flatten()
@@ -307,25 +411,17 @@ impl Store {
         key: &str,
     ) -> Option<(ObjectMeta, tokio::fs::File)> {
         let (objects, key) = (objects_path(project, bucket), key.to_owned());
-        let found = self
-            .run(move |root| {
-                let objects = root.open_dir(objects)?;
-                // An overwrite can remove the data file between reading the
-                // metadata and opening it; the new metadata is in place by then.
-                for _ in 0..3 {
-                    let Some(meta) = read_meta(&objects, &key) else {
-                        return Ok(None);
-                    };
-                    if let Ok(f) = objects.open(meta.data_name()) {
-                        return Ok(Some((meta, f)));
-                    }
-                }
-                Ok(None)
+        let (meta, file) = self
+            .locked(move |root, indexes| {
+                let meta = index(root, indexes, &objects)?
+                    .get(&key)
+                    .cloned()
+                    .context("no such object")?;
+                let file = root.open(objects.join(meta.data_name()))?;
+                Ok((meta, file))
             })
             .await
-            .ok()
-            .flatten()?;
-        let (meta, file) = found;
+            .ok()?;
         Some((meta, tokio::fs::File::from_std(file.into_std())))
     }
 
@@ -341,25 +437,23 @@ impl Store {
         self.run(move |root| {
             let mut src = root.open_dir(objects)?.open(data)?;
             let (staged, mut dst) = stage_sync(root)?;
-            let copied = std::io::copy(&mut src, &mut dst).and_then(|_| dst.sync_all());
-            if let Err(e) = copied {
-                let _ = root.remove_file(staged.path());
-                return Err(e.into());
-            }
+            std::io::copy(&mut src, &mut dst)?;
             Ok(staged)
         })
         .await
     }
 
-    /// Move a fully written staging file into place as `meta.key`. On error
-    /// the staging file is removed.
+    /// Move a fully written staging file into place as `meta.key`, unless
+    /// `precondition` doesn't hold: then nothing changes, and the result is
+    /// `false`.
     pub async fn commit(
         &self,
         project: &str,
         bucket: &str,
         staged: Staged,
         meta: &ObjectMeta,
-    ) -> Result<()> {
+        precondition: Precondition,
+    ) -> Result<bool> {
         let objects = objects_path(project, bucket);
         let meta = ObjectMeta {
             data: Some(format!(
@@ -369,88 +463,56 @@ impl Store {
             )),
             ..meta.clone()
         };
-        let lock = Arc::clone(&self.commit_lock);
+        let indexes = Arc::clone(&self.indexes);
         self.run(move |root| {
-            let placed = root
-                .create_dir_all(&objects)
-                .and_then(|()| root.open_dir(&objects))
-                .and_then(|dir| {
-                    root.rename(staged.path(), &dir, meta.data_name())?;
-                    Ok(dir)
-                });
-            let dir = match placed {
-                Ok(dir) => dir,
-                Err(e) => {
-                    let _ = root.remove_file(staged.path());
-                    return Err(anyhow::Error::from(e).context("committing object"));
+            // Everything slow happens before taking the lock.
+            root.open(staged.path())?.sync_all()?;
+            let (staged_meta, mut file) = stage_sync(root)?;
+            file.write_all(&serde_json::to_vec(&meta)?)?;
+            file.sync_all()?;
+            {
+                let mut indexes = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+                let index = index(root, &mut indexes, &objects).context("opening the bucket")?;
+                if !precondition.holds(index.get(&meta.key)) {
+                    return Ok(false);
                 }
-            };
-            let swapped = (|| -> Result<()> {
-                let mut tmp = cap_tempfile::TempFile::new(&dir)?;
-                tmp.write_all(&serde_json::to_vec(&meta)?)?;
-                let _guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
-                let previous = read_meta(&dir, &meta.key);
-                tmp.replace(meta_name(&meta.key))?;
-                if let Some(previous) = previous {
-                    ignore_missing(dir.remove_file(previous.data_name()))?;
+                let data = objects.join(meta.data_name());
+                root.rename(staged.path(), root, &data)
+                    .context("committing object")?;
+                let meta_path = objects.join(meta_name(&meta.key));
+                if let Err(e) = root.rename(staged_meta.path(), root, meta_path) {
+                    let _ = root.remove_file(data);
+                    return Err(e.into());
                 }
-                Ok(())
-            })();
-            if swapped.is_err() {
-                let _ = dir.remove_file(meta.data_name());
+                // The new object is in place: a file of the old one that
+                // can't be removed only takes space.
+                if let Some(old) = index.insert(meta.key.clone(), meta)
+                    && let Err(e) = ignore_missing(root.remove_file(objects.join(old.data_name())))
+                {
+                    tracing::warn!("removing replaced object data: {e}");
+                }
             }
-            swapped
+            root.open(&objects)?.sync_all()?;
+            Ok(true)
         })
         .await
     }
 
     pub async fn delete(&self, project: &str, bucket: &str, key: &str) -> Result<()> {
         let (objects, key) = (objects_path(project, bucket), key.to_owned());
-        let lock = Arc::clone(&self.commit_lock);
-        self.run(move |root| {
-            let dir = match root.open_dir(objects) {
-                Ok(dir) => dir,
+        self.locked(move |root, indexes| {
+            let index = match index(root, indexes, &objects) {
+                Ok(index) => index,
                 Err(e) if is_not_found(&e) => return Ok(()),
                 Err(e) => return Err(e.into()),
             };
-            let _guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
-            let Some(meta) = read_meta(&dir, &key) else {
-                return Ok(());
-            };
-            ignore_missing(dir.remove_file(meta_name(&key)))?;
-            ignore_missing(dir.remove_file(meta.data_name()))?;
-            Ok(())
-        })
-        .await
-    }
-
-    /// All objects, sorted by key.
-    pub async fn all(&self, project: &str, bucket: &str) -> Result<Vec<ObjectMeta>> {
-        self.all_in(objects_path(project, bucket)).await
-    }
-
-    async fn all_in(&self, objects: PathBuf) -> Result<Vec<ObjectMeta>> {
-        self.run(move |root| {
-            let mut out = Vec::new();
-            let dir = match root.open_dir(objects) {
-                Ok(dir) => dir,
-                Err(e) if is_not_found(&e) => return Ok(out),
-                Err(e) => return Err(e.into()),
-            };
-            for entry in dir.entries()? {
-                let entry = entry?;
-                if !entry.file_name().to_string_lossy().ends_with(".json") {
-                    continue;
-                }
-                let mut data = Vec::new();
-                if entry.open()?.read_to_end(&mut data).is_ok()
-                    && let Ok(meta) = serde_json::from_slice::<ObjectMeta>(&data)
-                {
-                    out.push(meta);
-                }
+            if let Some(meta) = index.get(&key) {
+                ignore_missing(root.remove_file(objects.join(meta_name(&key))))?;
+                let data = objects.join(meta.data_name());
+                index.remove(&key);
+                ignore_missing(root.remove_file(data))?;
             }
-            out.sort_by(|a, b| a.key.cmp(&b.key));
-            Ok(out)
+            Ok(())
         })
         .await
     }
@@ -465,64 +527,31 @@ impl Store {
         after: Option<&str>,
         max_keys: usize,
     ) -> Result<Listing> {
-        let mut listing = Listing::default();
-        let mut seen_prefixes = std::collections::BTreeSet::new();
-        let mut count = 0;
-        for meta in self.all(project, bucket).await? {
-            if !meta.key.starts_with(prefix) {
-                continue;
-            }
-            let rolled_up = delimiter.filter(|d| !d.is_empty()).and_then(|d| {
-                meta.key[prefix.len()..]
-                    .find(d)
-                    .map(|i| meta.key[..prefix.len() + i + d.len()].to_owned())
-            });
-            // A key's place in the listing is its common prefix if it rolls
-            // up into one. Comparing that (not the key) against the marker
-            // keeps a page ending in `a/` from repeating `a/` on the next
-            // page because of the keys inside it.
-            let position = rolled_up.as_deref().unwrap_or(&meta.key);
-            if after.is_some_and(|a| position <= a) {
-                continue;
-            }
-            if let Some(cp) = &rolled_up
-                && seen_prefixes.contains(cp)
-            {
-                continue;
-            }
-            if count == max_keys {
-                listing.truncated = true;
-                break;
-            }
-            count += 1;
-            listing.next_marker = Some(rolled_up.clone().unwrap_or_else(|| meta.key.clone()));
-            match rolled_up {
-                Some(cp) => {
-                    seen_prefixes.insert(cp.clone());
-                    listing.common_prefixes.push(cp);
-                }
-                None => listing.objects.push(meta),
-            }
-        }
-        if !listing.truncated {
-            listing.next_marker = None;
-        }
-        Ok(listing)
+        let prefix = prefix.to_owned();
+        let delimiter = delimiter.filter(|d| !d.is_empty()).map(str::to_owned);
+        let after = after.map(str::to_owned);
+        self.read(project, bucket, move |index| {
+            list_index(
+                index,
+                &prefix,
+                delimiter.as_deref(),
+                after.as_deref(),
+                max_keys,
+            )
+        })
+        .await
     }
 
     /// (object count, total bytes).
     pub async fn usage(&self, project: &str, bucket: &str) -> (u64, u64) {
-        self.all(project, bucket)
-            .await
-            .map(|v| (v.len() as u64, v.iter().map(|m| m.size).sum()))
-            .unwrap_or_default()
+        self.read(project, bucket, totals).await.unwrap_or_default()
     }
 
     /// (object count, total bytes) of a trashed bucket.
     pub async fn trash_usage(&self, project: &str, id: &str) -> (u64, u64) {
-        self.all_in(trash_path(project, id).join("objects"))
+        let objects = trash_path(project, id).join("objects");
+        self.run(move |root| Ok(totals(&read_index(root, &objects)?)))
             .await
-            .map(|v| (v.len() as u64, v.iter().map(|m| m.size).sum()))
             .unwrap_or_default()
     }
 
@@ -558,7 +587,31 @@ impl Store {
             .ok()
     }
 
-    /// Store a received part. On error the staging file is removed.
+    /// Remove multipart uploads nothing was added to for `max_age`: their
+    /// clients gave up on them. Returns how many.
+    pub async fn expire_uploads(&self, max_age: Duration) -> Result<usize> {
+        self.run(move |root| {
+            let mut removed = 0;
+            for project in subdirs(root)?.filter(|(name, _)| !name.starts_with('.')) {
+                for (_, bucket) in subdirs(&project.1)? {
+                    let Ok(uploads) = bucket.open_dir("uploads") else {
+                        continue;
+                    };
+                    for (id, upload) in subdirs(&uploads)? {
+                        let idle = upload.dir_metadata()?.modified()?.into_std().elapsed();
+                        if idle.is_ok_and(|idle| idle > max_age) {
+                            uploads.remove_dir_all(id)?;
+                            removed += 1;
+                        }
+                    }
+                }
+            }
+            Ok(removed)
+        })
+        .await
+    }
+
+    /// Store a received part.
     pub async fn put_part(
         &self,
         project: &str,
@@ -567,29 +620,23 @@ impl Store {
         part: u32,
         staged: Staged,
     ) -> Result<()> {
-        let dir = upload_path(project, bucket, upload_id);
+        let dir = upload_path(project, bucket, upload_id).context("bad upload id")?;
         self.run(move |root| {
-            let Some(dir) = dir else {
-                let _ = root.remove_file(staged.path());
-                anyhow::bail!("bad upload id");
-            };
-            if let Err(e) = root.rename(staged.path(), root, dir.join(format!("part-{part}"))) {
-                let _ = root.remove_file(staged.path());
-                return Err(e.into());
-            }
-            Ok(())
+            Ok(root.rename(staged.path(), root, dir.join(format!("part-{part}")))?)
         })
         .await
     }
 
-    /// Concatenate `parts` into the final object. Returns its metadata.
+    /// Concatenate `parts` into the final object. Returns its metadata, or
+    /// `None` (keeping the upload) if `precondition` doesn't hold.
     pub async fn complete_upload(
         &self,
         project: &str,
         bucket: &str,
         upload_id: &str,
         parts: &[u32],
-    ) -> Result<ObjectMeta> {
+        precondition: Precondition,
+    ) -> Result<Option<ObjectMeta>> {
         let dir = upload_path(project, bucket, upload_id).context("bad upload id")?;
         let meta = self
             .upload_meta(project, bucket, upload_id)
@@ -600,13 +647,8 @@ impl Store {
             .run(move |root| {
                 let uploads = root.open_dir(&dir)?;
                 let (staged, mut out) = stage_sync(root)?;
-                match concat_parts(&uploads, &parts, &mut out) {
-                    Ok((md5s, size)) => Ok((staged, md5s, size)),
-                    Err(e) => {
-                        let _ = root.remove_file(staged.path());
-                        Err(e)
-                    }
-                }
+                let (md5s, size) = concat_parts(&uploads, &parts, &mut out)?;
+                Ok((staged, md5s, size))
             })
             .await?;
         let etag = format!(
@@ -623,9 +665,14 @@ impl Store {
             user_metadata: meta.user_metadata,
             data: None,
         };
-        self.commit(project, bucket, staged, &object).await?;
+        if !self
+            .commit(project, bucket, staged, &object, precondition)
+            .await?
+        {
+            return Ok(None);
+        }
         self.abort_upload(project, bucket, upload_id).await?;
-        Ok(object)
+        Ok(Some(object))
     }
 
     pub async fn abort_upload(&self, project: &str, bucket: &str, upload_id: &str) -> Result<()> {
@@ -634,6 +681,61 @@ impl Store {
         }
         Ok(())
     }
+}
+
+/// The directories in `dir`, with their names.
+fn subdirs(dir: &Dir) -> std::io::Result<impl Iterator<Item = (String, Dir)> + use<>> {
+    Ok(dir.entries()?.flatten().filter_map(|e| {
+        let name = e.file_name().into_string().ok()?;
+        Some((name, e.open_dir().ok()?))
+    }))
+}
+
+/// A page of S3's listing: prefix, delimiter roll-up, marker, max keys.
+fn list_index(
+    index: &Index,
+    prefix: &str,
+    delimiter: Option<&str>,
+    after: Option<&str>,
+    max_keys: usize,
+) -> Listing {
+    let mut listing = Listing::default();
+    if max_keys == 0 {
+        return listing;
+    }
+    // Nothing up to the marker is listed, whether or not it rolls up.
+    let start = after.map_or(prefix, |a| a.max(prefix));
+    let keys = index
+        .range::<str, _>((Bound::Included(start), Bound::Unbounded))
+        .map(|(_, meta)| meta)
+        .take_while(|m| m.key.starts_with(prefix));
+    for meta in keys {
+        let rolled_up = delimiter.and_then(|d| {
+            let end = meta.key[prefix.len()..].find(d)? + prefix.len() + d.len();
+            Some(&meta.key[..end])
+        });
+        // A key's place in the listing is its common prefix if it rolls
+        // up into one. Comparing that (not the key) against the marker
+        // keeps a page ending in `a/` from repeating `a/` on the next
+        // page because of the keys inside it.
+        let position = rolled_up.unwrap_or(&meta.key);
+        if after.is_some_and(|a| position <= a)
+            || rolled_up.is_some_and(|cp| listing.common_prefixes.last().is_some_and(|l| l == cp))
+        {
+            continue;
+        }
+        if listing.objects.len() + listing.common_prefixes.len() == max_keys {
+            listing.truncated = true;
+            return listing;
+        }
+        listing.next_marker = Some(position.to_owned());
+        match rolled_up {
+            Some(cp) => listing.common_prefixes.push(cp.to_owned()),
+            None => listing.objects.push(meta.clone()),
+        }
+    }
+    listing.next_marker = None;
+    listing
 }
 
 /// Stream `parts` of an upload into `out`, returning the concatenated MD5
@@ -663,7 +765,6 @@ fn concat_parts(
         }
         part_md5s.extend_from_slice(&md5.finalize());
     }
-    out.sync_all()?;
     Ok((part_md5s, size))
 }
 
@@ -696,7 +797,83 @@ mod tests {
             user_metadata: BTreeMap::new(),
             data: None,
         };
-        store.commit("p", "b", body, &meta).await.unwrap();
+        store
+            .commit("p", "b", body, &meta, Precondition::None)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn conditional_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = new_store(&dir);
+        store.create_bucket("p", "b").await.unwrap();
+        let put = async |etag: &str, precondition: Precondition| {
+            let meta = ObjectMeta {
+                key: "lock".into(),
+                size: 1,
+                etag: etag.into(),
+                content_type: "text/plain".into(),
+                last_modified: OffsetDateTime::now_utc(),
+                user_metadata: BTreeMap::new(),
+                data: None,
+            };
+            let body = staged(&store, "x").await;
+            store
+                .commit("p", "b", body, &meta, precondition)
+                .await
+                .unwrap()
+        };
+        assert!(!put("1", Precondition::Matches("1".into())).await);
+        assert!(put("1", Precondition::Absent).await);
+        assert!(!put("2", Precondition::Absent).await);
+        assert!(put("2", Precondition::Matches("1".into())).await);
+        assert!(!put("3", Precondition::Matches("1".into())).await);
+        assert_eq!(store.head("p", "b", "lock").await.unwrap().etag, "2");
+        // Refused writes leave nothing behind.
+        assert_eq!(data_files(&dir), 1);
+        assert_eq!(
+            std::fs::read_dir(dir.path().join(STAGING)).unwrap().count(),
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn writes_to_a_deleted_bucket_fail() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = new_store(&dir);
+        store.create_bucket("p", "b").await.unwrap();
+        put(&store, "k").await;
+        let meta = store.head("p", "b", "k").await.unwrap();
+        let late = staged(&store, "late").await;
+        store.trash_bucket("p", "b", "t").await.unwrap();
+        assert!(
+            store
+                .commit("p", "b", late, &meta, Precondition::None)
+                .await
+                .is_err()
+        );
+        assert!(!store.bucket_exists("p", "b").await);
+        assert!(store.head("p", "b", "k").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn abandoned_uploads_expire() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = new_store(&dir);
+        store.create_bucket("p", "b").await.unwrap();
+        let meta = UploadMeta {
+            key: "big".into(),
+            content_type: String::new(),
+            user_metadata: BTreeMap::new(),
+        };
+        let id = store.create_upload("p", "b", &meta).await.unwrap();
+        let hour = Duration::from_secs(3600);
+        assert_eq!(store.expire_uploads(hour).await.unwrap(), 0);
+        assert!(store.upload_meta("p", "b", &id).await.is_some());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(store.expire_uploads(Duration::ZERO).await.unwrap(), 1);
+        assert!(store.upload_meta("p", "b", &id).await.is_none());
     }
 
     #[tokio::test]
@@ -782,7 +959,10 @@ mod tests {
             size: 11,
             ..store.head("p", "b", "k").await.unwrap()
         };
-        store.commit("p", "b", body, &meta).await.unwrap();
+        store
+            .commit("p", "b", body, &meta, Precondition::None)
+            .await
+            .unwrap();
         assert_eq!(data_files(&dir), 1);
 
         // A reader that opened the old object still reads it whole.
@@ -838,7 +1018,15 @@ mod tests {
             let body = staged(&store, body).await;
             store.put_part("p", "b", &id, n, body).await.unwrap();
         }
-        let object = store.complete_upload("p", "b", &id, &[1, 2]).await.unwrap();
+        let complete = |parts: &'static [u32], precondition| {
+            store.complete_upload("p", "b", &id, parts, precondition)
+        };
+        let unmet = Precondition::Matches("\"x\"".into());
+        assert!(complete(&[1, 2], unmet).await.unwrap().is_none());
+        let object = complete(&[1, 2], Precondition::Absent)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(object.size, 11);
         assert!(object.etag.ends_with("-2\""));
         let (_, mut f) = store.open_object("p", "b", "big").await.unwrap();
@@ -846,7 +1034,7 @@ mod tests {
         f.read_to_string(&mut body).await.unwrap();
         assert_eq!(body, "hello world");
         assert!(store.upload_meta("p", "b", &id).await.is_none());
-        assert!(store.complete_upload("p", "b", &id, &[1]).await.is_err());
+        assert!(complete(&[1], Precondition::None).await.is_err());
     }
 
     #[tokio::test]
@@ -874,7 +1062,13 @@ mod tests {
                 user_metadata: BTreeMap::new(),
                 data: None,
             };
-            assert!(store.commit(p, b, body, &meta).await.is_err(), "{p}/{b}");
+            assert!(
+                store
+                    .commit(p, b, body, &meta, Precondition::None)
+                    .await
+                    .is_err(),
+                "{p}/{b}"
+            );
         }
         assert!(!outer.path().join("escape").exists());
         assert!(!outer.path().join("x").exists());

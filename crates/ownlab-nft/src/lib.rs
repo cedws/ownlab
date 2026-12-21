@@ -30,7 +30,7 @@ use netlink_sys::{Socket, SocketAddr};
 
 pub use expr::{Reject, Verdict};
 pub use rule::{CtState, Field, Interface, L4Proto, Rule};
-pub use set::{Element, KeyType, SetSpec, Value, elements_batch, ranges, ranges6};
+pub use set::{Element, KeyType, SetSpec, Value, put_elements, ranges, ranges6};
 pub use wire::Batch;
 
 use wire::{MsgType, NLM_F_APPEND, NLM_F_CREATE};
@@ -155,8 +155,9 @@ impl Ruleset {
             .message(MsgType::NewSet, self.family.nfproto(), NLM_F_CREATE, |a| {
                 spec.encode(a, &table, id);
             });
-        set::add_elements(
+        set::change_elements(
             &mut self.batch,
+            MsgType::NewSetElem,
             self.family,
             &table,
             &spec.name,

@@ -383,14 +383,18 @@ impl Config {
         self.data_dir.join("scratch")
     }
     pub fn vm_disk(&self, project: &str, workload: &str, slot: u32) -> PathBuf {
-        self.data_dir
-            .join("vms")
-            .join(project)
-            .join(workload)
-            .join(format!("{slot}.qcow2"))
+        self.vm_dir(project, workload).join(format!("{slot}.qcow2"))
+    }
+    /// Where a VM's slot keeps its addresses.
+    pub fn vm_lease(&self, project: &str, workload: &str, slot: u32) -> PathBuf {
+        self.vm_dir(project, workload)
+            .join(format!("{slot}.net.json"))
+    }
+    pub fn vms_dir(&self) -> PathBuf {
+        self.data_dir.join("vms")
     }
     pub fn vm_dir(&self, project: &str, workload: &str) -> PathBuf {
-        self.data_dir.join("vms").join(project).join(workload)
+        self.vms_dir().join(project).join(workload)
     }
     pub fn log_dir(&self, project: &str, workload: &str, instance: &str) -> PathBuf {
         self.data_dir

@@ -46,7 +46,7 @@ struct OciRuntimeConfig {
 }
 
 impl ImageStore {
-    fn oci_dir(&self) -> PathBuf {
+    pub(crate) fn oci_dir(&self) -> PathBuf {
         self.dir.join("oci")
     }
 
@@ -55,8 +55,7 @@ impl ImageStore {
     /// The registry is consulted on every call so tags move forward; if it
     /// can't be reached, the last image pulled for the reference is used.
     pub async fn pull_container(&self, reference: &str) -> Result<ContainerImage> {
-        let lock = self.lock_for(reference).await;
-        let _guard = lock.lock().await;
+        let _guard = self.lock(reference).await;
 
         let refs_dir = self.oci_dir().join("refs");
         tokio::fs::create_dir_all(&refs_dir).await?;
@@ -102,6 +101,8 @@ impl ImageStore {
         if !image.rootfs.exists() {
             bail!("rootfs missing");
         }
+        // In use: see `gc`.
+        crate::touch(&path);
         Ok(image)
     }
 
@@ -120,6 +121,8 @@ impl ImageStore {
             .await
             .with_context(|| format!("fetching manifest of {reference}"))?;
 
+        // Another reference may name the same image.
+        let _building = self.lock(&digest).await;
         // Reuse the cached build unless it was built in an older way (the
         // stale build still serves as the offline fallback until replaced).
         if let Ok(image) = self.load(&digest).await
@@ -149,8 +152,7 @@ impl ImageStore {
     /// this host (ownlab's own registry). Nothing is downloaded or copied:
     /// the layers are read where they are.
     pub async fn build_local(&self, reference: &str, image: LocalImage) -> Result<ContainerImage> {
-        let lock = self.lock_for(&image.digest).await;
-        let _guard = lock.lock().await;
+        let _building = self.lock(&image.digest).await;
         if let Ok(built) = self.load(&image.digest).await
             && built.format >= crate::IMAGE_FORMAT
         {
@@ -212,6 +214,7 @@ impl ImageStore {
             .arg("--mkfs-time")
             .arg(&rootfs)
             .arg(&merged)
+            .kill_on_drop(true)
             .output()
             .await
             .context("running mkfs.erofs")?;

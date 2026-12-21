@@ -15,6 +15,22 @@ use anyhow::{Context, Result, bail};
 use ownlab_api::guest::GuestConfig;
 use tokio::process::Command;
 
+/// Fail (with [`std::io::ErrorKind::StorageFull`]) when the filesystem at
+/// `path` is nearly full: what instances store without a size of its own
+/// (S3 objects, pushed images) mustn't take the last of the space, which
+/// the daemon's state and everyone's volumes need.
+pub fn check_free_space(path: &Path) -> std::io::Result<()> {
+    let fs = rustix::fs::statvfs(path)?;
+    let reserve = (fs.f_blocks * fs.f_frsize / 20).min(5 << 30);
+    if fs.f_bavail * fs.f_frsize < reserve {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::StorageFull,
+            "the host is almost out of disk space",
+        ));
+    }
+    Ok(())
+}
+
 /// Create a sparse file of `size` bytes and format it as ext4.
 pub async fn create_ext4(mkfs: &Path, path: &Path, size: u64, label: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
@@ -37,11 +53,11 @@ pub async fn create_ext4(mkfs: &Path, path: &Path, size: u64, label: &str) -> Re
             "lazy_itable_init=1,lazy_journal_init=1",
         ])
         .arg(path)
+        .kill_on_drop(true)
         .output()
         .await
         .context("running mkfs.ext4")?;
     if !out.status.success() {
-        let _ = tokio::fs::remove_file(path).await;
         bail!("mkfs.ext4 failed: {}", String::from_utf8_lossy(&out.stderr));
     }
     Ok(())
@@ -85,7 +101,12 @@ impl VolumeStore {
     pub async fn ensure(&self, project: &str, name: &str, size: u64) -> Result<PathBuf> {
         let path = self.path(project, name);
         if !path.exists() {
-            create_ext4(&self.mkfs, &path, size, name).await?;
+            // Formatted under another name first: a volume that exists is
+            // complete, however its creation was interrupted.
+            let partial = path.with_extension("partial");
+            create_ext4(&self.mkfs, &partial, size, name).await?;
+            tokio::fs::File::open(&partial).await?.sync_all().await?;
+            tokio::fs::rename(&partial, &path).await?;
         }
         Ok(path)
     }
@@ -117,6 +138,12 @@ impl VolumeStore {
             bail!("{} already exists", to.display());
         }
         rename_if_present(&self.trash_path(project, id), &to).await
+    }
+
+    /// Move a trashed image back in place of volume `name`'s, if it is in the
+    /// trash.
+    pub async fn put_back(&self, project: &str, id: &str, name: &str) -> Result<()> {
+        rename_if_present(&self.trash_path(project, id), &self.path(project, name)).await
     }
 
     /// Delete a trashed image for good.
@@ -159,6 +186,16 @@ async fn remove_if_present(path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_volume_that_could_not_be_formatted_does_not_exist() {
+        let tmp = tempfile::tempdir().unwrap();
+        for mkfs in ["/bin/false", "/nonexistent/mkfs"] {
+            let store = VolumeStore::new(tmp.path(), mkfs);
+            assert!(store.ensure("p", "data", 1 << 20).await.is_err());
+            assert!(!store.exists("p", "data"));
+        }
+    }
 
     #[tokio::test]
     async fn trash_restore_purge() {

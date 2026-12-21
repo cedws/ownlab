@@ -17,16 +17,11 @@ use ownlab_api::name::Name;
 use ownlab_api::resource::DatabaseSpec;
 use serde::Deserialize;
 
-use crate::api::{ApiError, ConflictError, NotFoundError, R};
+use crate::api::{ApiError, ConflictError, NotFoundError, R, name};
 use crate::daemon::Daemon;
-use crate::store::DatabaseRecord;
+use crate::store::{DatabaseRecord, Project};
 
 type D = State<Arc<Daemon>>;
-
-fn name(s: &str) -> R<Name> {
-    s.parse()
-        .map_err(|e: ownlab_api::name::InvalidName| ApiError::bad(e.to_string()))
-}
 
 pub fn routes() -> Router<Arc<Daemon>> {
     let p = "/v1/projects/{project}";
@@ -54,7 +49,7 @@ pub fn routes() -> Router<Arc<Daemon>> {
         .route(&format!("{p}/backups/{{id}}/download"), get(download))
 }
 
-fn load(d: &Daemon, project: &Name, db: &Name) -> R<(crate::store::Project, DatabaseRecord)> {
+fn load(d: &Daemon, project: &Name, db: &Name) -> R<(Arc<Project>, DatabaseRecord)> {
     let p = d.store.load_project(project)?;
     let rec = p
         .databases
@@ -113,13 +108,12 @@ async fn create(
             DatabaseRecord {
                 spec,
                 origin: Origin::Cli,
+                restoring: None,
             },
         );
         Ok(())
     })
-    .await
-    .map_err(crate::api::conflict_or)?;
-    crate::network::refresh(&d).await;
+    .await?;
     show(State(d), Path((project.to_string(), db.to_string()))).await
 }
 
@@ -144,9 +138,7 @@ async fn update(
         rec.origin = Origin::Cli;
         Ok(())
     })
-    .await
-    .map_err(crate::api::conflict_or)?;
-    crate::network::refresh(&d).await;
+    .await?;
     show(State(d), Path((project.to_string(), db.to_string()))).await
 }
 
@@ -162,7 +154,7 @@ async fn remove(State(d): D, Path((project, db)): Path<(String, String)>) -> R<J
     let (view, id) = {
         let _guard = d.write_lock.lock().await;
         let old = d.store.load_project(&project)?;
-        let mut new = old.clone();
+        let mut new = Project::clone(&old);
         if new.databases.remove(&db).is_none() {
             return Err(ApiError::not_found(format!("database `{db}`")));
         }
@@ -172,20 +164,15 @@ async fn remove(State(d): D, Path((project, db)): Path<(String, String)>) -> R<J
         let secrets: Vec<Name> = old.databases[&db].spec.secrets().collect();
         crate::api::refuse_if_used(&new, "database", &db, |w| {
             w.granted_secrets().any(|s| secrets.contains(s))
-        })
-        .map_err(crate::api::conflict_or)?;
-        let id = crate::trash::take(&mut new, crate::trash::Kind::Volume, &db, Origin::Cli)
-            .map_err(crate::api::conflict_or)?;
-        let new = d.commit(&project, &old, new)?;
-        let rec = &new.trash[&id];
-        // Its server is orphaned now and stops; until then it writes to
-        // the moved image (its last checkpoint lands in the trash, too).
-        crate::api::workload_deleted(&d, &project, &db)?;
-        crate::trash::move_data(&d, &project, &id, rec).await?;
-        (crate::trash::view(&d, &project, &id, rec).await, id)
+        })?;
+        let id = crate::trash::take(&mut new, crate::trash::Kind::Volume, &db, Origin::Cli)?;
+        let new = d.commit(&project, &old, new).await?;
+        (
+            crate::trash::view(&d, &project, &id, &new.trash[&id]).await,
+            id,
+        )
     };
     tracing::info!(%project, database = %db, trash = %id, "database deleted");
-    crate::network::refresh(&d).await;
     Ok(Json(view))
 }
 
@@ -216,7 +203,7 @@ async fn credentials(
 async fn stats(State(d): D, Path((project, db)): Path<(String, String)>) -> R<Json<DatabaseStats>> {
     let (project, db) = (name(&project)?, name(&db)?);
     let (_, rec) = load(&d, &project, &db)?;
-    Ok(Json(super::stats::detail(&d, &project, &rec.spec).await))
+    Ok(Json(super::stats::detail(&d, &project, &rec).await))
 }
 
 #[derive(Debug, Deserialize)]
@@ -233,9 +220,7 @@ async fn backup(
 ) -> R<Json<BackupView>> {
     let (project, db) = (name(&project)?, name(&db)?);
     Ok(Json(
-        super::backup::start(&d, &project, &db, BackupTrigger::Manual, q.wait)
-            .await
-            .map_err(crate::api::conflict_or)?,
+        super::backup::start(&d, &project, &db, BackupTrigger::Manual, q.wait).await?,
     ))
 }
 
@@ -254,9 +239,7 @@ async fn restore(
 ) -> R<Json<RestoreReport>> {
     let (project, db) = (name(&project)?, name(&db)?);
     Ok(Json(
-        super::backup::restore(&d, &project, &db, &req.backup, q.skip_backup)
-            .await
-            .map_err(crate::api::conflict_or)?,
+        super::backup::restore(&d, &project, &db, &req.backup, q.skip_backup).await?,
     ))
 }
 
@@ -290,21 +273,19 @@ async fn show_backup(
     Path((project, id)): Path<(String, String)>,
 ) -> R<Json<BackupView>> {
     let project = name(&project)?;
-    Ok(Json(
-        super::backup::find(&d, &project, &id).map_err(crate::api::conflict_or)?,
-    ))
+    Ok(Json(super::backup::find(&d, &project, &id)?))
 }
 
 async fn delete_backup(State(d): D, Path((project, id)): Path<(String, String)>) -> R<StatusCode> {
     let project = name(&project)?;
-    super::backup::delete(&d, &project, &id).map_err(crate::api::conflict_or)?;
+    super::backup::delete(&d, &project, &id)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn download(State(d): D, Path((project, id)): Path<(String, String)>) -> R<Response> {
     let project = name(&project)?;
-    let b = super::backup::find(&d, &project, &id).map_err(crate::api::conflict_or)?;
-    let stream = super::backup::archive(&d, &project, &id).map_err(crate::api::conflict_or)?;
+    let b = super::backup::find(&d, &project, &id)?;
+    let stream = super::backup::archive(&d, &project, &id)?;
     let file = format!("{}-{id}.tar", b.database);
     Ok((
         [

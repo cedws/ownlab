@@ -2,6 +2,7 @@
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::process::ExitStatus;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -16,6 +17,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Child;
 
 use crate::daemon::{Attachment, ConsoleHub, Daemon};
+use crate::logfile::{FifoLog, tail};
 use crate::store::WorkloadRecord;
 
 const STOP_GRACE: Duration = Duration::from_secs(10);
@@ -109,11 +111,11 @@ fn hotplug_room(spec: &WorkloadSpec) -> Option<Hotplug> {
 
 /// How the wait for a running instance ended.
 enum Ended {
-    Exited(std::process::ExitStatus),
+    Exited(ExitStatus),
     StopRequested,
     TimedOut,
-    /// The guest crashed in a way cloud-hypervisor reported.
-    GuestFault(String),
+    /// The guest crashed, as cloud-hypervisor reported.
+    Crashed,
 }
 
 /// Everything the task needs, captured when it starts.
@@ -167,7 +169,7 @@ pub async fn run(d: Arc<Daemon>, project: Name, name: String, record: WorkloadRe
         Ok(Some(code))
             if code == guest::INIT_FAILED && plan.spec.kind == WorkloadKind::Container =>
         {
-            match guest_fatal(&plan.log_dir.join("serial.log")).await {
+            match guest_fatal(&plan).await {
                 Some(reason) => {
                     let e = anyhow::anyhow!("guest init failed: {reason}");
                     tracing::warn!(instance = %plan.name, "instance failed: {e:#}");
@@ -259,26 +261,37 @@ fn stop_requested(d: &Daemon, name: &str) -> bool {
 
 /// Returns the exit code if known.
 async fn boot_and_wait(d: &Arc<Daemon>, plan: &Plan) -> Result<Option<i32>> {
-    let mut console = None;
-    let result = boot_and_wait_inner(d, plan, &mut console).await;
+    let mut logs = Vec::new();
+    let result = boot_and_wait_inner(d, plan, &mut logs).await;
     // All the output is in the log before anything is appended to it.
-    if let Some(console) = console {
-        console.finish().await;
-    }
+    finish(&mut logs).await;
     result
+}
+
+async fn finish(logs: &mut [FifoLog]) {
+    for log in logs {
+        log.finish().await;
+    }
 }
 
 async fn boot_and_wait_inner(
     d: &Arc<Daemon>,
     plan: &Plan,
-    console: &mut Option<crate::logfile::FifoLog>,
+    logs: &mut Vec<FifoLog>,
 ) -> Result<Option<i32>> {
     tokio::fs::create_dir_all(&plan.dir).await?;
     d.set_state(&plan.name, InstanceState::Pulling);
 
-    let (mut vm, digest) = match plan.spec.kind {
-        WorkloadKind::Container => prepare_container(d, plan).await?,
-        WorkloadKind::Vm => prepare_vm(d, plan).await?,
+    // Pulling an image can take long: a stop doesn't wait for it.
+    let prepare = async {
+        match plan.spec.kind {
+            WorkloadKind::Container => prepare_container(d, plan).await,
+            WorkloadKind::Vm => prepare_vm(d, plan).await,
+        }
+    };
+    let (mut vm, digest) = tokio::select! {
+        prepared = prepare => prepared?,
+        () = plan.stop.notified() => return Ok(None),
     };
     if let Some(i) = d.rt().instances.get_mut(&plan.name) {
         i.image_digest = digest;
@@ -298,20 +311,23 @@ async fn boot_and_wait_inner(
     crate::network::refresh(d).await;
 
     if plan.spec.kind == WorkloadKind::Container {
-        // The workload's output, capped (the VMM writes files unbounded).
-        let fifo = plan.dir.join("console.fifo");
-        *console = Some(crate::logfile::FifoLog::start(
-            &fifo,
-            plan.log_dir.join("console.log"),
-        )?);
-        vm.console = Output::File(fifo);
+        // The workload's output and the guest's, capped (the VMM writes
+        // files unbounded).
+        for (name, output) in [("console", &mut vm.console), ("serial", &mut vm.serial)] {
+            let fifo = plan.dir.join(format!("{name}.fifo"));
+            logs.push(FifoLog::start(
+                &fifo,
+                plan.log_dir.join(format!("{name}.log")),
+            )?);
+            *output = Output::File(fifo);
+        }
     }
 
     let hotplug = vm.hotplug;
     let vmm_log = plan.log_dir.join("vmm.log");
     let started = ownlab_vmm::start(&d.cfg.tools.cloud_hypervisor, &vm, &vmm_log).await;
-    if let Some(console) = console {
-        console.vmm_started();
+    for log in logs.iter_mut() {
+        log.vmm_started();
     }
     let mut child = match started {
         Ok(child) => child,
@@ -356,23 +372,14 @@ async fn boot_and_wait_inner(
                 None => std::future::pending().await,
             }
         } => Ended::TimedOut,
-        reason = watch_guest(d, plan, &mut events) => Ended::GuestFault(reason),
+        () = watch_guest(d, plan, &mut events) => Ended::Crashed,
     };
     // The workload is going away: stop taking connections on its sockets
     // now rather than accepting ones the guest can no longer serve.
     drop(forwarders);
+    let crashed = matches!(ended, Ended::Crashed);
+    let on_its_own = crashed || matches!(ended, Ended::Exited(_));
     let status = match ended {
-        Ended::Exited(s) if plan.spec.kind == WorkloadKind::Container => {
-            // The guest init reports an exit code before powering off; an
-            // exit without one means the guest or the VMM died.
-            if exit_code_from_serial(&plan.log_dir.join("serial.log"))
-                .await
-                .is_none()
-            {
-                bail!("{}", unexpected_exit(plan, s).await);
-            }
-            Some(s)
-        }
         Ended::Exited(s) => Some(s),
         Ended::StopRequested => graceful_stop(plan, &api, &mut child).await,
         Ended::TimedOut => {
@@ -390,41 +397,37 @@ async fn boot_and_wait_inner(
             );
             graceful_stop(plan, &api, &mut child).await
         }
-        Ended::GuestFault(reason) => {
-            // Nothing in the guest is worth shutting down gracefully.
-            let _ = api.shutdown_vmm().await;
-            if tokio::time::timeout(Duration::from_secs(3), child.wait())
-                .await
-                .is_err()
-            {
-                let _ = child.kill().await;
-            }
-            bail!("{reason}");
-        }
+        // Nothing in the guest is worth shutting down gracefully.
+        Ended::Crashed => kill(&api, &mut child).await,
     };
     tracing::info!(instance = %plan.name, ?status, "stopped");
+    finish(logs).await;
 
-    Ok(match plan.spec.kind {
-        WorkloadKind::Container => exit_code_from_serial(&plan.log_dir.join("serial.log")).await,
+    match plan.spec.kind {
+        WorkloadKind::Container => {
+            // The guest init reports an exit code before powering off; an
+            // exit without one means the guest or the VMM died.
+            let code = exit_code_from_serial(plan).await;
+            if crashed || (on_its_own && code.is_none()) {
+                bail!("{}", unexpected_exit(plan, status).await);
+            }
+            Ok(code)
+        }
         // cloud-hypervisor exits with 0 when the guest powers off, and with
         // an error (or a signal) when the VMM fails or had to be killed.
-        WorkloadKind::Vm => status.and_then(|s| s.code()),
-    })
+        WorkloadKind::Vm => Ok(status.and_then(|s| s.code())),
+    }
 }
 
-/// Why a container's VMM exited although the guest init never reported an
-/// exit code.
-async fn unexpected_exit(plan: &Plan, status: std::process::ExitStatus) -> String {
+/// Why a container ended although its guest init didn't power off.
+async fn unexpected_exit(plan: &Plan, status: Option<ExitStatus>) -> String {
     let events = tokio::fs::read_to_string(plan.dir.join("events.json"))
         .await
         .unwrap_or_default();
     let crashed = events.contains("\"panic\"") || events.contains("\"rebooting\"");
-    let serial = read_tail(&plan.log_dir.join("serial.log"))
+    let serial = tail(&plan.log_dir.join("serial.log")).await;
+    let vmm_error = tail(&plan.log_dir.join("vmm.log"))
         .await
-        .unwrap_or_default();
-    let vmm_error = read_tail(&plan.log_dir.join("vmm.log"))
-        .await
-        .unwrap_or_default()
         .lines()
         .rev()
         .find_map(|l| {
@@ -445,20 +448,23 @@ async fn unexpected_exit(plan: &Plan, status: std::process::ExitStatus) -> Strin
     }
     match vmm_error {
         Some(e) => format!("cloud-hypervisor failed: {e}"),
-        None => format!("the guest stopped without reporting an exit code (VMM {status})"),
+        None => format!(
+            "the guest stopped without reporting an exit code (VMM {})",
+            status.map_or_else(|| "killed".to_owned(), |s| s.to_string())
+        ),
     }
 }
 
 /// Follow cloud-hypervisor's lifecycle events for the instance. Returns
-/// (with a reason) only when the instance has failed; otherwise reports
-/// notable guest events and keeps waiting.
+/// only when a container's guest has crashed; otherwise reports notable
+/// guest events and keeps waiting.
 ///
 /// A container's guest never reboots on its own: the guest init powers off
 /// when the workload ends. A reboot means the init crashed (PID 1 exiting
 /// panics the kernel, and `panic=-1` reboots), and cloud-hypervisor would
 /// silently boot the workload again inside the same instance. A full VM
 /// may reboot normally, so for VMs reboots and panics are only reported.
-async fn watch_guest(d: &Daemon, plan: &Plan, events: &mut ownlab_vmm::EventReader) -> String {
+async fn watch_guest(d: &Daemon, plan: &Plan, events: &mut ownlab_vmm::EventReader) {
     loop {
         let e = events.next().await;
         let what = match e.event.as_str() {
@@ -467,19 +473,7 @@ async fn watch_guest(d: &Daemon, plan: &Plan, events: &mut ownlab_vmm::EventRead
             _ => continue,
         };
         match plan.spec.kind {
-            WorkloadKind::Container => {
-                let serial = read_tail(&plan.log_dir.join("serial.log"))
-                    .await
-                    .unwrap_or_default();
-                if !serial.contains("ownlab-init:") {
-                    return format!(
-                        "{what} while booting, before ownlab's init started; this usually \
-                         means too little memory ({} MiB) for the kernel and initramfs",
-                        memory_mib(&plan.spec)
-                    );
-                }
-                return format!("{what}: the guest init or kernel crashed (see the serial log)");
-            }
+            WorkloadKind::Container => return,
             WorkloadKind::Vm => {
                 tracing::info!(instance = %plan.name, "{what}");
                 d.events.emit(crate::events::event(
@@ -504,7 +498,7 @@ async fn watch_guest(d: &Daemon, plan: &Plan, events: &mut ownlab_vmm::EventRead
 /// If any instance can't be resized live (not running yet, booted without
 /// enough hotplug room, or the VMM or guest refuses), the workload's
 /// generation is bumped instead, which replaces its instances.
-pub async fn resize_workload(d: &Daemon, project: &Name, workload: &Name) {
+pub async fn resize_workload(d: &Arc<Daemon>, project: &Name, workload: &Name) {
     let Some(spec) = d
         .store
         .load_project(project)
@@ -671,7 +665,7 @@ async fn graceful_stop(
     plan: &Plan,
     api: &ownlab_vmm::Api,
     child: &mut Child,
-) -> Option<std::process::ExitStatus> {
+) -> Option<ExitStatus> {
     let grace = match plan.spec.kind {
         WorkloadKind::Container => {
             // Ask the guest init to stop the workload. Its agent starts
@@ -704,6 +698,11 @@ async fn graceful_stop(
     if let Ok(status) = tokio::time::timeout(grace, child.wait()).await {
         return status.ok();
     }
+    kill(api, child).await
+}
+
+/// End the VMM, by force if it doesn't end on request.
+async fn kill(api: &ownlab_vmm::Api, child: &mut Child) -> Option<ExitStatus> {
     let _ = api.shutdown_vmm().await;
     if let Ok(status) = tokio::time::timeout(Duration::from_secs(3), child.wait()).await {
         return status.ok();
@@ -713,28 +712,17 @@ async fn graceful_stop(
 }
 
 /// Why the guest init gave up: its last `fatal:` line.
-async fn guest_fatal(path: &Path) -> Option<String> {
-    let text = read_tail(path).await?;
+async fn guest_fatal(plan: &Plan) -> Option<String> {
+    let text = tail(&plan.log_dir.join("serial.log")).await;
     let marker = "ownlab-init: fatal: ";
     let pos = text.rfind(marker)?;
     let reason = text[pos + marker.len()..].lines().next()?.trim();
     (!reason.is_empty()).then(|| reason.to_owned())
 }
 
-/// The last 64 KiB of a log file.
-async fn read_tail(path: &Path) -> Option<String> {
-    let mut f = tokio::fs::File::open(path).await.ok()?;
-    let len = f.metadata().await.ok()?.len();
-    let start = len.saturating_sub(64 * 1024);
-    let _ = tokio::io::AsyncSeekExt::seek(&mut f, std::io::SeekFrom::Start(start)).await;
-    let mut buf = Vec::new();
-    f.read_to_end(&mut buf).await.ok()?;
-    Some(String::from_utf8_lossy(&buf).into_owned())
-}
-
 /// The last `OWNLAB_EXIT_CODE=<n>` printed by the guest init.
-async fn exit_code_from_serial(path: &Path) -> Option<i32> {
-    let text = read_tail(path).await?;
+async fn exit_code_from_serial(plan: &Plan) -> Option<i32> {
+    let text = tail(&plan.log_dir.join("serial.log")).await;
     let pos = text.rfind(guest::EXIT_MARKER)?;
     text[pos + guest::EXIT_MARKER.len()..]
         .chars()
@@ -879,9 +867,6 @@ async fn wait_for_volume(d: &Daemon, plan: &Plan, volume: &Name) -> Result<()> {
         match holder {
             None => return Ok(()),
             Some((other, true)) if Instant::now() < deadline => {
-                if stop_requested(d, &plan.name) {
-                    bail!("stopped while waiting for volume `{volume}`");
-                }
                 tracing::debug!(instance = %plan.name, %other, "waiting for volume `{volume}`");
                 tokio::time::sleep(Duration::from_millis(200)).await;
             }
@@ -890,13 +875,19 @@ async fn wait_for_volume(d: &Daemon, plan: &Plan, volume: &Name) -> Result<()> {
     }
 }
 
-async fn prepare_container(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)> {
+async fn prepare_container(d: &Arc<Daemon>, plan: &Plan) -> Result<(VmSpec, Option<String>)> {
     let kernel = container_kernel(d).await?;
     let initrd = d
         .initrd
         .clone()
         .context("the guest initramfs is not available (see daemon log)")?;
-    let image = crate::registry::pull(d, &plan.spec.image).await?;
+    // On its own: if this instance is stopped meanwhile, the next one finds
+    // the image, or goes on waiting for it.
+    let image = tokio::spawn({
+        let (d, image) = (d.clone(), plan.spec.image.clone());
+        async move { crate::registry::pull(&d, &image).await }
+    })
+    .await??;
     d.set_state(&plan.name, InstanceState::Starting);
 
     let mut vm = base_vm(
@@ -907,9 +898,6 @@ async fn prepare_container(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<St
             cmdline: kernel_cmdline().into(),
         },
     );
-    vm.serial = Output::File(plan.log_dir.join("serial.log"));
-    // Replaced by a FIFO into a capped log when the instance starts.
-    vm.console = Output::File(plan.log_dir.join("console.log"));
     vm.vsock = Some((plan.cid, plan.dir.join("vsock.sock")));
 
     vm.disks.push(DiskSpec {
@@ -1030,25 +1018,32 @@ async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)>
             .await
             .context("fetching UEFI firmware (or set `firmware` in config.toml)")?,
     };
-    let base = d.images.fetch_vm_image(&plan.spec.image).await?;
-    d.set_state(&plan.name, InstanceState::Starting);
-
     let slot = plan.slot.unwrap_or(0);
-    let disk = d
-        .cfg
-        .vm_disk(plan.project.as_str(), plan.spec.name.as_str(), slot);
+    let (project, workload) = (plan.project.as_str(), plan.spec.name.as_str());
+    let disk = d.cfg.vm_disk(project, workload, slot);
     let new_disk = !disk.exists();
-    if new_disk {
+    let image = &plan.spec.image;
+    // A VM keeps its disk, and with it the image that was made from, when
+    // its `image` changes.
+    let base = if new_disk {
+        let base = d.images.fetch_vm_image(image).await?;
         tokio::fs::create_dir_all(disk.parent().expect("has parent")).await?;
         d.images
             .create_vm_disk(&base, &disk, plan.spec.disk.map(|s| s.as_u64()))
             .await?;
+        base.path
+    } else {
+        d.images.vm_disk_base(&disk, image)?
+    };
+    if plan.slot.is_some() {
+        crate::daemon::write_lease(&d.cfg.vm_lease(project, workload, slot), &plan.nets)?;
     }
+    d.set_state(&plan.name, InstanceState::Starting);
 
     let mut vm = base_vm(plan, Boot::Firmware(firmware));
     // The per-VM disk is a qcow2 overlay; with Landlock, the VMM may only
     // read the base image it is backed by if that is granted explicitly.
-    vm.extra_read_paths.push(base.path.clone());
+    vm.extra_read_paths.push(base);
     vm.serial = Output::Socket(plan.dir.join("serial.sock"));
     vm.disks.push(DiskSpec {
         path: disk.clone(),
@@ -1209,6 +1204,7 @@ async fn write_seed(
         .arg(dir.join("user-data"))
         .arg(dir.join("vendor-data"))
         .arg(dir.join("network-config"))
+        .kill_on_drop(true)
         .output()
         .await
         .with_context(|| format!("running {}", d.cfg.tools.genisoimage.display()))?;

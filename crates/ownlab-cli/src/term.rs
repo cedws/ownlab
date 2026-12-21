@@ -99,15 +99,8 @@ where
     drop(tx);
 
     let mut code = None;
-    loop {
-        let mut header = [0u8; 5];
-        if r.read_exact(&mut header).await.is_err() {
-            break;
-        }
-        let len = u32::from_be_bytes([header[1], header[2], header[3], header[4]]) as usize;
-        let mut payload = vec![0u8; len];
-        r.read_exact(&mut payload).await?;
-        match header[0] {
+    while let Ok((kind, payload)) = frame::read_async(&mut r).await {
+        match kind {
             frame::STDOUT => {
                 let mut out = std::io::stdout().lock();
                 out.write_all(&payload)?;
@@ -125,10 +118,8 @@ where
                     if tty { "\r\n" } else { "\n" }
                 );
             }
-            frame::EXIT if payload.len() == 4 => {
-                code = Some(i32::from_be_bytes([
-                    payload[0], payload[1], payload[2], payload[3],
-                ]));
+            frame::EXIT => {
+                code = Some(frame::exit_code(&payload));
                 break;
             }
             _ => {}

@@ -2,12 +2,13 @@
 //!
 //! A workload that prints without pause would otherwise fill the disk: its
 //! `console.log` is rotated to `console.log.1` (replacing the previous one)
-//! once it reaches [`MAX_LOG`], so an instance keeps at most twice that.
+//! once it reaches [`MAX_LOG`], and so is the guest's `serial.log`, so an
+//! instance keeps at most twice that of each.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::task::JoinHandle;
 
 /// Size at which a log is rotated.
@@ -45,9 +46,7 @@ impl CappedLog {
             }
             if self.size >= self.max {
                 self.file = None;
-                let mut rotated = self.path.clone().into_os_string();
-                rotated.push(".1");
-                tokio::fs::rename(&self.path, rotated).await?;
+                tokio::fs::rename(&self.path, rotated(&self.path)).await?;
                 continue;
             }
             let room = usize::try_from(self.max - self.size).unwrap_or(usize::MAX);
@@ -62,6 +61,31 @@ impl CappedLog {
         }
         Ok(())
     }
+}
+
+fn rotated(path: &Path) -> PathBuf {
+    let mut p = path.as_os_str().to_owned();
+    p.push(".1");
+    p.into()
+}
+
+/// The last 64 KiB of a log, across its rotation; empty if there is none.
+pub async fn tail(path: &Path) -> String {
+    const TAIL: u64 = 64 * 1024;
+    let mut out = Vec::new();
+    for p in [path, &rotated(path)] {
+        let room = TAIL - out.len() as u64;
+        let Ok(mut f) = tokio::fs::File::open(p).await else {
+            continue;
+        };
+        let len = f.metadata().await.map_or(0, |m| m.len());
+        let start = std::io::SeekFrom::Start(len.saturating_sub(room));
+        let mut part = Vec::new();
+        if f.seek(start).await.is_ok() && f.take(room).read_to_end(&mut part).await.is_ok() {
+            out.splice(0..0, part);
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// A FIFO the VMM writes an instance's output to, copied into a
@@ -117,9 +141,13 @@ impl FifoLog {
         self.writer = None;
     }
 
-    /// Wait for the copy to take in everything the VMM wrote.
-    pub async fn finish(mut self) {
+    /// Wait for the copy to take in everything the VMM wrote, which has
+    /// exited (or never started).
+    pub async fn finish(&mut self) {
         self.writer = None;
+        if self.copy.is_finished() {
+            return;
+        }
         if tokio::time::timeout(std::time::Duration::from_secs(5), &mut self.copy)
             .await
             .is_err()
@@ -146,6 +174,8 @@ mod tests {
             "abcdefghij"
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "klmnopq");
+        assert_eq!(tail(&path).await, "abcdefghijklmnopq");
+        assert_eq!(tail(&dir.path().join("none")).await, "");
     }
 
     #[tokio::test]
@@ -159,6 +189,7 @@ mod tests {
         f.vmm_started();
         std::io::Write::write_all(&mut vmm, b"hello\n").unwrap();
         drop(vmm);
+        f.finish().await;
         f.finish().await;
         assert_eq!(std::fs::read_to_string(&log).unwrap(), "hello\n");
     }

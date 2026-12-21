@@ -34,6 +34,7 @@ pub struct AdminKeys {
 /// Temporary S3 credentials handed to an instance.
 #[derive(Debug, Clone)]
 pub struct S3Session {
+    pub access_key: String,
     pub secret: String,
     pub token: String,
     pub instance: String,
@@ -129,6 +130,9 @@ pub struct Runtime {
     /// Workloads (project, name) with replicas the reconciler couldn't
     /// start, with the reason.
     pub start_errors: HashMap<(Name, Name), String>,
+    /// Addresses VM slots keep, by the file they are kept in
+    /// ([`read_leases`]).
+    pub leases: BTreeMap<PathBuf, Lease>,
 }
 
 /// Published host ports: (bind address, port) to target.
@@ -183,10 +187,13 @@ impl std::fmt::Debug for Daemon {
     }
 }
 
-/// Address leases of VM slots: `vms/<project>/<workload>/<slot>.net.json`.
-/// They are removed together with the VM's directory.
-fn read_leases(vms_dir: &Path) -> BTreeMap<PathBuf, BTreeMap<String, Ipv4Addr>> {
-    let mut out = BTreeMap::new();
+/// Addresses by network.
+type Lease = BTreeMap<String, Ipv4Addr>;
+
+/// Read the address leases of VM slots:
+/// `vms/<project>/<workload>/<slot>.net.json`. They are removed together
+/// with the VM's directory.
+pub fn read_leases(vms_dir: &Path) -> BTreeMap<PathBuf, Lease> {
     let dirs = |p: &Path| {
         std::fs::read_dir(p)
             .into_iter()
@@ -195,22 +202,30 @@ fn read_leases(vms_dir: &Path) -> BTreeMap<PathBuf, BTreeMap<String, Ipv4Addr>> 
             .map(|e| e.path())
             .collect::<Vec<_>>()
     };
-    for project in dirs(vms_dir) {
-        for workload in dirs(&project) {
-            for file in dirs(&workload) {
-                if !file.to_string_lossy().ends_with(".net.json") {
-                    continue;
-                }
-                if let Some(map) = std::fs::read(&file)
-                    .ok()
-                    .and_then(|b| serde_json::from_slice(&b).ok())
-                {
-                    out.insert(file, map);
-                }
-            }
-        }
+    dirs(vms_dir)
+        .iter()
+        .flat_map(|project| dirs(project))
+        .flat_map(|workload| dirs(&workload))
+        .filter(|file| file.to_string_lossy().ends_with(".net.json"))
+        .filter_map(|file| {
+            let lease = serde_json::from_slice(&std::fs::read(&file).ok()?).ok()?;
+            Some((file, lease))
+        })
+        .collect()
+}
+
+/// Keep the addresses of a VM's slot in `path` ([`read_leases`]).
+pub fn write_lease(path: &Path, nets: &[Attachment]) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
     }
-    out
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec(&lease(nets))?)?;
+    Ok(std::fs::rename(&tmp, path)?)
+}
+
+fn lease(nets: &[Attachment]) -> Lease {
+    nets.iter().map(|a| (a.network.to_string(), a.ip)).collect()
 }
 
 /// A short random suffix for instance names.
@@ -329,28 +344,24 @@ impl Daemon {
         slot: Option<u32>,
         run_id: Option<String>,
         restarts: u32,
-        vms_dir: &Path,
+        cfg: &Config,
     ) -> Result<String> {
         let name = format!("{}-{}", spec.name, random_suffix());
         // A VM keeps its MAC and addresses across restarts: the guest's
         // network configuration is written once, on first boot.
         let lease = match (spec.kind, slot) {
-            (WorkloadKind::Vm, Some(slot)) => Some(
-                vms_dir
-                    .join(project.as_str())
-                    .join(spec.name.as_str())
-                    .join(format!("{slot}.net.json")),
-            ),
+            (WorkloadKind::Vm, Some(slot)) => {
+                Some(cfg.vm_lease(project.as_str(), spec.name.as_str(), slot))
+            }
             _ => None,
         };
         let mac_key = match (&lease, slot) {
             (Some(_), Some(slot)) => format!("{project}/{}/{slot}", spec.name),
             _ => format!("{project}/{name}"),
         };
-        let leases = read_leases(vms_dir);
-        let mine: BTreeMap<String, Ipv4Addr> = lease
+        let mine: Lease = lease
             .as_ref()
-            .and_then(|p| leases.get(p).cloned())
+            .and_then(|p| rt.leases.get(p).cloned())
             .unwrap_or_default();
         let mut nets = Vec::new();
         for net in &spec.networks {
@@ -365,7 +376,7 @@ impl Daemon {
                 .filter(|a| a.subnet == rec.subnet)
                 .map(|a| a.ip)
                 .chain(
-                    leases
+                    rt.leases
                         .iter()
                         .filter(|(p, _)| Some(*p) != lease.as_ref())
                         .flat_map(|(_, l)| l.values().copied()),
@@ -393,15 +404,9 @@ impl Daemon {
                 mac: ownlab_net::links::mac_for(&mac_key, net.as_str()),
             });
         }
-        if let Some(path) = &lease {
-            let map: BTreeMap<&str, Ipv4Addr> =
-                nets.iter().map(|a| (a.network.as_str(), a.ip)).collect();
-            if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir)?;
-            }
-            let tmp = path.with_extension("json.tmp");
-            std::fs::write(&tmp, serde_json::to_vec(&map)?)?;
-            std::fs::rename(&tmp, path)?;
+        if let Some(path) = lease {
+            // Written to disk when the instance starts.
+            rt.leases.insert(path, self::lease(&nets));
         }
         if rt.next_cid < 3 {
             rt.next_cid = 3;
@@ -462,31 +467,85 @@ impl Daemon {
     /// Run `f` on a project's desired state, validate the result as a
     /// whole, and save it. Wakes the reconciler.
     pub async fn mutate<T>(
-        &self,
+        self: &Arc<Self>,
         project: &Name,
         f: impl FnOnce(&mut Project) -> Result<T>,
     ) -> Result<T> {
         let guard = self.write_lock.lock().await;
         let old = self.store.load_project(project)?;
-        let mut new = old.clone();
+        let mut new = Project::clone(&old);
         let out = f(&mut new)?;
-        self.commit(project, &old, new)?;
+        self.commit(project, &old, new).await?;
         drop(guard);
         Ok(out)
     }
 
-    /// Validate `new` as a whole and save it over `old`, then report the
-    /// changes and wake the reconciler. The caller holds `write_lock` and
+    /// Validate `new` as a whole, save it over `old`, and see to what
+    /// follows: directories for new buckets, the data of trashed resources
+    /// moved to the trash, deleted workloads' instances disowned, events, the
+    /// reconciler, and the firewall. The caller holds `write_lock` and
     /// loaded `old` under it.
-    pub fn commit(&self, project: &Name, old: &Project, mut new: Project) -> Result<Project> {
+    ///
+    /// All of that happens once the change is saved, even if some of it
+    /// fails, which is reported as an error.
+    pub async fn commit(
+        self: &Arc<Self>,
+        project: &Name,
+        old: &Project,
+        mut new: Project,
+    ) -> Result<Project> {
         self.normalize(project, &mut new)?;
         self.check_change(project, old, &new)?;
+        for name in new.buckets.keys().filter(|n| !old.buckets.contains_key(*n)) {
+            self.objects
+                .create_bucket(project.as_str(), name.as_str())
+                .await?;
+        }
         self.store.save_project(project, old, &new)?;
         for e in crate::events::changes(project, old, &new) {
             self.events.emit(e);
         }
+        // Before moving their volumes: until a deleted workload's instances
+        // have stopped they write to the moved image (a database's last
+        // checkpoint lands in the trash, too).
+        for name in old.workloads.keys() {
+            if !new.workloads.contains_key(name) {
+                self.workload_deleted(project, name);
+            }
+        }
+        let mut result = Ok(());
+        for (id, rec) in &new.trash {
+            if !old.trash.contains_key(id)
+                && let Err(e) = crate::trash::move_data(self, project, id, rec).await
+            {
+                result = result.and(Err(e));
+            }
+        }
         self.reconcile.notify_one();
+        crate::network::refresh(self).await;
+        result?;
         Ok(new)
+    }
+
+    /// After a workload is deleted from the store: disown its instances (the
+    /// reconciler stops them), forget its runs, and remove its files once
+    /// the instances are gone. This happens before a request is answered, so
+    /// a workload recreated under the same name never adopts the old
+    /// instances.
+    fn workload_deleted(self: &Arc<Self>, project: &Name, workload: &Name) {
+        for i in self.rt().instances.values_mut() {
+            if i.status.project == *project && i.status.workload == *workload {
+                i.orphaned = true;
+            }
+        }
+        if let Err(e) = self.store.delete_runs(project, workload) {
+            tracing::warn!(%project, %workload, "forgetting a deleted job's runs: {e:#}");
+        }
+        tokio::spawn(remove_workload_files(
+            self.clone(),
+            project.clone(),
+            workload.clone(),
+        ));
     }
 
     /// Make what the project's resources imply: databases' workloads,
@@ -515,14 +574,16 @@ impl Daemon {
     /// Assign subnets to networks whose record has none yet, and check
     /// explicit subnets don't overlap other networks.
     fn allocate_subnets(&self, project: &Name, p: &mut Project) -> Result<()> {
-        let others: Vec<(String, Ipv4Net)> = self
-            .store
-            .all_networks()?
-            .into_iter()
-            .filter(|(proj, _, _)| proj != project)
+        let mut others = self.store.all()?;
+        others.remove(project);
+        let others = || {
+            others
+                .iter()
+                .flat_map(|(proj, p)| p.networks.iter().map(move |(n, rec)| (proj, n, rec)))
+        };
+        let mut taken: Vec<(String, Ipv4Net)> = others()
             .map(|(proj, name, rec)| (format!("{proj}/{name}"), rec.subnet))
             .collect();
-        let mut taken: Vec<(String, Ipv4Net)> = others;
         let mut pending = Vec::new();
         for (name, rec) in &mut p.networks {
             match rec.spec.subnet {
@@ -566,13 +627,7 @@ impl Daemon {
 
         // A /64 of the host's prefix each, which stays a network's (but
         // for one outside the prefix, if the prefix was changed).
-        let mut taken6: Vec<Ipv6Net> = self
-            .store
-            .all_networks()?
-            .into_iter()
-            .filter(|(proj, _, _)| proj != project)
-            .filter_map(|(_, _, rec)| rec.subnet6)
-            .collect();
+        let mut taken6: Vec<Ipv6Net> = others().filter_map(|(_, _, rec)| rec.subnet6).collect();
         for rec in p.networks.values_mut() {
             match rec.subnet6 {
                 Some(s) if self.prefix6.contains(&s) && !taken6.contains(&s) => taken6.push(s),
@@ -591,10 +646,7 @@ impl Daemon {
     /// Workloads that publish host port `port` on `bind`.
     pub fn workloads_publishing(&self, bind: IpAddr, port: u16) -> Vec<(Name, Name)> {
         let mut out = Vec::new();
-        for project in self.store.projects().unwrap_or_default() {
-            let Ok(p) = self.store.load_project(&project) else {
-                continue;
-            };
+        for (project, p) in self.store.all().unwrap_or_default() {
             for w in p.workloads.values() {
                 if w.spec.ports.iter().any(|m| {
                     m.host == port && m.bind.unwrap_or_else(|| self.cfg.default_bind()) == bind
@@ -630,11 +682,11 @@ impl Daemon {
         let overlap = |a: IpAddr, b: IpAddr| a == b || a.is_unspecified() || b.is_unspecified();
         let default_bind = self.cfg.default_bind();
         let mut others = Vec::new();
-        for other in self.store.projects()? {
+        for (other, p) in self.store.all()? {
             if other == *project {
                 continue;
             }
-            for w in self.store.load_project(&other)?.workloads.into_values() {
+            for w in p.workloads.values() {
                 for port in &w.spec.ports {
                     others.push((
                         port.bind.unwrap_or(default_bind),
@@ -692,13 +744,13 @@ impl Daemon {
     /// already does.
     fn service_problems(&self, project: &Name, p: &Project) -> Result<Vec<ValidationError>> {
         let mut others = BTreeMap::new();
-        for other in self.store.projects()? {
+        for (other, p) in self.store.all()? {
             if other == *project {
                 continue;
             }
-            for w in self.store.load_project(&other)?.workloads.into_values() {
-                if let Some(svc) = w.spec.service {
-                    others.insert(svc.name, format!("{other}/{}", w.spec.name));
+            for w in p.workloads.values() {
+                if let Some(svc) = &w.spec.service {
+                    others.insert(svc.name.clone(), format!("{other}/{}", w.spec.name));
                 }
             }
         }
@@ -742,6 +794,57 @@ impl Daemon {
         }
         Ok(())
     }
+}
+
+/// Remove a deleted workload's VM disks and logs once its instances are
+/// gone. Nothing is removed if a workload of the same name was created in
+/// the meantime: the files are then its files. (Disks left behind this way
+/// or by a daemon restart are collected at startup.)
+async fn remove_workload_files(d: Arc<Daemon>, project: Name, wname: Name) {
+    let of_workload = |i: &Instance| i.status.project == project && i.status.workload == wname;
+    // Wait for the instances that existed at deletion, not for instances a
+    // recreated workload may start later.
+    let instances: Vec<String> = d
+        .rt()
+        .instances
+        .values()
+        .filter(|i| of_workload(i))
+        .map(|i| i.status.name.clone())
+        .collect();
+    loop {
+        let running = {
+            let rt = d.rt();
+            instances.iter().any(|n| {
+                rt.instances
+                    .get(n)
+                    .is_some_and(|i| i.live() && of_workload(i))
+            })
+        };
+        if !running {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    // Recreating the workload goes through the same lock.
+    let _guard = d.write_lock.lock().await;
+    let recreated = d
+        .store
+        .load_project(&project)
+        .map(|p| p.workloads.contains_key(&wname));
+    if !matches!(recreated, Ok(false)) {
+        return;
+    }
+    let vms = d.cfg.vm_dir(project.as_str(), wname.as_str());
+    d.rt().leases.retain(|file, _| !file.starts_with(&vms));
+    let _ = tokio::fs::remove_dir_all(vms).await;
+    let _ = tokio::fs::remove_dir_all(
+        d.cfg
+            .data_dir
+            .join("logs")
+            .join(project.as_str())
+            .join(wname.as_str()),
+    )
+    .await;
 }
 
 /// Problems with a project's resources as a whole (references, ports,

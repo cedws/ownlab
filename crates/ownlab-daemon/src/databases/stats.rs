@@ -14,6 +14,7 @@ use serde::Deserialize;
 use time::OffsetDateTime;
 
 use crate::daemon::Daemon;
+use crate::store::DatabaseRecord;
 
 /// Marks the daemon's own statements, so stats leave them out.
 const MARK: &str = "/* ownlab */";
@@ -147,8 +148,9 @@ fn reason(e: &anyhow::Error) -> String {
 }
 
 /// Take one sample of a running database and add it to its history.
-pub async fn sample(d: &Daemon, project: &Name, spec: &DatabaseSpec) {
-    if d.dbs.in_maintenance(project, &spec.name) {
+pub async fn sample(d: &Daemon, project: &Name, rec: &DatabaseRecord) {
+    let spec = &rec.spec;
+    if d.dbs.in_maintenance(project, rec) {
         return;
     }
     let Some((instance, ip)) = super::server(d, project, &spec.name) else {
@@ -310,7 +312,8 @@ from (
 
 /// Everything known about a database now: the sampled history plus a
 /// fresh look at its databases, sessions, tables, and statements.
-pub async fn detail(d: &Daemon, project: &Name, spec: &DatabaseSpec) -> DatabaseStats {
+pub async fn detail(d: &Daemon, project: &Name, rec: &DatabaseRecord) -> DatabaseStats {
+    let spec = &rec.spec;
     let mut out = d.dbs.with(project, &spec.name, |s| DatabaseStats {
         version: s.version.clone(),
         started_at: s.started_at,
@@ -318,7 +321,7 @@ pub async fn detail(d: &Daemon, project: &Name, spec: &DatabaseSpec) -> Database
         error: s.error.clone(),
         ..DatabaseStats::default()
     });
-    if d.dbs.in_maintenance(project, &spec.name) {
+    if d.dbs.in_maintenance(project, rec) {
         out.error = Some("a backup is being restored".into());
         return out;
     }

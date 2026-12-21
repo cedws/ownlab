@@ -86,14 +86,10 @@ pub async fn run(
     let drain = async {
         let mut stderr: Vec<u8> = Vec::new();
         loop {
-            let mut hdr = [0u8; 5];
-            r.read_exact(&mut hdr)
+            let (kind, payload) = frame::read_async(&mut r)
                 .await
-                .context("the guest agent closed the connection")?;
-            let len = u32::from_be_bytes([hdr[1], hdr[2], hdr[3], hdr[4]]) as usize;
-            let mut payload = vec![0u8; len];
-            r.read_exact(&mut payload).await?;
-            match hdr[0] {
+                .context("reading from the guest agent")?;
+            match kind {
                 frame::STDOUT => stdout.write_all(&payload).await?,
                 frame::STDERR | frame::ERROR => {
                     stderr.extend_from_slice(&payload);
@@ -101,10 +97,10 @@ pub async fn run(
                         stderr.drain(..stderr.len() - STDERR_KEEP);
                     }
                 }
-                frame::EXIT if payload.len() == 4 => {
+                frame::EXIT => {
                     stdout.flush().await?;
                     return anyhow::Ok(Exited {
-                        code: i32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]),
+                        code: frame::exit_code(&payload),
                         stderr: String::from_utf8_lossy(&stderr).into_owned(),
                     });
                 }

@@ -41,6 +41,7 @@ use time::OffsetDateTime;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufReader};
 use tokio_util::io::{ReaderStream, StreamReader};
 
+use store::Precondition;
 pub use store::Store;
 
 /// Region reported to clients (any region in the signature scope works).
@@ -132,6 +133,13 @@ impl S3Error {
             StatusCode::NOT_FOUND,
             "NoSuchKey",
             "The specified key does not exist.",
+        )
+    }
+    fn precondition_failed() -> Self {
+        Self::new(
+            StatusCode::PRECONDITION_FAILED,
+            "PreconditionFailed",
+            "At least one of the pre-conditions you specified did not hold",
         )
     }
     fn bad(msg: impl Into<String>) -> Self {
@@ -468,7 +476,7 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
         (&Method::DELETE, None) => Err(S3Error::denied("delete buckets with `ownlab bucket rm`")),
         (&Method::POST, None) if ctx.query.contains_key("delete") => {
             authorize(&ctx, true)?;
-            delete_objects(s, &project, &bucket, body).await
+            delete_objects(s, &project, &bucket, &headers, ctx.signer.clone(), body).await
         }
         (&Method::GET | &Method::HEAD, Some(key)) => {
             authorize(&ctx, false)?;
@@ -495,7 +503,7 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
                 .get("x-amz-copy-source")
                 .and_then(|v| v.to_str().ok())
             {
-                return copy_object(s, &ctx, &project, &bucket, &key, src).await;
+                return copy_object(s, &ctx, &project, &bucket, &key, src, &headers).await;
             }
             put_object(
                 s,
@@ -529,7 +537,17 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
             if ctx.query.contains_key("uploads") {
                 create_upload(s, &project, &bucket, &key, &headers).await
             } else if let Some(id) = ctx.query.get("uploadId") {
-                complete_upload(s, &project, &bucket, &key, id, body).await
+                complete_upload(
+                    s,
+                    &project,
+                    &bucket,
+                    &key,
+                    id,
+                    &headers,
+                    ctx.signer.clone(),
+                    body,
+                )
+                .await
             } else {
                 Err(S3Error::bad("unsupported POST"))
             }
@@ -826,11 +844,19 @@ struct BodySink {
     md: Md5,
     size: u64,
     limit: u64,
+    store: Store,
 }
+
+/// How often a body being received checks for free space, in bytes.
+const SPACE_CHECK: u64 = 64 << 20;
 
 impl chunked::Sink for BodySink {
     async fn write(&mut self, data: &[u8]) -> std::io::Result<()> {
+        let before = self.size;
         self.size += data.len() as u64;
+        if before == 0 || before / SPACE_CHECK != self.size / SPACE_CHECK {
+            self.store.check_space()?;
+        }
         if self.size > self.limit {
             return Err(too_large());
         }
@@ -919,6 +945,7 @@ async fn receive_limited(
         md: Md5::new(),
         size: 0,
         limit,
+        store: s.store.clone(),
     };
 
     let result: std::io::Result<()> = async {
@@ -949,12 +976,16 @@ async fn receive_limited(
     .await;
 
     if let Err(e) = result {
-        s.store.discard(staged).await;
         return Err(match e.kind() {
             std::io::ErrorKind::FileTooLarge => S3Error::new(
                 StatusCode::BAD_REQUEST,
                 "EntityTooLarge",
                 format!("objects and parts are limited to {limit} bytes"),
+            ),
+            std::io::ErrorKind::StorageFull => S3Error::new(
+                StatusCode::INSUFFICIENT_STORAGE,
+                "InsufficientStorage",
+                e.to_string(),
             ),
             std::io::ErrorKind::PermissionDenied => S3Error::new(
                 StatusCode::FORBIDDEN,
@@ -968,7 +999,6 @@ async fn receive_limited(
     if let sigv4::Payload::Sha256(declared) = payload
         && !declared.eq_ignore_ascii_case(&sha256)
     {
-        s.store.discard(staged).await;
         return Err(S3Error::new(
             StatusCode::BAD_REQUEST,
             "XAmzContentSHA256Mismatch",
@@ -1001,6 +1031,42 @@ fn content_type(headers: &HeaderMap) -> String {
         .to_owned()
 }
 
+/// The condition a write is made under.
+fn precondition(headers: &HeaderMap) -> Result<Precondition, S3Error> {
+    let get = |name| headers.get(name).and_then(|v| v.to_str().ok());
+    match (get(header::IF_NONE_MATCH), get(header::IF_MATCH)) {
+        (None, None) => Ok(Precondition::None),
+        (Some("*"), None) => Ok(Precondition::Absent),
+        // Clients may leave the quotes out.
+        (None, Some(etag)) => Ok(Precondition::Matches(format!(
+            "\"{}\"",
+            etag.trim_matches('"')
+        ))),
+        _ => Err(S3Error::new(
+            StatusCode::NOT_IMPLEMENTED,
+            "NotImplemented",
+            "writes support If-None-Match: * or If-Match with an ETag",
+        )),
+    }
+}
+
+/// Make a received body the object `meta` describes.
+async fn commit(
+    s: &AppState,
+    project: &str,
+    bucket: &str,
+    staged: store::Staged,
+    meta: &store::ObjectMeta,
+    precondition: Precondition,
+) -> Result<(), S3Error> {
+    s.store
+        .commit(project, bucket, staged, meta, precondition)
+        .await
+        .map_err(S3Error::internal)?
+        .then_some(())
+        .ok_or_else(S3Error::precondition_failed)
+}
+
 async fn put_object(
     s: &AppState,
     project: &str,
@@ -1010,6 +1076,7 @@ async fn put_object(
     signer: Option<sigv4::ChunkSigner>,
     body: Body,
 ) -> S3Result {
+    let precondition = precondition(headers)?;
     let r = receive(s, headers, signer, body).await?;
     let meta = store::ObjectMeta {
         key: key.to_owned(),
@@ -1020,10 +1087,7 @@ async fn put_object(
         user_metadata: user_metadata(headers),
         data: None,
     };
-    s.store
-        .commit(project, bucket, r.staged, &meta)
-        .await
-        .map_err(S3Error::internal)?;
+    commit(s, project, bucket, r.staged, &meta, precondition).await?;
     tracing::debug!(%project, %bucket, %key, size = r.size, sha256 = %r.sha256, "put object");
     Ok(([(header::ETAG, meta.etag)], StatusCode::OK).into_response())
 }
@@ -1050,7 +1114,9 @@ async fn copy_object(
     bucket: &str,
     key: &str,
     source: &str,
+    headers: &HeaderMap,
 ) -> S3Result {
+    let precondition = precondition(headers)?;
     let (src_bucket, src_key) = copy_source(source)?;
     let src_key = src_key.as_str();
     let (src_project, src_bucket) = resolve_bucket(&ctx.principal, &src_bucket);
@@ -1089,10 +1155,7 @@ async fn copy_object(
         last_modified: OffsetDateTime::now_utc(),
         ..meta
     };
-    s.store
-        .commit(project, bucket, staged, &new_meta)
-        .await
-        .map_err(S3Error::internal)?;
+    commit(s, project, bucket, staged, &new_meta, precondition).await?;
     Ok(xml(format!(
         "<CopyObjectResult><LastModified>{}</LastModified><ETag>{}</ETag></CopyObjectResult>",
         iso8601(new_meta.last_modified),
@@ -1138,15 +1201,31 @@ fn parse_xml<T: serde::de::DeserializeOwned>(body: &str) -> Result<T, S3Error> {
     })
 }
 
-async fn read_small_body(body: Body) -> Result<String, S3Error> {
-    let bytes = axum::body::to_bytes(body, 16 << 20)
-        .await
-        .map_err(|e| S3Error::bad(e.to_string()))?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+/// Receive an XML request body, verified like any other.
+async fn receive_xml<T: serde::de::DeserializeOwned>(
+    s: &AppState,
+    headers: &HeaderMap,
+    signer: Option<sigv4::ChunkSigner>,
+    body: Body,
+) -> Result<T, S3Error> {
+    let received = receive_limited(s, headers, signer, body, 16 << 20).await?;
+    parse_xml(
+        &received
+            .staged
+            .read_to_string()
+            .map_err(S3Error::internal)?,
+    )
 }
 
-async fn delete_objects(s: &AppState, project: &str, bucket: &str, body: Body) -> S3Result {
-    let req: DeleteRequest = parse_xml(&read_small_body(body).await?)?;
+async fn delete_objects(
+    s: &AppState,
+    project: &str,
+    bucket: &str,
+    headers: &HeaderMap,
+    signer: Option<sigv4::ChunkSigner>,
+    body: Body,
+) -> S3Result {
+    let req: DeleteRequest = receive_xml(s, headers, signer, body).await?;
     let quiet = req.quiet;
     let mut out = String::from("<DeleteResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">");
     for key in req.objects.into_iter().map(|o| o.key) {
@@ -1237,10 +1316,13 @@ async fn complete_upload(
     bucket: &str,
     key: &str,
     upload_id: &str,
+    headers: &HeaderMap,
+    signer: Option<sigv4::ChunkSigner>,
     body: Body,
 ) -> S3Result {
     check_upload(s, project, bucket, key, upload_id).await?;
-    let req: CompleteRequest = parse_xml(&read_small_body(body).await?)?;
+    let precondition = precondition(headers)?;
+    let req: CompleteRequest = receive_xml(s, headers, signer, body).await?;
     let mut parts: Vec<u32> = req.parts.into_iter().map(|p| p.number).collect();
     if parts.is_empty() {
         return Err(S3Error::bad("no parts"));
@@ -1249,9 +1331,10 @@ async fn complete_upload(
     parts.dedup();
     let meta = s
         .store
-        .complete_upload(project, bucket, upload_id, &parts)
+        .complete_upload(project, bucket, upload_id, &parts, precondition)
         .await
-        .map_err(|e| S3Error::new(StatusCode::BAD_REQUEST, "InvalidPart", e.to_string()))?;
+        .map_err(|e| S3Error::new(StatusCode::BAD_REQUEST, "InvalidPart", e.to_string()))?
+        .ok_or_else(S3Error::precondition_failed)?;
     Ok(xml(format!(
         "<CompleteMultipartUploadResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Bucket>{}</Bucket><Key>{}</Key><ETag>{}</ETag></CompleteMultipartUploadResult>",
         esc(bucket),
@@ -1608,7 +1691,9 @@ mod tests {
                 user_metadata: BTreeMap::new(),
                 data: None,
             };
-            s.store.commit("p", "b", r.staged, &meta).await.unwrap();
+            commit(&s, "p", "b", r.staged, &meta, Precondition::None)
+                .await
+                .unwrap();
         }
         let list = |query: &str| {
             let ctx = Ctx {

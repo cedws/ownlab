@@ -14,15 +14,14 @@
 //! The codec handles exactly what this needs: one question per query, A/AAAA
 //! answers, and name compression when reading upstream responses.
 
-use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Result, bail};
 use tokio::net::UdpSocket;
 
-use crate::firewall::Proto;
+use crate::limit::Limiter;
 
 pub const TYPE_A: u16 = 1;
 pub const TYPE_AAAA: u16 = 28;
@@ -39,57 +38,6 @@ const MAX_IN_FLIGHT: usize = 512;
 /// can't use up the share of the others.
 const MAX_IN_FLIGHT_PER_CLIENT: usize = 32;
 
-/// Counts the queries in flight, in total and per client.
-#[derive(Debug, Default)]
-struct InFlight {
-    per_client: Mutex<HashMap<Ipv4Addr, usize>>,
-}
-
-/// A query's place among those in flight; released on drop.
-struct Slot {
-    tracker: Arc<InFlight>,
-    client: Ipv4Addr,
-}
-
-impl InFlight {
-    /// A slot for a query from `client`, or `None` if it or all clients
-    /// together have too many queries in flight.
-    fn acquire(self: &Arc<Self>, client: Ipv4Addr) -> Option<Slot> {
-        let mut map = self
-            .per_client
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if map.values().sum::<usize>() >= MAX_IN_FLIGHT {
-            return None;
-        }
-        let n = map.entry(client).or_default();
-        if *n >= MAX_IN_FLIGHT_PER_CLIENT {
-            return None;
-        }
-        *n += 1;
-        Some(Slot {
-            tracker: Arc::clone(self),
-            client,
-        })
-    }
-}
-
-impl Drop for Slot {
-    fn drop(&mut self) {
-        let mut map = self
-            .tracker
-            .per_client
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some(n) = map.get_mut(&self.client) {
-            *n -= 1;
-            if *n == 0 {
-                map.remove(&self.client);
-            }
-        }
-    }
-}
-
 /// What to do with a query.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
@@ -97,10 +45,8 @@ pub enum Answer {
     /// query asked for (possibly none = NODATA).
     Records(Vec<IpAddr>),
     NxDomain,
-    /// Forward upstream; allow the answered addresses on these ports.
-    Forward {
-        learn: Vec<(Proto, u16)>,
-    },
+    /// Forward upstream.
+    Forward,
     Refused,
 }
 
@@ -108,15 +54,13 @@ pub enum Answer {
 pub trait Backend: Send + Sync + 'static {
     /// `name` is lowercase without the trailing dot.
     fn answer(&self, client: Ipv4Addr, name: &str, qtype: u16) -> Answer;
-    /// Called with the A and AAAA records of every upstream answer, for `name`,
-    /// with the ports `answer` said to allow them on (possibly none). The
+    /// Called with the A and AAAA records of every upstream answer. The
     /// reply is sent once the returned future completes.
     fn learned(
         &self,
         client: Ipv4Addr,
         name: String,
         addrs: Vec<(IpAddr, u32)>,
-        ports: Vec<(Proto, u16)>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
 }
 
@@ -296,10 +240,18 @@ pub async fn serve(
     upstream: SocketAddr,
 ) -> Result<()> {
     let socket = Arc::new(socket);
-    let in_flight = Arc::new(InFlight::default());
+    let in_flight = Limiter::new(MAX_IN_FLIGHT, MAX_IN_FLIGHT_PER_CLIENT);
     let mut buf = vec![0u8; 4096];
     loop {
-        let (n, peer) = socket.recv_from(&mut buf).await?;
+        let (n, peer) = match socket.recv_from(&mut buf).await {
+            Ok(received) => received,
+            Err(e) => {
+                // Of one packet (or out of memory): not the end of DNS.
+                tracing::warn!("DNS: receive: {e}");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                continue;
+            }
+        };
         let SocketAddr::V4(peer4) = peer else {
             continue;
         };
@@ -307,7 +259,7 @@ pub async fn serve(
             continue;
         };
         // Over the limit: drop the query; resolvers retry.
-        let Some(slot) = in_flight.acquire(*peer4.ip()) else {
+        let Some(slot) = in_flight.acquire(peer.ip()) else {
             continue;
         };
         let packet = buf[..n].to_vec();
@@ -320,7 +272,7 @@ pub async fn serve(
                 Answer::Records(addrs) => build_response(&query, 0, true, &addrs, 5),
                 Answer::NxDomain => build_response(&query, RCODE_NXDOMAIN, true, &[], 5),
                 Answer::Refused => build_response(&query, RCODE_REFUSED, false, &[], 0),
-                Answer::Forward { learn } => match forward(&query, &packet, upstream).await {
+                Answer::Forward => match forward(&query, &packet, upstream).await {
                     Ok(resp) => {
                         // Every answer, matched by a rule or not: the client
                         // caches it, and a rule added later must cover it.
@@ -328,9 +280,7 @@ pub async fn serve(
                         if !addrs.is_empty() {
                             // Install before replying, so the client's
                             // first connection is already allowed.
-                            backend
-                                .learned(client, query.name.clone(), addrs, learn)
-                                .await;
+                            backend.learned(client, query.name.clone(), addrs).await;
                         }
                         resp
                     }
@@ -445,34 +395,6 @@ mod tests {
 
         assert!(!is_response_to(&q, &query("api.example.com", TYPE_A)));
         assert!(!is_response_to(&q, &resp[..10]));
-    }
-
-    #[test]
-    fn queries_in_flight_are_limited() {
-        let tracker = Arc::new(InFlight::default());
-        let a = Ipv4Addr::new(10, 80, 0, 2);
-        let b = Ipv4Addr::new(10, 80, 0, 3);
-        let slots: Vec<_> = (0..MAX_IN_FLIGHT_PER_CLIENT)
-            .map(|_| tracker.acquire(a).unwrap())
-            .collect();
-        // One client can't take more than its share...
-        assert!(tracker.acquire(a).is_none());
-        // ...and leaves room for the others.
-        let _other = tracker.acquire(b).unwrap();
-        drop(slots);
-        assert!(tracker.acquire(a).is_some());
-
-        // The total is capped too.
-        let tracker = Arc::new(InFlight::default());
-        let held: Vec<_> = (0..MAX_IN_FLIGHT)
-            .map(|i| {
-                let client = Ipv4Addr::from(u32::from(a) + u32::try_from(i / 8).unwrap());
-                tracker.acquire(client).unwrap()
-            })
-            .collect();
-        assert!(tracker.acquire(Ipv4Addr::new(10, 90, 0, 1)).is_none());
-        drop(held);
-        assert!(tracker.acquire(Ipv4Addr::new(10, 90, 0, 1)).is_some());
     }
 
     #[test]

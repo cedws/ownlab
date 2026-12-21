@@ -45,36 +45,34 @@ fn tick(d: &Arc<Daemon>) -> Result<()> {
     let now = OffsetDateTime::now_utc().unix_timestamp();
     let mut due = Vec::new();
     {
-        let workloads = d.store.all_workloads()?;
+        let projects = d.store.all()?;
         let mut rt = d.rt();
         rt.jobs.retain(|(p, w), _| {
-            workloads
-                .iter()
-                .any(|(wp, r)| wp == p && r.spec.name == *w && r.spec.is_job())
+            projects
+                .get(p)
+                .and_then(|p| p.workloads.get(w))
+                .is_some_and(|w| w.spec.is_job())
         });
-        for (project, w) in workloads {
+        for (project, w) in projects
+            .iter()
+            .flat_map(|(n, p)| p.workloads.values().map(move |w| (n, w)))
+        {
             let Some(schedule) = &w.spec.schedule else {
                 continue;
             };
             let key = (project.clone(), w.spec.name.clone());
             let skey = schedule_key(&w.spec);
-            let entry = rt.jobs.get(&key).cloned();
-            match entry {
-                Some(js) if js.key == skey => {
-                    if js.next <= now {
-                        let next =
-                            ownlab_sched::next_after(schedule, w.spec.timezone.as_deref(), now)?;
-                        rt.jobs.insert(key, JobState { key: skey, next });
-                        if !w.stopped {
-                            due.push((project, w.spec.name.clone()));
-                        }
-                    }
-                }
-                _ => {
-                    let next = ownlab_sched::next_after(schedule, w.spec.timezone.as_deref(), now)?;
-                    rt.jobs.insert(key, JobState { key: skey, next });
-                }
+            let known = rt.jobs.get(&key).filter(|js| js.key == skey);
+            if known.is_some_and(|js| js.next > now) {
+                continue;
             }
+            if known.is_some() && !w.stopped {
+                due.push(key.clone());
+            }
+            // A schedule that never runs (again) mustn't hold up the others.
+            let next = ownlab_sched::next_after(schedule, w.spec.timezone.as_deref(), now)
+                .unwrap_or(i64::MAX);
+            rt.jobs.insert(key, JobState { key: skey, next });
         }
     }
     for (project, workload) in due {
@@ -142,7 +140,7 @@ pub fn start_run(
                 None,
                 Some(run.id.clone()),
                 0,
-                &d.cfg.data_dir.join("vms"),
+                &d.cfg,
             )?;
             let replaced = if w.spec.concurrency == ConcurrencyPolicy::Replace {
                 running
@@ -168,26 +166,20 @@ pub fn start_run(
         ));
         return Ok(run);
     };
+    run.instance = Some(name.clone());
+    if let Err(e) = d.store.put_run(&run) {
+        d.rt().instances.remove(&name);
+        return Err(e);
+    }
     // The new run waits for replaced runs to release their volumes.
     for n in &replaced {
         d.request_stop(n);
     }
-    run.instance = Some(name.clone());
-    d.store.put_run(&run)?;
     tracing::info!(%project, %workload, instance = %name, "job run started");
+    let history = w.spec.history;
     tokio::spawn(crate::instance::run(d.clone(), project.clone(), name, w));
-    prune_history(d, project, workload, w_history(d, project, workload));
+    prune_history(d, project, workload, history);
     Ok(run)
-}
-
-fn w_history(d: &Daemon, project: &Name, workload: &Name) -> Option<u32> {
-    d.store
-        .load_project(project)
-        .ok()?
-        .workloads
-        .get(workload)?
-        .spec
-        .history
 }
 
 /// Record the outcome of a run.
@@ -221,16 +213,20 @@ fn prune_history(d: &Daemon, project: &Name, workload: &Name, history: Option<u3
     if runs.len() <= keep {
         return;
     }
-    let mut rt = d.rt();
     for run in &runs[..runs.len() - keep] {
         if run.status == RunStatus::Running {
             continue;
         }
         let _ = d.store.delete_run(run);
-        if let Some(inst) = &run.instance
-            && rt.instances.get(inst).is_some_and(|i| i.finished)
-        {
-            rt.instances.remove(inst);
+        let Some(inst) = &run.instance else {
+            continue;
+        };
+        let forget = {
+            let mut rt = d.rt();
+            let finished = rt.instances.get(inst).is_some_and(|i| i.finished);
+            finished && rt.instances.remove(inst).is_some()
+        };
+        if forget {
             let _ =
                 std::fs::remove_dir_all(d.cfg.log_dir(project.as_str(), workload.as_str(), inst));
         }
@@ -239,12 +235,14 @@ fn prune_history(d: &Daemon, project: &Name, workload: &Name, history: Option<u3
 
 /// Mark runs left `running` by a previous daemon as failed.
 pub fn recover(d: &Daemon) -> Result<()> {
-    for (project, w) in d.store.all_workloads()? {
-        for mut run in d.store.runs(&project, &w.spec.name)? {
-            if run.status == RunStatus::Running {
-                run.status = RunStatus::Failed;
-                run.finished_at = Some(OffsetDateTime::now_utc());
-                d.store.put_run(&run)?;
+    for (project, p) in d.store.all()? {
+        for workload in p.workloads.keys() {
+            for mut run in d.store.runs(&project, workload)? {
+                if run.status == RunStatus::Running {
+                    run.status = RunStatus::Failed;
+                    run.finished_at = Some(OffsetDateTime::now_utc());
+                    d.store.put_run(&run)?;
+                }
             }
         }
     }

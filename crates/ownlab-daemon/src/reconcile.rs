@@ -1,6 +1,5 @@
 //! The reconciler: converge running instances toward desired state.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -9,7 +8,6 @@ use ownlab_api::name::Name;
 use ownlab_api::resource::RestartPolicy;
 
 use crate::daemon::Daemon;
-use crate::store::Project;
 
 pub async fn run(d: Arc<Daemon>) {
     loop {
@@ -41,14 +39,12 @@ enum SlotAction {
 }
 
 fn once(d: &Arc<Daemon>) -> Result<()> {
-    let mut projects: BTreeMap<Name, Project> = BTreeMap::new();
-    for p in d.store.projects()? {
-        projects.insert(p.clone(), d.store.load_project(&p)?);
-    }
+    let projects = d.store.all()?;
 
     let mut to_spawn = Vec::new();
     let mut to_stop = Vec::new();
     let mut completed = Vec::new();
+    let mut old_logs = Vec::new();
     let mut start_errors = std::collections::HashMap::new();
     {
         let mut rt = d.rt();
@@ -67,8 +63,11 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
             .collect();
         for name in orphans {
             if rt.instances[&name].finished {
-                rt.instances.remove(&name);
-                forget_logs(d, &name);
+                let gone = rt.instances.remove(&name).map(|i| i.status);
+                old_logs.extend(gone.map(|s| {
+                    d.cfg
+                        .log_dir(s.project.as_str(), s.workload.as_str(), &name)
+                }));
             } else {
                 to_stop.push(name);
             }
@@ -96,7 +95,7 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
                         } else if !w.stopped {
                             // Scaled down: forget old slots.
                             rt.instances.remove(name);
-                            forget_logs(d, name);
+                            old_logs.push(d.cfg.log_dir(pname.as_str(), wname.as_str(), name));
                         }
                     }
                 }
@@ -173,7 +172,7 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
                             Some(slot),
                             None,
                             restarts,
-                            &d.cfg.data_dir.join("vms"),
+                            &d.cfg,
                         ) {
                             Ok(name) => {
                                 // Keep the logs of the instances replaced
@@ -195,8 +194,7 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
                                         })
                                         .map(|i| i.status.name.clone()),
                                 );
-                                prune_logs(d, pname, wname, &keep);
-                                to_spawn.push((pname.clone(), name, w.clone()));
+                                to_spawn.push((pname.clone(), name, w.clone(), keep));
                             }
                             Err(e) => {
                                 start_errors
@@ -226,7 +224,11 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
     for name in to_stop {
         d.request_stop(&name);
     }
-    for (project, name, record) in to_spawn {
+    for dir in old_logs {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    for (project, name, record, keep) in to_spawn {
+        prune_logs(d, &project, &record.spec.name, &keep);
         tracing::info!(instance = %name, "starting");
         tokio::spawn(crate::instance::run(d.clone(), project, name, record));
     }
@@ -247,25 +249,6 @@ fn prune_logs(d: &Daemon, project: &Name, workload: &Name, keep: &[String]) {
     for e in entries.flatten() {
         if !keep.iter().any(|k| e.file_name().to_str() == Some(k)) {
             let _ = std::fs::remove_dir_all(e.path());
-        }
-    }
-}
-
-/// Remove the log directory of an instance that is being forgotten.
-fn forget_logs(d: &Daemon, name: &str) {
-    // Log dirs are <logs>/<project>/<workload>/<instance>; find by name.
-    let root = d.cfg.data_dir.join("logs");
-    if let Ok(projects) = std::fs::read_dir(&root) {
-        for p in projects.flatten() {
-            if let Ok(workloads) = std::fs::read_dir(p.path()) {
-                for w in workloads.flatten() {
-                    let dir = w.path().join(name);
-                    if dir.is_dir() {
-                        let _ = std::fs::remove_dir_all(dir);
-                        return;
-                    }
-                }
-            }
         }
     }
 }

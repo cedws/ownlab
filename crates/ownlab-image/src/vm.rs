@@ -64,17 +64,26 @@ impl QemuImgInfo {
 }
 
 impl ImageStore {
+    pub(crate) fn vm_dir(&self) -> PathBuf {
+        self.dir.join("vm")
+    }
+
+    /// Where the image at a URL is kept.
+    pub(crate) fn downloaded(&self, url: &str) -> PathBuf {
+        self.vm_dir().join(format!("{}.img", safe_name(url)))
+    }
+
     /// Download (once) and inspect a VM image given as a URL or local path.
     pub async fn fetch_vm_image(&self, source: &str) -> Result<VmImage> {
         let path = if source.starts_with("http://") || source.starts_with("https://") {
-            let lock = self.lock_for(source).await;
-            let _guard = lock.lock().await;
-            let dir = self.dir.join("vm");
-            tokio::fs::create_dir_all(&dir).await?;
-            let path = dir.join(format!("{}.img", safe_name(source)));
+            let _guard = self.lock(source).await;
+            tokio::fs::create_dir_all(self.vm_dir()).await?;
+            let path = self.downloaded(source);
             if !path.exists() {
                 download(source, &path).await?;
             }
+            // In use: see `gc`.
+            crate::touch(&path);
             path
         } else {
             let p = PathBuf::from(source);
@@ -96,6 +105,7 @@ impl ImageStore {
         let out = Command::new(&self.tools.qemu_img)
             .args(["info", "--output=json", "-U"])
             .arg(path)
+            .kill_on_drop(true)
             .output()
             .await
             .context("running qemu-img info")?;
@@ -114,25 +124,77 @@ impl ImageStore {
         size: Option<u64>,
     ) -> Result<()> {
         let size = size.unwrap_or(0).max(base.virtual_size);
+        // Under another name until it's complete.
+        let partial = disk.with_extension("partial");
         let out = Command::new(&self.tools.qemu_img)
             .args(["create", "-q", "-f", "qcow2", "-F", &base.format, "-b"])
             .arg(&base.path)
-            .arg(disk)
+            .arg(&partial)
             .arg(size.to_string())
+            .kill_on_drop(true)
             .output()
             .await
             .context("running qemu-img create")?;
         if !out.status.success() {
             bail!("qemu-img create: {}", String::from_utf8_lossy(&out.stderr));
         }
+        tokio::fs::rename(&partial, disk).await?;
         Ok(())
     }
+
+    /// The base image a per-VM disk was made from, which stays the disk's
+    /// even if the VM's `image` changes. `source` is that image now.
+    ///
+    /// The VMM is granted access to this file, and the VMM can write the
+    /// disk that names it, so only a file it could have had anyway is
+    /// accepted: a downloaded image, or `source`.
+    pub fn vm_disk_base(&self, disk: &Path, source: &str) -> Result<PathBuf> {
+        let base = backing_file(disk)
+            .with_context(|| format!("reading {}", disk.display()))?
+            .with_context(|| format!("{} has no base image", disk.display()))?;
+        if base.parent() != Some(&self.vm_dir()) && base != Path::new(source) {
+            bail!(
+                "the VM's disk was made from {}, which is no longer its image; set `image` back, \
+                 or recreate the VM to start over from {source}",
+                base.display()
+            );
+        }
+        if !base.is_file() {
+            bail!(
+                "the VM's disk needs its base image {}, which is gone",
+                base.display()
+            );
+        }
+        Ok(base)
+    }
+}
+
+/// The backing file a qcow2 disk's header names. Read here rather than by
+/// `qemu-img`, which would open whatever files the disk says.
+pub(crate) fn backing_file(disk: &Path) -> std::io::Result<Option<PathBuf>> {
+    use std::os::unix::{ffi::OsStringExt as _, fs::FileExt as _};
+    // Magic, version, then where the name is and its length, big-endian.
+    let mut header = [0u8; 20];
+    let file = std::fs::File::open(disk)?;
+    file.read_exact_at(&mut header, 0)?;
+    let number = |bytes: &[u8]| bytes.iter().fold(0u64, |n, b| n << 8 | u64::from(*b));
+    let (offset, len) = (number(&header[8..16]), number(&header[16..]));
+    // The format allows names of up to 1023 bytes.
+    if !header.starts_with(b"QFI\xfb") || len > 1023 {
+        return Err(std::io::Error::other("not a qcow2 disk"));
+    }
+    if offset == 0 || len == 0 {
+        return Ok(None);
+    }
+    let mut name = vec![0; usize::try_from(len).unwrap_or_default()];
+    file.read_exact_at(&mut name, offset)?;
+    Ok(Some(std::ffi::OsString::from_vec(name).into()))
 }
 
 async fn download(url: &str, dest: &Path) -> Result<()> {
     tracing::info!(%url, "downloading VM image");
     let partial = dest.with_extension("partial");
-    let resp = reqwest::get(url).await?.error_for_status()?;
+    let resp = crate::pinned::get(url).await?;
     let total = resp.content_length();
     let mut file = tokio::fs::File::create(&partial).await?;
     let mut stream = resp.bytes_stream();
@@ -158,6 +220,51 @@ mod tests {
 
     fn info(json: &str) -> QemuImgInfo {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_disk_keeps_only_base_images_it_may_have() {
+        let dir = tempfile::tempdir().unwrap();
+        let tools = crate::Tools {
+            mkfs_erofs: "mkfs.erofs".into(),
+            qemu_img: "qemu-img".into(),
+        };
+        let store = ImageStore::new(dir.path(), tools);
+        let disk = dir.path().join("0.qcow2");
+        let backed_by = |base: &Path| {
+            let name = base.as_os_str().as_encoded_bytes();
+            let mut disk_data = b"QFI\xfb\0\0\0\x03".to_vec();
+            disk_data.extend(64u64.to_be_bytes());
+            disk_data.extend(u32::try_from(name.len()).unwrap().to_be_bytes());
+            disk_data.resize(64, 0);
+            disk_data.extend(name);
+            std::fs::write(&disk, disk_data).unwrap();
+        };
+        std::fs::create_dir_all(store.vm_dir()).unwrap();
+        let downloaded = store.downloaded("https://old");
+        let local = dir.path().join("local.img");
+        let secret = dir.path().join("secret");
+        for f in [&downloaded, &local, &secret] {
+            std::fs::write(f, "").unwrap();
+        }
+
+        backed_by(&downloaded);
+        assert_eq!(
+            store.vm_disk_base(&disk, "https://new").unwrap(),
+            downloaded
+        );
+        backed_by(&local);
+        assert_eq!(
+            store.vm_disk_base(&disk, local.to_str().unwrap()).unwrap(),
+            local
+        );
+        assert!(store.vm_disk_base(&disk, "https://new").is_err());
+        backed_by(&secret);
+        assert!(store.vm_disk_base(&disk, "https://new").is_err());
+        backed_by(&store.vm_dir().join("../../secret"));
+        assert!(store.vm_disk_base(&disk, "https://new").is_err());
+        std::fs::write(&disk, "junk that isn't a disk at all").unwrap();
+        assert!(store.vm_disk_base(&disk, "https://new").is_err());
     }
 
     #[test]

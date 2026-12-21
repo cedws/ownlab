@@ -69,13 +69,18 @@ pub enum Error {
     ManifestBlobUnknown(String),
     #[error("repository name not known to registry")]
     NameUnknown,
+    #[error("{0}")]
+    StorageFull(std::io::Error),
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
 }
 
 impl From<std::io::Error> for Error {
     fn from(e: std::io::Error) -> Self {
-        Self::Internal(e.into())
+        match e.kind() {
+            std::io::ErrorKind::StorageFull => Self::StorageFull(e),
+            _ => Self::Internal(e.into()),
+        }
     }
 }
 
@@ -168,10 +173,12 @@ impl ManifestDoc {
 
 /// A blob upload in progress. Its bytes are hashed as they arrive, so
 /// finishing it doesn't read them again.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Upload {
     size: u64,
     hasher: sha2::Sha256,
+    /// When it was started or last added to.
+    active: SystemTime,
 }
 
 /// An upload belongs to the repository it was started in.
@@ -300,6 +307,7 @@ impl Registry {
                     Arc::new(tokio::sync::Mutex::new(Upload {
                         size: 0,
                         hasher: sha2::Sha256::new(),
+                        active: SystemTime::now(),
                     })),
                 ),
             );
@@ -311,9 +319,29 @@ impl Registry {
         Ok(self.upload(repo, id)?.lock().await.size)
     }
 
+    /// Drop uploads nothing was added to for `max_age`: their clients gave
+    /// up on them. Returns how many.
+    pub async fn expire_uploads(&self, max_age: Duration) -> usize {
+        let expired: Vec<String> = {
+            let mut uploads = self.uploads.lock().unwrap_or_else(PoisonError::into_inner);
+            let idle = |u: &UploadEntry| {
+                // Locked while a request adds to it.
+                u.1.try_lock()
+                    .is_ok_and(|u| u.active.elapsed().is_ok_and(|idle| idle > max_age))
+            };
+            uploads
+                .extract_if(|_, u| idle(u))
+                .map(|(id, _)| id)
+                .collect()
+        };
+        for id in &expired {
+            let _ = tokio::fs::remove_file(self.upload_path(id)).await;
+        }
+        expired.len()
+    }
+
     /// Append `body` to an upload. `start`, from a `Content-Range`, must be
-    /// where the upload ends. Returns the new size. If the body fails
-    /// half-way, the upload is left as it was before this request.
+    /// where the upload ends. Returns the new size.
     pub async fn append(
         &self,
         repo: &str,
@@ -326,25 +354,13 @@ impl Registry {
         if start.is_some_and(|s| s != u.size) {
             return Err(Error::RangeInvalid(u.size));
         }
-        let (size, hasher) = (u.size, u.hasher.clone());
-        match self.write_upload(id, &mut u, body).await {
-            Ok(()) => Ok(u.size),
-            Err(e) => {
-                // Roll back to the last complete request.
-                if let Ok(f) = tokio::fs::OpenOptions::new()
-                    .write(true)
-                    .open(self.upload_path(id))
-                    .await
-                {
-                    let _ = f.set_len(size).await;
-                }
-                u.size = size;
-                u.hasher = hasher;
-                Err(e)
-            }
-        }
+        self.write_upload(id, &mut u, body).await?;
+        Ok(u.size)
     }
 
+    /// Add `body` to the end of an upload. If it is cut short (even by the
+    /// request being dropped), the upload stays as it was: `u` only changes
+    /// once everything is written, and the next write starts from there.
     async fn write_upload(
         &self,
         id: &str,
@@ -356,8 +372,10 @@ impl Registry {
             .open(self.upload_path(id))
             .await
             .map_err(|_| Error::BlobUploadUnknown)?;
+        file.set_len(u.size).await?;
+        let mut new = u.clone();
         let mut buf = vec![0u8; 256 * 1024];
-        loop {
+        for chunk in 0u64.. {
             let n = body
                 .read(&mut buf)
                 .await
@@ -365,11 +383,16 @@ impl Registry {
             if n == 0 {
                 break;
             }
+            if chunk % 256 == 0 {
+                ownlab_storage::check_free_space(&self.root)?;
+            }
             file.write_all(&buf[..n]).await?;
-            u.hasher.update(&buf[..n]);
-            u.size += n as u64;
+            new.hasher.update(&buf[..n]);
+            new.size += n as u64;
         }
-        file.flush().await?;
+        file.sync_all().await?;
+        new.active = SystemTime::now();
+        *u = new;
         Ok(())
     }
 
@@ -634,12 +657,18 @@ impl Registry {
         let repos = self.repositories().await;
         for repo in &repos {
             for d in self.revisions(repo).await {
-                if let Ok(bytes) = tokio::fs::read(self.blob_path(&d)).await
-                    && let Ok(doc) = serde_json::from_slice::<ManifestDoc>(&bytes)
-                    && let Ok((blobs, _)) = doc.references()
-                {
-                    live.extend(blobs);
-                }
+                // Without knowing what a manifest refers to, nothing can be
+                // deleted.
+                let unreadable = || {
+                    format!(
+                        "reading manifest {d} of {repo}, so nothing was deleted (delete the manifest if it is damaged)"
+                    )
+                };
+                let bytes = tokio::fs::read(self.blob_path(&d))
+                    .await
+                    .with_context(unreadable)?;
+                let doc: ManifestDoc = serde_json::from_slice(&bytes).with_context(unreadable)?;
+                live.extend(doc.references()?.0);
                 live.insert(d);
             }
         }
@@ -921,6 +950,8 @@ mod tests {
         r.append("app", &id, None, &b"ok"[..]).await.unwrap();
         assert!(r.append("app", &id, None, Fails(false)).await.is_err());
         assert_eq!(r.upload_size("app", &id).await.unwrap(), 2);
+        let done = Digest::of(b"ok!");
+        assert!(r.finish("app", &id, &done, Fails(false)).await.is_err());
         r.finish("app", &id, &Digest::of(b"ok!"), &b"!"[..])
             .await
             .unwrap();
@@ -1034,6 +1065,28 @@ mod tests {
             .unwrap();
         assert_eq!(r.gc(Duration::ZERO).await.unwrap().blobs, 3);
         assert_eq!(r.repositories().await, Vec::<String>::new());
+    }
+
+    #[tokio::test]
+    async fn gc_deletes_nothing_if_a_manifest_is_unreadable() {
+        let (_dir, r) = registry();
+        let config = r.put_blob("app", b"{}").await.unwrap();
+        let layer = r.put_blob("app", b"L").await.unwrap();
+        let m = image_manifest(&config, &[&layer]);
+        let d = r.put_manifest("app", &tag("v1"), None, &m).await.unwrap();
+        std::fs::write(r.blob_path(&d), "damaged").unwrap();
+        assert!(r.gc(Duration::ZERO).await.is_err());
+        assert!(r.blob_path(&layer).exists());
+    }
+
+    #[tokio::test]
+    async fn abandoned_uploads_expire() {
+        let (_dir, r) = registry();
+        let id = r.start_upload("app").await.unwrap();
+        assert_eq!(r.expire_uploads(Duration::from_secs(60)).await, 0);
+        assert_eq!(r.expire_uploads(Duration::ZERO).await, 1);
+        assert!(r.upload_size("app", &id).await.is_err());
+        assert!(!r.upload_path(&id).exists());
     }
 
     #[test]

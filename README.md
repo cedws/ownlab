@@ -147,6 +147,10 @@ issuer = "http://metadata.ownlab.internal"
 # [tailscale]). It is never published on the host.
 s3_port = 9000
 
+# IPv6 prefix instances get addresses from, a /64 per project (defaults to a
+# random unique local /48, kept in keys/ipv6-prefix)
+# ipv6_prefix = "fd12:3456:789a::/48"
+
 # Default host bind address for published ports (defaults to 127.0.0.1)
 bind = "127.0.0.1"
 
@@ -471,8 +475,26 @@ use Docker for such stacks.
 
 ## Networking and DNS
 
-Each project has one network (its subnet is allocated automatically) and one
-policy. Nothing may talk to anything until a line of the policy says so:
+Each project has one network and one policy. Instances are dual-stack:
+
+- **IPv6** for everything inside: instances reach each other, internal
+  names resolve (AAAA records only), and the tailnet reaches them over IPv6.
+  Each project gets a /64 of the host's prefix, a random unique local /48
+  (`fdxx:xxxx:xxxx::/48`) chosen on first start and kept, or `ipv6_prefix`
+  in `config.toml`. Prefixes like that practically never collide, and the
+  tailnet routes the whole prefix, so there's nothing to configure per
+  project.
+- **IPv4** for the internet (and the metadata, DNS, and S3 services): a
+  private address from a pool the host keeps to itself.
+- **IPv6 to the internet** too, while the host has an IPv6 route out
+  (checked every minute). Then internet names resolve to AAAA records as
+  well, and `internet:` rules cover IPv6 (hostnames, `*:port`, and ranges
+  such as `[2606:4700::/32]:443`). Without it, internet names resolve to A
+  records only, so nothing tries IPv6 first and fails.
+
+Software that only listens on IPv4 (`0.0.0.0`) can't be reached by other
+instances or the tailnet: listen on `::` (which takes IPv4 too). Nothing may
+talk to anything until a line of the policy says so:
 
 ```text
 # workloads and databases, by name; TCP unless written /udp
@@ -487,7 +509,7 @@ api -> internet: api.stripe.com:443, *.amazonaws.com:443
 # buckets: read (the default), write, or read-write
 api -> bucket:uploads (read-write)
 
-# reachable from the tailnet (subnet route); ports required
+# reachable from the tailnet (the IPv6 subnet route); ports required
 tailnet -> api:443
 ```
 
@@ -508,7 +530,9 @@ bucket a rule names can't be deleted until the rule is removed.
   the public internet. They never include private, shared (tailnet, carrier
   NAT), loopback, link-local, or other non-public ranges, so a workload can't
   reach the host's LAN or tailnet by accident. To allow one, name a range
-  inside it, e.g. `192.168.1.0/24:5432` or `100.64.0.0/10:443`. The host's
+  inside it, e.g. `192.168.1.0/24:5432` or `100.64.0.0/10:443`. For IPv6,
+  unique local (`fc00::/7`), link-local, and other non-public ranges are
+  excluded the same way. The host's
   own addresses and its tailscaled's `100.100.100.100` are never reachable.
 - **Published ports**: TCP only. Host ports bind to `127.0.0.1` by default
   unless `bind` is set in `config.toml` or on the port mapping. Ports below
@@ -526,15 +550,18 @@ bucket a rule names can't be deleted until the rule is removed.
 ### Tailscale
 
 When `[tailscale] enabled = true` is set in `config.toml`, the daemon runs an
-isolated `tailscaled` inside its namespace and advertises the instance subnet
-pool. Check status or retrieve the interactive login URL with:
+isolated `tailscaled` inside its namespace and advertises one route: the
+host's IPv6 prefix, which covers every project's instances, now and later.
+Approve it once (or with `autoApprovers`). Check status or retrieve the
+interactive login URL with:
 
 ```sh
 ownlab tailnet status
 ```
 
-Once routes are approved in your tailnet, expose individual workload ports with
-a policy rule such as `tailnet -> api:8080`.
+Once the route is approved in your tailnet, expose individual workload ports
+with a policy rule such as `tailnet -> api:8080`. The tailnet policy has to let
+devices reach the prefix too, e.g. a grant with `"dst": ["fd12:3456:789a::/48"]`.
 Pointing split DNS for `ownlab.internal` at the node's Tailscale IP resolves
 `<workload>.<project>.ownlab.internal` for exposed workloads.
 

@@ -1,9 +1,9 @@
 //! Sets: their key types and elements.
 
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
-use ipnet::Ipv4Net;
+use ipnet::{Ipv4Net, Ipv6Net};
 
 use crate::Family;
 use crate::wire::{Attrs, Batch, MsgType, NLM_F_CREATE};
@@ -14,10 +14,13 @@ pub enum KeyType {
     /// An interface name (`ifname`), 16 bytes.
     Ifname,
     Ipv4Addr,
+    Ipv6Addr,
     /// A layer 4 protocol number (`inet_proto`).
     InetProto,
     /// A port (`inet_service`).
     InetService,
+    /// An ICMP or `ICMPv6` type (one byte).
+    IcmpType,
 }
 
 impl KeyType {
@@ -27,17 +30,19 @@ impl KeyType {
         match self {
             Self::Ifname => 41,
             Self::Ipv4Addr => 7,
+            Self::Ipv6Addr => 8,
             Self::InetProto => 12,
             Self::InetService => 13,
+            Self::IcmpType => 29,
         }
     }
 
     /// Bytes of a value.
     fn len(self) -> usize {
         match self {
-            Self::Ifname => 16,
+            Self::Ifname | Self::Ipv6Addr => 16,
             Self::Ipv4Addr => 4,
-            Self::InetProto => 1,
+            Self::InetProto | Self::IcmpType => 1,
             Self::InetService => 2,
         }
     }
@@ -54,8 +59,10 @@ impl KeyType {
 pub enum Value {
     Ifname(String),
     Ip(Ipv4Addr),
+    Ip6(Ipv6Addr),
     Proto(u8),
     Port(u16),
+    IcmpType(u8),
 }
 
 impl Value {
@@ -63,8 +70,10 @@ impl Value {
         match self {
             Self::Ifname(_) => KeyType::Ifname,
             Self::Ip(_) => KeyType::Ipv4Addr,
+            Self::Ip6(_) => KeyType::Ipv6Addr,
             Self::Proto(_) => KeyType::InetProto,
             Self::Port(_) => KeyType::InetService,
+            Self::IcmpType(_) => KeyType::IcmpType,
         }
     }
 
@@ -75,7 +84,8 @@ impl Value {
         match self {
             Self::Ifname(name) => out.extend_from_slice(name.as_bytes()),
             Self::Ip(ip) => out.extend_from_slice(&ip.octets()),
-            Self::Proto(p) => out.push(*p),
+            Self::Ip6(ip) => out.extend_from_slice(&ip.octets()),
+            Self::Proto(p) | Self::IcmpType(p) => out.push(*p),
             Self::Port(p) => out.extend_from_slice(&p.to_be_bytes()),
         }
         if padded {
@@ -177,6 +187,33 @@ pub fn ranges(nets: &[Ipv4Net]) -> Vec<Element> {
     for (start, end) in merged {
         out.push(Element::new(vec![ip(start)]));
         if end < u64::from(u32::MAX) {
+            let mut marker = Element::new(vec![ip(end + 1)]);
+            marker.interval_end = true;
+            out.push(marker);
+        }
+    }
+    out
+}
+
+/// [`ranges`] for IPv6.
+pub fn ranges6(nets: &[Ipv6Net]) -> Vec<Element> {
+    let mut spans: Vec<(u128, u128)> = nets
+        .iter()
+        .map(|n| (u128::from(n.network()), u128::from(n.broadcast())))
+        .collect();
+    spans.sort_unstable();
+    let mut merged: Vec<(u128, u128)> = Vec::new();
+    for (start, end) in spans {
+        match merged.last_mut() {
+            Some(last) if start <= last.1.saturating_add(1) => last.1 = last.1.max(end),
+            _ => merged.push((start, end)),
+        }
+    }
+    let ip = |v: u128| Value::Ip6(std::net::Ipv6Addr::from(v));
+    let mut out = Vec::new();
+    for (start, end) in merged {
+        out.push(Element::new(vec![ip(start)]));
+        if end < u128::MAX {
             let mut marker = Element::new(vec![ip(end + 1)]);
             marker.interval_end = true;
             out.push(marker);

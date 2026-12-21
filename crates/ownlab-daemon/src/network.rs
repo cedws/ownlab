@@ -47,6 +47,7 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
             policy.endpoints.push(Endpoint {
                 tap: a.tap.clone(),
                 ip: a.ip,
+                ip6: a.ip6,
             });
         }
         let Some(spec) = projects
@@ -64,29 +65,49 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
                 .filter(|o| o.belongs_to(&inst.status.project, &flow.to) && !restoring(o))
             {
                 for a in &inst.nets {
-                    if let Some(b) = dst.nets.iter().find(|b| b.network == a.network) {
+                    // Instances reach each other over IPv6 only.
+                    let Some(src) = a.ip6 else { continue };
+                    if let Some(dst) = dst
+                        .nets
+                        .iter()
+                        .find(|b| b.network == a.network)
+                        .and_then(|b| b.ip6)
+                    {
                         match flow.port {
-                            Some(p) => policy.allow.push((a.ip, b.ip, proto(p.protocol), p.port)),
-                            None => policy.allow_any.push((a.ip, b.ip)),
+                            Some(p) => policy.allow.push((src, dst, proto(p.protocol), p.port)),
+                            None => policy.allow_any.push((src, dst)),
                         }
                     }
                 }
             }
         }
 
-        // Egress.
+        // Egress, over IPv4 and IPv6 (which leaves only if the host has
+        // it). Hostname rules go by the instance's IPv4 address, which it
+        // asks DNS from; the firewall maps IPv6 answers to its IPv6 one.
         for rule in &spec.egress {
-            let p = proto(rule.port.protocol);
+            let (p, port) = (proto(rule.port.protocol), rule.port.port);
             for ip in inst.ips() {
                 match &rule.target {
                     EgressTarget::Cidr(ipnet::IpNet::V4(net)) => {
                         for part in ownlab_net::public_part(*net) {
-                            policy.egress.push((ip, part, p, rule.port.port));
+                            policy.egress.push((ip, part, p, port));
                         }
                     }
-                    EgressTarget::Any => policy.egress_any.push((ip, p, rule.port.port)),
-                    EgressTarget::Host(h) => policy.hosts.push((ip, h.clone(), p, rule.port.port)),
+                    EgressTarget::Any => policy.egress_any.push((ip, p, port)),
+                    EgressTarget::Host(h) => policy.hosts.push((ip, h.clone(), p, port)),
                     EgressTarget::Cidr(ipnet::IpNet::V6(_)) => {}
+                }
+            }
+            for ip6 in inst.nets.iter().filter_map(|a| a.ip6) {
+                match &rule.target {
+                    EgressTarget::Cidr(ipnet::IpNet::V6(net)) => {
+                        for part in ownlab_net::public_part6(*net) {
+                            policy.egress6.push((ip6, part, p, port));
+                        }
+                    }
+                    EgressTarget::Any => policy.egress_any6.push((ip6, p, port)),
+                    _ => {}
                 }
             }
         }
@@ -99,9 +120,9 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
             continue;
         }
 
-        // Reachable from the tailnet (on every network's address).
+        // Reachable from the tailnet, which routes the host's IPv6 prefix.
         for port in &spec.tailnet {
-            for ip in inst.ips() {
+            for ip in inst.nets.iter().filter_map(|a| a.ip6) {
                 policy.tailnet.push((ip, proto(port.protocol), port.port));
             }
         }

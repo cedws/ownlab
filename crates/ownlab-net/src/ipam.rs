@@ -1,13 +1,20 @@
 //! IP address management.
 //!
 //! Each network has an IPv4 subnet. `.1` is the gateway (assigned to every
-//! TAP on the network); instances get addresses from `.2` upward.
+//! TAP on the network); instances get addresses from `.2` upward. IPv4 is
+//! for reaching the internet only.
+//!
+//! Each network also has an IPv6 /64 out of the host's prefix (a /48 by
+//! default), which instances use for everything else: each other, the
+//! tailnet, and internal names. An instance's IPv6 address has the same
+//! host part as its IPv4 one (`10.80.3.2` in `10.80.3.0/24` is `<net>::2`).
+//! The host advertises its whole prefix to the tailnet once.
 
 use std::collections::BTreeSet;
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
 use anyhow::{Result, bail};
-use ipnet::Ipv4Net;
+use ipnet::{Ipv4Net, Ipv6Net};
 
 /// Pool from which subnets are carved for networks that don't specify one.
 pub const DEFAULT_POOL: &str = "10.80.0.0/12";
@@ -53,6 +60,37 @@ pub fn allocate_subnet(taken: &[Ipv4Net]) -> Result<Ipv4Net> {
     bail!("no free subnet left in {DEFAULT_POOL}")
 }
 
+/// A unique local prefix (RFC 4193): `fd` and 40 random bits, a /48.
+pub fn ula_prefix(random: [u8; 5]) -> Ipv6Net {
+    let mut octets = [0u8; 16];
+    octets[0] = 0xfd;
+    octets[1..6].copy_from_slice(&random);
+    Ipv6Net::new(Ipv6Addr::from(octets), 48).expect("valid prefix")
+}
+
+/// Pick a free /64 of `prefix` (never its first, which stays the host's).
+pub fn allocate_subnet6(prefix: Ipv6Net, taken: &[Ipv6Net]) -> Result<Ipv6Net> {
+    if prefix.prefix_len() > 63 {
+        bail!("IPv6 prefix {prefix} is too small: it needs room for /64s");
+    }
+    for candidate in prefix.subnets(64)?.skip(1) {
+        if !taken
+            .iter()
+            .any(|t| t.contains(&candidate) || candidate.contains(t))
+        {
+            return Ok(candidate);
+        }
+    }
+    bail!("no free /64 left in {prefix}")
+}
+
+/// The IPv6 address of the instance at `ip` in `subnet`: the same host
+/// part, in `subnet6`.
+pub fn address6(subnet6: Ipv6Net, subnet: Ipv4Net, ip: Ipv4Addr) -> Ipv6Addr {
+    let host = u32::from(ip) - u32::from(subnet.network());
+    Ipv6Addr::from(u128::from(subnet6.network()) | u128::from(host))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,6 +122,23 @@ mod tests {
             }
             assert_eq!(capacity(net), used.len() as u64, "{net}");
         }
+    }
+
+    #[test]
+    fn ipv6_subnets_and_addresses() {
+        let prefix = ula_prefix([0x12, 0x34, 0x56, 0x78, 0x9a]);
+        assert_eq!(prefix.to_string(), "fd12:3456:789a::/48");
+        let first = allocate_subnet6(prefix, &[]).unwrap();
+        assert_eq!(first.to_string(), "fd12:3456:789a:1::/64");
+        assert_eq!(
+            allocate_subnet6(prefix, &[first]).unwrap().to_string(),
+            "fd12:3456:789a:2::/64"
+        );
+        let v4: Ipv4Net = "10.80.3.0/24".parse().unwrap();
+        assert_eq!(
+            address6(first, v4, Ipv4Addr::new(10, 80, 3, 2)).to_string(),
+            "fd12:3456:789a:1::2"
+        );
     }
 
     #[test]

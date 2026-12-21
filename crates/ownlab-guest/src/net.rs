@@ -3,7 +3,7 @@
 
 use std::ffi::CString;
 use std::fs;
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::os::fd::{AsRawFd, OwnedFd};
 
 use anyhow::{Context, Result, bail};
@@ -38,6 +38,85 @@ pub fn configure(config: &GuestConfig) -> Result<()> {
             iface.prefix_len,
             iface.gateway
         );
+        if let Some(ip6) = iface.address6 {
+            configure6(&name, ip6, iface.default_route)?;
+            log!("{name}: {ip6}/128");
+        }
+    }
+    Ok(())
+}
+
+/// The gateway of every instance's IPv6 (the host side of its TAP).
+const GATEWAY6: Ipv6Addr = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1);
+
+/// `struct in6_rtmsg` (`linux/ipv6_route.h`); libc's has private fields.
+#[repr(C)]
+struct In6Rtmsg {
+    dst: libc::in6_addr,
+    src: libc::in6_addr,
+    gateway: libc::in6_addr,
+    kind: u32,
+    dst_len: u16,
+    src_len: u16,
+    metric: u32,
+    info: libc::c_ulong,
+    flags: u32,
+    ifindex: libc::c_int,
+}
+
+fn in6(a: Ipv6Addr) -> libc::in6_addr {
+    libc::in6_addr {
+        s6_addr: a.octets(),
+    }
+}
+
+/// Give `name` the address `ip`/128 (no on-link prefix: everything goes
+/// through the gateway), and the default IPv6 route if `default_route`.
+fn configure6(name: &str, ip: Ipv6Addr, default_route: bool) -> Result<()> {
+    // The address is the instance's alone; detecting duplicates would only
+    // hold it back for a second.
+    for key in ["accept_dad", "accept_ra", "autoconf"] {
+        let _ = fs::write(format!("/proc/sys/net/ipv6/conf/{name}/{key}"), "0");
+    }
+    let sock =
+        rustix::net::socket(AddressFamily::INET6, SocketType::DGRAM, None).context("socket")?;
+    let cname = CString::new(name)?;
+    // SAFETY: `cname` is a valid C string.
+    let index = unsafe { libc::if_nametoindex(cname.as_ptr()) };
+    if index == 0 {
+        bail!("no interface {name}");
+    }
+    let index = libc::c_int::try_from(index).context("interface index")?;
+    let mut req = libc::in6_ifreq {
+        ifr6_addr: in6(ip),
+        ifr6_prefixlen: 128,
+        ifr6_ifindex: index,
+    };
+    ioctl(
+        &sock,
+        libc::SIOCSIFADDR,
+        (&raw mut req).cast(),
+        "setting IPv6 address",
+    )?;
+    if default_route {
+        let mut rt = In6Rtmsg {
+            dst: in6(Ipv6Addr::UNSPECIFIED),
+            src: in6(Ipv6Addr::UNSPECIFIED),
+            gateway: in6(GATEWAY6),
+            kind: 0,
+            dst_len: 0,
+            src_len: 0,
+            metric: 1,
+            info: 0,
+            flags: u32::from(libc::RTF_UP | libc::RTF_GATEWAY),
+            ifindex: index,
+        };
+        ioctl(
+            &sock,
+            libc::SIOCADDRT,
+            (&raw mut rt).cast(),
+            "adding the IPv6 default route",
+        )?;
     }
     Ok(())
 }

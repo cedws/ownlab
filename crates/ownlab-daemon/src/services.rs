@@ -1,6 +1,6 @@
 //! The daemon's implementations of the metadata, DNS, and S3 backends.
 
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 
 use ownlab_api::api::S3Credentials;
@@ -9,7 +9,7 @@ use ownlab_api::net::EgressTarget;
 use ownlab_api::resource::{Access, WorkloadSpec};
 use ownlab_api::status::InstanceState;
 use ownlab_imds::{Identity, NetworkInfo};
-use ownlab_net::dns::{Answer, TYPE_A};
+use ownlab_net::dns::{Answer, TYPE_AAAA};
 use ownlab_net::firewall::Proto;
 use ownlab_s3::{Credential, Grant, Principal};
 
@@ -38,7 +38,7 @@ impl Services {
     /// `<instance>.<workload>.<project>.ownlab.internal`, for workloads
     /// exposed to the tailnet only. Everything else is refused: the node
     /// is not a general-purpose resolver.
-    fn tailnet_answer(&self, name: &str, qtype: u16) -> Answer {
+    fn tailnet_answer(&self, name: &str) -> Answer {
         let Some(rel) = name.strip_suffix(".ownlab.internal") else {
             return Answer::Refused;
         };
@@ -59,7 +59,7 @@ impl Services {
             return Answer::NxDomain;
         }
         let rt = self.0.rt();
-        let ips: Vec<Ipv4Addr> = rt
+        let ips: Vec<IpAddr> = rt
             .instances
             .values()
             .filter(|i| {
@@ -73,14 +73,13 @@ impl Services {
                         InstanceState::Running | InstanceState::Starting
                     )
             })
-            .filter_map(|i| i.nets.first().map(|a| a.ip))
+            .filter_map(|i| i.nets.first().and_then(|a| a.ip6).map(IpAddr::V6))
             .collect();
         if ips.is_empty() {
             Answer::NxDomain
-        } else if qtype == TYPE_A {
-            Answer::Records(ips)
         } else {
-            Answer::Records(Vec::new())
+            // AAAA records only: the tailnet routes the host's IPv6 prefix.
+            Answer::Records(ips)
         }
     }
 
@@ -249,13 +248,13 @@ impl ownlab_s3::Backend for Services {
 impl ownlab_net::dns::Backend for Services {
     fn answer(&self, client: Ipv4Addr, name: &str, qtype: u16) -> Answer {
         if ownlab_net::is_tailnet(client) {
-            return self.tailnet_answer(name, qtype);
+            return self.tailnet_answer(name);
         }
         let Some((project, workload, _)) = self.who(client) else {
             return Answer::Refused;
         };
         let records =
-            |ips: Vec<Ipv4Addr>| Answer::Records(if qtype == TYPE_A { ips } else { Vec::new() });
+            |ips: Vec<Ipv4Addr>| Answer::Records(ips.into_iter().map(IpAddr::V4).collect());
 
         if name == "ownlab.internal" || name.ends_with(".ownlab.internal") {
             let rel = name
@@ -281,7 +280,9 @@ impl ownlab_net::dns::Backend for Services {
             if !me.nets.iter().any(|a| a.network.as_str() == network) {
                 return Answer::NxDomain;
             }
-            let ips: Vec<Ipv4Addr> = rt
+            // Instances by their IPv6 address only (AAAA records): that
+            // is how instances reach each other.
+            let ips: Vec<IpAddr> = rt
                 .instances
                 .values()
                 .filter(|i| {
@@ -298,13 +299,14 @@ impl ownlab_net::dns::Backend for Services {
                     i.nets
                         .iter()
                         .find(|a| a.network.as_str() == network)
-                        .map(|a| a.ip)
+                        .and_then(|a| a.ip6)
+                        .map(IpAddr::V6)
                 })
                 .collect();
             return if ips.is_empty() {
                 Answer::NxDomain
             } else {
-                records(ips)
+                Answer::Records(ips)
             };
         }
 
@@ -314,6 +316,16 @@ impl ownlab_net::dns::Backend for Services {
         };
         if spec.egress.is_empty() {
             return Answer::Refused;
+        }
+        // Without IPv6 on the host, instances reach the internet over IPv4
+        // only: an IPv6 address would be tried first, and fail.
+        if qtype == TYPE_AAAA
+            && !self
+                .0
+                .ipv6_egress
+                .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return Answer::Records(Vec::new());
         }
         let learn = spec
             .egress
@@ -332,7 +344,7 @@ impl ownlab_net::dns::Backend for Services {
         &self,
         client: Ipv4Addr,
         name: String,
-        addrs: Vec<(Ipv4Addr, u32)>,
+        addrs: Vec<(IpAddr, u32)>,
         ports: Vec<(Proto, u16)>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
         let d = self.0.clone();

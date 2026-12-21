@@ -1098,12 +1098,7 @@ fn policy_view(project: &Name, p: &crate::store::Project) -> PolicyView {
     PolicyView {
         project: project.clone(),
         source: p.policy.source.clone(),
-        subnet: p
-            .networks
-            .values()
-            .next()
-            .map(|n| n.subnet)
-            .filter(|s| s.prefix_len() != 0),
+        subnet: p.networks.values().next().and_then(|n| n.subnet6),
         origin: p.policy.origin,
     }
 }

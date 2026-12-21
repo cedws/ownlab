@@ -19,7 +19,7 @@
 
 use std::io::{self, IoSlice, IoSliceMut};
 use std::mem::MaybeUninit;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4};
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -42,11 +42,11 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(35);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Request {
     /// A TCP connection to `dst`.
-    Tcp(SocketAddrV4),
+    Tcp(SocketAddr),
     /// A UDP socket connected to `dst`, bound to `port` on the host (0: any).
     /// Asking for the port of a live socket of the same flow source keeps
     /// one host port per source, like an endpoint-independent NAT.
-    Udp { dst: SocketAddrV4, port: u16 },
+    Udp { dst: SocketAddr, port: u16 },
 }
 
 impl Request {
@@ -70,7 +70,7 @@ impl Request {
         words.next().is_none().then_some(req)
     }
 
-    fn dst(self) -> SocketAddrV4 {
+    fn dst(self) -> SocketAddr {
         match self {
             Self::Tcp(dst) | Self::Udp { dst, .. } => dst,
         }
@@ -79,15 +79,31 @@ impl Request {
 
 /// Addresses no flow may reach through the uplink, whatever the policy:
 /// the host's loopback, link-local, multicast, and broadcast addresses, and
-/// the service address of the host's own tailscaled.
-pub fn forbidden(ip: Ipv4Addr) -> bool {
-    ip == crate::TAILSCALE_SERVICE_IP
-        || ip.is_loopback()
-        || ip.is_unspecified()
-        || ip.is_link_local()
-        || ip.is_multicast()
-        || ip.is_broadcast()
-        || ip.octets()[0] == 0
+/// the service address of the host's own tailscaled. (An IPv4-mapped IPv6
+/// address is the IPv4 address it maps.)
+pub fn forbidden(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            ip == crate::TAILSCALE_SERVICE_IP
+                || ip.is_loopback()
+                || ip.is_unspecified()
+                || ip.is_link_local()
+                || ip.is_multicast()
+                || ip.is_broadcast()
+                || ip.octets()[0] == 0
+        }
+        IpAddr::V6(ip) => match ip.to_ipv4_mapped() {
+            Some(v4) => forbidden(IpAddr::V4(v4)),
+            None => {
+                ip.is_loopback()
+                    || ip.is_unspecified()
+                    || ip.is_multicast()
+                    || ip.is_unicast_link_local()
+                    // Tailscale's IPv6 service address.
+                    || ip == Ipv6Addr::new(0xfd7a, 0x115c, 0xa1e0, 0, 0, 0, 0, 0x53)
+            }
+        },
+    }
 }
 
 /// The first usable `nameserver` of a resolv.conf.
@@ -105,32 +121,34 @@ pub fn nameserver(resolv_conf: &str) -> Option<IpAddr> {
 /// `host_addrs` are the host's own addresses: under ownlab they are not the
 /// host, so instances can't reach services on the host through them.
 pub fn resolve(
-    dst: SocketAddrV4,
+    dst: SocketAddr,
     resolv_conf: &str,
-    host_addrs: &[Ipv4Addr],
+    host_addrs: &[IpAddr],
 ) -> io::Result<SocketAddr> {
-    if dst == SocketAddrV4::new(UPSTREAM_DNS_IP, 53) {
+    if dst == SocketAddr::V4(SocketAddrV4::new(UPSTREAM_DNS_IP, 53)) {
         return nameserver(resolv_conf)
             .map(|ip| SocketAddr::new(ip, 53))
             .ok_or_else(|| io::Error::other("the host's resolv.conf has no usable nameserver"));
     }
-    if forbidden(*dst.ip()) || host_addrs.contains(dst.ip()) {
+    let ip = dst.ip().to_canonical();
+    if forbidden(ip) || host_addrs.contains(&ip) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             format!("{} is not reachable through the uplink", dst.ip()),
         ));
     }
-    Ok(dst.into())
+    Ok(dst)
 }
 
-fn host_addresses() -> Vec<Ipv4Addr> {
+fn host_addresses() -> Vec<IpAddr> {
     nix::ifaddrs::getifaddrs()
         .map(|addrs| {
             addrs
                 .filter_map(|a| {
-                    a.address?
-                        .as_sockaddr_in()
-                        .map(nix::sys::socket::SockaddrIn::ip)
+                    let a = a.address?;
+                    a.as_sockaddr_in()
+                        .map(|a| IpAddr::V4(a.ip()))
+                        .or_else(|| a.as_sockaddr_in6().map(|a| IpAddr::V6(a.ip())))
                 })
                 .collect()
         })
@@ -189,7 +207,7 @@ async fn handle(mut stream: UnixStream, resolv_conf: &Path) -> io::Result<()> {
 }
 
 async fn open(req: Request, resolv_conf: &Path) -> io::Result<OwnedFd> {
-    let resolv = if *req.dst().ip() == UPSTREAM_DNS_IP {
+    let resolv = if req.dst().ip() == IpAddr::V4(UPSTREAM_DNS_IP) {
         tokio::fs::read_to_string(resolv_conf).await?
     } else {
         String::new()
@@ -278,7 +296,7 @@ impl Uplink {
     }
 
     /// A TCP connection from the host to `dst`.
-    pub async fn tcp(&self, dst: SocketAddrV4) -> io::Result<TcpStream> {
+    pub async fn tcp(&self, dst: SocketAddr) -> io::Result<TcpStream> {
         let fd = self.request(Request::Tcp(dst)).await?;
         let tcp = std::net::TcpStream::from(fd);
         tcp.set_nonblocking(true)?;
@@ -287,11 +305,26 @@ impl Uplink {
 
     /// A UDP socket on the host connected to `dst`, bound to `port` if it
     /// is still available (0: any port).
-    pub async fn udp(&self, dst: SocketAddrV4, port: u16) -> io::Result<UdpSocket> {
+    pub async fn udp(&self, dst: SocketAddr, port: u16) -> io::Result<UdpSocket> {
         let fd = self.request(Request::Udp { dst, port }).await?;
         let udp = std::net::UdpSocket::from(fd);
         udp.set_nonblocking(true)?;
         UdpSocket::from_std(udp)
+    }
+
+    /// Does the host have an IPv6 route to the internet? (Asks for a UDP
+    /// socket connected to a public IPv6 address, which sends nothing.)
+    pub async fn has_ipv6(&self) -> bool {
+        let probe = SocketAddr::new(
+            IpAddr::V6(Ipv6Addr::new(0x2001, 0x4860, 0x4860, 0, 0, 0, 0, 0x8888)),
+            53,
+        );
+        self.request(Request::Udp {
+            dst: probe,
+            port: 0,
+        })
+        .await
+        .is_ok()
     }
 
     async fn request(&self, req: Request) -> io::Result<OwnedFd> {
@@ -342,6 +375,7 @@ mod tests {
     fn requests_round_trip() {
         for req in [
             Request::Tcp("1.2.3.4:443".parse().unwrap()),
+            Request::Tcp("[2606:4700::1111]:443".parse().unwrap()),
             Request::Udp {
                 dst: "8.8.8.8:53".parse().unwrap(),
                 port: 40000,
@@ -355,7 +389,7 @@ mod tests {
             "tcp",
             "tcp 1.2.3.4",
             "udp 1.2.3.4:5",
-            "tcp [::1]:5",
+            "tcp ::1:5",
             "tcp 1.2.3.4:5 6",
             "icmp 1.2.3.4:0",
         ] {
@@ -375,16 +409,25 @@ mod tests {
     fn resolve_maps_dns_and_refuses_the_host() {
         let host = ["192.168.1.10".parse().unwrap()];
         let conf = "nameserver 127.0.0.53\n";
-        let dns = SocketAddrV4::new(UPSTREAM_DNS_IP, 53);
+        let dns = SocketAddr::V4(SocketAddrV4::new(UPSTREAM_DNS_IP, 53));
         assert_eq!(
             resolve(dns, conf, &host).unwrap(),
             "127.0.0.53:53".parse().unwrap()
         );
         assert!(resolve(dns, "", &host).is_err());
         // Other ports of the DNS address are link-local like any other.
-        assert!(resolve(SocketAddrV4::new(UPSTREAM_DNS_IP, 80), conf, &host).is_err());
-        let ok = "93.184.216.34:443".parse().unwrap();
-        assert_eq!(resolve(ok, conf, &host).unwrap(), SocketAddr::V4(ok));
+        assert!(
+            resolve(
+                SocketAddr::V4(SocketAddrV4::new(UPSTREAM_DNS_IP, 80)),
+                conf,
+                &host
+            )
+            .is_err()
+        );
+        for ok in ["93.184.216.34:443", "[2606:4700::1111]:443"] {
+            let ok = ok.parse().unwrap();
+            assert_eq!(resolve(ok, conf, &host).unwrap(), ok);
+        }
         for bad in [
             "127.0.0.1:22",
             "192.168.1.10:22",
@@ -394,6 +437,12 @@ mod tests {
             "224.0.0.251:5353",
             "255.255.255.255:67",
             "100.100.100.100:80",
+            "[::1]:22",
+            "[::ffff:127.0.0.1]:22",
+            "[::ffff:192.168.1.10]:22",
+            "[fe80::1]:22",
+            "[ff02::1]:5353",
+            "[fd7a:115c:a1e0::53]:53",
         ] {
             let err = resolve(bad.parse().unwrap(), conf, &host).unwrap_err();
             assert_eq!(err.kind(), io::ErrorKind::PermissionDenied, "{bad}");

@@ -5,7 +5,7 @@
 //! Once booted, the guest agent listens on vsock port [`AGENT_PORT`] for
 //! [`AgentRequest`]s.
 
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
 use serde::{Deserialize, Serialize};
 
@@ -53,6 +53,9 @@ pub struct GuestInterface {
     pub address: Ipv4Addr,
     pub prefix_len: u8,
     pub gateway: Ipv4Addr,
+    /// The instance's IPv6 address (a /128), routed through `fe80::1`.
+    #[serde(default)]
+    pub address6: Option<Ipv6Addr>,
     /// Install the default route through this interface.
     pub default_route: bool,
 }

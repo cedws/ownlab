@@ -129,7 +129,8 @@ export function PolicyPage() {
   const dirty = text !== loaded;
   return (
     <>
-      <Header project={project} subnet={policy.data?.subnet}>
+      <Header project={project}>
+        <Subnet view={policy.data} />
         <span className="mr-2 font-mono text-[11px] text-fg-4">
           {errors.length ? (
             <span className="text-err">
@@ -206,11 +207,24 @@ export function PolicyPage() {
   );
 }
 
-function Header({ project, subnet, children }: { project: string; subnet?: string; children?: ReactNode }) {
+/** The project's IPv6 /64, which instances get their addresses from. */
+function Subnet({ view }: { view?: PolicyView }) {
+  if (!view?.subnet) return null;
+  return (
+    <span
+      className="mr-3 font-mono text-[11px] text-fg-3"
+      title="Instances reach each other, and are reached from the tailnet, at addresses in this subnet. It's part of the host's IPv6 prefix, which the tailnet routes."
+    >
+      {view.subnet}
+    </span>
+  );
+}
+
+function Header({ project, children }: { project: string; children?: ReactNode }) {
   return (
     <PageHeader
       icon={<Icon.Network size={18} />}
-      kicker={`Project · ${project}${subnet ? ` · ${subnet}` : ""}`}
+      kicker={`Project · ${project}`}
       title="Policy"
       actions={children}
     />

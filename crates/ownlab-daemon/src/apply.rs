@@ -331,6 +331,8 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, req: ApplyRequest) -> Result<Appl
             // trash, nor directly to what databases made (that goes with
             // its database).
             trash: old.trash.clone(),
+            // The network is the project's, not the manifest's.
+            networks: old.networks.clone(),
             workloads: old
                 .workloads
                 .iter()

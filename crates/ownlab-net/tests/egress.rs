@@ -15,7 +15,7 @@
 //! fixture namespaces) it is skipped, unless `OWNLAB_REQUIRE_NETNS_TESTS` is set.
 
 use std::io::{BufRead, Write as _};
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 use std::path::{Path, PathBuf};
 use std::process::{ExitCode, Stdio};
 use std::time::Duration;
@@ -38,6 +38,16 @@ const NAMESERVER: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 53);
 const LAN_SERVER: Ipv4Addr = Ipv4Addr::new(192, 168, 77, 5);
 const GATEWAY: Ipv4Addr = Ipv4Addr::new(10, 80, 0, 1);
 const INSTANCE: Ipv4Addr = Ipv4Addr::new(10, 80, 0, 2);
+
+// IPv6: the host's own address, a public range served locally (like
+// 203.0.113.0/24), and the instance's unique local address.
+const HOST_IP6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0xffff, 0, 0, 0, 0, 1);
+const SERVER6: Ipv6Addr = Ipv6Addr::new(0x2606, 0x4700, 0xffff, 0, 0, 0, 0, 5);
+const INSTANCE6: Ipv6Addr = Ipv6Addr::new(0xfd00, 0, 0, 1, 0, 0, 0, 2);
+
+fn v6(ip: Ipv6Addr, port: u16) -> SocketAddr {
+    SocketAddr::V6(SocketAddrV6::new(ip, port, 0, 0))
+}
 
 // Ports on the servers.
 const ECHO: u16 = 8080; // allowed
@@ -205,6 +215,16 @@ async fn host() -> Result<()> {
         "route add local 192.168.77.0/24 dev lo src {HOST_IP}"
     ))
     .await?;
+    // IPv6 likewise, plus a default route, so the host "has IPv6".
+    std::fs::write("/proc/sys/net/ipv6/conf/wan0/accept_dad", "0")?;
+    ip(&format!("-6 addr add {HOST_IP6}/64 dev wan0")).await?;
+    ip(&format!(
+        "-6 route add local 2606:4700:ffff::/48 dev lo src {HOST_IP6}"
+    ))
+    .await?;
+    ip("-6 route add default dev wan0").await?;
+    // Local routes don't make addresses bindable in IPv6.
+    std::fs::write("/proc/sys/net/ipv6/ip_nonlocal_bind", "1")?;
 
     let dir = std::env::temp_dir().join(format!("ownlab-egress-{}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
@@ -224,6 +244,24 @@ async fn host() -> Result<()> {
         tokio::spawn(tcp_echo(TcpListener::bind(addr).await?, ""));
     }
     tokio::spawn(tcp_echo(TcpListener::bind((NAMESERVER, 53)).await?, "dns:"));
+    for addr in [
+        v6(SERVER6, ECHO),
+        v6(SERVER6, DENIED),
+        v6(SERVER6, ANY_PORT),
+        v6(SERVER6, LEARNED_PORT),
+        v6(HOST_IP6, ECHO),
+    ] {
+        tokio::spawn(tcp_echo(TcpListener::bind(addr).await?, ""));
+    }
+    {
+        let udp6 = UdpSocket::bind(v6(SERVER6, UDP_ECHO)).await?;
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 2048];
+            while let Ok((n, from)) = udp6.recv_from(&mut buf).await {
+                let _ = udp6.send_to(&buf[..n], from).await;
+            }
+        });
+    }
     tokio::spawn(udp_server(SERVER, UDP_ECHO)?);
     tokio::spawn(udp_server(SERVER2, UDP_ECHO)?);
     tokio::spawn(udp_server(SERVER, UDP_DENIED)?);
@@ -315,16 +353,33 @@ async fn taps(links: &ownlab_net::links::Links) -> Result<()> {
     let tap = ownlab_net::links::tap_name("inst", "net");
     let other = ownlab_net::links::tap_name("inst", "other");
     let (gw, vm) = (Ipv4Addr::new(10, 90, 0, 1), Ipv4Addr::new(10, 90, 0, 2));
-    links.create_tap(&tap, gw, vm).await?;
+    let vm6: std::net::Ipv6Addr = "fd00:0:0:1::2".parse()?;
+    links.create_tap(&tap, gw, vm, Some(vm6)).await?;
     // Creating it again replaces it.
-    links.create_tap(&tap, gw, vm).await?;
+    links.create_tap(&tap, gw, vm, Some(vm6)).await?;
     links
-        .create_tap(&other, gw, Ipv4Addr::new(10, 90, 0, 3))
+        .create_tap(&other, gw, Ipv4Addr::new(10, 90, 0, 3), None)
         .await?;
     let link = show("-o addr show").await?;
     ensure!(
         link.contains(&tap) && link.contains("10.90.0.1/32"),
         "no address on the TAP: {link}"
+    );
+    ensure!(
+        link.lines()
+            .any(|l| l.contains(&tap) && l.contains("fe80::1/64")),
+        "no IPv6 gateway on the TAP: {link}"
+    );
+    ensure!(
+        !link
+            .lines()
+            .any(|l| l.contains(&other) && l.contains("inet6")),
+        "IPv6 on a TAP without an IPv6 address: {link}"
+    );
+    let routes6 = show("-6 route show").await?;
+    ensure!(
+        routes6.contains(&format!("{vm6} dev {tap}")),
+        "no IPv6 route: {routes6}"
     );
     let routes = show("route show").await?;
     ensure!(
@@ -365,6 +420,9 @@ async fn ownlab() -> Result<()> {
     ip("link set titest up").await?;
     ip(&format!("route add {INSTANCE}/32 dev titest")).await?;
     std::fs::write("/proc/sys/net/ipv4/conf/titest/proxy_arp", "1")?;
+    std::fs::write("/proc/sys/net/ipv6/conf/titest/accept_dad", "0")?;
+    ip("-6 addr add fe80::1/64 dev titest").await?;
+    ip(&format!("-6 route add {INSTANCE6}/128 dev titest")).await?;
 
     let firewall = Firewall::new()?;
     let any_server: ipnet::Ipv4Net = "203.0.113.0/24".parse()?;
@@ -373,6 +431,7 @@ async fn ownlab() -> Result<()> {
         endpoints: vec![Endpoint {
             tap: "titest".into(),
             ip: INSTANCE,
+            ip6: Some(INSTANCE6),
         }],
         egress: vec![
             (INSTANCE, any_server, Proto::Tcp, ECHO),
@@ -385,6 +444,23 @@ async fn ownlab() -> Result<()> {
             (INSTANCE, "192.168.77.0/24".parse()?, Proto::Tcp, ECHO),
         ],
         egress_any: vec![(INSTANCE, Proto::Tcp, ANY_PORT)],
+        egress6: vec![
+            (INSTANCE6, "2606:4700:ffff::/48".parse()?, Proto::Tcp, ECHO),
+            (
+                INSTANCE6,
+                "2606:4700:ffff::/48".parse()?,
+                Proto::Udp,
+                UDP_ECHO,
+            ),
+            // Allowed by policy, refused by the uplink.
+            (
+                INSTANCE6,
+                format!("{HOST_IP6}/128").parse()?,
+                Proto::Tcp,
+                ECHO,
+            ),
+        ],
+        egress_any6: vec![(INSTANCE6, Proto::Tcp, ANY_PORT)],
         hosts: vec![(INSTANCE, "learned.example".into(), Proto::Tcp, LEARNED_PORT)],
         ..Policy::default()
     };
@@ -397,7 +473,7 @@ async fn ownlab() -> Result<()> {
     };
     firewall.apply(&before).await.context("firewall")?;
     firewall
-        .learn_egress(INSTANCE, "learned.example", &[(LEARNED, 60)], &[])
+        .learn_egress(INSTANCE, "learned.example", &[(LEARNED.into(), 60)], &[])
         .await?;
     firewall
         .apply(&policy)
@@ -410,6 +486,18 @@ async fn ownlab() -> Result<()> {
     )
     .await
     .context("starting the relay")?;
+    let uplink = ownlab_net::uplink::Uplink::new(dir.join("uplink.sock"));
+    ensure!(uplink.has_ipv6().await, "the host's IPv6 route isn't seen");
+    links.set_ipv6_egress(true).await?;
+    // An AAAA answer for a name a rule allows.
+    firewall
+        .learn_egress(
+            INSTANCE,
+            "learned.example",
+            &[(SERVER6.into(), 60)],
+            &[(Proto::Tcp, LEARNED_PORT)],
+        )
+        .await?;
 
     // Stand-in for the daemon's DNS server: a plain wildcard bind of port
     // 53, which relayed DNS flows (to port 53 elsewhere) must not trip over.
@@ -540,6 +628,9 @@ async fn instance() -> Result<()> {
     ip(&format!("addr add {INSTANCE}/24 dev vinst")).await?;
     ip("link set vinst up").await?;
     ip(&format!("route add default via {GATEWAY}")).await?;
+    std::fs::write("/proc/sys/net/ipv6/conf/vinst/accept_dad", "0")?;
+    ip(&format!("-6 addr add {INSTANCE6}/128 dev vinst")).await?;
+    ip("-6 route add default via fe80::1 dev vinst").await?;
 
     let mut checks = Checks::new("instance");
     checks
@@ -588,6 +679,43 @@ async fn instance() -> Result<()> {
         })
         .await;
     checks.run("UDP echo and NAT behaviour", udp_checks()).await;
+    checks
+        .run("IPv6: TCP echo through an egress rule", async {
+            echo_tcp(v6(SERVER6, ECHO), b"hello6").await
+        })
+        .await;
+    checks
+        .run("IPv6: TCP through a DNS-learned (AAAA) entry", async {
+            echo_tcp(v6(SERVER6, LEARNED_PORT), b"learned6").await
+        })
+        .await;
+    checks
+        .run("IPv6: TCP without an egress rule is refused", async {
+            denied_tcp(v6(SERVER6, DENIED)).await
+        })
+        .await;
+    checks
+        .run(
+            "IPv6: TCP to any destination reaches public servers",
+            async { echo_tcp(v6(SERVER6, ANY_PORT), b"any6").await },
+        )
+        .await;
+    checks
+        .run("IPv6: TCP to the host's own address is reset", async {
+            refused_tcp(v6(HOST_IP6, ECHO)).await
+        })
+        .await;
+    checks
+        .run("IPv6: UDP echo", async {
+            let sock = UdpSocket::bind("[::]:0").await?;
+            sock.connect(v6(SERVER6, UDP_ECHO)).await?;
+            sock.send(b"udp6").await?;
+            let mut buf = [0u8; 64];
+            let n = tokio::time::timeout(Duration::from_secs(2), sock.recv(&mut buf)).await??;
+            ensure!(&buf[..n] == b"udp6", "got {:?}", &buf[..n]);
+            Ok(())
+        })
+        .await;
     checks
         .run(
             "UDP to a port a local socket holds (like tailscaled's)",
@@ -707,7 +835,8 @@ async fn udp_echo(dst: SocketAddrV4) -> Result<()> {
     Ok(())
 }
 
-async fn echo_tcp(dst: SocketAddrV4, msg: &[u8]) -> Result<()> {
+async fn echo_tcp(dst: impl Into<SocketAddr>, msg: &[u8]) -> Result<()> {
+    let dst: SocketAddr = dst.into();
     let mut tcp = TcpStream::connect(dst).await?;
     tcp.write_all(msg).await?;
     // Half-close: the server sees EOF, answers, and closes.
@@ -718,7 +847,8 @@ async fn echo_tcp(dst: SocketAddrV4, msg: &[u8]) -> Result<()> {
     Ok(())
 }
 
-async fn bulk_tcp(dst: SocketAddrV4, len: usize) -> Result<()> {
+async fn bulk_tcp(dst: impl Into<SocketAddr>, len: usize) -> Result<()> {
+    let dst: SocketAddr = dst.into();
     let tcp = TcpStream::connect(dst).await?;
     let (mut r, mut w) = tcp.into_split();
     let data: Vec<u8> = (0..len).map(|i| u8::try_from(i % 251).unwrap()).collect();
@@ -744,7 +874,8 @@ async fn bulk_tcp(dst: SocketAddrV4, len: usize) -> Result<()> {
 
 /// The connection is accepted by the relay, then reset (or closed) without
 /// data: the uplink couldn't or wouldn't connect.
-async fn refused_tcp(dst: SocketAddrV4) -> Result<()> {
+async fn refused_tcp(dst: impl Into<SocketAddr>) -> Result<()> {
+    let dst: SocketAddr = dst.into();
     let mut tcp = TcpStream::connect(dst).await?;
     let _ = tcp.write_all(b"x").await;
     let mut buf = [0u8; 16];
@@ -756,7 +887,8 @@ async fn refused_tcp(dst: SocketAddrV4) -> Result<()> {
 
 /// No connection at all: the firewall answers the SYN with a reset (the
 /// server is listening, so a connection would mean the SYN got through).
-async fn denied_tcp(dst: SocketAddrV4) -> Result<()> {
+async fn denied_tcp(dst: impl Into<SocketAddr>) -> Result<()> {
+    let dst: SocketAddr = dst.into();
     match tokio::time::timeout(Duration::from_secs(2), TcpStream::connect(dst)).await {
         Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => Ok(()),
         Err(_) => bail!("connect timed out instead of being refused"),

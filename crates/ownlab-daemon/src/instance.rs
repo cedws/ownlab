@@ -290,7 +290,7 @@ async fn boot_and_wait_inner(
 
     for a in &plan.nets {
         d.links
-            .create_tap(&a.tap, a.gateway, a.ip)
+            .create_tap(&a.tap, a.gateway, a.ip, a.ip6)
             .await
             .with_context(|| format!("creating TAP {}", a.tap))?;
     }
@@ -977,6 +977,7 @@ async fn prepare_container(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<St
                 address: a.ip,
                 prefix_len: a.subnet.prefix_len(),
                 gateway: a.gateway,
+                address6: a.ip6,
                 default_route: i == 0,
             })
             .collect(),
@@ -1106,18 +1107,32 @@ async fn write_seed(d: &Daemon, plan: &Plan, iso: &Path) -> Result<()> {
         let _ = writeln!(net, "  eth{i}:");
         let _ = writeln!(net, "    match:\n      macaddress: \"{}\"", a.mac);
         let _ = writeln!(net, "    set-name: eth{i}");
+        let v6 = a
+            .ip6
+            .map(|ip| format!(", \"{ip}/128\""))
+            .unwrap_or_default();
         let _ = writeln!(
             net,
-            "    addresses: [\"{}/{}\"]",
+            "    addresses: [\"{}/{}\"{v6}]",
             a.ip,
             a.subnet.prefix_len()
         );
+        if a.ip6.is_some() {
+            net.push_str("    accept-ra: false\n");
+        }
         if i == 0 {
             let _ = writeln!(
                 net,
                 "    routes:\n      - to: default\n        via: {}",
                 a.gateway
             );
+            if a.ip6.is_some() {
+                let _ = writeln!(
+                    net,
+                    "      - to: \"::/0\"\n        via: \"{}\"\n        on-link: true",
+                    ownlab_net::GATEWAY6
+                );
+            }
             let _ = writeln!(net, "    nameservers:\n      addresses: [{}]", a.gateway);
             let search = search_domains(plan).join(", ");
             let _ = writeln!(net, "      search: [{search}]");

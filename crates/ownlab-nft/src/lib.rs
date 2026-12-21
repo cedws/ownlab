@@ -30,7 +30,7 @@ use netlink_sys::{Socket, SocketAddr};
 
 pub use expr::{Reject, Verdict};
 pub use rule::{CtState, Field, Interface, L4Proto, Rule};
-pub use set::{Element, KeyType, SetSpec, Value, elements_batch, ranges};
+pub use set::{Element, KeyType, SetSpec, Value, elements_batch, ranges, ranges6};
 pub use wire::Batch;
 
 use wire::{MsgType, NLM_F_APPEND, NLM_F_CREATE};

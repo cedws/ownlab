@@ -1,6 +1,6 @@
 //! Interfaces and routes inside the namespace, managed over rtnetlink.
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use anyhow::{Context, Result};
 use futures_util::TryStreamExt;
@@ -10,7 +10,7 @@ use rtnetlink::packet_route::rule::RuleAction;
 use rtnetlink::{Handle, LinkMessageBuilder, LinkUnspec, LinkVeth, RouteMessageBuilder};
 use sha2::{Digest, Sha256};
 
-use crate::{METADATA_IP, S3_IP, TAP_PREFIX};
+use crate::{GATEWAY6, METADATA_IP, S3_IP, TAP_PREFIX};
 
 /// The netlink connection of the calling thread's network namespace.
 #[derive(Debug, Clone)]
@@ -80,10 +80,10 @@ impl Links {
             .context("bringing a link up")
     }
 
-    pub(crate) async fn add_address(&self, index: u32, ip: Ipv4Addr, prefix: u8) -> Result<()> {
+    pub(crate) async fn add_address(&self, index: u32, ip: IpAddr, prefix: u8) -> Result<()> {
         self.handle
             .address()
-            .add(index, IpAddr::V4(ip), prefix)
+            .add(index, ip, prefix)
             .execute()
             .await
             .with_context(|| format!("adding {ip}/{prefix}"))
@@ -99,7 +99,7 @@ impl Links {
             .map_err(Into::into)
     }
 
-    /// `ip rule add fwmark <mark> lookup <table>`.
+    /// `ip rule add fwmark <mark> lookup <table>`, for IPv4 and IPv6.
     pub(crate) async fn add_fwmark_rule(&self, mark: u32, table: u32) -> Result<()> {
         self.handle
             .rule()
@@ -109,8 +109,39 @@ impl Links {
             .table_id(table)
             .action(RuleAction::ToTable)
             .execute()
+            .await?;
+        self.handle
+            .rule()
+            .add()
+            .v6()
+            .fw_mark(mark)
+            .table_id(table)
+            .action(RuleAction::ToTable)
+            .execute()
             .await
             .map_err(Into::into)
+    }
+
+    /// Route IPv6 to the internet through the egress relay, or stop (when
+    /// the host has no IPv6 route out, so clients fail at once instead).
+    pub async fn set_ipv6_egress(&self, on: bool) -> Result<()> {
+        let index = self.require(crate::UPLINK).await?;
+        let route = RouteMessageBuilder::<Ipv6Addr>::new()
+            .destination_prefix(Ipv6Addr::UNSPECIFIED, 0)
+            .gateway(crate::RELAY_IP6)
+            .output_interface(index)
+            .pref_source(crate::UPLINK_IP6)
+            .build();
+        if on {
+            self.route_replace(route)
+                .await
+                .context("routing IPv6 through the relay")
+        } else {
+            match self.handle.route().del(route).execute().await {
+                Err(e) if errno(&e) == Some(libc::ESRCH) => Ok(()),
+                r => r.context("removing the IPv6 route through the relay"),
+            }
+        }
     }
 
     /// A veth pair: `name` here, `peer` in the network namespace of the
@@ -146,27 +177,44 @@ impl Links {
             .with_context(|| format!("adding {addr} to lo"))?;
         }
         sysctl("net/ipv4/ip_forward", "1")?;
+        // Instances talk to each other and the tailnet over IPv6.
+        sysctl("net/ipv6/conf/all/forwarding", "1")?;
         // Don't answer ARP for loopback service addresses on TAPs with the
         // wrong interface; proxy ARP is enabled per TAP instead.
         sysctl("net/ipv4/conf/all/rp_filter", "0")?;
         Ok(())
     }
 
-    /// Create a TAP for an instance on one network.
+    /// Create a TAP for an instance on one network: its IPv4 gateway (with
+    /// proxy ARP for the rest of the subnet), and [`GATEWAY6`] if it has an
+    /// IPv6 address.
     pub async fn create_tap(
         &self,
         tap: &str,
         gateway: Ipv4Addr,
         instance_ip: Ipv4Addr,
+        instance_ip6: Option<Ipv6Addr>,
     ) -> Result<()> {
         self.delete_tap(tap).await;
         create_persistent_tap(tap)?;
         let index = self.require(tap).await?;
         sysctl(&format!("net/ipv4/conf/{tap}/proxy_arp"), "1")?;
-        sysctl(&format!("net/ipv6/conf/{tap}/disable_ipv6"), "1").ok();
-        self.add_address(index, gateway, 32)
+        if instance_ip6.is_some() {
+            // The gateway address is the same on every TAP: no duplicate
+            // address detection (which would also delay it by a second).
+            sysctl(&format!("net/ipv6/conf/{tap}/accept_dad"), "0")?;
+            sysctl(&format!("net/ipv6/conf/{tap}/disable_ipv6"), "0")?;
+        } else {
+            sysctl(&format!("net/ipv6/conf/{tap}/disable_ipv6"), "1").ok();
+        }
+        self.add_address(index, IpAddr::V4(gateway), 32)
             .await
             .with_context(|| format!("addressing {tap}"))?;
+        if instance_ip6.is_some() {
+            self.add_address(index, IpAddr::V6(GATEWAY6), 64)
+                .await
+                .with_context(|| format!("addressing {tap}"))?;
+        }
         self.up(index).await?;
         let route = RouteMessageBuilder::<Ipv4Addr>::new()
             .destination_prefix(instance_ip, 32)
@@ -174,7 +222,17 @@ impl Links {
             .build();
         self.route_replace(route)
             .await
-            .with_context(|| format!("routing {instance_ip} to {tap}"))
+            .with_context(|| format!("routing {instance_ip} to {tap}"))?;
+        if let Some(ip6) = instance_ip6 {
+            let route = RouteMessageBuilder::<Ipv6Addr>::new()
+                .destination_prefix(ip6, 128)
+                .output_interface(index)
+                .build();
+            self.route_replace(route)
+                .await
+                .with_context(|| format!("routing {ip6} to {tap}"))?;
+        }
+        Ok(())
     }
 
     pub async fn delete_tap(&self, tap: &str) {

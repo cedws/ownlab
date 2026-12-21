@@ -6,19 +6,22 @@ use ownlab_net::firewall::{Endpoint, Policy, Proto};
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let ip = |s: &str| s.parse().unwrap();
+    let ip6 = |s: &str| s.parse::<std::net::Ipv6Addr>().unwrap();
     let p = Policy {
         endpoints: vec![
             Endpoint {
                 tap: "tiabc".into(),
                 ip: ip("10.80.0.2"),
+                ip6: Some(ip6("fd00:0:0:1::2")),
             },
             Endpoint {
                 tap: "tidef".into(),
                 ip: ip("10.80.0.3"),
+                ip6: Some(ip6("fd00:0:0:1::3")),
             },
         ],
-        allow: vec![(ip("10.80.0.2"), ip("10.80.0.3"), Proto::Tcp, 5432)],
-        allow_any: vec![("10.80.1.2".parse().unwrap(), "10.80.1.3".parse().unwrap())],
+        allow: vec![(ip6("fd00:0:0:1::2"), ip6("fd00:0:0:1::3"), Proto::Tcp, 5432)],
+        allow_any: vec![(ip6("fd00:0:0:2::2"), ip6("fd00:0:0:2::3"))],
         egress: vec![(
             ip("10.80.0.2"),
             "1.2.3.0/24".parse().unwrap(),
@@ -26,8 +29,15 @@ async fn main() {
             443,
         )],
         egress_any: vec![(ip("10.80.0.3"), Proto::Udp, 53)],
+        egress6: vec![(
+            ip6("fd00:0:0:1::2"),
+            "2606:4700::/32".parse().unwrap(),
+            Proto::Tcp,
+            443,
+        )],
+        egress_any6: vec![(ip6("fd00:0:0:1::3"), Proto::Tcp, 443)],
         s3_clients: vec![ip("10.80.0.2")],
-        tailnet: vec![("10.80.0.2".parse().unwrap(), Proto::Tcp, 80)],
+        tailnet: vec![(ip6("fd00:0:0:1::2"), Proto::Tcp, 80)],
         hosts: vec![(ip("10.80.0.2"), "api.stripe.com".into(), Proto::Tcp, 443)],
     };
     let firewall = ownlab_net::firewall::Firewall::new().unwrap();

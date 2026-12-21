@@ -6,23 +6,25 @@
 //! never a moment with partial rules. DNS-learned egress addresses live in
 //! a timed set that is updated incrementally ([`Firewall::learn_egress`]).
 
-use std::net::Ipv4Addr;
+use std::collections::{BTreeMap, HashMap};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use ipnet::Ipv4Net;
+use ipnet::{Ipv4Net, Ipv6Net};
 use ownlab_nft::{
     BaseChain, Batch, CtState, Element, Family, Field, Hook, Interface, KeyType, L4Proto, Nft,
     Reject, Rule, Ruleset, SetSpec, Value, Verdict,
 };
 
-use crate::{METADATA_IP, NON_PUBLIC, S3_IP, TAILNET_IF, TAP_PREFIX, UPLINK};
+use crate::{METADATA_IP, NON_PUBLIC, NON_PUBLIC6, S3_IP, TAILNET_IF, TAP_PREFIX, UPLINK};
 
 /// ownlab's table, and the sets other code refers to by name.
 const TABLE: &str = "ownlab";
 const EGRESS_SET: &str = "egress4";
 const LEARNED_SET: &str = "egress_dns4";
+const LEARNED_SET6: &str = "egress_dns6";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Proto {
@@ -35,30 +37,37 @@ pub enum Proto {
 pub struct Endpoint {
     pub tap: String,
     pub ip: Ipv4Addr,
+    pub ip6: Option<Ipv6Addr>,
 }
 
 /// Everything the firewall needs to know.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Policy {
     pub endpoints: Vec<Endpoint>,
-    /// East-west: (src, dst, proto, port).
-    pub allow: Vec<(Ipv4Addr, Ipv4Addr, Proto, u16)>,
+    /// East-west, which is IPv6 only: (src, dst, proto, port).
+    pub allow: Vec<(Ipv6Addr, Ipv6Addr, Proto, u16)>,
     /// East-west on any port: (src, dst).
-    pub allow_any: Vec<(Ipv4Addr, Ipv4Addr)>,
+    pub allow_any: Vec<(Ipv6Addr, Ipv6Addr)>,
     /// Egress to address ranges: (src, dst range, proto, port). Callers
     /// pass ranges through [`crate::public_part`].
     pub egress: Vec<(Ipv4Addr, Ipv4Net, Proto, u16)>,
     /// Egress to any public destination (never [`NON_PUBLIC`] ranges):
     /// (src, proto, port).
     pub egress_any: Vec<(Ipv4Addr, Proto, u16)>,
+    /// [`Self::egress`] over IPv6, from instances' IPv6 addresses. Callers
+    /// pass ranges through [`crate::public_part6`].
+    pub egress6: Vec<(Ipv6Addr, Ipv6Net, Proto, u16)>,
+    /// [`Self::egress_any`] over IPv6 (never [`NON_PUBLIC6`] ranges).
+    pub egress_any6: Vec<(Ipv6Addr, Proto, u16)>,
     /// Egress hostname rules: (src, pattern, proto, port). Their addresses
     /// are learned from DNS; these say which learned ones still hold when
     /// the ruleset is replaced.
     pub hosts: Vec<(Ipv4Addr, String, Proto, u16)>,
     /// Instances allowed to reach the S3 endpoint.
     pub s3_clients: Vec<Ipv4Addr>,
-    /// Reachable from the tailnet: (instance address, proto, port).
-    pub tailnet: Vec<(Ipv4Addr, Proto, u16)>,
+    /// Reachable from the tailnet, over IPv6: (instance address, proto,
+    /// port).
+    pub tailnet: Vec<(Ipv6Addr, Proto, u16)>,
 }
 
 impl Proto {
@@ -90,7 +99,25 @@ const FLOW_FIELDS: [Field; 4] = [
     Field::L4Proto,
     Field::DestPort,
 ];
-const SERVICE_FIELDS: [Field; 3] = [Field::DestAddr, Field::L4Proto, Field::DestPort];
+const FLOW6_KEY: [KeyType; 4] = [
+    KeyType::Ipv6Addr,
+    KeyType::Ipv6Addr,
+    KeyType::InetProto,
+    KeyType::InetService,
+];
+const SERVICE6_KEY: [KeyType; 3] = [KeyType::Ipv6Addr, KeyType::InetProto, KeyType::InetService];
+const FLOW6_FIELDS: [Field; 4] = [
+    Field::SourceAddr6,
+    Field::DestAddr6,
+    Field::L4Proto,
+    Field::DestPort,
+];
+const SERVICE6_FIELDS: [Field; 3] = [Field::DestAddr6, Field::L4Proto, Field::DestPort];
+
+/// `ICMPv6` neighbor discovery: router and neighbor solicitations and
+/// advertisements.
+const NDP: [u8; 4] = [133, 134, 135, 136];
+const ECHO6_REQUEST: u8 = 128;
 
 fn ip(a: Ipv4Addr) -> Value {
     Value::Ip(a)
@@ -109,14 +136,24 @@ fn service(addr: Ipv4Addr, proto: Proto, port: u16) -> Vec<Value> {
     vec![ip(addr), Value::Proto(proto.number()), Value::Port(port)]
 }
 
+fn flow6(src: Ipv6Addr, dst: Ipv6Addr, proto: Proto, port: u16) -> Vec<Value> {
+    vec![
+        Value::Ip6(src),
+        Value::Ip6(dst),
+        Value::Proto(proto.number()),
+        Value::Port(port),
+    ]
+}
+
 /// An external DNS answer an instance got: `name` was `dst` until `until`.
 /// Kept whether or not a rule allowed it then, since the instance caches
 /// the answer: a rule added later must allow the address it will use.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Learned {
+    /// The instance, by its IPv4 address (which it asked DNS from).
     src: Ipv4Addr,
     name: String,
-    dst: Ipv4Addr,
+    dst: IpAddr,
     until: Instant,
 }
 
@@ -139,19 +176,36 @@ impl Learned {
 impl Policy {
     /// The flows `learned` answers allow, each once, until the latest of
     /// the answers that allow it expires.
+    /// IPv6 addresses come from the instance's IPv6 address.
     fn learned_flows(
         &self,
         learned: &[Learned],
         now: Instant,
-    ) -> std::collections::BTreeMap<(Ipv4Addr, Ipv4Addr, Proto, u16), Instant> {
-        let mut flows = std::collections::BTreeMap::new();
+    ) -> BTreeMap<(IpAddr, IpAddr, Proto, u16), Instant> {
+        let six = self.ipv6_of();
+        let mut flows = BTreeMap::new();
         for l in learned.iter().filter(|l| l.until > now) {
+            let src = match l.dst {
+                IpAddr::V4(_) => IpAddr::V4(l.src),
+                IpAddr::V6(_) => match six.get(&l.src) {
+                    Some(ip6) => IpAddr::V6(*ip6),
+                    None => continue,
+                },
+            };
             for (p, port) in l.ports(self) {
-                let until = flows.entry((l.src, l.dst, p, port)).or_insert(l.until);
+                let until = flows.entry((src, l.dst, p, port)).or_insert(l.until);
                 *until = (*until).max(l.until);
             }
         }
         flows
+    }
+
+    /// Instances' IPv6 addresses, by their IPv4 ones.
+    fn ipv6_of(&self) -> HashMap<Ipv4Addr, Ipv6Addr> {
+        self.endpoints
+            .iter()
+            .filter_map(|e| Some((e.ip, e.ip6?)))
+            .collect()
     }
 
     /// The complete ruleset, which replaces ownlab's table when applied.
@@ -173,20 +227,33 @@ impl Policy {
                 .map(|e| Element::new(vec![Value::Ifname(e.tap.clone()), ip(e.ip)]))
                 .collect::<Vec<_>>(),
         );
-        let allow4 = t.set(
-            &SetSpec::new("allow4", &FLOW_KEY),
+        let endpoints6 = t.set(
+            &SetSpec::new("endpoints6", &[KeyType::Ifname, KeyType::Ipv6Addr]),
+            &self
+                .endpoints
+                .iter()
+                .filter_map(|e| {
+                    Some(Element::new(vec![
+                        Value::Ifname(e.tap.clone()),
+                        Value::Ip6(e.ip6?),
+                    ]))
+                })
+                .collect::<Vec<_>>(),
+        );
+        let allow6 = t.set(
+            &SetSpec::new("allow6", &FLOW6_KEY),
             &self
                 .allow
                 .iter()
-                .map(|&(a, b, p, port)| Element::new(flow(a, b, p, port)))
+                .map(|&(a, b, p, port)| Element::new(flow6(a, b, p, port)))
                 .collect::<Vec<_>>(),
         );
-        let allow_any4 = t.set(
-            &SetSpec::new("allow_any4", &[KeyType::Ipv4Addr, KeyType::Ipv4Addr]),
+        let allow_any6 = t.set(
+            &SetSpec::new("allow_any6", &[KeyType::Ipv6Addr, KeyType::Ipv6Addr]),
             &self
                 .allow_any
                 .iter()
-                .map(|&(a, b)| Element::new(vec![ip(a), ip(b)]))
+                .map(|&(a, b)| Element::new(vec![Value::Ip6(a), Value::Ip6(b)]))
                 .collect::<Vec<_>>(),
         );
         let egress4 = t.set(
@@ -204,13 +271,57 @@ impl Policy {
                 })
                 .collect::<Vec<_>>(),
         );
+        let learned_flows = self.learned_flows(learned, now);
         let egress_dns4 = t.set(
             &SetSpec::new(LEARNED_SET, &FLOW_KEY).timeout(),
+            &learned_flows
+                .iter()
+                .filter_map(|(&(src, dst, p, port), &until)| match (src, dst) {
+                    (IpAddr::V4(s), IpAddr::V4(d)) => {
+                        Some(Element::new(flow(s, d, p, port)).expires_in(until - now))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+        );
+        let egress_dns6 = t.set(
+            &SetSpec::new(LEARNED_SET6, &FLOW6_KEY).timeout(),
+            &learned_flows
+                .iter()
+                .filter_map(|(&(src, dst, p, port), &until)| match (src, dst) {
+                    (IpAddr::V6(s), IpAddr::V6(d)) => {
+                        Some(Element::new(flow6(s, d, p, port)).expires_in(until - now))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+        );
+        let egress6 = t.set(
+            &SetSpec::new("egress6", &FLOW6_KEY).interval(),
             &self
-                .learned_flows(learned, now)
-                .into_iter()
-                .map(|((src, dst, p, port), until)| {
-                    Element::new(flow(src, dst, p, port)).expires_in(until - now)
+                .egress6
+                .iter()
+                .map(|&(src, net, p, port)| {
+                    Element::new(flow6(src, net.network(), p, port)).to(flow6(
+                        src,
+                        net.broadcast(),
+                        p,
+                        port,
+                    ))
+                })
+                .collect::<Vec<_>>(),
+        );
+        let egress_any6 = t.set(
+            &SetSpec::new("egress_any6", &SERVICE6_KEY),
+            &self
+                .egress_any6
+                .iter()
+                .map(|&(src, p, port)| {
+                    Element::new(vec![
+                        Value::Ip6(src),
+                        Value::Proto(p.number()),
+                        Value::Port(port),
+                    ])
                 })
                 .collect::<Vec<_>>(),
         );
@@ -230,14 +341,29 @@ impl Policy {
                 .map(|&a| Element::new(vec![ip(a)]))
                 .collect::<Vec<_>>(),
         );
-        let tailnet4 = t.set(
-            &SetSpec::new("tailnet4", &SERVICE_KEY),
+        let tailnet6 = t.set(
+            &SetSpec::new("tailnet6", &SERVICE6_KEY),
             &self
                 .tailnet
                 .iter()
-                .map(|&(a, p, port)| Element::new(service(a, p, port)))
+                .map(|&(a, p, port)| {
+                    Element::new(vec![
+                        Value::Ip6(a),
+                        Value::Proto(p.number()),
+                        Value::Port(port),
+                    ])
+                })
                 .collect::<Vec<_>>(),
         );
+        let icmp6_set = |t: &mut Ruleset, types: &[u8]| {
+            t.set(
+                &SetSpec::anonymous(&[KeyType::IcmpType]),
+                &types
+                    .iter()
+                    .map(|&ty| Element::new(vec![Value::IcmpType(ty)]))
+                    .collect::<Vec<_>>(),
+            )
+        };
 
         let taps = Interface::Prefix(TAP_PREFIX);
         let not_taps = Interface::NotPrefix(TAP_PREFIX);
@@ -254,7 +380,20 @@ impl Policy {
             "prerouting",
             Some(BaseChain::new(Hook::Prerouting, -300, Verdict::Accept)),
         );
-        t.rule("prerouting", &rule().iif(taps).ipv6().drop());
+        // IPv6: neighbor discovery (from link-local or unspecified
+        // addresses), then only the instance's own address.
+        let ndp = icmp6_set(&mut t, &NDP);
+        t.rule(
+            "prerouting",
+            &rule().iif(taps).icmpv6_type_in(&ndp).accept(),
+        );
+        t.rule(
+            "prerouting",
+            &rule()
+                .iif(taps)
+                .lookup(&[Field::InterfaceIn, Field::SourceAddr6], &endpoints6, true)
+                .drop(),
+        );
         t.rule(
             "prerouting",
             &rule()
@@ -329,6 +468,9 @@ impl Policy {
                 .accept(),
         );
         t.rule("input", &rule().icmp_echo_request().accept());
+        // IPv6 instances find and ping their gateway.
+        let icmp6 = icmp6_set(&mut t, &[ECHO6_REQUEST, 133, 134, 135, 136]);
+        t.rule("input", &rule().icmpv6_type_in(&icmp6).accept());
         t.rule("input", &rule().count().drop());
 
         // Routed traffic: east-west and egress. Egress leaves through the
@@ -350,7 +492,7 @@ impl Policy {
             &rule()
                 .iif(taps)
                 .oif(taps)
-                .lookup(&FLOW_FIELDS, &allow4, false)
+                .lookup(&FLOW6_FIELDS, &allow6, false)
                 .accept(),
         );
         t.rule(
@@ -358,7 +500,7 @@ impl Policy {
             &rule()
                 .iif(taps)
                 .oif(taps)
-                .lookup(&[Field::SourceAddr, Field::DestAddr], &allow_any4, false)
+                .lookup(&[Field::SourceAddr6, Field::DestAddr6], &allow_any6, false)
                 .accept(),
         );
         t.rule(
@@ -366,7 +508,34 @@ impl Policy {
             &rule()
                 .iif(ts)
                 .oif(taps)
-                .lookup(&SERVICE_FIELDS, &tailnet4, false)
+                .lookup(&SERVICE6_FIELDS, &tailnet6, false)
+                .accept(),
+        );
+        for set in [&egress6, &egress_dns6] {
+            t.rule(
+                "forward",
+                &rule()
+                    .iif(taps)
+                    .oif(uplink)
+                    .lookup(&FLOW6_FIELDS, set, false)
+                    .accept(),
+            );
+        }
+        let non_public6 = t.set(
+            &SetSpec::anonymous(&[KeyType::Ipv6Addr]).interval(),
+            &ownlab_nft::ranges6(NON_PUBLIC6),
+        );
+        t.rule(
+            "forward",
+            &rule()
+                .iif(taps)
+                .oif(uplink)
+                .lookup(&[Field::DestAddr6], &non_public6, true)
+                .lookup(
+                    &[Field::SourceAddr6, Field::L4Proto, Field::DestPort],
+                    &egress_any6,
+                    false,
+                )
                 .accept(),
         );
         for set in [&egress4, &egress_dns4] {
@@ -420,10 +589,10 @@ impl Policy {
 /// host's LAN, tailnet, or other non-public space (DNS rebinding, or a
 /// domain someone else controls under a wildcard) must not open a path
 /// there. Only a CIDR rule names such a range.
-fn public_addresses(addrs: &[(Ipv4Addr, u32)]) -> Vec<(Ipv4Addr, u32)> {
+fn public_addresses(addrs: &[(IpAddr, u32)]) -> Vec<(IpAddr, u32)> {
     addrs
         .iter()
-        .filter(|(ip, _)| !crate::NON_PUBLIC.iter().any(|n| n.contains(ip)))
+        .filter(|(ip, _)| crate::is_public(*ip))
         .copied()
         .collect()
 }
@@ -441,6 +610,8 @@ pub struct Firewall {
     /// What DNS answers allowed, so replacing the ruleset keeps it: a
     /// client that cached the answer won't look the name up again.
     learned: Arc<Mutex<Vec<Learned>>>,
+    /// Instances' IPv6 addresses by their IPv4 ones, as last applied.
+    ipv6_of: Arc<Mutex<HashMap<Ipv4Addr, Ipv6Addr>>>,
 }
 
 impl Firewall {
@@ -449,6 +620,7 @@ impl Firewall {
         Ok(Self {
             nft: Arc::new(Nft::new().context("connecting to nf_tables")?),
             learned: Arc::default(),
+            ipv6_of: Arc::default(),
         })
     }
 
@@ -469,6 +641,7 @@ impl Firewall {
         let batch = {
             let mut learned = self.learned.lock().expect("learned lock");
             learned.retain(|l| l.until > now && policy.endpoints.iter().any(|e| e.ip == l.src));
+            *self.ipv6_of.lock().expect("ipv6_of lock") = policy.ipv6_of();
             policy.build_with(&learned, now)
         };
         self.apply_batch(batch)
@@ -483,7 +656,7 @@ impl Firewall {
         &self,
         src: Ipv4Addr,
         name: &str,
-        addrs: &[(Ipv4Addr, u32)],
+        addrs: &[(IpAddr, u32)],
         ports: &[(Proto, u16)],
     ) -> Result<()> {
         let public = public_addresses(addrs);
@@ -517,23 +690,41 @@ impl Firewall {
         if ports.is_empty() {
             return Ok(());
         }
-        let elements: Vec<Element> = public
-            .iter()
-            .flat_map(|&(addr, ttl)| {
-                let ttl = learned_ttl(ttl);
-                ports
-                    .iter()
-                    .map(move |&(p, port)| Element::new(flow(src, addr, p, port)).expires_in(ttl))
-            })
-            .collect();
-        self.apply_batch(ownlab_nft::elements_batch(
-            Family::Inet,
-            TABLE,
-            LEARNED_SET,
-            &elements,
-        ))
-        .await
-        .context("learning egress addresses")
+        let src6 = self
+            .ipv6_of
+            .lock()
+            .expect("ipv6_of lock")
+            .get(&src)
+            .copied();
+        let (mut v4, mut v6) = (Vec::new(), Vec::new());
+        for &(addr, ttl) in &public {
+            let ttl = learned_ttl(ttl);
+            for &(p, port) in ports {
+                match (addr, src6) {
+                    (IpAddr::V4(a), _) => {
+                        v4.push(Element::new(flow(src, a, p, port)).expires_in(ttl));
+                    }
+                    (IpAddr::V6(a), Some(s6)) => {
+                        v6.push(Element::new(flow6(s6, a, p, port)).expires_in(ttl));
+                    }
+                    (IpAddr::V6(_), None) => {}
+                }
+            }
+        }
+        for (set, elements) in [(LEARNED_SET, v4), (LEARNED_SET6, v6)] {
+            if elements.is_empty() {
+                continue;
+            }
+            self.apply_batch(ownlab_nft::elements_batch(
+                Family::Inet,
+                TABLE,
+                set,
+                &elements,
+            ))
+            .await
+            .context("learning egress addresses")?;
+        }
+        Ok(())
     }
 }
 
@@ -553,8 +744,14 @@ mod tests {
             endpoints: vec![Endpoint {
                 tap: "tiabc".into(),
                 ip: ip("10.80.0.2"),
+                ip6: Some("fd00:0:0:1::2".parse().unwrap()),
             }],
-            allow: vec![(ip("10.80.0.2"), ip("10.80.0.3"), Proto::Tcp, 5432)],
+            allow: vec![(
+                "fd00:0:0:1::2".parse().unwrap(),
+                "fd00:0:0:1::3".parse().unwrap(),
+                Proto::Tcp,
+                5432,
+            )],
             egress: vec![(
                 ip("10.80.0.2"),
                 "1.2.3.0/24".parse().unwrap(),
@@ -572,18 +769,27 @@ mod tests {
 
     #[test]
     fn hostname_rules_never_learn_non_public_addresses() {
+        let a = |s: &str| s.parse::<IpAddr>().unwrap();
         let answer = [
-            (ip("93.184.216.34"), 300),
-            (ip("10.1.2.3"), 300),
-            (ip("192.168.1.10"), 300),
-            (ip("100.100.1.1"), 300),
-            (ip("169.254.169.254"), 300),
-            (ip("127.0.0.1"), 300),
-            (ip("8.8.8.8"), 60),
+            (a("93.184.216.34"), 300),
+            (a("10.1.2.3"), 300),
+            (a("192.168.1.10"), 300),
+            (a("100.100.1.1"), 300),
+            (a("169.254.169.254"), 300),
+            (a("127.0.0.1"), 300),
+            (a("8.8.8.8"), 60),
+            (a("2606:4700::6810:84e5"), 60),
+            (a("fd7a:115c:a1e0::1"), 60),
+            (a("::ffff:10.0.0.1"), 60),
+            (a("fe80::1"), 60),
         ];
         assert_eq!(
             public_addresses(&answer),
-            [(ip("93.184.216.34"), 300), (ip("8.8.8.8"), 60)]
+            [
+                (a("93.184.216.34"), 300),
+                (a("8.8.8.8"), 60),
+                (a("2606:4700::6810:84e5"), 60)
+            ]
         );
     }
 
@@ -593,7 +799,7 @@ mod tests {
         let learned = |name: &str, secs| Learned {
             src: ip("10.80.0.4"),
             name: name.into(),
-            dst: ip("172.67.216.170"),
+            dst: "172.67.216.170".parse().unwrap(),
             until: now + Duration::from_secs(secs),
         };
         let p = Policy {

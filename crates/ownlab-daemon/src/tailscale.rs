@@ -1,13 +1,14 @@
 //! Tailscale integration: the daemon runs its own `tailscaled` inside its
-//! network namespace and makes it a subnet router for the instance address
-//! pool.
+//! network namespace and makes it a subnet router for the host's IPv6
+//! prefix.
 //!
 //! - tailscaled's TUN device (`tailscale0`) lives in ownlab's namespace, so
 //!   it needs no privileges and never touches the host's network or the
 //!   host's own Tailscale node.
-//! - The node advertises the instance address pool. Approving the route in
-//!   the admin console makes instances routable from the tailnet, but the
-//!   firewall only lets through ports listed in a workload's `tailnet`.
+//! - The node advertises the host's IPv6 prefix (one route, whatever the
+//!   projects: each gets a /64 of it). Approving the route in the admin
+//!   console makes instances routable from the tailnet, but the firewall
+//!   only lets through ports listed in a workload's `tailnet`.
 //! - Subnet-route SNAT is off: workloads see the real tailnet address of
 //!   the client.
 //! - ownlab's DNS server answers tailnet clients for `*.ownlab.internal`
@@ -39,7 +40,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use ipnet::Ipv4Net;
+use ipnet::IpNet;
 use ownlab_api::name::Name;
 use ownlab_api::resource::ServiceSpec;
 use ownlab_api::status::{InstanceState, TailnetServiceStatus, TailscaleStatus};
@@ -187,7 +188,7 @@ impl Tailscale {
     /// Bring the node up with ownlab's settings (like `tailscale up
     /// --reset`). Without an auth key this starts an interactive login, whose
     /// URL shows up in `status`.
-    async fn up(&self, routes: &[Ipv4Net]) -> Result<()> {
+    async fn up(&self, routes: &[IpNet]) -> Result<()> {
         let auth_key = match &self.settings.auth_key_file {
             Some(file) => Some(
                 std::fs::read_to_string(file)
@@ -210,11 +211,11 @@ impl Tailscale {
         self.api.up(&prefs, auth_key.as_deref()).await
     }
 
-    async fn set_routes(&self, routes: &[Ipv4Net]) -> Result<()> {
+    async fn set_routes(&self, routes: &[IpNet]) -> Result<()> {
         self.api.set_routes(&strings(routes)).await
     }
 
-    async fn poll(&self, routes: &[Ipv4Net]) -> Result<NodeInfo> {
+    async fn poll(&self, routes: &[IpNet]) -> Result<NodeInfo> {
         let v = self.api.status().await?;
         let me = &v["Self"];
         let strings = |v: &serde_json::Value| -> Vec<String> {
@@ -593,31 +594,18 @@ fn relay_targets(wanted: &[WantedService]) -> BTreeMap<relay::Key, Vec<SocketAdd
     out
 }
 
-fn strings(routes: &[Ipv4Net]) -> Vec<String> {
+fn strings(routes: &[IpNet]) -> Vec<String> {
     routes.iter().map(ToString::to_string).collect()
 }
 
-fn join(routes: &[Ipv4Net]) -> String {
+fn join(routes: &[IpNet]) -> String {
     strings(routes).join(",")
 }
 
-/// Routes to advertise: the instance address pool, plus any network subnet
-/// outside it.
-pub fn routes(d: &Daemon) -> Vec<Ipv4Net> {
-    let pool: Ipv4Net = ownlab_net::ipam::DEFAULT_POOL.parse().expect("valid pool");
-    let mut out = vec![pool];
-    for p in d.store.projects().unwrap_or_default() {
-        if let Ok(proj) = d.store.load_project(&p) {
-            for net in proj.networks.values() {
-                if !pool.contains(&net.subnet) {
-                    out.push(net.subnet);
-                }
-            }
-        }
-    }
-    out.sort();
-    out.dedup();
-    out
+/// Routes to advertise: the host's IPv6 prefix, the only addresses
+/// instances are reached at.
+pub fn routes(d: &Daemon) -> Vec<IpNet> {
+    vec![IpNet::V6(d.prefix6)]
 }
 
 async fn terminate(child: &mut Child) {

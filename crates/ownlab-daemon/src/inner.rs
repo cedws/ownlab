@@ -61,6 +61,84 @@ fn load_admin_keys(cfg: &Config) -> Result<AdminKeys> {
     Ok(keys)
 }
 
+/// Follow whether the host has an IPv6 route to the internet: while it
+/// does, IPv6 is routed out through the relay and instances get AAAA
+/// records for internet names; while it doesn't, they get only A records,
+/// so they don't try IPv6 first and fail.
+async fn watch_ipv6(d: Arc<Daemon>) {
+    use std::sync::atomic::Ordering;
+    let uplink = ownlab_net::uplink::Uplink::new(d.cfg.uplink_socket());
+    loop {
+        let has = uplink.has_ipv6().await;
+        if has != d.ipv6_egress.load(Ordering::Relaxed) {
+            match d.links.set_ipv6_egress(has).await {
+                Ok(()) => {
+                    d.ipv6_egress.store(has, Ordering::Relaxed);
+                    if has {
+                        tracing::info!(
+                            "the host has IPv6: instances may reach the internet over it"
+                        );
+                    } else {
+                        tracing::info!(
+                            "the host has no IPv6 route out: internet egress is IPv4 only"
+                        );
+                    }
+                }
+                Err(e) => tracing::warn!("switching IPv6 egress: {e:#}"),
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+    }
+}
+
+/// Give networks made before instances had IPv6 addresses (or outside a
+/// changed prefix) a /64 of the host's prefix.
+async fn assign_subnets6(d: &Daemon) {
+    for project in d.store.projects().unwrap_or_default() {
+        let Ok(p) = d.store.load_project(&project) else {
+            continue;
+        };
+        if p.networks
+            .values()
+            .all(|n| n.subnet6.is_some_and(|s| d.prefix6.contains(&s)))
+        {
+            continue;
+        }
+        if let Err(e) = d.mutate(&project, |_| Ok(())).await {
+            tracing::warn!(%project, "assigning an IPv6 subnet: {e:#}");
+        }
+    }
+}
+
+/// The host's IPv6 prefix: the configured one, or a random unique local
+/// /48 chosen the first time and kept.
+fn load_prefix6(cfg: &Config) -> Result<ipnet::Ipv6Net> {
+    if let Some(p) = cfg.settings.ipv6_prefix {
+        anyhow::ensure!(
+            p.prefix_len() <= 56,
+            "ipv6_prefix {p} is too small: projects need a /64 each (use /56 or larger)"
+        );
+        return Ok(p.trunc());
+    }
+    let path = cfg.keys_dir().join("ipv6-prefix");
+    if let Ok(s) = std::fs::read_to_string(&path) {
+        return s
+            .trim()
+            .parse()
+            .with_context(|| format!("reading {}", path.display()));
+    }
+    let hex = ownlab_imds::random_hex(5)?;
+    let mut random = [0u8; 5];
+    for (i, b) in random.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16)?;
+    }
+    let prefix = ownlab_net::ipam::ula_prefix(random);
+    std::fs::create_dir_all(cfg.keys_dir())?;
+    std::fs::write(&path, format!("{prefix}\n"))?;
+    tracing::info!(%prefix, "chose the host's IPv6 prefix");
+    Ok(prefix)
+}
+
 async fn main(cfg: Config) -> Result<()> {
     for dir in [
         cfg.keys_dir(),
@@ -112,6 +190,8 @@ async fn main(cfg: Config) -> Result<()> {
         firewall,
         signer,
         admin: load_admin_keys(&cfg)?,
+        prefix6: load_prefix6(&cfg)?,
+        ipv6_egress: std::sync::atomic::AtomicBool::new(false),
         rt: std::sync::Mutex::new(Runtime::default()),
         reconcile: tokio::sync::Notify::new(),
         write_lock: tokio::sync::Mutex::new(()),
@@ -135,6 +215,7 @@ async fn main(cfg: Config) -> Result<()> {
     });
     crate::sched::recover(&d)?;
     crate::databases::backup::recover(&d)?;
+    assign_subnets6(&d).await;
     let services = Services(d.clone());
 
     // API.
@@ -204,6 +285,7 @@ async fn main(cfg: Config) -> Result<()> {
     gc_vm_dirs(&d);
     crate::trash::recover(&d).await;
     crate::network::refresh(&d).await;
+    tokio::spawn(watch_ipv6(d.clone()));
     tokio::spawn(crate::tailscale::run(d.clone()));
     tokio::spawn(crate::web::run(d.clone()));
     // Have the guest kernel ready (and the memory floor sized) before the

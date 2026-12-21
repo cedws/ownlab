@@ -15,7 +15,7 @@
 //! answers, and name compression when reading upstream responses.
 
 use std::collections::HashMap;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -93,8 +93,9 @@ impl Drop for Slot {
 /// What to do with a query.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
-    /// Authoritative answer (possibly empty = NODATA).
-    Records(Vec<Ipv4Addr>),
+    /// Authoritative answer: the A or AAAA records among these that the
+    /// query asked for (possibly none = NODATA).
+    Records(Vec<IpAddr>),
     NxDomain,
     /// Forward upstream; allow the answered addresses on these ports.
     Forward {
@@ -107,14 +108,14 @@ pub enum Answer {
 pub trait Backend: Send + Sync + 'static {
     /// `name` is lowercase without the trailing dot.
     fn answer(&self, client: Ipv4Addr, name: &str, qtype: u16) -> Answer;
-    /// Called with the A records of every upstream answer, for `name`,
+    /// Called with the A and AAAA records of every upstream answer, for `name`,
     /// with the ports `answer` said to allow them on (possibly none). The
     /// reply is sent once the returned future completes.
     fn learned(
         &self,
         client: Ipv4Addr,
         name: String,
-        addrs: Vec<(Ipv4Addr, u32)>,
+        addrs: Vec<(IpAddr, u32)>,
         ports: Vec<(Proto, u16)>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
 }
@@ -182,19 +183,26 @@ pub fn parse_query(buf: &[u8]) -> Result<Query> {
     })
 }
 
-/// Build a response to `q` with `rcode` and A records.
+/// Build a response to `q` with `rcode` and the addresses its type asks
+/// for: A records for the IPv4 ones, AAAA for the IPv6 ones.
 pub fn build_response(
     q: &Query,
     rcode: u8,
     authoritative: bool,
-    addrs: &[Ipv4Addr],
+    addrs: &[IpAddr],
     ttl: u32,
 ) -> Vec<u8> {
-    let answers: &[Ipv4Addr] = if q.qtype == TYPE_A && q.qclass == CLASS_IN {
-        addrs
-    } else {
-        &[]
-    };
+    let answers: Vec<IpAddr> = addrs
+        .iter()
+        .filter(|a| {
+            q.qclass == CLASS_IN
+                && match a {
+                    IpAddr::V4(_) => q.qtype == TYPE_A,
+                    IpAddr::V6(_) => q.qtype == TYPE_AAAA,
+                }
+        })
+        .copied()
+        .collect();
     let mut out = Vec::with_capacity(12 + q.question.len() + answers.len() * 16);
     out.extend_from_slice(&q.id.to_be_bytes());
     // QR=1, opcode copied, AA, RD copied, RA=1, rcode.
@@ -211,11 +219,15 @@ pub fn build_response(
     out.extend_from_slice(&q.question);
     for ip in answers {
         out.extend_from_slice(&[0xC0, 0x0C]); // pointer to the question name
-        out.extend_from_slice(&TYPE_A.to_be_bytes());
+        let (rtype, data) = match ip {
+            IpAddr::V4(a) => (TYPE_A, a.octets().to_vec()),
+            IpAddr::V6(a) => (TYPE_AAAA, a.octets().to_vec()),
+        };
+        out.extend_from_slice(&rtype.to_be_bytes());
         out.extend_from_slice(&CLASS_IN.to_be_bytes());
         out.extend_from_slice(&ttl.to_be_bytes());
-        out.extend_from_slice(&4u16.to_be_bytes());
-        out.extend_from_slice(&ip.octets());
+        out.extend_from_slice(&u16::try_from(data.len()).expect("4 or 16").to_be_bytes());
+        out.extend_from_slice(&data);
     }
     out
 }
@@ -234,8 +246,8 @@ fn skip_name(buf: &[u8], mut pos: usize) -> Option<usize> {
     }
 }
 
-/// Extract A records (address, TTL) from a response.
-pub fn answer_addresses(buf: &[u8]) -> Vec<(Ipv4Addr, u32)> {
+/// Extract A and AAAA records (address, TTL) from a response.
+pub fn answer_addresses(buf: &[u8]) -> Vec<(IpAddr, u32)> {
     let mut out = Vec::new();
     if buf.len() < 12 {
         return out;
@@ -264,7 +276,13 @@ pub fn answer_addresses(buf: &[u8]) -> Vec<(Ipv4Addr, u32)> {
             && rdlen == 4
             && let Some(d) = buf.get(data..data + 4)
         {
-            out.push((Ipv4Addr::new(d[0], d[1], d[2], d[3]), ttl));
+            out.push((IpAddr::V4(Ipv4Addr::new(d[0], d[1], d[2], d[3])), ttl));
+        } else if rtype == TYPE_AAAA
+            && rdlen == 16
+            && let Some(d) = buf.get(data..data + 16)
+            && let Ok(octets) = <[u8; 16]>::try_from(d)
+        {
+            out.push((IpAddr::V6(std::net::Ipv6Addr::from(octets)), ttl));
         }
         pos = data + rdlen;
     }
@@ -381,27 +399,35 @@ mod tests {
         assert_eq!(q.name, "db.backend.ownlab.internal");
         assert_eq!(q.id, 0x1234);
         let ip = Ipv4Addr::new(10, 80, 0, 3);
-        let resp = build_response(&q, 0, true, &[ip], 5);
+        let resp = build_response(&q, 0, true, &[ip.into()], 5);
         assert_eq!(&resp[0..2], &[0x12, 0x34]);
         assert_eq!(resp[3] & 0x0F, 0);
-        assert_eq!(answer_addresses(&resp), vec![(ip, 5)]);
+        assert_eq!(answer_addresses(&resp), vec![(ip.into(), 5)]);
     }
 
     #[test]
     fn aaaa_gets_no_a_records() {
         let q = parse_query(&query("db.backend.ownlab.internal", TYPE_AAAA)).unwrap();
-        let resp = build_response(&q, 0, true, &[Ipv4Addr::LOCALHOST], 5);
-        assert_eq!(
-            answer_addresses(&resp),
-            [] as [(std::net::Ipv4Addr, u32); 0]
-        );
+        let resp = build_response(&q, 0, true, &[Ipv4Addr::LOCALHOST.into()], 5);
+        assert_eq!(answer_addresses(&resp), [] as [(IpAddr, u32); 0]);
+        // An AAAA record: 16 bytes of address after the 12-byte header,
+        // the question, and the record's 12 bytes of name, type, class,
+        // TTL, and length.
+        let ip6: std::net::Ipv6Addr = "fd12:3456:789a:1::2".parse().unwrap();
+        let resp = build_response(&q, 0, true, &[Ipv4Addr::LOCALHOST.into(), ip6.into()], 5);
+        assert_eq!(u16::from_be_bytes([resp[6], resp[7]]), 1);
+        assert_eq!(resp[resp.len() - 16..], ip6.octets());
+        assert_eq!(answer_addresses(&resp), vec![(ip6.into(), 5)]);
+        let a = parse_query(&query("db.backend.ownlab.internal", TYPE_A)).unwrap();
+        let resp = build_response(&a, 0, true, &[ip6.into()], 5);
+        assert_eq!(u16::from_be_bytes([resp[6], resp[7]]), 0);
     }
 
     #[test]
     fn matches_responses_to_their_query() {
         let q = parse_query(&query("api.example.com", TYPE_A)).unwrap();
         let ip = Ipv4Addr::new(93, 184, 216, 34);
-        let resp = build_response(&q, 0, false, &[ip], 60);
+        let resp = build_response(&q, 0, false, &[ip.into()], 60);
         assert!(is_response_to(&q, &resp));
 
         // Resolvers may randomize the case of the name (0x20 encoding).
@@ -414,7 +440,7 @@ mod tests {
         assert!(!is_response_to(&q, &wrong_id));
 
         let other = parse_query(&query("evil.example.com", TYPE_A)).unwrap();
-        let other = build_response(&Query { id: q.id, ..other }, 0, false, &[ip], 60);
+        let other = build_response(&Query { id: q.id, ..other }, 0, false, &[ip.into()], 60);
         assert!(!is_response_to(&q, &other));
 
         assert!(!is_response_to(&q, &query("api.example.com", TYPE_A)));

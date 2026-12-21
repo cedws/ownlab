@@ -18,7 +18,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use ipnet::Ipv4Net;
+use ipnet::{Ipv4Net, Ipv6Net};
 use ownlab_api::Manifest;
 use ownlab_api::api::{BackupView, JobRun, Origin, TrashedResource};
 use ownlab_api::name::Name;
@@ -33,7 +33,11 @@ const TABLE: TableDefinition<&str, &str> = TableDefinition::new("state");
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct NetworkRecord {
     pub spec: NetworkSpec,
+    /// The IPv4 subnet, for reaching the internet.
     pub subnet: Ipv4Net,
+    /// The IPv6 /64, out of the host's prefix: for everything else.
+    #[serde(default)]
+    pub subnet6: Option<Ipv6Net>,
     pub origin: Origin,
 }
 

@@ -44,9 +44,13 @@ pub mod links;
 pub mod ns;
 pub mod uplink;
 
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
-use ipnet::Ipv4Net;
+use ipnet::{Ipv4Net, Ipv6Net};
+
+/// Instances' IPv6 gateway: every TAP's link-local address. Instances
+/// have a /128 each and route everything IPv6 through it.
+pub const GATEWAY6: Ipv6Addr = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1);
 
 /// Address of the metadata service inside the namespace.
 pub const METADATA_IP: Ipv4Addr = Ipv4Addr::new(169, 254, 169, 254);
@@ -67,6 +71,10 @@ pub const UPLINK_IP: Ipv4Addr = Ipv4Addr::new(169, 254, 0, 1);
 pub const UPLINK_DUMMY_IP: Ipv4Addr = Ipv4Addr::new(192, 0, 0, 8);
 /// The relay's address on the link: the namespace's default gateway.
 pub const RELAY_IP: Ipv4Addr = Ipv4Addr::new(169, 254, 0, 2);
+/// The IPv6 addresses of the two ends of the link (a /126 of unique local
+/// space nothing else uses), for IPv6 egress when the host has it.
+pub const UPLINK_IP6: Ipv6Addr = Ipv6Addr::new(0xfd6f, 0x776e, 0x6c61, 0x6200, 0, 0, 0, 1);
+pub const RELAY_IP6: Ipv6Addr = Ipv6Addr::new(0xfd6f, 0x776e, 0x6c61, 0x6200, 0, 0, 0, 2);
 /// tailscaled's TUN device inside the namespace (when Tailscale is enabled).
 pub const TAILNET_IF: &str = "tailscale0";
 /// Tailscale's IPv4 address range (CGNAT space).
@@ -94,6 +102,60 @@ pub const NON_PUBLIC: &[Ipv4Net] = &[
     net(224, 0, 0, 0, 4),
     net(240, 0, 0, 0, 4),
 ];
+
+/// [`NON_PUBLIC`] for IPv6: unspecified, loopback, IPv4-mapped, discard,
+/// documentation, 6to4 (which embeds IPv4 addresses), unique local (the
+/// host's LAN, its tailnet, ownlab's own prefix), link-local, site-local,
+/// and multicast.
+pub const NON_PUBLIC6: &[Ipv6Net] = &[
+    net6([0, 0, 0, 0, 0, 0, 0, 0], 128),
+    net6([0, 0, 0, 0, 0, 0, 0, 1], 128),
+    net6([0, 0, 0, 0, 0, 0xffff, 0, 0], 96),
+    net6([0x100, 0, 0, 0, 0, 0, 0, 0], 64),
+    net6([0x2001, 0xdb8, 0, 0, 0, 0, 0, 0], 32),
+    net6([0x2002, 0, 0, 0, 0, 0, 0, 0], 16),
+    net6([0xfc00, 0, 0, 0, 0, 0, 0, 0], 7),
+    net6([0xfe80, 0, 0, 0, 0, 0, 0, 0], 10),
+    net6([0xfec0, 0, 0, 0, 0, 0, 0, 0], 10),
+    net6([0xff00, 0, 0, 0, 0, 0, 0, 0], 8),
+];
+
+const fn net6(s: [u16; 8], prefix: u8) -> Ipv6Net {
+    let ip = Ipv6Addr::new(s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]);
+    match Ipv6Net::new(ip, prefix) {
+        Ok(range) => range,
+        Err(_) => panic!("invalid prefix"),
+    }
+}
+
+/// [`public_part`] for IPv6, with [`NON_PUBLIC6`].
+pub fn public_part6(range: Ipv6Net) -> Vec<Ipv6Net> {
+    if NON_PUBLIC6.iter().any(|n| n.contains(&range)) {
+        return vec![range];
+    }
+    let mut out = Vec::new();
+    let mut todo = vec![range];
+    while let Some(r) = todo.pop() {
+        if NON_PUBLIC6.iter().any(|n| n.contains(&r)) {
+            continue;
+        }
+        if NON_PUBLIC6.iter().any(|n| r.contains(n)) {
+            todo.extend(r.subnets(r.prefix_len() + 1).expect("prefix < 128"));
+        } else {
+            out.push(r);
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Is `ip` a public address (outside [`NON_PUBLIC`] and [`NON_PUBLIC6`])?
+pub fn is_public(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(ip) => !NON_PUBLIC.iter().any(|n| n.contains(&ip)),
+        std::net::IpAddr::V6(ip) => !NON_PUBLIC6.iter().any(|n| n.contains(&ip)),
+    }
+}
 
 const fn net(o1: u8, o2: u8, o3: u8, o4: u8, prefix: u8) -> Ipv4Net {
     match Ipv4Net::new(Ipv4Addr::new(o1, o2, o3, o4), prefix) {
@@ -204,6 +266,39 @@ mod tests {
             }
         }
         assert!(parts.len() < 100, "{}", parts.len());
+    }
+
+    #[test]
+    fn public_part6_of_everything_excludes_non_public_ranges() {
+        let parts = public_part6("::/0".parse().unwrap());
+        let covers = |ip: &str| {
+            parts
+                .iter()
+                .any(|p| p.contains(&ip.parse::<Ipv6Addr>().unwrap()))
+        };
+        for public in [
+            "2606:4700::1111",
+            "2a00:1450:4009::200e",
+            "2001:4860:4860::8888",
+        ] {
+            assert!(covers(public), "{public}");
+        }
+        for private in [
+            "::1",
+            "::",
+            "::ffff:10.0.0.1",
+            "fd7a:115c:a1e0::1",
+            "fd12:3456:789a:1::2",
+            "fe80::1",
+            "ff02::1",
+            "2001:db8::1",
+            "2002:c0a8:101::1",
+        ] {
+            assert!(!covers(private), "{private}");
+        }
+        assert!(parts.len() < 300, "{}", parts.len());
+        let ula: Ipv6Net = "fd12:3456:789a::/48".parse().unwrap();
+        assert_eq!(public_part6(ula), vec![ula]);
     }
 
     #[test]

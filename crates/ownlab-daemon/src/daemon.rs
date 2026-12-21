@@ -1,14 +1,14 @@
 //! Shared daemon state.
 
 use std::collections::{BTreeMap, HashMap};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
-use ipnet::Ipv4Net;
+use ipnet::{Ipv4Net, Ipv6Net};
 use ownlab_api::Manifest;
 use ownlab_api::api::Origin;
 use ownlab_api::error::ValidationError;
@@ -47,6 +47,9 @@ pub struct Attachment {
     pub subnet: Ipv4Net,
     pub ip: Ipv4Addr,
     pub gateway: Ipv4Addr,
+    /// The instance's IPv6 address (in the network's /64), which is how
+    /// other instances and the tailnet reach it.
+    pub ip6: Option<Ipv6Addr>,
     pub tap: String,
     pub mac: String,
 }
@@ -150,6 +153,11 @@ pub struct Daemon {
     pub firewall: Firewall,
     pub signer: Signer,
     pub admin: AdminKeys,
+    /// The host's IPv6 prefix, which projects' /64s come out of.
+    pub prefix6: Ipv6Net,
+    /// The host has an IPv6 route to the internet, so instances may use
+    /// IPv6 egress (see [`crate::inner`]'s `watch_ipv6`).
+    pub ipv6_egress: AtomicBool,
     pub rt: Mutex<Runtime>,
     pub reconcile: Notify,
     /// Serializes read-modify-write cycles on the store.
@@ -378,6 +386,9 @@ impl Daemon {
                 subnet: rec.subnet,
                 ip,
                 gateway: ownlab_net::ipam::gateway(rec.subnet),
+                ip6: rec
+                    .subnet6
+                    .map(|s6| ownlab_net::ipam::address6(s6, rec.subnet, ip)),
                 tap: ownlab_net::links::tap_name(&format!("{project}/{name}"), net.as_str()),
                 mac: ownlab_net::links::mac_for(&mac_key, net.as_str()),
             });
@@ -406,9 +417,15 @@ impl Daemon {
             state: InstanceState::Pending,
             addresses: nets
                 .iter()
-                .map(|a| InstanceAddress {
-                    network: a.network.clone(),
-                    ip: a.ip.into(),
+                .flat_map(|a| {
+                    a.ip6
+                        .map(IpAddr::V6)
+                        .into_iter()
+                        .chain([IpAddr::V4(a.ip)])
+                        .map(|ip| InstanceAddress {
+                            network: a.network.clone(),
+                            ip,
+                        })
                 })
                 .collect(),
             started_at: None,
@@ -483,6 +500,7 @@ impl Daemon {
                 NetworkRecord {
                     spec: NetworkSpec { name, subnet: None },
                     subnet: Ipv4Net::default(),
+                    subnet6: None,
                     origin: Origin::Cli,
                 },
             );
@@ -543,6 +561,26 @@ impl Daemon {
             taken.push((format!("{project}/{name}"), subnet));
             if let Some(rec) = p.networks.get_mut(&name) {
                 rec.subnet = subnet;
+            }
+        }
+
+        // A /64 of the host's prefix each, which stays a network's (but
+        // for one outside the prefix, if the prefix was changed).
+        let mut taken6: Vec<Ipv6Net> = self
+            .store
+            .all_networks()?
+            .into_iter()
+            .filter(|(proj, _, _)| proj != project)
+            .filter_map(|(_, _, rec)| rec.subnet6)
+            .collect();
+        for rec in p.networks.values_mut() {
+            match rec.subnet6 {
+                Some(s) if self.prefix6.contains(&s) && !taken6.contains(&s) => taken6.push(s),
+                _ => {
+                    let s = ownlab_net::ipam::allocate_subnet6(self.prefix6, &taken6)?;
+                    rec.subnet6 = Some(s);
+                    taken6.push(s);
+                }
             }
         }
         Ok(())

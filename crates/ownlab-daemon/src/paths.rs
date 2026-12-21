@@ -50,6 +50,12 @@ pub struct Settings {
     pub s3_port: Option<u16>,
     /// Host address published ports bind to by default.
     pub bind: Option<IpAddr>,
+    /// The IPv6 prefix instances get addresses from (a /64 per project),
+    /// e.g. `fd12:3456:789a::/48`. Instances reach each other and are
+    /// reached from the tailnet over IPv6; the node advertises this one
+    /// route. Defaults to a random unique local /48, chosen once and kept
+    /// in `keys/`. Changing it moves every project (on restart).
+    pub ipv6_prefix: Option<ipnet::Ipv6Net>,
     /// Explicit paths of external tools (otherwise looked up in `PATH`).
     pub tools: ToolSettings,
     pub tailscale: TailscaleSettings,

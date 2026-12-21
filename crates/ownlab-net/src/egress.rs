@@ -30,13 +30,13 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use nix::sys::socket::{ControlMessageOwned, MsgFlags, SockaddrIn, setsockopt, sockopt};
+use nix::sys::socket::{ControlMessageOwned, MsgFlags, SockaddrStorage, setsockopt, sockopt};
 use ownlab_nft::{
     BaseChain, Element, Family, Field, Hook, Interface, KeyType, L4Proto, Nft, Rule, Ruleset,
     SetSpec, Value, Verdict,
@@ -50,7 +50,7 @@ use rtnetlink::packet_route::route::{RouteScope, RouteType};
 
 use crate::links::Links;
 use crate::uplink::Uplink;
-use crate::{RELAY_IP, UPLINK, UPLINK_DUMMY_IP, UPLINK_IP};
+use crate::{RELAY_IP, RELAY_IP6, UPLINK, UPLINK_DUMMY_IP, UPLINK_IP, UPLINK_IP6};
 
 /// The relay's end of the link.
 const RELAY_IF: &str = "relay0";
@@ -116,8 +116,19 @@ pub async fn start(uplink: Uplink, links: &Links) -> Result<()> {
     rx.await.context("relay thread failed")??;
 
     let uplink_index = links.require(UPLINK).await?;
-    links.add_address(uplink_index, UPLINK_IP, 30).await?;
-    links.add_address(uplink_index, UPLINK_DUMMY_IP, 32).await?;
+    links
+        .add_address(uplink_index, UPLINK_IP.into(), 30)
+        .await?;
+    // IPv6 too, routed only while the host has IPv6 itself
+    // ([`Links::set_ipv6_egress`]). No duplicate detection: the link has
+    // only the two ends, and the address would be unusable for a second.
+    crate::links::sysctl(&format!("net/ipv6/conf/{UPLINK}/accept_dad"), "0")?;
+    links
+        .add_address(uplink_index, UPLINK_IP6.into(), 126)
+        .await?;
+    links
+        .add_address(uplink_index, UPLINK_DUMMY_IP.into(), 32)
+        .await?;
     links.up(uplink_index).await?;
     links
         .route_replace(
@@ -151,8 +162,19 @@ async fn setup(ns_pid: u32, uplink: Uplink) -> Result<Relay> {
         .await
         .context("linking the relay to ownlab's namespace")?;
     let relay_if = links.require(RELAY_IF).await?;
-    links.add_address(relay_if, RELAY_IP, 30).await?;
+    links.add_address(relay_if, RELAY_IP.into(), 30).await?;
+    crate::links::sysctl(&format!("net/ipv6/conf/{RELAY_IF}/accept_dad"), "0")?;
+    links.add_address(relay_if, RELAY_IP6.into(), 126).await?;
     links.up(relay_if).await?;
+    links
+        .route_replace(
+            RouteMessageBuilder::<Ipv6Addr>::new()
+                .destination_prefix(Ipv6Addr::UNSPECIFIED, 0)
+                .gateway(UPLINK_IP6)
+                .build(),
+        )
+        .await
+        .context("routing IPv6 replies")?;
     // Replies to every client (instances, ownlab itself) go back over the link.
     links
         .route_replace(
@@ -180,6 +202,18 @@ async fn setup(ns_pid: u32, uplink: Uplink) -> Result<Relay> {
         )
         .await
         .context("routing diverted packets locally")?;
+    links
+        .route_replace(
+            RouteMessageBuilder::<Ipv6Addr>::new()
+                .destination_prefix(Ipv6Addr::UNSPECIFIED, 0)
+                .output_interface(lo)
+                .table_id(MARK)
+                .kind(RouteType::Local)
+                .scope(RouteScope::Host)
+                .build(),
+        )
+        .await
+        .context("routing diverted IPv6 packets locally")?;
     load_relay_rules()?;
     Ok(Relay::bind(uplink)?)
 }
@@ -187,8 +221,8 @@ async fn setup(ns_pid: u32, uplink: Uplink) -> Result<Relay> {
 /// The relay's table: diverts what arrives over the link to its listeners,
 /// without rewriting the packets (so it sees the instances' own addresses).
 fn load_relay_rules() -> Result<()> {
-    let rule = || Rule::new(Family::Ip);
-    let mut table = Ruleset::replace(Family::Ip, "relay");
+    let rule = || Rule::new(Family::Inet);
+    let mut table = Ruleset::replace(Family::Inet, "relay");
     table.chain(
         "prerouting",
         Some(BaseChain::new(
@@ -214,15 +248,20 @@ fn load_relay_rules() -> Result<()> {
             .accept(),
     );
     for proto in [L4Proto::Tcp, L4Proto::Udp] {
-        table.rule(
-            "prerouting",
-            &rule()
-                .iif(Interface::Is(RELAY_IF))
-                .l4proto(proto)
-                .tproxy(Ipv4Addr::LOCALHOST, PORT)
-                .set_mark(MARK)
-                .accept(),
-        );
+        for listener in [
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
+            IpAddr::V6(Ipv6Addr::LOCALHOST),
+        ] {
+            table.rule(
+                "prerouting",
+                &rule()
+                    .iif(Interface::Is(RELAY_IF))
+                    .l4proto(proto)
+                    .tproxy(listener, PORT)
+                    .set_mark(MARK)
+                    .accept(),
+            );
+        }
     }
     Nft::new()?.apply(&table.into_batch())?;
     Ok(())
@@ -233,17 +272,22 @@ fn load_relay_rules() -> Result<()> {
 struct Relay {
     tcp: TcpListener,
     udp: UdpSocket,
+    tcp6: TcpListener,
+    udp6: UdpSocket,
     uplink: Uplink,
 }
 
 impl Relay {
-    /// Bind the listeners on `127.0.0.1:`[`PORT`]. Must be called within a
-    /// Tokio runtime.
+    /// Bind the listeners on `127.0.0.1:`[`PORT`] and `[::1]:`[`PORT`].
+    /// Must be called within a Tokio runtime.
     fn bind(uplink: Uplink) -> io::Result<Self> {
-        let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, PORT);
+        let addr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, PORT));
+        let addr6 = SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::LOCALHOST, PORT, 0, 0));
         Ok(Self {
             tcp: tcp_listener(addr)?,
             udp: udp_listener(addr)?,
+            tcp6: tcp_listener(addr6)?,
+            udp6: udp_listener(addr6)?,
             uplink,
         })
     }
@@ -255,49 +299,76 @@ impl Relay {
             flows: Mutex::default(),
             ports: Mutex::default(),
         });
-        tokio::join!(tcp_loop(self.tcp, self.uplink), udp.run(self.udp));
+        tokio::join!(
+            tcp_loop(self.tcp, self.uplink.clone()),
+            tcp_loop(self.tcp6, self.uplink),
+            Arc::clone(&udp).run(self.udp),
+            udp.run(self.udp6),
+        );
     }
 }
 
-fn socket(ty: SocketType) -> io::Result<OwnedFd> {
-    Ok(rustix::net::socket_with(
-        AddressFamily::INET,
+/// A socket that may use addresses that aren't local (needs
+/// `CAP_NET_ADMIN` in the namespace), of `addr`'s family.
+fn transparent(ty: SocketType, addr: &SocketAddr) -> io::Result<OwnedFd> {
+    let family = match addr {
+        SocketAddr::V4(_) => AddressFamily::INET,
+        SocketAddr::V6(_) => AddressFamily::INET6,
+    };
+    let fd = rustix::net::socket_with(
+        family,
         ty,
         SocketFlags::CLOEXEC | SocketFlags::NONBLOCK,
         None,
-    )?)
-}
-
-/// A socket that may use addresses that aren't local (needs
-/// `CAP_NET_ADMIN` in the namespace).
-fn transparent(ty: SocketType) -> io::Result<OwnedFd> {
-    let fd = socket(ty)?;
-    setsockopt(&fd, sockopt::IpTransparent, &true)?;
+    )?;
+    match addr {
+        SocketAddr::V4(_) => setsockopt(&fd, sockopt::IpTransparent, &true)?,
+        SocketAddr::V6(_) => {
+            rustix::net::sockopt::set_ipv6_v6only(&fd, true)?;
+            let on: libc::c_int = 1;
+            // SAFETY: `fd` is a socket and `on` an int that outlives the call.
+            let r = unsafe {
+                libc::setsockopt(
+                    fd.as_raw_fd(),
+                    libc::SOL_IPV6,
+                    libc::IPV6_TRANSPARENT,
+                    (&raw const on).cast(),
+                    libc::socklen_t::try_from(std::mem::size_of::<libc::c_int>()).expect("small"),
+                )
+            };
+            if r < 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
+    }
     Ok(fd)
 }
 
-fn tcp_listener(addr: SocketAddrV4) -> io::Result<TcpListener> {
-    let fd = transparent(SocketType::STREAM)?;
+fn tcp_listener(addr: SocketAddr) -> io::Result<TcpListener> {
+    let fd = transparent(SocketType::STREAM, &addr)?;
     rustix::net::sockopt::set_socket_reuseaddr(&fd, true)?;
-    rustix::net::bind(&fd, &SocketAddr::V4(addr))?;
+    rustix::net::bind(&fd, &addr)?;
     rustix::net::listen(&fd, 1024)?;
     TcpListener::from_std(fd.into())
 }
 
-fn udp_listener(addr: SocketAddrV4) -> io::Result<UdpSocket> {
-    let fd = transparent(SocketType::DGRAM)?;
-    setsockopt(&fd, sockopt::Ipv4OrigDstAddr, &true)?;
-    rustix::net::bind(&fd, &SocketAddr::V4(addr))?;
+fn udp_listener(addr: SocketAddr) -> io::Result<UdpSocket> {
+    let fd = transparent(SocketType::DGRAM, &addr)?;
+    match addr {
+        SocketAddr::V4(_) => setsockopt(&fd, sockopt::Ipv4OrigDstAddr, &true)?,
+        SocketAddr::V6(_) => setsockopt(&fd, sockopt::Ipv6OrigDstAddr, &true)?,
+    }
+    rustix::net::bind(&fd, &addr)?;
     UdpSocket::from_std(fd.into())
 }
 
 /// The namespace's end of a UDP flow: sends as `local`, to `peer` only.
-fn reply_socket(local: SocketAddrV4, peer: SocketAddrV4) -> io::Result<UdpSocket> {
-    let fd = transparent(SocketType::DGRAM)?;
+fn reply_socket(local: SocketAddr, peer: SocketAddr) -> io::Result<UdpSocket> {
+    let fd = transparent(SocketType::DGRAM, &local)?;
     // Other sources' flows to the same destination bind the same address.
     rustix::net::sockopt::set_socket_reuseaddr(&fd, true)?;
-    rustix::net::bind(&fd, &SocketAddr::V4(local))?;
-    rustix::net::connect(&fd, &SocketAddr::V4(peer))?;
+    rustix::net::bind(&fd, &local)?;
+    rustix::net::connect(&fd, &peer)?;
     UdpSocket::from_std(fd.into())
 }
 
@@ -319,7 +390,7 @@ async fn tcp_loop(listener: TcpListener, uplink: Uplink) {
             continue;
         };
         // The address the client connected to: TPROXY doesn't rewrite it.
-        let Ok(SocketAddr::V4(dst)) = client.local_addr() else {
+        let Ok(dst) = client.local_addr() else {
             continue;
         };
         let uplink = uplink.clone();
@@ -348,14 +419,14 @@ fn reset(tcp: &TcpStream) {
     let _ = rustix::net::sockopt::set_socket_linger(tcp, Some(Duration::ZERO));
 }
 
-type FlowKey = (SocketAddrV4, SocketAddrV4);
+type FlowKey = (SocketAddr, SocketAddr);
 
 struct Udp {
     uplink: Uplink,
     /// Host sockets of live flows, by (source, destination).
     flows: Mutex<HashMap<FlowKey, Arc<UdpSocket>>>,
     /// Host port of each source and its number of live flows.
-    ports: Mutex<HashMap<SocketAddrV4, (u16, usize)>>,
+    ports: Mutex<HashMap<SocketAddr, (u16, usize)>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -399,8 +470,8 @@ impl Udp {
 
     async fn open(
         self: &Arc<Self>,
-        src: SocketAddrV4,
-        dst: SocketAddrV4,
+        src: SocketAddr,
+        dst: SocketAddr,
     ) -> io::Result<Arc<UdpSocket>> {
         if lock(&self.flows).len() >= MAX_UDP {
             return Err(io::Error::other("too many UDP flows"));
@@ -426,8 +497,8 @@ impl Udp {
     /// Relay one flow both ways until it goes idle.
     async fn pump(
         self: Arc<Self>,
-        src: SocketAddrV4,
-        dst: SocketAddrV4,
+        src: SocketAddr,
+        dst: SocketAddr,
         host: Arc<UdpSocket>,
         reply: UdpSocket,
         port: u16,
@@ -479,7 +550,7 @@ fn send_now(sock: &UdpSocket, data: &[u8]) {
 async fn recv_orig(
     sock: &UdpSocket,
     buf: &mut [u8],
-) -> io::Result<Option<(usize, SocketAddrV4, SocketAddrV4)>> {
+) -> io::Result<Option<(usize, SocketAddr, SocketAddr)>> {
     loop {
         sock.readable().await?;
         match sock.try_io(tokio::io::Interest::READABLE, || recv_orig_now(sock, buf)) {
@@ -492,10 +563,10 @@ async fn recv_orig(
 fn recv_orig_now(
     sock: &UdpSocket,
     buf: &mut [u8],
-) -> io::Result<Option<(usize, SocketAddrV4, SocketAddrV4)>> {
+) -> io::Result<Option<(usize, SocketAddr, SocketAddr)>> {
     let mut iov = [io::IoSliceMut::new(buf)];
-    let mut cmsg = nix::cmsg_space!(nix::libc::sockaddr_in);
-    let msg = nix::sys::socket::recvmsg::<SockaddrIn>(
+    let mut cmsg = nix::cmsg_space!(nix::libc::sockaddr_in6);
+    let msg = nix::sys::socket::recvmsg::<SockaddrStorage>(
         sock.as_raw_fd(),
         &mut iov,
         Some(&mut cmsg),
@@ -504,12 +575,25 @@ fn recv_orig_now(
     if msg.flags.contains(MsgFlags::MSG_TRUNC) {
         return Ok(None);
     }
-    let src = msg.address.map(|a| SocketAddrV4::new(a.ip(), a.port()));
+    let src = msg.address.and_then(|a| {
+        if let Some(a) = a.as_sockaddr_in() {
+            Some(SocketAddr::V4(SocketAddrV4::new(a.ip(), a.port())))
+        } else {
+            a.as_sockaddr_in6()
+                .map(|a| SocketAddr::V6(SocketAddrV6::new(a.ip(), a.port(), 0, 0)))
+        }
+    });
     let dst = msg.cmsgs()?.find_map(|c| match c {
-        ControlMessageOwned::Ipv4OrigDstAddr(a) => Some(SocketAddrV4::new(
+        ControlMessageOwned::Ipv4OrigDstAddr(a) => Some(SocketAddr::V4(SocketAddrV4::new(
             Ipv4Addr::from(u32::from_be(a.sin_addr.s_addr)),
             u16::from_be(a.sin_port),
-        )),
+        ))),
+        ControlMessageOwned::Ipv6OrigDstAddr(a) => Some(SocketAddr::V6(SocketAddrV6::new(
+            Ipv6Addr::from(a.sin6_addr.s6_addr),
+            u16::from_be(a.sin6_port),
+            0,
+            0,
+        ))),
         _ => None,
     });
     Ok(src.zip(dst).map(|(src, dst)| (msg.bytes, src, dst)))

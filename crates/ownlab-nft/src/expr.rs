@@ -108,7 +108,9 @@ pub(crate) enum Expr {
     SocketTransparent {
         dest: Reg,
     },
-    TproxyV4 {
+    /// `family` is `NFPROTO_IPV4` (2) or `NFPROTO_IPV6` (10).
+    Tproxy {
+        family: u32,
         addr: Reg,
         port: Reg,
     },
@@ -231,11 +233,10 @@ impl Expr {
                     a.be32(1, 0).be32(2, dest.0).be32(3, 0);
                 }),
             ),
-            Self::TproxyV4 { addr, port } => (
+            Self::Tproxy { family, addr, port } => (
                 "tproxy",
                 Box::new(move |a| {
-                    // `NFPROTO_IPV4`.
-                    a.be32(1, 2).be32(2, addr.0).be32(3, port.0);
+                    a.be32(1, *family).be32(2, addr.0).be32(3, port.0);
                 }),
             ),
         };

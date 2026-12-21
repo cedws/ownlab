@@ -75,10 +75,10 @@ pub struct WorkloadView {
 pub struct PolicyView {
     pub project: Name,
     pub source: String,
-    /// The subnet the project's instances get addresses from, once it has
-    /// any.
+    /// The IPv6 /64 the project's instances get addresses from (out of
+    /// the host's prefix, which the tailnet routes), once it has any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subnet: Option<ipnet::Ipv4Net>,
+    pub subnet: Option<ipnet::Ipv6Net>,
     #[serde(default)]
     pub origin: Origin,
 }

@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::ValidationError;
 use crate::name::Name;
-use crate::net::{EgressRule, EgressTarget, PortSpec, Protocol};
+use crate::net::{EgressRule, PortSpec, Protocol};
 use crate::resource::{Access, BucketGrant};
 
 /// A parsed policy.
@@ -342,15 +342,7 @@ fn parse_rule(text: &str) -> Result<(Source, Target, bool), String> {
             .split(',')
             .map(str::trim)
             .filter(|t| !t.is_empty())
-            .map(|t| {
-                let rule: EgressRule = t.parse()?;
-                if matches!(rule.target, EgressTarget::Cidr(ipnet::IpNet::V6(_))) {
-                    return Err(format!(
-                        "`{t}`: instances only have IPv4 addresses, so IPv6 rules never match"
-                    ));
-                }
-                Ok(rule)
-            })
+            .map(str::parse::<EgressRule>)
             .collect::<Result<Vec<_>, String>>()?;
         if targets.is_empty() {
             return Err("`internet:` needs at least one destination, e.g. `*:443`".into());
@@ -624,7 +616,6 @@ tailnet -> api:443
             "internet -> api:80",
             "api <-> internet: *:443",
             "api -> internet",
-            "api -> internet: [2001:db8::/32]:443",
             "api -> bucket:uploads (admin)",
             "tailnet -> api",
             "tailnet <-> api:80",
@@ -640,6 +631,13 @@ tailnet -> api:443
             assert_eq!(errs.len(), 1, "{bad}: {errs:?}");
             assert_eq!(errs[0].line, 1);
         }
+    }
+
+    #[test]
+    fn ipv6_internet_ranges() {
+        let (p, errs) = Policy::parse("api -> internet: [2606:4700::/32]:443, *:443\n");
+        assert_eq!(errs, []);
+        assert_eq!(p.rules.len(), 1);
     }
 
     #[test]

@@ -109,6 +109,20 @@ curl --proto '=https' --tlsv1.2 -LsSf \
   https://github.com/cedws/ownlab/releases/latest/download/ownlab-installer.sh | sh
 ```
 
+### Nix
+
+The flake builds ownlab with its web console and the tools it needs
+(cloud-hypervisor, `mkfs.erofs`, `tailscaled`, and so on; ones already in
+`PATH` are used first):
+
+```sh
+nix run github:cedws/ownlab -- daemon
+nix build github:cedws/ownlab#ownlab-x86_64-linux    # or ownlab-aarch64-linux
+```
+
+Both packages build on either architecture: the other one is cross-compiled.
+`nix develop` opens a shell with everything to work on ownlab.
+
 ### From source
 
 Building from source requires Rust 1.91 or later, and Node.js 24 for the web

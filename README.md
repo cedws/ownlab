@@ -275,6 +275,14 @@ your `--user-data` and SSH keys, volumes are mounted at their paths (through
 `/etc/fstab`). A VM runs a whole OS, so it has no workload `env`; set up its
 environment in its user-data, and read secrets from the metadata service.
 
+As on a cloud, a VM's cloud-init instance-id stays with its disk: user-data,
+SSH host keys, and the rest of cloud-init's first-boot setup happen once.
+Restarting, resizing, or editing `user_data` doesn't repeat them (recreate the
+VM to start over with new user-data). Network settings are applied on every
+boot, so a changed address takes effect at the next restart. Changing a VM's
+SSH keys or volumes makes a new instance-id, so they're set up at its next
+boot (with new SSH host keys).
+
 ### Declarative workflow
 
 A project can be described in an `ownlab.toml` manifest (see

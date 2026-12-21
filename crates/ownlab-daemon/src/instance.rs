@@ -1031,7 +1031,8 @@ async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)>
     let disk = d
         .cfg
         .vm_disk(plan.project.as_str(), plan.spec.name.as_str(), slot);
-    if !disk.exists() {
+    let new_disk = !disk.exists();
+    if new_disk {
         tokio::fs::create_dir_all(disk.parent().expect("has parent")).await?;
         d.images
             .create_vm_disk(&base, &disk, plan.spec.disk.map(|s| s.as_u64()))
@@ -1044,14 +1045,14 @@ async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)>
     vm.extra_read_paths.push(base.path.clone());
     vm.serial = Output::Socket(plan.dir.join("serial.sock"));
     vm.disks.push(DiskSpec {
-        path: disk,
+        path: disk.clone(),
         readonly: false,
         serial: Some("ownlab-disk".into()),
         image_type: "qcow2".into(),
     });
 
     let seed = plan.dir.join("seed.iso");
-    write_seed(d, plan, &seed).await?;
+    write_seed(d, plan, &disk, new_disk, &seed).await?;
     vm.disks.push(DiskSpec {
         path: seed,
         readonly: true,
@@ -1062,29 +1063,63 @@ async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)>
     Ok((vm, None))
 }
 
-/// cloud-init `NoCloud` seed: meta-data, user-data, network-config.
-async fn write_seed(d: &Daemon, plan: &Plan, iso: &Path) -> Result<()> {
+/// Have cloud-init apply the seed's network config on every boot, not only
+/// a new instance's first: addresses can change (a VM made before
+/// instances had IPv6 addresses gains one) without a new instance-id.
+const VENDOR_DATA: &str = "#cloud-config\nupdates:\n  network:\n    when: [boot]\n";
+
+/// cloud-init's instance-id for a VM. cloud-init runs its once-per-instance
+/// steps (SSH host keys, user-data scripts, ownlab's SSH keys and volume
+/// mounts) when it sees a new one. As on a cloud, the id is made with the
+/// VM's disk and kept beside it (`<slot>.id`): restarts, resizes, and edits
+/// to the user-data keep it, so those run once. Only a change to what
+/// ownlab itself sets up (`setup`, a digest of the SSH keys and mounts)
+/// makes a new id, so added keys and volumes apply at the next boot.
+async fn instance_id(
+    prefix: &str,
+    legacy: Option<String>,
+    disk: &Path,
+    new_disk: bool,
+    setup: &str,
+) -> Result<String> {
+    let file = disk.with_extension("id");
+    // `<id> <setup digest>`; a new disk is a new instance whatever is left.
+    let saved = if new_disk {
+        None
+    } else {
+        tokio::fs::read_to_string(&file).await.ok()
+    };
+    let saved = saved
+        .as_deref()
+        .and_then(|s| s.trim().split_once(' '))
+        .map(|(id, digest)| (id.to_owned(), digest.to_owned()));
+    let id = match saved {
+        Some((id, digest)) if digest == setup => return Ok(id),
+        // A disk from before ids were kept: keep the id it was set up with.
+        None if !new_disk && let Some(legacy) = legacy => format!("{prefix}{legacy}"),
+        _ => {
+            let mut b = [0u8; 6];
+            getrandom::fill(&mut b).context("random instance-id")?;
+            format!("{prefix}-{}", hex::encode(b))
+        }
+    };
+    tokio::fs::write(&file, format!("{id} {setup}\n"))
+        .await
+        .with_context(|| format!("writing {}", file.display()))?;
+    Ok(id)
+}
+
+/// cloud-init `NoCloud` seed: meta-data, user-data, vendor-data,
+/// network-config.
+async fn write_seed(
+    d: &Daemon,
+    plan: &Plan,
+    disk: &Path,
+    new_disk: bool,
+    iso: &Path,
+) -> Result<()> {
     let dir = plan.dir.join("seed");
     tokio::fs::create_dir_all(&dir).await?;
-    // cloud-init runs its per-instance steps (user-data scripts, SSH host
-    // keys, ...) once per instance-id. Tie it to the VM's disk and spec
-    // generation, not to the instance name: a restart keeps the id, while
-    // changing the spec (e.g. the user-data) runs cloud-init again.
-    let instance_id = match plan.slot {
-        Some(slot) => format!(
-            "ownlab-{}-{}-{slot}-g{}",
-            plan.project, plan.spec.name, plan.generation
-        ),
-        None => format!("ownlab-{}-{}", plan.project, plan.name),
-    };
-    tokio::fs::write(
-        dir.join("meta-data"),
-        format!(
-            "instance-id: {instance_id}\nlocal-hostname: {}\n",
-            plan.name
-        ),
-    )
-    .await?;
     // Volumes are attached with these serials ([`attach_volumes`]).
     let mounts = plan
         .spec
@@ -1093,14 +1128,32 @@ async fn write_seed(d: &Daemon, plan: &Plan, iso: &Path) -> Result<()> {
         .enumerate()
         .map(|(i, m)| (format!("ownlab-vol-{i}"), m.path.clone(), m.read_only))
         .collect();
-    let user_data = crate::cloudinit::user_data(
-        plan.spec.user_data.as_deref(),
-        &crate::cloudinit::Ownlab {
-            ssh_keys: &plan.spec.ssh_keys,
-            mounts,
-        },
-    );
+    let ownlab = crate::cloudinit::Ownlab {
+        ssh_keys: &plan.spec.ssh_keys,
+        mounts,
+    };
+    let instance_id = instance_id(
+        &format!("ownlab-{}-{}", plan.project, plan.spec.name),
+        // Disks from before ids were kept were set up with the id of
+        // their slot and spec generation.
+        plan.slot
+            .map(|slot| format!("-{slot}-g{}", plan.generation)),
+        disk,
+        new_disk,
+        &ownlab.digest(),
+    )
+    .await?;
+    tokio::fs::write(
+        dir.join("meta-data"),
+        format!(
+            "instance-id: {instance_id}\nlocal-hostname: {}\n",
+            plan.name
+        ),
+    )
+    .await?;
+    let user_data = crate::cloudinit::user_data(plan.spec.user_data.as_deref(), &ownlab);
     tokio::fs::write(dir.join("user-data"), user_data).await?;
+    tokio::fs::write(dir.join("vendor-data"), VENDOR_DATA).await?;
 
     let mut net = String::from("version: 2\nethernets:\n");
     for (i, a) in plan.nets.iter().enumerate() {
@@ -1146,6 +1199,7 @@ async fn write_seed(d: &Daemon, plan: &Plan, iso: &Path) -> Result<()> {
         .args(["-volid", "cidata", "-joliet", "-rock"])
         .arg(dir.join("meta-data"))
         .arg(dir.join("user-data"))
+        .arg(dir.join("vendor-data"))
         .arg(dir.join("network-config"))
         .output()
         .await
@@ -1201,4 +1255,36 @@ fn start_console_hub(d: &Arc<Daemon>, plan: &Plan, socket: PathBuf) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn instance_ids_stay_with_the_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let disk = dir.path().join("0.qcow2");
+        let id = |new, setup: &'static str| {
+            let disk = disk.clone();
+            async move {
+                instance_id("ownlab-p-vm", Some("-0-g3".into()), &disk, new, setup)
+                    .await
+                    .unwrap()
+            }
+        };
+
+        // A disk from before ids were kept keeps the one it had.
+        assert_eq!(id(false, "a").await, "ownlab-p-vm-0-g3");
+        assert_eq!(id(false, "a").await, "ownlab-p-vm-0-g3");
+        // New SSH keys or mounts: a new id.
+        let second = id(false, "b").await;
+        assert!(second.starts_with("ownlab-p-vm-"), "{second}");
+        assert_ne!(second, "ownlab-p-vm-0-g3");
+        assert_eq!(id(false, "b").await, second);
+        // A new disk is a new instance.
+        let third = id(true, "b").await;
+        assert_ne!(third, second);
+        assert_eq!(id(false, "b").await, third);
+    }
 }

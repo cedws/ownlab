@@ -38,6 +38,13 @@ pub struct Ownlab<'a> {
 }
 
 impl Ownlab<'_> {
+    /// A digest of what ownlab sets up through cloud-init, which a VM's
+    /// instance-id follows (see `instance::instance_id`).
+    pub fn digest(&self) -> String {
+        use sha2::Digest;
+        hex::encode(&sha2::Sha256::digest(ownlab_config(self, false))[..8])
+    }
+
     fn is_empty(&self) -> bool {
         self.ssh_keys.is_empty() && self.mounts.is_empty()
     }

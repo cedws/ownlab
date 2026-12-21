@@ -42,6 +42,10 @@ pub struct DiskSpec {
     pub serial: Option<String>,
     /// `raw` or `qcow2`.
     pub image_type: String,
+    /// Bypass the host page cache (`O_DIRECT`), so a guest's writes aren't
+    /// cached twice. Only for raw disks [`direct_io_supported`] accepts:
+    /// read-only images are better off in the shared page cache.
+    pub direct: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -73,6 +77,45 @@ pub struct Hotplug {
 
 /// virtio-mem plugs memory in blocks; keep the hotplug region aligned.
 const HOTPLUG_ALIGN_MIB: u64 = 128;
+
+/// Most queues a disk, or queue pairs a network interface, gets. Each queue
+/// is a thread in the VMM; past a handful they stop paying for themselves.
+const MAX_QUEUES: u32 = 8;
+
+/// Queues per disk, and queue pairs per network interface, for a guest
+/// booted with `cpus` vCPUs: one per vCPU, so that each can submit I/O
+/// without sharing a queue. Fixed at boot; vCPUs hotplugged later share.
+///
+/// A TAP for more than one pair must be created multiqueue
+/// (`IFF_MULTI_QUEUE`): cloud-hypervisor opens one with that flag exactly
+/// when it has more than one pair, and the kernel refuses the other mix.
+pub fn queue_pairs(cpus: u32) -> u16 {
+    u16::try_from(cpus.clamp(1, MAX_QUEUES)).expect("at most MAX_QUEUES")
+}
+
+/// Can `path` be read with `O_DIRECT` at 512-byte alignment? That is what
+/// [`DiskSpec::direct`] needs without changing the guest's view of the
+/// disk: cloud-hypervisor gives the guest a logical block size of the
+/// host's direct I/O alignment, and a larger one than 512 bytes would
+/// break filesystems made with smaller blocks (mkfs.ext4 picks 1 KiB ones
+/// for small volumes). Also false where the filesystem can't do direct I/O
+/// at all.
+pub fn direct_io_supported(path: &Path) -> bool {
+    use rustix::fs::{Mode, OFlags};
+
+    const SECTOR: usize = 512;
+    let Ok(fd) = rustix::fs::open(
+        path,
+        OFlags::RDONLY | OFlags::DIRECT | OFlags::CLOEXEC,
+        Mode::empty(),
+    ) else {
+        return false;
+    };
+    // Direct I/O needs an aligned buffer too.
+    let mut buf = vec![0u8; 2 * SECTOR];
+    let start = buf.as_ptr().align_offset(SECTOR);
+    rustix::io::pread(&fd, &mut buf[start..start + SECTOR], 0).is_ok()
+}
 
 /// Where a character device goes.
 #[derive(Debug, Clone)]
@@ -238,12 +281,17 @@ struct DiskConfig<'a> {
     serial: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rate_limit_group: Option<&'static str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    direct: bool,
+    num_queues: u16,
 }
 
 #[derive(Debug, Serialize)]
 struct NetConfig<'a> {
     tap: &'a str,
     mac: &'a str,
+    /// Receive and transmit queues together: twice the pairs.
+    num_queues: u16,
     #[serde(skip_serializing_if = "Option::is_none")]
     rate_limiter_config: Option<RateLimiterConfig>,
 }
@@ -352,6 +400,7 @@ impl VmSpec {
             })
             .into_iter()
             .collect();
+        let queues = queue_pairs(self.cpus);
         let disks = self
             .disks
             .iter()
@@ -364,6 +413,8 @@ impl VmSpec {
                     backing_files: image_type == "Qcow2",
                     serial: d.serial.as_deref(),
                     rate_limit_group: disk_group,
+                    direct: d.direct && image_type == "Raw",
+                    num_queues: queues,
                 })
             })
             .collect::<Result<_>>()?;
@@ -373,6 +424,7 @@ impl VmSpec {
             .map(|n| NetConfig {
                 tap: &n.tap,
                 mac: &n.mac,
+                num_queues: 2 * queues,
                 rate_limiter_config: self.limits.net_bandwidth.map(|rate| RateLimiterConfig {
                     bandwidth: Some(TokenBucket::per_second(rate)),
                     ops: None,
@@ -767,12 +819,14 @@ mod tests {
                     readonly: false,
                     serial: Some("d0".into()),
                     image_type: "qcow2".into(),
+                    direct: false,
                 },
                 DiskSpec {
                     path: "/vols/v.raw".into(),
                     readonly: true,
                     serial: None,
                     image_type: "raw".into(),
+                    direct: false,
                 },
             ],
             nets: vec![NetSpec {
@@ -824,14 +878,16 @@ mod tests {
             c["disks"],
             json!([
                 {"path": "/vms/disk.qcow2", "image_type": "Qcow2", "readonly": false,
-                 "backing_files": true, "serial": "d0", "rate_limit_group": "disks"},
+                 "backing_files": true, "serial": "d0", "rate_limit_group": "disks",
+                 "num_queues": 2},
                 {"path": "/vols/v.raw", "image_type": "Raw", "readonly": true,
-                 "backing_files": false, "rate_limit_group": "disks"},
+                 "backing_files": false, "rate_limit_group": "disks", "num_queues": 2},
             ])
         );
         assert_eq!(
             c["net"],
-            json!([{"tap": "olt0", "mac": "52:54:00:00:00:01", "rate_limiter_config": {
+            json!([{"tap": "olt0", "mac": "52:54:00:00:00:01", "num_queues": 4,
+                    "rate_limiter_config": {
                 "bandwidth": {"size": 10u64 << 20, "refill_time": 1000},
             }}])
         );
@@ -935,6 +991,37 @@ mod tests {
                 "path=/run/events.json"
             ]
         );
+    }
+
+    #[test]
+    fn queues_follow_vcpus_and_direct_is_raw_only() {
+        let mut s = VmSpec { cpus: 1, ..spec() };
+        for d in &mut s.disks {
+            d.direct = true;
+        }
+        let c = config(&s);
+        assert_eq!(c["disks"][0]["num_queues"], json!(1));
+        assert_eq!(c["net"][0]["num_queues"], json!(2));
+        // qcow2 keeps the page cache.
+        assert!(c["disks"][0].get("direct").is_none());
+        assert_eq!(c["disks"][1]["direct"], json!(true));
+
+        let c = config(&VmSpec { cpus: 64, ..spec() });
+        assert_eq!(c["disks"][0]["num_queues"], json!(8));
+        assert_eq!(c["net"][0]["num_queues"], json!(16));
+    }
+
+    #[test]
+    fn direct_io_probe() {
+        let dir = std::env::temp_dir().join(format!("ownlab-vmm-dio-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("disk.raw");
+        std::fs::write(&file, vec![0u8; 4096]).unwrap();
+        // Whether the test machine's filesystem supports direct I/O varies;
+        // the probe must answer without panicking either way.
+        let _ = direct_io_supported(&file);
+        assert!(!direct_io_supported(&dir.join("missing")));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

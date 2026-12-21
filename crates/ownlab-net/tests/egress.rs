@@ -354,11 +354,11 @@ async fn taps(links: &ownlab_net::links::Links) -> Result<()> {
     let other = ownlab_net::links::tap_name("inst", "other");
     let (gw, vm) = (Ipv4Addr::new(10, 90, 0, 1), Ipv4Addr::new(10, 90, 0, 2));
     let vm6: std::net::Ipv6Addr = "fd00:0:0:1::2".parse()?;
-    links.create_tap(&tap, gw, vm, Some(vm6)).await?;
+    links.create_tap(&tap, false, gw, vm, Some(vm6)).await?;
     // Creating it again replaces it.
-    links.create_tap(&tap, gw, vm, Some(vm6)).await?;
+    links.create_tap(&tap, false, gw, vm, Some(vm6)).await?;
     links
-        .create_tap(&other, gw, Ipv4Addr::new(10, 90, 0, 3), None)
+        .create_tap(&other, false, gw, Ipv4Addr::new(10, 90, 0, 3), None)
         .await?;
     let link = show("-o addr show").await?;
     ensure!(

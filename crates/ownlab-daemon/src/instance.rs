@@ -288,9 +288,10 @@ async fn boot_and_wait_inner(
     }
     d.set_state(&plan.name, InstanceState::Starting);
 
+    let multi_queue = ownlab_vmm::queue_pairs(vm.cpus) > 1;
     for a in &plan.nets {
         d.links
-            .create_tap(&a.tap, a.gateway, a.ip, a.ip6)
+            .create_tap(&a.tap, multi_queue, a.gateway, a.ip, a.ip6)
             .await
             .with_context(|| format!("creating TAP {}", a.tap))?;
     }
@@ -837,11 +838,13 @@ async fn attach_volumes(d: &Daemon, plan: &Plan, vm: &mut VmSpec) -> Result<Vec<
             )
             .await?;
         let serial = format!("ownlab-vol-{i}");
+        let direct = !m.read_only && ownlab_vmm::direct_io_supported(&path);
         vm.disks.push(DiskSpec {
             path,
             readonly: m.read_only,
             serial: Some(serial.clone()),
             image_type: "raw".into(),
+            direct,
         });
         mounts.push(GuestMount {
             serial,
@@ -914,6 +917,7 @@ async fn prepare_container(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<St
         readonly: true,
         serial: Some(guest::ROOT_DISK_SERIAL.into()),
         image_type: "raw".into(),
+        direct: false,
     });
     let scratch = d.cfg.scratch_dir().join(format!("{}.ext4", plan.name));
     let scratch_size = plan
@@ -929,6 +933,7 @@ async fn prepare_container(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<St
     )
     .await?;
     vm.disks.push(DiskSpec {
+        direct: ownlab_vmm::direct_io_supported(&scratch),
         path: scratch,
         readonly: false,
         serial: Some(guest::SCRATCH_DISK_SERIAL.into()),
@@ -1004,6 +1009,7 @@ async fn prepare_container(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<St
         readonly: true,
         serial: Some(guest::CONFIG_DISK_SERIAL.into()),
         image_type: "raw".into(),
+        direct: false,
     });
     Ok((vm, Some(image.digest)))
 }
@@ -1049,6 +1055,7 @@ async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)>
         readonly: false,
         serial: Some("ownlab-disk".into()),
         image_type: "qcow2".into(),
+        direct: false,
     });
 
     let seed = plan.dir.join("seed.iso");
@@ -1058,6 +1065,7 @@ async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)>
         readonly: true,
         serial: Some("cidata".into()),
         image_type: "raw".into(),
+        direct: false,
     });
     let _ = attach_volumes(d, plan, &mut vm).await?;
     Ok((vm, None))

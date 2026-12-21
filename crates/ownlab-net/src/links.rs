@@ -187,16 +187,18 @@ impl Links {
 
     /// Create a TAP for an instance on one network: its IPv4 gateway (with
     /// proxy ARP for the rest of the subnet), and [`GATEWAY6`] if it has an
-    /// IPv6 address.
+    /// IPv6 address. `multi_queue` must match what the VMM opens it with
+    /// (see `ownlab_vmm::queue_pairs`).
     pub async fn create_tap(
         &self,
         tap: &str,
+        multi_queue: bool,
         gateway: Ipv4Addr,
         instance_ip: Ipv4Addr,
         instance_ip6: Option<Ipv6Addr>,
     ) -> Result<()> {
         self.delete_tap(tap).await;
-        create_persistent_tap(tap)?;
+        create_persistent_tap(tap, multi_queue)?;
         let index = self.require(tap).await?;
         sysctl(&format!("net/ipv4/conf/{tap}/proxy_arp"), "1")?;
         if instance_ip6.is_some() {
@@ -297,8 +299,9 @@ const TUNSETPERSIST: libc::c_ulong = 0x4004_54cb;
 
 /// Create a TAP device that outlives the file descriptor that made it. The
 /// kernel can't create TUN/TAP devices over rtnetlink, only through
-/// `/dev/net/tun`.
-fn create_persistent_tap(name: &str) -> Result<()> {
+/// `/dev/net/tun`. A multiqueue TAP can only be opened multiqueue, and
+/// the other kind only single-queue.
+fn create_persistent_tap(name: &str, multi_queue: bool) -> Result<()> {
     use std::os::fd::AsRawFd;
 
     anyhow::ensure!(
@@ -310,11 +313,14 @@ fn create_persistent_tap(name: &str) -> Result<()> {
         .write(true)
         .open("/dev/net/tun")
         .context("opening /dev/net/tun")?;
+    let mut flags = libc::IFF_TAP | libc::IFF_NO_PI;
+    if multi_queue {
+        flags |= libc::IFF_MULTI_QUEUE;
+    }
     let mut req = TunRequest {
         name: [0; libc::IFNAMSIZ],
-        // IFF_TAP | IFF_NO_PI: both fit in the field's 16 bits.
-        flags: libc::c_short::try_from(libc::IFF_TAP | libc::IFF_NO_PI)
-            .expect("interface flags fit in a short"),
+        // All of them fit in the field's 16 bits.
+        flags: libc::c_short::try_from(flags).expect("interface flags fit in a short"),
         pad: [0; 22],
     };
     req.name[..name.len()].copy_from_slice(name.as_bytes());

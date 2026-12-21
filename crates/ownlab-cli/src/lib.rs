@@ -9,6 +9,7 @@
 mod commands;
 mod db;
 mod engine;
+mod login;
 mod mcp;
 mod observe;
 mod parse;
@@ -63,6 +64,17 @@ pub struct Cli {
     /// Path to the daemon's API socket.
     #[arg(long, global = true, env = "OWNLAB_SOCKET")]
     pub socket: Option<PathBuf>,
+
+    /// Which ownlab to use: a host signed in to with `ownlab login`, or
+    /// `local`. The one selected with `ownlab host` by default.
+    #[arg(
+        long = "host",
+        global = true,
+        env = "OWNLAB_HOST",
+        id = "ownlab_host",
+        value_name = "HOST"
+    )]
+    pub host: Option<String>,
 
     /// Project to operate on.
     #[arg(
@@ -214,10 +226,23 @@ fn q(s: &str) -> String {
     utf8_percent_encode(s, QUERY).to_string()
 }
 
+/// For what only works on the machine the daemon runs on.
+fn need_local(ctx: &Ctx, what: &str) -> Result<()> {
+    match ctx.client.remote_url() {
+        Some(url) => bail!("{what} only works on the machine itself, not through {url}"),
+        None => Ok(()),
+    }
+}
+
 async fn dispatch(cli: Cli) -> Result<u8> {
-    let socket = cli.socket.clone().unwrap_or_else(default_socket);
+    match cli.command {
+        Command::Login(a) => return login::login(a).await.map(|()| 0),
+        Command::Logout { name } => return login::logout(name).await.map(|()| 0),
+        Command::Host { name } => return login::host(name, cli.output).await.map(|()| 0),
+        _ => {}
+    }
     let ctx = Ctx {
-        client: Client::new(socket),
+        client: login::client(cli.host.as_deref(), cli.socket.clone())?,
         project: name(&cli.project)?,
         output: cli.output,
     };
@@ -225,6 +250,9 @@ async fn dispatch(cli: Cli) -> Result<u8> {
     match cli.command {
         Command::Daemon(_) => unreachable!("`ownlab daemon` is dispatched by the binary"),
         Command::Docker(_) | Command::Podman(_) => unreachable!("handled in `run`"),
+        Command::Login(_) | Command::Logout { .. } | Command::Host { .. } => {
+            unreachable!("handled above")
+        }
         Command::Info => {
             let info: DaemonInfo = ctx.client.get("/v1/info").await?;
             if !ctx.json(&info)? {
@@ -262,6 +290,7 @@ async fn dispatch(cli: Cli) -> Result<u8> {
         Command::Exec(a) => return exec(&ctx, &a.name, a.command).await,
         Command::Console(a) => console(&ctx, &a.name).await?,
         Command::Socket { workload, name: n } => {
+            need_local(&ctx, "`ownlab socket`")?;
             let (workload, n) = (name(&workload)?, name(&n)?);
             let w: WorkloadView = ctx
                 .client
@@ -299,7 +328,7 @@ async fn dispatch(cli: Cli) -> Result<u8> {
             ssh_keys,
             instance,
         }) => {
-            let image = vm_image(&image)?;
+            let image = vm_image(&ctx, &image)?;
             let mut spec = base_spec(&n, WorkloadKind::Vm, &image, &instance)?;
             spec.disk = disk;
             for path in ssh_keys {
@@ -450,10 +479,18 @@ fn read_user_data(path: &std::path::Path) -> Result<String> {
 }
 
 /// A VM image as the daemon wants it: a URL as given, or a local file as an
-/// absolute path.
-fn vm_image(image: &str) -> Result<String> {
+/// absolute path. For a daemon elsewhere, a path is one on its machine.
+fn vm_image(ctx: &Ctx, image: &str) -> Result<String> {
     if image.starts_with("http://") || image.starts_with("https://") {
         return Ok(image.to_owned());
+    }
+    if let Some(url) = ctx.client.remote_url() {
+        if image.starts_with('/') {
+            return Ok(image.to_owned());
+        }
+        bail!(
+            "--image `{image}` is neither an http(s) URL nor an absolute path on {url}'s machine"
+        );
     }
     std::fs::canonicalize(image)
         .ok()
@@ -700,6 +737,7 @@ async fn rm_all(ctx: &Ctx, args: RmArgs) -> Result<u8> {
 async fn web(ctx: &Ctx, cmd: WebCommand) -> Result<()> {
     match cmd {
         WebCommand::Reset { yes } => {
+            need_local(ctx, "`ownlab web reset`")?;
             if !yes {
                 if !std::io::stdin().is_terminal() {
                     bail!("refusing to remove the passkeys without confirmation; pass --yes");

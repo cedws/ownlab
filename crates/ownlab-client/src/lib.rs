@@ -2,7 +2,12 @@
 //!
 //! The daemon listens on `ownlab.sock` in [`default_runtime_dir`]; cloud-hypervisor
 //! exposes its API on a per-VM socket. Both are spoken through [`unix`].
+//! A daemon on another machine is reached over HTTPS on the tailnet
+//! ([`remote`]), once signed in to ([`login`]).
 
+pub mod hosts;
+pub mod login;
+mod remote;
 pub mod unix;
 
 /// The daemon's runtime directory (sockets): `$XDG_RUNTIME_DIR/ownlab`, or
@@ -29,17 +34,19 @@ pub fn forwarded_socket(project: &str, workload: &str, name: &str) -> std::path:
         .join(format!("{name}.sock"))
 }
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use bytes::Bytes;
 use http::{Method, StatusCode};
 use http_body_util::BodyExt;
-use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
 use ownlab_api::api::ErrorBody;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use tokio::io::{AsyncRead, AsyncWrite};
 
 pub use percent_encoding::utf8_percent_encode;
 
@@ -49,21 +56,41 @@ pub const QUERY: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMER
     .remove(b'_')
     .remove(b'.');
 
-/// Handle to a daemon endpoint.
+/// A response's body, whichever way it came.
+pub type Body = http_body_util::combinators::UnsyncBoxBody<Bytes, anyhow::Error>;
+
+/// Both directions of an upgraded connection.
+pub trait Io: AsyncRead + AsyncWrite + Send {}
+impl<T: AsyncRead + AsyncWrite + Send> Io for T {}
+
+/// Handle to a daemon: over its unix socket on this machine, or over HTTPS
+/// on a tailnet.
 #[derive(Debug, Clone)]
-pub struct Client {
-    socket: PathBuf,
+pub struct Client(Transport);
+
+#[derive(Debug, Clone)]
+enum Transport {
+    Socket(PathBuf),
+    Remote(Arc<remote::Remote>),
 }
 
 impl Client {
     pub fn new(socket: impl Into<PathBuf>) -> Self {
-        Self {
-            socket: socket.into(),
-        }
+        Self(Transport::Socket(socket.into()))
     }
 
-    pub fn socket(&self) -> &Path {
-        &self.socket
+    /// The daemon `name` of `hosts`, which was signed in to.
+    pub fn remote(hosts: hosts::Hosts, name: &str) -> Result<Self> {
+        let remote = remote::Remote::new(hosts, name)?;
+        Ok(Self(Transport::Remote(Arc::new(remote))))
+    }
+
+    /// The URL of a daemon that isn't reached over this machine's socket.
+    pub fn remote_url(&self) -> Option<&str> {
+        match &self.0 {
+            Transport::Socket(_) => None,
+            Transport::Remote(r) => Some(r.url()),
+        }
     }
 
     async fn send(
@@ -71,17 +98,27 @@ impl Client {
         method: Method,
         path: &str,
         body: Option<Vec<u8>>,
-    ) -> Result<hyper::Response<Incoming>> {
-        let req = unix::json_request(method, path, body)?;
-        unix::send(&self.socket, req).await.with_context(|| {
-            format!(
-                "cannot reach the ownlab daemon at {} (is `ownlab daemon` running?)",
-                self.socket.display()
-            )
-        })
+    ) -> Result<hyper::Response<Body>> {
+        match &self.0 {
+            Transport::Socket(socket) => {
+                let req = unix::json_request(method, path, body)?;
+                let resp = unix::send(socket, req).await.with_context(|| {
+                    format!(
+                        "cannot reach the ownlab daemon at {} (is `ownlab daemon` running?)",
+                        socket.display()
+                    )
+                })?;
+                Ok(resp.map(|b| b.map_err(anyhow::Error::from).boxed_unsync()))
+            }
+            Transport::Remote(r) => {
+                let resp = r.send(method, path, body, None).await?;
+                Ok(http::Response::from(resp)
+                    .map(|b: reqwest::Body| b.map_err(anyhow::Error::from).boxed_unsync()))
+            }
+        }
     }
 
-    async fn json<T: DeserializeOwned>(resp: hyper::Response<Incoming>) -> Result<T> {
+    async fn json<T: DeserializeOwned>(resp: hyper::Response<Body>) -> Result<T> {
         let status = resp.status();
         let bytes = resp.into_body().collect().await?.to_bytes();
         check(status, &bytes)?;
@@ -154,7 +191,7 @@ impl Client {
     }
 
     /// A streaming GET (logs). The caller reads the body incrementally.
-    pub async fn stream(&self, path: &str) -> Result<Incoming> {
+    pub async fn stream(&self, path: &str) -> Result<Body> {
         let resp = self.send(Method::GET, path, None).await?;
         let status = resp.status();
         if !status.is_success() {
@@ -166,26 +203,32 @@ impl Client {
     }
 
     /// Upgrade a connection to a raw bidirectional stream (exec, console).
-    pub async fn upgrade(
-        &self,
-        path: &str,
-        protocol: &str,
-    ) -> Result<TokioIo<hyper::upgrade::Upgraded>> {
-        let req = hyper::Request::builder()
-            .method(Method::POST)
-            .uri(path)
-            .header(http::header::HOST, "ownlab")
-            .header(http::header::CONNECTION, "upgrade")
-            .header(http::header::UPGRADE, protocol)
-            .body(http_body_util::Full::new(Bytes::new()))?;
-        let resp = unix::send(&self.socket, req).await?;
-        if resp.status() != StatusCode::SWITCHING_PROTOCOLS {
-            let status = resp.status();
-            let bytes = resp.into_body().collect().await?.to_bytes();
-            check(status, &bytes)?;
-            bail!("daemon did not upgrade the connection ({status})");
-        }
-        Ok(TokioIo::new(hyper::upgrade::on(resp).await?))
+    pub async fn upgrade(&self, path: &str, protocol: &str) -> Result<Pin<Box<dyn Io>>> {
+        let (status, body) = match &self.0 {
+            Transport::Socket(socket) => {
+                let req = hyper::Request::builder()
+                    .method(Method::POST)
+                    .uri(path)
+                    .header(http::header::HOST, "ownlab")
+                    .header(http::header::CONNECTION, "upgrade")
+                    .header(http::header::UPGRADE, protocol)
+                    .body(http_body_util::Full::new(Bytes::new()))?;
+                let resp = unix::send(socket, req).await?;
+                if resp.status() == StatusCode::SWITCHING_PROTOCOLS {
+                    return Ok(Box::pin(TokioIo::new(hyper::upgrade::on(resp).await?)));
+                }
+                (resp.status(), resp.into_body().collect().await?.to_bytes())
+            }
+            Transport::Remote(r) => {
+                let resp = r.send(Method::POST, path, None, Some(protocol)).await?;
+                if resp.status() == StatusCode::SWITCHING_PROTOCOLS {
+                    return Ok(Box::pin(resp.upgrade().await?));
+                }
+                (resp.status(), resp.bytes().await?)
+            }
+        };
+        check(status, &body)?;
+        bail!("daemon did not upgrade the connection ({status})");
     }
 }
 

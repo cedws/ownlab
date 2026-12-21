@@ -53,7 +53,7 @@ export function WorkloadForm({
   // What the form started with; the page behind it keeps refreshing.
   const [base] = useState<WorkloadSpec>(
     () =>
-      edit?.spec ?? { name: "", kind: "container", image: "", cpus: 1, memory: "512MiB", replicas: 1, restart: "on-failure" },
+      edit?.spec ?? { name: "", kind: "container", image: "", cpus: 1, memory: "512MiB", replicas: 1, restart: "on-failure", concurrency: "forbid" },
   );
   const [before] = useState(() => workloadFields(base));
   const [f, setF] = useState(before);
@@ -69,8 +69,8 @@ export function WorkloadForm({
     try {
       const spec: WorkloadSpec = { ...workloadSpec(base, before, f), kind };
       // Filled in before switching to the other kind, which hides them.
-      const hidden = vm ? ["entrypoint", "command", "env", "scratch", "sockets", "nested_containers"] : ["disk", "ssh_keys"];
-      if (!edit) for (const k of hidden) delete spec[k];
+      const hidden: (keyof WorkloadSpec)[] = vm ? ["entrypoint", "command", "env", "scratch", "sockets", "nested_containers"] : ["disk", "ssh_keys"];
+      if (!edit) for (const k of hidden) Object.assign(spec, { [k]: undefined });
       return { spec };
     } catch (error) {
       return { error };

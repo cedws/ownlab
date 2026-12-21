@@ -24,6 +24,7 @@ rustPlatform.buildRustPackage {
       ../Cargo.lock
       ../crates
       ../examples
+      ../openapi.json
     ];
   };
   cargoLock.lockFile = ../Cargo.lock;

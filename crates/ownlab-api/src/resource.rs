@@ -10,6 +10,7 @@ use std::str::FromStr;
 
 use bytesize::ByteSize;
 use ipnet::IpNet;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::name::Name;
@@ -26,11 +27,12 @@ use crate::policy::Flow;
 ///
 /// Unknown fields are accepted: records from before policies have a
 /// `policy` field.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NetworkSpec {
     pub name: Name,
     /// Subnet for IPAM. If omitted, ownlab allocates one from its pool.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<String>")]
     pub subnet: Option<IpNet>,
 }
 
@@ -39,16 +41,17 @@ pub struct NetworkSpec {
 // ---------------------------------------------------------------------------
 
 /// A persistent block volume.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VolumeSpec {
     pub name: Name,
     #[serde(with = "crate::size")]
+    #[schemars(with = "crate::size::Size")]
     pub size: ByteSize,
 }
 
 /// An S3 bucket.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BucketSpec {
     pub name: Name,
@@ -57,12 +60,13 @@ pub struct BucketSpec {
         with = "crate::size::option",
         skip_serializing_if = "Option::is_none"
     )]
+    #[schemars(with = "Option<crate::size::Size>")]
     pub quota: Option<ByteSize>,
 }
 
 /// A secret. Manifests never contain secret values: they name a source
 /// that `ownlab apply` reads on the client side.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SecretSpec {
     pub name: Name,
@@ -79,7 +83,7 @@ pub struct SecretSpec {
 // ---------------------------------------------------------------------------
 
 /// How a workload is run.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum WorkloadKind {
     /// An OCI image booted in a microVM with ownlab's guest init.
@@ -98,7 +102,7 @@ impl fmt::Display for WorkloadKind {
 }
 
 /// What to do when an instance exits.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum RestartPolicy {
     Never,
@@ -108,7 +112,7 @@ pub enum RestartPolicy {
 }
 
 /// What a scheduled job does if its previous run is still going.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum ConcurrencyPolicy {
     Allow,
@@ -118,7 +122,7 @@ pub enum ConcurrencyPolicy {
 }
 
 /// Access level of a bucket grant.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Access {
     Read,
@@ -129,7 +133,7 @@ pub enum Access {
 /// A Tailscale Service (`svc:<name>`) a workload is served as: tailscaled
 /// answers on the Service's tailnet address and proxies to the workload's
 /// instances. The Service must be defined in the tailnet.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ServiceSpec {
     /// The Service's name, without `svc:`.
@@ -142,7 +146,7 @@ pub struct ServiceSpec {
 }
 
 /// A workload: a container or VM, long-running or scheduled.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WorkloadSpec {
     pub name: Name,
@@ -161,6 +165,7 @@ pub struct WorkloadSpec {
     #[serde(default = "default_cpus")]
     pub cpus: u32,
     #[serde(with = "crate::size", default = "default_memory")]
+    #[schemars(with = "crate::size::Size")]
     pub memory: ByteSize,
     #[serde(default = "default_replicas")]
     pub replicas: u32,
@@ -238,6 +243,7 @@ pub struct WorkloadSpec {
         with = "crate::size::option",
         skip_serializing_if = "Option::is_none"
     )]
+    #[schemars(with = "Option<crate::size::Size>")]
     pub disk: Option<ByteSize>,
     /// SSH public keys injected through cloud-init (VMs only).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -327,7 +333,7 @@ impl WorkloadSpec {
 }
 
 /// An environment variable value: a literal string or a secret reference.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum EnvValue {
     Literal(String),
@@ -335,7 +341,7 @@ pub enum EnvValue {
 }
 
 /// A persistent volume attached to a workload.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Mount {
     pub volume: Name,
@@ -346,7 +352,7 @@ pub struct Mount {
 
 /// A Unix socket in the guest, forwarded to
 /// `$XDG_RUNTIME_DIR/ownlab/sockets/<project>/<workload>/<name>.sock`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SocketSpec {
     pub name: Name,
@@ -355,7 +361,7 @@ pub struct SocketSpec {
 }
 
 /// I/O limits of each instance. Rates are per second.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
     /// Throughput across all of the instance's disks, e.g. `"50MiB"`.
@@ -364,6 +370,7 @@ pub struct Limits {
         with = "crate::size::option",
         skip_serializing_if = "Option::is_none"
     )]
+    #[schemars(with = "Option<crate::size::Size>")]
     pub disk_bandwidth: Option<ByteSize>,
     /// I/O operations across all of the instance's disks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -374,6 +381,7 @@ pub struct Limits {
         with = "crate::size::option",
         skip_serializing_if = "Option::is_none"
     )]
+    #[schemars(with = "Option<crate::size::Size>")]
     pub network_bandwidth: Option<ByteSize>,
 }
 
@@ -384,15 +392,16 @@ impl Limits {
 }
 
 /// Ephemeral per-instance disk.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ScratchSpec {
     #[serde(with = "crate::size")]
+    #[schemars(with = "crate::size::Size")]
     pub size: ByteSize,
 }
 
 /// Permission for this workload to use a bucket.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BucketGrant {
     pub bucket: Name,
@@ -404,7 +413,7 @@ pub struct BucketGrant {
 // ---------------------------------------------------------------------------
 
 /// The database server a managed database runs.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum DatabaseEngine {
     #[default]
@@ -475,7 +484,7 @@ impl std::str::FromStr for DatabaseEngine {
 
 /// A server setting (`postgresql.conf` parameter): TOML strings, integers,
 /// and booleans are accepted as they are.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum SettingValue {
     Bool(bool),
@@ -494,7 +503,7 @@ impl fmt::Display for SettingValue {
 }
 
 /// Scheduled backups of a database.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BackupPolicy {
     /// Cron expression, e.g. `"0 3 * * *"`.
@@ -515,7 +524,7 @@ fn default_keep() -> u32 {
 /// A managed database: a database server in a microVM, with its data on a
 /// volume, credentials in secrets, stats, and backups. Workloads of the
 /// project that the policy lets reach it can connect to it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DatabaseSpec {
     pub name: Name,
@@ -530,9 +539,11 @@ pub struct DatabaseSpec {
     #[serde(default = "default_cpus")]
     pub cpus: u32,
     #[serde(with = "crate::size", default = "default_db_memory")]
+    #[schemars(with = "crate::size::Size")]
     pub memory: ByteSize,
     /// Size of the data volume. It can grow, not shrink.
     #[serde(with = "crate::size", default = "default_db_storage")]
+    #[schemars(with = "crate::size::Size")]
     pub storage: ByteSize,
 
     /// The superuser (`POSTGRES_USER`). Fixed when the database is created.
@@ -661,7 +672,9 @@ pub fn is_setting_name(s: &str) -> bool {
 // ---------------------------------------------------------------------------
 
 /// A human-friendly duration such as `"90s"`, `"30m"`, `"1h30m"`, or `"2d"`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(try_from = "String", into = "String")]
 pub struct Duration(std::time::Duration);
 

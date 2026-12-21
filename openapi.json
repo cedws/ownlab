@@ -1,0 +1,6852 @@
+{
+  "components": {
+    "schemas": {
+      "Access": {
+        "description": "Access level of a bucket grant.",
+        "enum": [
+          "read",
+          "write",
+          "read-write"
+        ],
+        "type": "string"
+      },
+      "ApplyRequest": {
+        "description": "`POST /v1/apply`",
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "description": "Only compute the plan.",
+            "type": "boolean"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/ManifestInput"
+          },
+          "prune": {
+            "default": false,
+            "type": "boolean"
+          },
+          "secrets": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "description": "Secret values resolved on the client (`from_env` / `from_file`).",
+            "type": "object"
+          }
+        },
+        "required": [
+          "manifest"
+        ],
+        "type": "object"
+      },
+      "ApplyResponse": {
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedChange"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "changes",
+          "applied"
+        ],
+        "type": "object"
+      },
+      "BackupPolicy": {
+        "additionalProperties": false,
+        "description": "Scheduled backups of a database.",
+        "properties": {
+          "keep": {
+            "default": 7,
+            "description": "Scheduled backups to keep (older ones are deleted). Backups taken by\nhand are kept until they are deleted.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "schedule": {
+            "description": "Cron expression, e.g. `\"0 3 * * *\"`.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone for `schedule`. Defaults to the host's zone.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule",
+          "keep"
+        ],
+        "type": "object"
+      },
+      "BackupPolicyInput": {
+        "additionalProperties": false,
+        "description": "Scheduled backups of a database.",
+        "properties": {
+          "keep": {
+            "default": 7,
+            "description": "Scheduled backups to keep (older ones are deleted). Backups taken by\nhand are kept until they are deleted.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "schedule": {
+            "description": "Cron expression, e.g. `\"0 3 * * *\"`.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone for `schedule`. Defaults to the host's zone.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schedule"
+        ],
+        "type": "object"
+      },
+      "BackupStatus": {
+        "enum": [
+          "running",
+          "succeeded",
+          "failed"
+        ],
+        "type": "string"
+      },
+      "BackupTrigger": {
+        "oneOf": [
+          {
+            "enum": [
+              "schedule",
+              "manual"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "pre-restore",
+            "description": "Taken right before a restore replaced the database's data.",
+            "type": "string"
+          }
+        ]
+      },
+      "BackupView": {
+        "description": "A backup of a database: a logical dump of every database in its server\n(`pg_dump` per database, plus roles from `pg_dumpall --globals-only`),\ntaken while it runs. Backups outlive the database they were taken from\nand can be restored into any database of the project.",
+        "properties": {
+          "bytes": {
+            "default": 0,
+            "description": "Bytes stored.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "database": {
+            "$ref": "#/components/schemas/Name",
+            "description": "The database resource it was taken from."
+          },
+          "databases": {
+            "default": [],
+            "description": "The databases in the dump.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "id": {
+            "type": "string"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "server_version": {
+            "description": "Version of the server it was taken from.",
+            "type": "string"
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BackupStatus"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/BackupTrigger"
+          }
+        },
+        "required": [
+          "id",
+          "project",
+          "database",
+          "status",
+          "trigger",
+          "started_at",
+          "finished_at",
+          "bytes",
+          "databases"
+        ],
+        "type": "object"
+      },
+      "BucketSpec": {
+        "additionalProperties": false,
+        "description": "An S3 bucket.",
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "quota": {
+            "$ref": "#/components/schemas/Size"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "BucketSpecInput": {
+        "additionalProperties": false,
+        "description": "An S3 bucket.",
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "quota": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Size"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "BucketView": {
+        "properties": {
+          "bytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "grants": {
+            "description": "Workloads holding a grant: (workload, access).",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/components/schemas/Name"
+                },
+                {
+                  "$ref": "#/components/schemas/Access"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "objects": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/BucketSpec"
+          }
+        },
+        "required": [
+          "project",
+          "spec",
+          "objects",
+          "bytes",
+          "grants",
+          "origin"
+        ],
+        "type": "object"
+      },
+      "ChangeAction": {
+        "oneOf": [
+          {
+            "enum": [
+              "create",
+              "update",
+              "delete"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "replace",
+            "description": "The change cannot be applied in place (e.g. kind changed).",
+            "type": "string"
+          }
+        ]
+      },
+      "ConcurrencyPolicy": {
+        "description": "What a scheduled job does if its previous run is still going.",
+        "enum": [
+          "allow",
+          "forbid",
+          "replace"
+        ],
+        "type": "string"
+      },
+      "ConfigView": {
+        "description": "`GET /v1/config`: the daemon's settings, as `config.toml` has them.\n`PATCH` takes changes by name (`{\"registry.enabled\": true}`; `null`\nremoves one); `POST /v1/restart` applies them.",
+        "properties": {
+          "error": {
+            "description": "Why the file can't be used; `settings` are then the running ones.",
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "restart_needed": {
+            "description": "The running daemon was started with other settings.",
+            "type": "boolean"
+          },
+          "settings": true
+        },
+        "required": [
+          "file",
+          "settings",
+          "restart_needed"
+        ],
+        "type": "object"
+      },
+      "DaemonInfo": {
+        "description": "`GET /v1/info`",
+        "properties": {
+          "arch": {
+            "default": "",
+            "description": "The host's CPU architecture (`x86_64`, `aarch64`): VM disk images\nmust be built for it.",
+            "type": "string"
+          },
+          "data_dir": {
+            "type": "string"
+          },
+          "issuer": {
+            "description": "OIDC issuer of workload identity tokens.",
+            "type": "string"
+          },
+          "s3_endpoint": {
+            "description": "S3 endpoint reachable from the host, if published.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "data_dir",
+          "issuer",
+          "s3_endpoint",
+          "arch"
+        ],
+        "type": "object"
+      },
+      "DatabaseCredentials": {
+        "description": "`GET /v1/projects/{p}/databases/{name}/credentials`",
+        "properties": {
+          "database": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "password_secret": {
+            "$ref": "#/components/schemas/Name",
+            "description": "The secrets workloads can reference for them."
+          },
+          "port": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "url": {
+            "description": "`postgres://user:password@host:port/database`, as workloads see it.",
+            "type": "string"
+          },
+          "url_secret": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "password",
+          "database",
+          "host",
+          "port",
+          "url",
+          "password_secret",
+          "url_secret"
+        ],
+        "type": "object"
+      },
+      "DatabaseEngine": {
+        "description": "The database server a managed database runs.",
+        "oneOf": [
+          {
+            "enum": [
+              "postgres"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "timescaledb",
+            "description": "Postgres with the `TimescaleDB` extension (hypertables, compression,\ncontinuous aggregates), preloaded and created in the initial\ndatabase.",
+            "type": "string"
+          }
+        ]
+      },
+      "DatabaseSample": {
+        "description": "A point of a database's time series (rates are per second over the\ninterval before `time`).",
+        "properties": {
+          "active": {
+            "description": "Client connections by state, and the limit.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cache_hit": {
+            "description": "Share of block reads served from shared buffers, 0..1.",
+            "format": "double",
+            "type": "number"
+          },
+          "commits": {
+            "description": "Committed and rolled back transactions per second.",
+            "format": "double",
+            "type": "number"
+          },
+          "deadlocks": {
+            "format": "double",
+            "type": "number"
+          },
+          "idle": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "idle_in_transaction": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_connections": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rollbacks": {
+            "format": "double",
+            "type": "number"
+          },
+          "rows_read": {
+            "description": "Rows read (returned) and written (inserted + updated + deleted) per\nsecond.",
+            "format": "double",
+            "type": "number"
+          },
+          "rows_written": {
+            "format": "double",
+            "type": "number"
+          },
+          "size": {
+            "description": "Bytes of all databases.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "temp_bytes": {
+            "description": "Temporary-file bytes per second (queries spilling to disk).",
+            "format": "double",
+            "type": "number"
+          },
+          "time": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "waiting": {
+            "description": "Sessions waiting on a lock.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "wal_bytes": {
+            "description": "WAL bytes written per second.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "time",
+          "commits",
+          "rollbacks",
+          "rows_read",
+          "rows_written",
+          "wal_bytes",
+          "temp_bytes",
+          "deadlocks",
+          "active",
+          "idle",
+          "idle_in_transaction",
+          "waiting",
+          "max_connections",
+          "size"
+        ],
+        "type": "object"
+      },
+      "DatabaseSpec": {
+        "additionalProperties": false,
+        "description": "A managed database: a database server in a microVM, with its data on a\nvolume, credentials in secrets, stats, and backups. Workloads of the\nproject that the policy lets reach it can connect to it.",
+        "properties": {
+          "backup": {
+            "$ref": "#/components/schemas/BackupPolicy"
+          },
+          "config": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SettingValue"
+            },
+            "description": "Server settings, passed as `-c name=value`.",
+            "type": "object"
+          },
+          "cpus": {
+            "default": 1,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "database": {
+            "description": "The database created at first start (`POSTGRES_DB`), by default named\nlike the resource with `-` turned into `_`. Fixed when the database is\ncreated.",
+            "type": "string"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/DatabaseEngine"
+          },
+          "env": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EnvValue"
+            },
+            "description": "Extra environment variables of the server.",
+            "type": "object"
+          },
+          "image": {
+            "description": "Image to run instead of the engine's default\n(`DatabaseEngine::default_image`). It must behave like the\nofficial image (its entrypoint and `POSTGRES_*` variables).",
+            "type": "string"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/Size",
+            "default": "1GiB"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "query_stats": {
+            "description": "Load `pg_stat_statements` so the console can show the slowest and\nmost frequent queries.",
+            "type": "boolean"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/Size",
+            "default": "10GiB",
+            "description": "Size of the data volume. It can grow, not shrink."
+          },
+          "user": {
+            "description": "The superuser (`POSTGRES_USER`). Fixed when the database is created.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "cpus",
+          "memory",
+          "storage"
+        ],
+        "type": "object"
+      },
+      "DatabaseSpecInput": {
+        "additionalProperties": false,
+        "description": "A managed database: a database server in a microVM, with its data on a\nvolume, credentials in secrets, stats, and backups. Workloads of the\nproject that the policy lets reach it can connect to it.",
+        "properties": {
+          "backup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupPolicyInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "config": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SettingValue"
+            },
+            "description": "Server settings, passed as `-c name=value`.",
+            "type": "object"
+          },
+          "cpus": {
+            "default": 1,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "database": {
+            "description": "The database created at first start (`POSTGRES_DB`), by default named\nlike the resource with `-` turned into `_`. Fixed when the database is\ncreated.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "engine": {
+            "$ref": "#/components/schemas/DatabaseEngine"
+          },
+          "env": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EnvValue"
+            },
+            "description": "Extra environment variables of the server.",
+            "type": "object"
+          },
+          "image": {
+            "description": "Image to run instead of the engine's default\n(`DatabaseEngine::default_image`). It must behave like the\nofficial image (its entrypoint and `POSTGRES_*` variables).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memory": {
+            "$ref": "#/components/schemas/Size",
+            "default": "1GiB"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "query_stats": {
+            "description": "Load `pg_stat_statements` so the console can show the slowest and\nmost frequent queries.",
+            "type": "boolean"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/Size",
+            "default": "10GiB",
+            "description": "Size of the data volume. It can grow, not shrink."
+          },
+          "user": {
+            "description": "The superuser (`POSTGRES_USER`). Fixed when the database is created.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "DatabaseStats": {
+        "description": "`GET /v1/projects/{p}/databases/{name}/stats`",
+        "properties": {
+          "activity": {
+            "default": [],
+            "description": "Sessions not idle, longest running first.",
+            "items": {
+              "$ref": "#/components/schemas/DbSession"
+            },
+            "type": "array"
+          },
+          "checkpoints": {
+            "description": "Checkpoints since the stats were reset: timed, requested.",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "databases": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DbDatabase"
+            },
+            "type": "array"
+          },
+          "error": {
+            "description": "Why there are no live stats (not running, can't connect, ...).",
+            "type": "string"
+          },
+          "history": {
+            "default": [],
+            "description": "Newest last, about one per 10 seconds for the last hour.",
+            "items": {
+              "$ref": "#/components/schemas/DatabaseSample"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "default": [],
+            "description": "Settings worth knowing (`shared_buffers`, `max_connections`, ...).",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "statements": {
+            "default": [],
+            "description": "From `pg_stat_statements`, when it is loaded: by total time.",
+            "items": {
+              "$ref": "#/components/schemas/DbStatement"
+            },
+            "type": "array"
+          },
+          "statements_note": {
+            "description": "Why `statements` is empty, if it is.",
+            "type": "string"
+          },
+          "tables": {
+            "default": [],
+            "description": "The largest tables of each database.",
+            "items": {
+              "$ref": "#/components/schemas/DbTable"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "string"
+          },
+          "xid_age": {
+            "description": "Age of the oldest transaction ID (wraparound at about 2 billion).",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "started_at",
+          "history",
+          "databases",
+          "activity",
+          "tables",
+          "statements",
+          "settings"
+        ],
+        "type": "object"
+      },
+      "DatabaseView": {
+        "description": "A managed database with its server's state.",
+        "properties": {
+          "backup_bytes": {
+            "default": 0,
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "backups": {
+            "default": 0,
+            "description": "Backups kept for it, and their bytes.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "busy": {
+            "description": "A backup or restore in progress: `backup` or `restore`.",
+            "type": "string"
+          },
+          "host": {
+            "description": "Where workloads of the project connect: `<name>.<network>.ownlab.internal`.",
+            "type": "string"
+          },
+          "instance": {
+            "description": "The server's instance, while it has one.",
+            "type": "string"
+          },
+          "last_backup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The newest successful backup."
+          },
+          "next_backup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Next scheduled backup."
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "port": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/DatabaseSpec"
+          },
+          "state": {
+            "description": "`running`, `starting`, `stopped`, `failed`, ... (of its instance), or\n`restoring` while a backup is being restored.",
+            "type": "string"
+          },
+          "stopped": {
+            "default": false,
+            "description": "Stopped by `ownlab stop`.",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "Server version, once the daemon has connected to it.",
+            "type": "string"
+          },
+          "volume_bytes": {
+            "default": 0,
+            "description": "Bytes the data volume takes on the host.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "project",
+          "spec",
+          "origin",
+          "state",
+          "stopped",
+          "host",
+          "port",
+          "volume_bytes",
+          "backups",
+          "backup_bytes",
+          "last_backup",
+          "next_backup"
+        ],
+        "type": "object"
+      },
+      "DbDatabase": {
+        "properties": {
+          "cache_hit": {
+            "format": "double",
+            "type": "number"
+          },
+          "commits": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "connections": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "deadlocks": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rollbacks": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "size": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "temp_bytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "connections",
+          "commits",
+          "rollbacks",
+          "deadlocks",
+          "temp_bytes"
+        ],
+        "type": "object"
+      },
+      "DbSession": {
+        "properties": {
+          "application": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "database": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pid": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "query": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seconds": {
+            "description": "Seconds since the current query (or transaction, when idle in one)\nstarted.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wait": {
+            "description": "e.g. `Lock: transactionid`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "pid",
+          "database",
+          "user",
+          "client",
+          "application",
+          "state",
+          "wait",
+          "seconds",
+          "query"
+        ],
+        "type": "object"
+      },
+      "DbStatement": {
+        "properties": {
+          "cache_hit": {
+            "format": "double",
+            "type": "number"
+          },
+          "calls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "database": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mean_ms": {
+            "format": "double",
+            "type": "number"
+          },
+          "query": {
+            "type": "string"
+          },
+          "rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_ms": {
+            "description": "Milliseconds.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "database",
+          "query",
+          "calls",
+          "total_ms",
+          "mean_ms",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "DbTable": {
+        "properties": {
+          "database": {
+            "type": "string"
+          },
+          "dead_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "index_scans": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_analyze": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "last_vacuum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "name": {
+            "description": "`schema.table`.",
+            "type": "string"
+          },
+          "rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "seq_scans": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "description": "Bytes with indexes and TOAST.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "database",
+          "name",
+          "size",
+          "rows",
+          "dead_rows",
+          "seq_scans",
+          "index_scans",
+          "last_vacuum",
+          "last_analyze"
+        ],
+        "type": "object"
+      },
+      "Duration": {
+        "description": "A human-friendly duration such as `\"90s\"`, `\"30m\"`, `\"1h30m\"`, or `\"2d\"`.",
+        "type": "string"
+      },
+      "EgressRule": {
+        "description": "An allowed outbound destination: `\"api.stripe.com:443\"`,\n`\"10.0.0.0/8:5432/tcp\"`, `\"[2001:db8::/32]:443\"`, `\"*:53/udp\"`.",
+        "type": "string"
+      },
+      "EnvValue": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "properties": {
+              "secret": {
+                "$ref": "#/components/schemas/Name"
+              }
+            },
+            "required": [
+              "secret"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "An environment variable value: a literal string or a secret reference."
+      },
+      "ErrorBody": {
+        "description": "Error body returned with every non-2xx response.",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "Event": {
+        "description": "Something that happened, for `ownlab events`.",
+        "properties": {
+          "action": {
+            "description": "What happened, e.g. `created`, `running`, `exited`, `updated`.",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "`instance`, `workload`, `network`, `volume`, `bucket`, `secret`, or `job`.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "time": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "workload": {
+            "$ref": "#/components/schemas/Name",
+            "description": "The workload an instance or job run belongs to."
+          }
+        },
+        "required": [
+          "time",
+          "project",
+          "kind",
+          "name",
+          "action"
+        ],
+        "type": "object"
+      },
+      "GrantView": {
+        "description": "A client that was given access.",
+        "properties": {
+          "client": {
+            "description": "What it called itself, e.g. `ownlab on laptop`.",
+            "type": "string"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it has to sign in again unless it is used before."
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_used": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it last renewed its access, which it does about hourly while it\nis used."
+          },
+          "level": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "projects": {
+            "description": "Only these projects, and nothing that belongs to the host; every\nproject if empty.",
+            "items": {
+              "$ref": "#/components/schemas/Name"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "client",
+          "level",
+          "created_at",
+          "last_used",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "Group": {
+        "description": "A set of the project's workloads and databases.",
+        "oneOf": [
+          {
+            "description": "`*`: all of them.",
+            "properties": {
+              "kind": {
+                "const": "all",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "names",
+                "type": "string"
+              },
+              "names": {
+                "items": {
+                  "$ref": "#/components/schemas/Name"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "names"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "InstanceAddress": {
+        "description": "An instance's address on one network.",
+        "properties": {
+          "ip": {
+            "format": "ip",
+            "type": "string"
+          },
+          "network": {
+            "$ref": "#/components/schemas/Name"
+          }
+        },
+        "required": [
+          "network",
+          "ip"
+        ],
+        "type": "object"
+      },
+      "InstanceState": {
+        "description": "Lifecycle state of a single instance of a workload.",
+        "enum": [
+          "pending",
+          "pulling",
+          "starting",
+          "running",
+          "stopping",
+          "exited",
+          "failed"
+        ],
+        "type": "string"
+      },
+      "InstanceStats": {
+        "description": "Resource usage of one running instance (cumulative counters; clients\ncompute rates from two samples).",
+        "properties": {
+          "cpu_seconds": {
+            "description": "Host CPU time used by the VMM process (all vCPUs), seconds.",
+            "format": "double",
+            "type": "number"
+          },
+          "cpus": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "disk_read": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "disk_write": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkloadKind"
+          },
+          "memory": {
+            "description": "Configured guest memory, bytes.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "net_rx": {
+            "description": "Bytes received by the guest.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "net_tx": {
+            "description": "Bytes sent by the guest.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "restarts": {
+            "default": 0,
+            "description": "Times this instance's replica slot has been restarted.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rss": {
+            "description": "Resident memory of the VMM process: guest memory actually touched.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/InstanceState"
+          },
+          "workload": {
+            "$ref": "#/components/schemas/Name"
+          }
+        },
+        "required": [
+          "project",
+          "workload",
+          "instance",
+          "kind",
+          "state",
+          "cpus",
+          "memory",
+          "cpu_seconds",
+          "rss",
+          "net_rx",
+          "net_tx",
+          "disk_read",
+          "disk_write",
+          "restarts"
+        ],
+        "type": "object"
+      },
+      "InstanceStatus": {
+        "description": "One running (or recently exited) instance.",
+        "properties": {
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/InstanceAddress"
+            },
+            "type": "array"
+          },
+          "exit_code": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkloadKind"
+          },
+          "name": {
+            "description": "Short name, e.g. `api-7f3k2`. Used in DNS and identity tokens.",
+            "type": "string"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "restarts": {
+            "default": 0,
+            "description": "Number of times this replica slot has been restarted.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/InstanceState"
+          },
+          "workload": {
+            "$ref": "#/components/schemas/Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "project",
+          "workload",
+          "kind",
+          "state",
+          "addresses",
+          "started_at",
+          "restarts"
+        ],
+        "type": "object"
+      },
+      "JobRun": {
+        "properties": {
+          "exit_code": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "id": {
+            "type": "string"
+          },
+          "instance": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/RunTrigger"
+          },
+          "workload": {
+            "$ref": "#/components/schemas/Name"
+          }
+        },
+        "required": [
+          "id",
+          "project",
+          "workload",
+          "instance",
+          "trigger",
+          "status",
+          "started_at",
+          "finished_at",
+          "exit_code"
+        ],
+        "type": "object"
+      },
+      "Level": {
+        "description": "How much a client may do. Each level includes the ones before it.",
+        "oneOf": [
+          {
+            "const": "read",
+            "description": "Look at everything but credentials and backups' contents.",
+            "type": "string"
+          },
+          {
+            "const": "write",
+            "description": "Change projects and what is in them, and get into workloads.",
+            "type": "string"
+          },
+          {
+            "const": "admin",
+            "description": "Change the daemon itself: its settings, and who has access.",
+            "type": "string"
+          }
+        ]
+      },
+      "Limits": {
+        "additionalProperties": false,
+        "description": "I/O limits of each instance. Rates are per second.",
+        "properties": {
+          "disk_bandwidth": {
+            "$ref": "#/components/schemas/Size",
+            "description": "Throughput across all of the instance's disks, e.g. `\"50MiB\"`."
+          },
+          "disk_iops": {
+            "description": "I/O operations across all of the instance's disks.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "network_bandwidth": {
+            "$ref": "#/components/schemas/Size",
+            "description": "Throughput of each network interface, in each direction."
+          }
+        },
+        "type": "object"
+      },
+      "LimitsInput": {
+        "additionalProperties": false,
+        "description": "I/O limits of each instance. Rates are per second.",
+        "properties": {
+          "disk_bandwidth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Size"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Throughput across all of the instance's disks, e.g. `\"50MiB\"`."
+          },
+          "disk_iops": {
+            "description": "I/O operations across all of the instance's disks.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "network_bandwidth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Size"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Throughput of each network interface, in each direction."
+          }
+        },
+        "type": "object"
+      },
+      "Manifest": {
+        "additionalProperties": false,
+        "description": "A parsed `ownlab.toml`.\n\nField names are singular so that TOML arrays of tables read naturally:\n`[[workload]]`, `[[bucket]]`.",
+        "properties": {
+          "bucket": {
+            "items": {
+              "$ref": "#/components/schemas/BucketSpec"
+            },
+            "type": "array"
+          },
+          "database": {
+            "items": {
+              "$ref": "#/components/schemas/DatabaseSpec"
+            },
+            "type": "array"
+          },
+          "policy": {
+            "description": "Who may talk to whom (`crate::policy`). Empty: nothing may.",
+            "type": "string"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name",
+            "default": "default"
+          },
+          "secret": {
+            "items": {
+              "$ref": "#/components/schemas/SecretSpec"
+            },
+            "type": "array"
+          },
+          "volume": {
+            "items": {
+              "$ref": "#/components/schemas/VolumeSpec"
+            },
+            "type": "array"
+          },
+          "workload": {
+            "items": {
+              "$ref": "#/components/schemas/WorkloadSpec"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "type": "object"
+      },
+      "ManifestInput": {
+        "additionalProperties": false,
+        "description": "A parsed `ownlab.toml`.\n\nField names are singular so that TOML arrays of tables read naturally:\n`[[workload]]`, `[[bucket]]`.",
+        "properties": {
+          "bucket": {
+            "items": {
+              "$ref": "#/components/schemas/BucketSpecInput"
+            },
+            "type": "array"
+          },
+          "database": {
+            "items": {
+              "$ref": "#/components/schemas/DatabaseSpecInput"
+            },
+            "type": "array"
+          },
+          "policy": {
+            "description": "Who may talk to whom (`crate::policy`). Empty: nothing may.",
+            "type": "string"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name",
+            "default": "default"
+          },
+          "secret": {
+            "items": {
+              "$ref": "#/components/schemas/SecretSpecInput"
+            },
+            "type": "array"
+          },
+          "volume": {
+            "items": {
+              "$ref": "#/components/schemas/VolumeSpec"
+            },
+            "type": "array"
+          },
+          "workload": {
+            "items": {
+              "$ref": "#/components/schemas/WorkloadSpecInput"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Mount": {
+        "additionalProperties": false,
+        "description": "A persistent volume attached to a workload.",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "read_only": {
+            "default": false,
+            "type": "boolean"
+          },
+          "volume": {
+            "$ref": "#/components/schemas/Name"
+          }
+        },
+        "required": [
+          "volume",
+          "path",
+          "read_only"
+        ],
+        "type": "object"
+      },
+      "MountInput": {
+        "additionalProperties": false,
+        "description": "A persistent volume attached to a workload.",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "read_only": {
+            "default": false,
+            "type": "boolean"
+          },
+          "volume": {
+            "$ref": "#/components/schemas/Name"
+          }
+        },
+        "required": [
+          "volume",
+          "path"
+        ],
+        "type": "object"
+      },
+      "Name": {
+        "description": "A validated resource name.",
+        "type": "string"
+      },
+      "Origin": {
+        "description": "Who last wrote a resource.",
+        "enum": [
+          "cli",
+          "apply"
+        ],
+        "type": "string"
+      },
+      "PlannedChange": {
+        "description": "One planned change from `ownlab diff` / `ownlab apply`.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ChangeAction"
+          },
+          "details": {
+            "description": "Human-readable field-level details, e.g. `replicas: 1 -> 2`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ResourceKind"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "action"
+        ],
+        "type": "object"
+      },
+      "Policy": {
+        "description": "A parsed policy.",
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/Rule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
+        ],
+        "type": "object"
+      },
+      "PolicyError": {
+        "description": "A problem on one line of a policy.",
+        "properties": {
+          "line": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "message"
+        ],
+        "type": "object"
+      },
+      "PolicyParse": {
+        "description": "What a policy text means, for editors: the rules that parse, and the\nproblems with the rest (syntax, and names the project doesn't have).",
+        "properties": {
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyError"
+            },
+            "type": "array"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Policy"
+          }
+        },
+        "required": [
+          "policy",
+          "errors"
+        ],
+        "type": "object"
+      },
+      "PolicySource": {
+        "description": "Body of `PUT .../policy` and `POST .../policy/parse`.",
+        "properties": {
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "type": "object"
+      },
+      "PolicyView": {
+        "description": "A project's policy (see `crate::policy`).",
+        "properties": {
+          "origin": {
+            "$ref": "#/components/schemas/Origin",
+            "default": "cli"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "source": {
+            "type": "string"
+          },
+          "subnet": {
+            "description": "The IPv6 /64 the project's instances get addresses from (out of\nthe host's prefix, which the tailnet routes), once it has any.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "source",
+          "origin"
+        ],
+        "type": "object"
+      },
+      "PortMapping": {
+        "additionalProperties": false,
+        "description": "A port published from the host into a workload.",
+        "properties": {
+          "bind": {
+            "description": "Host address to bind; defaults to loopback, so exposing to the LAN\nis an explicit decision.",
+            "format": "ip",
+            "type": "string"
+          },
+          "guest": {
+            "description": "Port inside the workload.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "host": {
+            "description": "Port on the host side.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "protocol": {
+            "$ref": "#/components/schemas/Protocol",
+            "default": "tcp"
+          }
+        },
+        "required": [
+          "host",
+          "guest",
+          "protocol"
+        ],
+        "type": "object"
+      },
+      "PortMappingInput": {
+        "additionalProperties": false,
+        "description": "A port published from the host into a workload.",
+        "properties": {
+          "bind": {
+            "description": "Host address to bind; defaults to loopback, so exposing to the LAN\nis an explicit decision.",
+            "format": "ip",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "guest": {
+            "description": "Port inside the workload.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "host": {
+            "description": "Port on the host side.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "protocol": {
+            "$ref": "#/components/schemas/Protocol",
+            "default": "tcp"
+          }
+        },
+        "required": [
+          "host",
+          "guest"
+        ],
+        "type": "object"
+      },
+      "PortSpec": {
+        "description": "A port, optionally with a protocol: `\"5432\"`, `\"5432/tcp\"`, `\"53/udp\"`.",
+        "type": "string"
+      },
+      "Protocol": {
+        "description": "Transport protocol.",
+        "enum": [
+          "tcp",
+          "udp"
+        ],
+        "type": "string"
+      },
+      "RegistryGcReport": {
+        "description": "`POST /v1/registry/gc`",
+        "properties": {
+          "blobs": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "bytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "blobs",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "RegistryStatus": {
+        "description": "`GET /v1/registry`",
+        "properties": {
+          "anonymous_pull": {
+            "default": false,
+            "description": "Pulls without a token are allowed.",
+            "type": "boolean"
+          },
+          "bytes": {
+            "default": 0,
+            "description": "Bytes of all stored blobs.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "`[registry] enabled` in `config.toml`.",
+            "type": "boolean"
+          },
+          "endpoints": {
+            "description": "Where clients reach it, e.g. `localhost:5000` and the tailnet name.\nImage references may start with any of these, or with\n`registry.ownlab.internal`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "repositories": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RepositoryView"
+            },
+            "type": "array"
+          },
+          "tailnet_error": {
+            "description": "Why it isn't served on the tailnet, if it should be.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "anonymous_pull",
+          "bytes",
+          "repositories"
+        ],
+        "type": "object"
+      },
+      "RegistryTokenCreated": {
+        "description": "A new token: the secret is shown this once, never stored.",
+        "properties": {
+          "endpoints": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "token": {
+            "$ref": "#/components/schemas/RegistryTokenView"
+          }
+        },
+        "required": [
+          "token",
+          "secret",
+          "endpoints"
+        ],
+        "type": "object"
+      },
+      "RegistryTokenSpec": {
+        "description": "`POST /v1/registry/tokens`",
+        "properties": {
+          "expires": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Duration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stops working after this long."
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "push": {
+            "default": false,
+            "description": "May push (and delete) as well as pull.",
+            "type": "boolean"
+          },
+          "repositories": {
+            "description": "Repositories it covers: names, `prefix/*`, or `*`. Empty means all.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "RegistryTokenView": {
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "push": {
+            "type": "boolean"
+          },
+          "repositories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "push",
+          "created_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "RepositoryView": {
+        "properties": {
+          "manifests": {
+            "description": "Manifests stored, tagged or not.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tags": {
+            "description": "Tag and manifest digest.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "tags",
+          "manifests"
+        ],
+        "type": "object"
+      },
+      "ResourceKind": {
+        "description": "Kinds of top-level resources.",
+        "enum": [
+          "network",
+          "volume",
+          "bucket",
+          "secret",
+          "workload",
+          "database",
+          "policy"
+        ],
+        "type": "string"
+      },
+      "RestartPolicy": {
+        "description": "What to do when an instance exits.",
+        "enum": [
+          "never",
+          "on-failure",
+          "always"
+        ],
+        "type": "string"
+      },
+      "RestoreBackupRequest": {
+        "description": "`POST /v1/projects/{p}/databases/{name}/restore`",
+        "properties": {
+          "backup": {
+            "description": "The backup to restore; any backup of the project, of this database\nor another one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "backup"
+        ],
+        "type": "object"
+      },
+      "RestoreReport": {
+        "description": "What a restore did.",
+        "properties": {
+          "pre_restore_backup": {
+            "description": "A backup of the data it had before, if it was running.",
+            "type": "string"
+          },
+          "previous_data": {
+            "description": "The trash entry holding the data the database had before (`ownlab\nvolume restore` brings it back).",
+            "type": "string"
+          },
+          "warnings": {
+            "description": "Problems `pg_restore` and `psql` reported (the restore went on).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "previous_data"
+        ],
+        "type": "object"
+      },
+      "RestoreRequest": {
+        "description": "`POST /v1/projects/{p}/trash/{id}/restore`",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Name"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Restore under this name instead of the original one."
+          }
+        },
+        "type": "object"
+      },
+      "Rule": {
+        "description": "One rule: a line of the policy.",
+        "properties": {
+          "both": {
+            "description": "`<->`: the rule also holds from `to` to `from` (workloads only).",
+            "type": "boolean"
+          },
+          "from": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "line": {
+            "description": "Line number in the source, from 1.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "to": {
+            "$ref": "#/components/schemas/Target"
+          }
+        },
+        "required": [
+          "line",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "RunStatus": {
+        "oneOf": [
+          {
+            "enum": [
+              "running",
+              "succeeded",
+              "failed",
+              "timed-out"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "skipped",
+            "description": "Skipped because the previous run was still going (`forbid`).",
+            "type": "string"
+          },
+          {
+            "const": "cancelled",
+            "description": "Stopped before it finished: replaced by a newer run (`replace`) or\nstopped by hand.",
+            "type": "string"
+          }
+        ]
+      },
+      "RunTrigger": {
+        "enum": [
+          "schedule",
+          "manual"
+        ],
+        "type": "string"
+      },
+      "S3Credentials": {
+        "description": "S3 credentials (admin or workload-scoped).",
+        "properties": {
+          "AccessKeyId": {
+            "type": "string"
+          },
+          "Endpoint": {
+            "type": "string"
+          },
+          "Expiration": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "Region": {
+            "type": "string"
+          },
+          "SecretAccessKey": {
+            "type": "string"
+          },
+          "Token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "AccessKeyId",
+          "SecretAccessKey",
+          "Endpoint",
+          "Region"
+        ],
+        "type": "object"
+      },
+      "ScratchSpec": {
+        "additionalProperties": false,
+        "description": "Ephemeral per-instance disk.",
+        "properties": {
+          "size": {
+            "$ref": "#/components/schemas/Size"
+          }
+        },
+        "required": [
+          "size"
+        ],
+        "type": "object"
+      },
+      "SecretSpec": {
+        "additionalProperties": false,
+        "description": "A secret. Manifests never contain secret values: they name a source\nthat `ownlab apply` reads on the client side.",
+        "properties": {
+          "from_env": {
+            "description": "Read the value from this environment variable of `ownlab apply`.",
+            "type": "string"
+          },
+          "from_file": {
+            "description": "Read the value from this file.",
+            "type": "string"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "SecretSpecInput": {
+        "additionalProperties": false,
+        "description": "A secret. Manifests never contain secret values: they name a source\nthat `ownlab apply` reads on the client side.",
+        "properties": {
+          "from_env": {
+            "description": "Read the value from this environment variable of `ownlab apply`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from_file": {
+            "description": "Read the value from this file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "SecretValue": {
+        "description": "`PUT /v1/projects/{p}/secrets/{name}`",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "SecretView": {
+        "properties": {
+          "database": {
+            "$ref": "#/components/schemas/Name",
+            "description": "The database that owns it."
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "project",
+          "name",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ServiceEndpoint": {
+        "description": "An endpoint of a Tailscale Service: `\"https:443:3000\"` serves HTTPS on\nthe Service's port 443 and proxies to the workload's port 3000; without\nthe last part (`\"tcp:22\"`) the workload's port is the same.",
+        "type": "string"
+      },
+      "ServiceSpec": {
+        "additionalProperties": false,
+        "description": "A Tailscale Service (`svc:<name>`) a workload is served as: tailscaled\nanswers on the Service's tailnet address and proxies to the workload's\ninstances. The Service must be defined in the tailnet.",
+        "properties": {
+          "app_caps": {
+            "description": "App capabilities (from the tailnet policy's grants) to pass to HTTP\nand HTTPS endpoints, in the `Tailscale-App-Capabilities` header.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "endpoints": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceEndpoint"
+            },
+            "type": "array"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name",
+            "description": "The Service's name, without `svc:`."
+          }
+        },
+        "required": [
+          "name",
+          "endpoints"
+        ],
+        "type": "object"
+      },
+      "SettingValue": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "format": "int64",
+            "type": "integer"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "description": "A server setting (`postgresql.conf` parameter): TOML strings, integers,\nand booleans are accepted as they are."
+      },
+      "Size": {
+        "description": "A size, as the schema of the fields written like this.",
+        "examples": [
+          "512MiB"
+        ],
+        "type": "string"
+      },
+      "SocketSpec": {
+        "additionalProperties": false,
+        "description": "A Unix socket in the guest, forwarded to\n`$XDG_RUNTIME_DIR/ownlab/sockets/<project>/<workload>/<name>.sock`.",
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "path": {
+            "description": "Absolute path of the socket in the guest.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "type": "object"
+      },
+      "Source": {
+        "description": "Where connections come from.",
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "tailnet",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "group": {
+                "$ref": "#/components/schemas/Group"
+              },
+              "kind": {
+                "const": "group",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "group"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "TailnetServiceStatus": {
+        "description": "A workload served as a Tailscale Service.",
+        "properties": {
+          "addresses": {
+            "description": "Its tailnet addresses. Empty until the tailnet has approved this\nnode as a host of the Service (which must be defined there first).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dns_name": {
+            "description": "Its DNS name on the tailnet, e.g. `grafana.tail1234.ts.net`.",
+            "type": "string"
+          },
+          "endpoints": {
+            "description": "`https:443:3000`, ...",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          },
+          "instances": {
+            "description": "Running instances connections go to.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "`svc:<name>`.",
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "workload": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "project",
+          "workload",
+          "endpoints",
+          "instances"
+        ],
+        "type": "object"
+      },
+      "TailscaleStatus": {
+        "description": "The daemon's Tailscale node.",
+        "properties": {
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "advertised_routes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "approved_routes": {
+            "description": "Advertised routes the tailnet admin has approved.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "auth_url": {
+            "description": "Open this to add the node to a tailnet.",
+            "type": "string"
+          },
+          "dns_name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "services": {
+            "description": "Workloads served as Tailscale Services.",
+            "items": {
+              "$ref": "#/components/schemas/TailnetServiceStatus"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "tailscaled's backend state: `NeedsLogin`, `Running`, ...",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "Target": {
+        "description": "Where connections go.",
+        "oneOf": [
+          {
+            "description": "Workloads or databases of the project; no ports means any port.",
+            "properties": {
+              "group": {
+                "$ref": "#/components/schemas/Group"
+              },
+              "kind": {
+                "const": "group",
+                "type": "string"
+              },
+              "ports": {
+                "items": {
+                  "$ref": "#/components/schemas/PortSpec"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "group",
+              "ports"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "internet",
+                "type": "string"
+              },
+              "targets": {
+                "items": {
+                  "$ref": "#/components/schemas/EgressRule"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "targets"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "access": {
+                "$ref": "#/components/schemas/Access"
+              },
+              "bucket": {
+                "$ref": "#/components/schemas/Name"
+              },
+              "kind": {
+                "const": "bucket",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "bucket",
+              "access"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Timestamp": {
+        "description": "An RFC 3339 time, as the schema of the fields written like this.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "TrashedResource": {
+        "description": "A volume or bucket that was deleted: its data is kept until it is\npurged, and it can be restored.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "A persistent block volume.",
+            "properties": {
+              "kind": {
+                "const": "volume",
+                "type": "string"
+              },
+              "name": {
+                "$ref": "#/components/schemas/Name"
+              },
+              "size": {
+                "$ref": "#/components/schemas/Size"
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "size"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "An S3 bucket.",
+            "properties": {
+              "kind": {
+                "const": "bucket",
+                "type": "string"
+              },
+              "name": {
+                "$ref": "#/components/schemas/Name"
+              },
+              "quota": {
+                "$ref": "#/components/schemas/Size"
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "TrashedView": {
+        "description": "An entry of a project's trash.",
+        "properties": {
+          "bytes": {
+            "description": "Bytes the kept data takes on the host.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "deleted_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "deleted_by": {
+            "$ref": "#/components/schemas/Origin",
+            "description": "Deleted by a CLI/API call or by `ownlab apply --prune`."
+          },
+          "id": {
+            "description": "Identifies this entry (a name can be deleted more than once).",
+            "type": "string"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/TrashedResource"
+          }
+        },
+        "required": [
+          "project",
+          "id",
+          "resource",
+          "deleted_at",
+          "deleted_by",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "VolumeSpec": {
+        "additionalProperties": false,
+        "description": "A persistent block volume.",
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "size": {
+            "$ref": "#/components/schemas/Size"
+          }
+        },
+        "required": [
+          "name",
+          "size"
+        ],
+        "type": "object"
+      },
+      "VolumeView": {
+        "properties": {
+          "attached_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "database": {
+            "$ref": "#/components/schemas/Name",
+            "description": "The database whose data it holds."
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/VolumeSpec"
+          }
+        },
+        "required": [
+          "project",
+          "spec",
+          "attached_to",
+          "origin"
+        ],
+        "type": "object"
+      },
+      "WhoAmI": {
+        "description": "`GET /v1/whoami`: what the caller may do.",
+        "properties": {
+          "client": {
+            "description": "The signed-in client's name; none on the daemon's socket and in the\nweb console.",
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "projects": {
+            "description": "Only these projects, and nothing that belongs to the host; every\nproject if empty.",
+            "items": {
+              "$ref": "#/components/schemas/Name"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "type": "object"
+      },
+      "WorkloadKind": {
+        "description": "How a workload is run.",
+        "oneOf": [
+          {
+            "const": "container",
+            "description": "An OCI image booted in a microVM with ownlab's guest init.",
+            "type": "string"
+          },
+          {
+            "const": "vm",
+            "description": "A full VM booted from a disk image.",
+            "type": "string"
+          }
+        ]
+      },
+      "WorkloadSpec": {
+        "additionalProperties": false,
+        "description": "A workload: a container or VM, long-running or scheduled.",
+        "properties": {
+          "command": {
+            "description": "Overrides the image command (containers only).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "concurrency": {
+            "$ref": "#/components/schemas/ConcurrencyPolicy",
+            "default": "forbid"
+          },
+          "cpus": {
+            "default": 1,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "disk": {
+            "$ref": "#/components/schemas/Size",
+            "description": "Root disk size (VMs only). The base image is grown to this size."
+          },
+          "entrypoint": {
+            "description": "Overrides the image entrypoint (containers only).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "env": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EnvValue"
+            },
+            "type": "object"
+          },
+          "history": {
+            "description": "Number of past runs to keep.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "image": {
+            "description": "OCI reference for containers; URL or local path of a disk image for\nVMs.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkloadKind"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits",
+            "description": "Disk and network throughput limits."
+          },
+          "memory": {
+            "$ref": "#/components/schemas/Size",
+            "default": "512MiB"
+          },
+          "mounts": {
+            "items": {
+              "$ref": "#/components/schemas/Mount"
+            },
+            "type": "array"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "nested_containers": {
+            "description": "Prepare the guest for running containers itself (Docker, Podman,\n...): load the bridge, veth, and netfilter kernel modules they need.",
+            "type": "boolean"
+          },
+          "ports": {
+            "items": {
+              "$ref": "#/components/schemas/PortMapping"
+            },
+            "type": "array"
+          },
+          "replicas": {
+            "default": 1,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "restart": {
+            "$ref": "#/components/schemas/RestartPolicy",
+            "default": "on-failure"
+          },
+          "schedule": {
+            "description": "Cron expression. If set, the workload is a job that runs to completion.",
+            "type": "string"
+          },
+          "scratch": {
+            "$ref": "#/components/schemas/ScratchSpec"
+          },
+          "secrets": {
+            "description": "Secrets made available through the metadata service (in addition to\nany referenced from `env`).",
+            "items": {
+              "$ref": "#/components/schemas/Name"
+            },
+            "type": "array"
+          },
+          "service": {
+            "$ref": "#/components/schemas/ServiceSpec",
+            "description": "Serve the workload on the tailnet as a Tailscale Service, so the\ntailnet policy can grant access to it by name."
+          },
+          "sockets": {
+            "description": "Unix sockets inside the guest made available on the host, e.g. a\nDocker daemon's API socket.",
+            "items": {
+              "$ref": "#/components/schemas/SocketSpec"
+            },
+            "type": "array"
+          },
+          "ssh_keys": {
+            "description": "SSH public keys injected through cloud-init (VMs only).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "timeout": {
+            "$ref": "#/components/schemas/Duration",
+            "description": "Kill a run after this long, e.g. `\"30m\"`."
+          },
+          "timezone": {
+            "description": "IANA time zone for `schedule`. Defaults to the host's zone.",
+            "type": "string"
+          },
+          "user_data": {
+            "description": "User data. Every workload can read it from the metadata service at\n`/v1/user-data`. VMs also get it as cloud-init user-data (combined\nwith `ssh_keys` when both are set).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "image",
+          "cpus",
+          "memory",
+          "replicas",
+          "restart",
+          "concurrency"
+        ],
+        "type": "object"
+      },
+      "WorkloadSpecInput": {
+        "additionalProperties": false,
+        "description": "A workload: a container or VM, long-running or scheduled.",
+        "properties": {
+          "command": {
+            "description": "Overrides the image command (containers only).",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "concurrency": {
+            "$ref": "#/components/schemas/ConcurrencyPolicy",
+            "default": "forbid"
+          },
+          "cpus": {
+            "default": 1,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "disk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Size"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Root disk size (VMs only). The base image is grown to this size."
+          },
+          "entrypoint": {
+            "description": "Overrides the image entrypoint (containers only).",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "env": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EnvValue"
+            },
+            "type": "object"
+          },
+          "history": {
+            "description": "Number of past runs to keep.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "image": {
+            "description": "OCI reference for containers; URL or local path of a disk image for\nVMs.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkloadKind"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/LimitsInput",
+            "description": "Disk and network throughput limits."
+          },
+          "memory": {
+            "$ref": "#/components/schemas/Size",
+            "default": "512MiB"
+          },
+          "mounts": {
+            "items": {
+              "$ref": "#/components/schemas/MountInput"
+            },
+            "type": "array"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "nested_containers": {
+            "description": "Prepare the guest for running containers itself (Docker, Podman,\n...): load the bridge, veth, and netfilter kernel modules they need.",
+            "type": "boolean"
+          },
+          "ports": {
+            "items": {
+              "$ref": "#/components/schemas/PortMappingInput"
+            },
+            "type": "array"
+          },
+          "replicas": {
+            "default": 1,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "restart": {
+            "$ref": "#/components/schemas/RestartPolicy",
+            "default": "on-failure"
+          },
+          "schedule": {
+            "description": "Cron expression. If set, the workload is a job that runs to completion.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scratch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScratchSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "secrets": {
+            "description": "Secrets made available through the metadata service (in addition to\nany referenced from `env`).",
+            "items": {
+              "$ref": "#/components/schemas/Name"
+            },
+            "type": "array"
+          },
+          "service": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServiceSpec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Serve the workload on the tailnet as a Tailscale Service, so the\ntailnet policy can grant access to it by name."
+          },
+          "sockets": {
+            "description": "Unix sockets inside the guest made available on the host, e.g. a\nDocker daemon's API socket.",
+            "items": {
+              "$ref": "#/components/schemas/SocketSpec"
+            },
+            "type": "array"
+          },
+          "ssh_keys": {
+            "description": "SSH public keys injected through cloud-init (VMs only).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "timeout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Duration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kill a run after this long, e.g. `\"30m\"`."
+          },
+          "timezone": {
+            "description": "IANA time zone for `schedule`. Defaults to the host's zone.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_data": {
+            "description": "User data. Every workload can read it from the metadata service at\n`/v1/user-data`. VMs also get it as cloud-init user-data (combined\nwith `ssh_keys` when both are set).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "image"
+        ],
+        "type": "object"
+      },
+      "WorkloadView": {
+        "description": "A workload with its observed instances.",
+        "properties": {
+          "completed": {
+            "default": false,
+            "description": "Ran to completion (its restart policy doesn't restart it); it is not\nstarted again until it changes or is started.",
+            "type": "boolean"
+          },
+          "database": {
+            "$ref": "#/components/schemas/Name",
+            "description": "The database this workload runs, if it is one's server."
+          },
+          "instances": {
+            "items": {
+              "$ref": "#/components/schemas/InstanceStatus"
+            },
+            "type": "array"
+          },
+          "next_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Next scheduled run, for jobs."
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/WorkloadSpec"
+          },
+          "stopped": {
+            "description": "Stopped by `ownlab stop`: desired replicas are ignored until `start`.",
+            "type": "boolean"
+          },
+          "warnings": {
+            "description": "Problems that don't stop the workload, e.g. a published port the\nhost couldn't bind.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "project",
+          "spec",
+          "stopped",
+          "completed",
+          "origin",
+          "instances",
+          "next_run"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "oauth": {
+        "description": "Also the device flow, at `/oauth/device_authorization`. Add `project:NAME` scopes to limit a token to projects.",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "/authorize",
+            "refreshUrl": "/oauth/token",
+            "scopes": {
+              "admin": "Change the daemon's settings and who has access",
+              "read": "Look at everything but credentials and backups' contents",
+              "write": "Change projects and what is in them, and get into workloads"
+            },
+            "tokenUrl": "/oauth/token"
+          }
+        },
+        "type": "oauth2"
+      }
+    }
+  },
+  "info": {
+    "description": "The API of the ownlab daemon. On its unix socket it needs no sign-in; on the tailnet, clients get a token with OAuth 2.",
+    "license": {
+      "name": "MIT OR Apache-2.0"
+    },
+    "title": "ownlab",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/apply": {
+      "post": {
+        "operationId": "apply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Make a project match a manifest (takes write access), or see what would change",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/config": {
+      "get": {
+        "operationId": "get_config",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "The daemon's settings",
+        "tags": [
+          "daemon"
+        ]
+      },
+      "patch": {
+        "operationId": "change_config",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "admin"
+            ]
+          }
+        ],
+        "summary": "Change settings by dotted name; null removes one",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/events": {
+      "get": {
+        "operationId": "events",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "follow",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only this project (all projects if omitted).",
+            "in": "query",
+            "name": "project",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many past events to send first.",
+            "in": "query",
+            "name": "tail",
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Events, oldest first",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/grants": {
+      "get": {
+        "operationId": "list_grants",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GrantView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "admin"
+            ]
+          }
+        ],
+        "summary": "Clients that were given access",
+        "tags": [
+          "access"
+        ]
+      }
+    },
+    "/v1/grants/{id}": {
+      "delete": {
+        "operationId": "delete_grant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "admin"
+            ]
+          }
+        ],
+        "summary": "End a client's access",
+        "tags": [
+          "access"
+        ]
+      }
+    },
+    "/v1/info": {
+      "get": {
+        "operationId": "info",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "About the daemon",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/manifest/parse": {
+      "post": {
+        "operationId": "parse_manifest",
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Manifest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Check a TOML manifest, and turn it into what `apply` takes",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "operationId": "openapi",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "This description of the API",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/projects": {
+      "get": {
+        "operationId": "list_projects",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Name"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Projects that hold anything",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/v1/projects/{project}": {
+      "delete": {
+        "operationId": "delete_project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Delete an empty project",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/v1/projects/{project}/backups": {
+      "get": {
+        "operationId": "list_backups",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackupView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Backups of the project's databases",
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/v1/projects/{project}/backups/{id}": {
+      "delete": {
+        "operationId": "delete_backup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Delete a backup",
+        "tags": [
+          "backups"
+        ]
+      },
+      "get": {
+        "operationId": "get_backup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "A backup",
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/v1/projects/{project}/backups/{id}/download": {
+      "get": {
+        "operationId": "download_backup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-tar": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "A backup's dumps, as a tar archive",
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/v1/projects/{project}/buckets": {
+      "get": {
+        "operationId": "list_buckets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BucketView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Buckets",
+        "tags": [
+          "buckets"
+        ]
+      },
+      "post": {
+        "operationId": "create_bucket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BucketSpecInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Create a bucket",
+        "tags": [
+          "buckets"
+        ]
+      }
+    },
+    "/v1/projects/{project}/buckets/{name}": {
+      "delete": {
+        "operationId": "delete_bucket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashedView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Move a bucket to the trash",
+        "tags": [
+          "buckets"
+        ]
+      },
+      "put": {
+        "operationId": "update_bucket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BucketSpecInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Change a bucket's quota",
+        "tags": [
+          "buckets"
+        ]
+      }
+    },
+    "/v1/projects/{project}/databases": {
+      "get": {
+        "operationId": "list_databases",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DatabaseView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Managed databases",
+        "tags": [
+          "databases"
+        ]
+      },
+      "post": {
+        "operationId": "create_database",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatabaseSpecInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Create a database",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/v1/projects/{project}/databases/{name}": {
+      "delete": {
+        "operationId": "delete_database",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashedView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Delete a database; its data goes to the trash",
+        "tags": [
+          "databases"
+        ]
+      },
+      "get": {
+        "operationId": "get_database",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "A database and its server's state",
+        "tags": [
+          "databases"
+        ]
+      },
+      "put": {
+        "operationId": "update_database",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatabaseSpecInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Replace a database's spec",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/v1/projects/{project}/databases/{name}/backups": {
+      "get": {
+        "operationId": "list_database_backups",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackupView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Backups of a database",
+        "tags": [
+          "databases"
+        ]
+      },
+      "post": {
+        "operationId": "backup_database",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "wait",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Take a backup now",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/v1/projects/{project}/databases/{name}/credentials": {
+      "get": {
+        "operationId": "database_credentials",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseCredentials"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "The superuser's credentials",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/v1/projects/{project}/databases/{name}/restore": {
+      "post": {
+        "operationId": "restore_database",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Don't back up the current data first.",
+            "in": "query",
+            "name": "skip_backup",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreBackupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Replace a database's data with a backup's",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/v1/projects/{project}/databases/{name}/stats": {
+      "get": {
+        "operationId": "database_stats",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseStats"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Live statistics of the server",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/v1/projects/{project}/export": {
+      "get": {
+        "operationId": "export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Manifest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "The project as a manifest",
+        "tags": [
+          "export"
+        ]
+      }
+    },
+    "/v1/projects/{project}/manifest.toml": {
+      "get": {
+        "operationId": "manifest_toml",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "The project as a TOML manifest",
+        "tags": [
+          "manifest.toml"
+        ]
+      }
+    },
+    "/v1/projects/{project}/policy": {
+      "get": {
+        "operationId": "get_policy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "The project's policy",
+        "tags": [
+          "policy"
+        ]
+      },
+      "put": {
+        "operationId": "set_policy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicySource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Replace the project's policy",
+        "tags": [
+          "policy"
+        ]
+      }
+    },
+    "/v1/projects/{project}/policy/parse": {
+      "post": {
+        "operationId": "parse_policy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicySource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyParse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Check a policy without saving it",
+        "tags": [
+          "policy"
+        ]
+      }
+    },
+    "/v1/projects/{project}/secrets": {
+      "get": {
+        "operationId": "list_secrets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SecretView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Secrets, without their values",
+        "tags": [
+          "secrets"
+        ]
+      }
+    },
+    "/v1/projects/{project}/secrets/{name}": {
+      "delete": {
+        "operationId": "delete_secret",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Delete a secret",
+        "tags": [
+          "secrets"
+        ]
+      },
+      "put": {
+        "operationId": "set_secret",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretValue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Set a secret's value",
+        "tags": [
+          "secrets"
+        ]
+      }
+    },
+    "/v1/projects/{project}/trash": {
+      "get": {
+        "operationId": "list_trash",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TrashedView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Deleted volumes and buckets",
+        "tags": [
+          "trash"
+        ]
+      }
+    },
+    "/v1/projects/{project}/trash/{id}": {
+      "delete": {
+        "operationId": "purge_trashed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Delete a trashed item's data for good",
+        "tags": [
+          "trash"
+        ]
+      }
+    },
+    "/v1/projects/{project}/trash/{id}/restore": {
+      "post": {
+        "operationId": "restore_trashed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Restore a trashed volume or bucket",
+        "tags": [
+          "trash"
+        ]
+      }
+    },
+    "/v1/projects/{project}/volumes": {
+      "get": {
+        "operationId": "list_volumes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VolumeView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Volumes",
+        "tags": [
+          "volumes"
+        ]
+      },
+      "post": {
+        "operationId": "create_volume",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VolumeSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Create a volume",
+        "tags": [
+          "volumes"
+        ]
+      }
+    },
+    "/v1/projects/{project}/volumes/{name}": {
+      "delete": {
+        "operationId": "delete_volume",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashedView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Move a volume to the trash",
+        "tags": [
+          "volumes"
+        ]
+      },
+      "put": {
+        "operationId": "update_volume",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VolumeSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Grow a volume",
+        "tags": [
+          "volumes"
+        ]
+      }
+    },
+    "/v1/projects/{project}/workloads": {
+      "get": {
+        "operationId": "list_workloads",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkloadView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Workloads and their instances",
+        "tags": [
+          "workloads"
+        ]
+      },
+      "post": {
+        "operationId": "create_workload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkloadSpecInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Create a workload",
+        "tags": [
+          "workloads"
+        ]
+      }
+    },
+    "/v1/projects/{project}/workloads/{name}": {
+      "delete": {
+        "operationId": "delete_workload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Delete a workload",
+        "tags": [
+          "workloads"
+        ]
+      },
+      "get": {
+        "operationId": "get_workload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "A workload and its instances",
+        "tags": [
+          "workloads"
+        ]
+      },
+      "put": {
+        "operationId": "update_workload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkloadSpecInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Replace a workload's spec; instances are replaced if needed",
+        "tags": [
+          "workloads"
+        ]
+      }
+    },
+    "/v1/projects/{project}/workloads/{name}/console": {
+      "post": {
+        "operationId": "console",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Switching Protocols"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "A VM's serial console, over an upgraded connection",
+        "tags": [
+          "workloads"
+        ]
+      }
+    },
+    "/v1/projects/{project}/workloads/{name}/console/ws": {
+      "get": {
+        "operationId": "console_ws",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Switching Protocols"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "A VM's serial console, over a web socket",
+        "tags": [
+          "workloads"
+        ]
+      }
+    },
+    "/v1/projects/{project}/workloads/{name}/exec": {
+      "post": {
+        "operationId": "exec",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "JSON-encoded argv (query strings can't carry lists nicely).",
+            "in": "query",
+            "name": "argv",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Instance name; defaults to the first running instance.",
+            "in": "query",
+            "name": "instance",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tty",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Switching Protocols"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Run a command in an instance, over an upgraded connection",
+        "tags": [
+          "workloads"
+        ]
+      }
+    },
+    "/v1/projects/{project}/workloads/{name}/exec/ws": {
+      "get": {
+        "operationId": "exec_ws",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "JSON-encoded argv (query strings can't carry lists nicely).",
+            "in": "query",
+            "name": "argv",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Instance name; defaults to the first running instance.",
+            "in": "query",
+            "name": "instance",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tty",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Switching Protocols"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Run a command in an instance, over a web socket",
+        "tags": [
+          "workloads"
+        ]
+      }
+    },
+    "/v1/projects/{project}/workloads/{name}/logs": {
+      "get": {
+        "operationId": "logs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "follow",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "instance",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The instance before the newest one (e.g. one that crashed and was\nreplaced).",
+            "in": "query",
+            "name": "previous",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Show the serial console (kernel + init) instead of application output.",
+            "in": "query",
+            "name": "serial",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "An instance's output",
+        "tags": [
+          "workloads"
+        ]
+      }
+    },
+    "/v1/projects/{project}/workloads/{name}/runs": {
+      "get": {
+        "operationId": "list_runs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/JobRun"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "A job's runs",
+        "tags": [
+          "workloads"
+        ]
+      },
+      "post": {
+        "operationId": "trigger_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRun"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Run a job now",
+        "tags": [
+          "workloads"
+        ]
+      }
+    },
+    "/v1/projects/{project}/workloads/{name}/start": {
+      "post": {
+        "operationId": "start_workload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Start a stopped workload",
+        "tags": [
+          "workloads"
+        ]
+      }
+    },
+    "/v1/projects/{project}/workloads/{name}/stop": {
+      "post": {
+        "operationId": "stop_workload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Stop a workload",
+        "tags": [
+          "workloads"
+        ]
+      }
+    },
+    "/v1/registry": {
+      "get": {
+        "operationId": "registry",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "The built-in registry and what is in it",
+        "tags": [
+          "registry"
+        ]
+      }
+    },
+    "/v1/registry/gc": {
+      "post": {
+        "operationId": "registry_gc",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryGcReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Delete blobs nothing uses",
+        "tags": [
+          "registry"
+        ]
+      }
+    },
+    "/v1/registry/images": {
+      "delete": {
+        "operationId": "delete_image",
+        "parameters": [
+          {
+            "description": "`repo:tag` or `repo@digest`, optionally with this registry's host.",
+            "in": "query",
+            "name": "reference",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Delete a tag or manifest",
+        "tags": [
+          "registry"
+        ]
+      }
+    },
+    "/v1/registry/tokens": {
+      "get": {
+        "operationId": "list_registry_tokens",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RegistryTokenView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Registry tokens, without their secrets",
+        "tags": [
+          "registry"
+        ]
+      },
+      "post": {
+        "operationId": "create_registry_token",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistryTokenSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryTokenCreated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "admin"
+            ]
+          }
+        ],
+        "summary": "Create a registry token",
+        "tags": [
+          "registry"
+        ]
+      }
+    },
+    "/v1/registry/tokens/{name}": {
+      "delete": {
+        "operationId": "delete_registry_token",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "admin"
+            ]
+          }
+        ],
+        "summary": "Delete a registry token",
+        "tags": [
+          "registry"
+        ]
+      }
+    },
+    "/v1/restart": {
+      "post": {
+        "operationId": "restart",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "admin"
+            ]
+          }
+        ],
+        "summary": "Stop every instance and start the daemon again",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/s3/credentials": {
+      "get": {
+        "operationId": "s3_credentials",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/S3Credentials"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "admin"
+            ]
+          }
+        ],
+        "summary": "S3 credentials for every bucket",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/stats": {
+      "get": {
+        "operationId": "stats",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InstanceStats"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Resource usage of running instances",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/tailscale": {
+      "get": {
+        "operationId": "tailscale",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailscaleStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "The daemon's tailnet node",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/whoami": {
+      "get": {
+        "operationId": "whoami",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhoAmI"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "What the caller may do",
+        "tags": [
+          "access"
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "description": "On the tailnet, with the web console",
+      "url": "/api"
+    },
+    {
+      "description": "The daemon's unix socket",
+      "url": "/"
+    }
+  ]
+}

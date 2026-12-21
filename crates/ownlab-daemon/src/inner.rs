@@ -222,10 +222,7 @@ async fn main(cfg: Config) -> Result<bool> {
     let api = UnixListener::bind(&d.cfg.socket)
         .with_context(|| format!("binding {}", d.cfg.socket.display()))?;
     std::fs::set_permissions(&d.cfg.socket, std::fs::Permissions::from_mode(0o600))?;
-    // The socket also takes what only the host's user may do.
-    let router = crate::api::router(d.clone())
-        .merge(crate::api::socket_only(d.clone()))
-        .merge(crate::web::extras(d.clone()));
+    let router = crate::api::socket(d.clone());
     tokio::spawn(async move {
         if let Err(e) = axum::serve(api, router).await {
             tracing::error!("API server: {e}");

@@ -4,7 +4,8 @@
 //! under `"run/<project>/<workload>/<run id>"`, deleted volumes and buckets
 //! under `"trash/<project>/<id>"`, registry tokens under
 //! `"registry-token/<name>"`, the web console's passkeys under
-//! `"passkey/<credential id>"` (their user handle is `"web-user"`), and
+//! `"passkey/<credential id>"` (their user handle is `"web-user"`), clients
+//! with access under `"grant/<id>"`, and
 //! database backups under `"backup/<project>/<id>"`. A project's policy is
 //! `"policy/<project>/policy"`.
 //!
@@ -152,6 +153,30 @@ pub struct RegistryTokenRecord {
     pub created_at: OffsetDateTime,
     #[serde(default, with = "time::serde::rfc3339::option")]
     pub expires_at: Option<OffsetDateTime>,
+}
+
+/// A client someone gave access to (see `web::oauth`). Of its refresh tokens
+/// only SHA-256 hashes (hex) are kept.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GrantRecord {
+    pub id: String,
+    /// What the client called itself.
+    pub client: String,
+    pub scope: ownlab_api::auth::Scope,
+    /// The passkey it was approved with.
+    pub passkey: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub last_used: OffsetDateTime,
+    /// The refresh token to use next.
+    pub refresh: String,
+    /// The one before, until the client is known to have the next.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<String>,
+    /// The last one that must not be used again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spent: Option<String>,
 }
 
 /// A passkey that signs in to the web console. The `WebAuthn` states are
@@ -489,6 +514,28 @@ impl Store {
     /// Remove a token; false if there was none.
     pub fn remove_registry_token(&self, name: &Name) -> Result<bool> {
         self.remove(&format!("registry-token/{name}"))
+    }
+
+    // ----- access grants -----
+
+    pub fn grants(&self) -> Result<Vec<GrantRecord>> {
+        Ok(self
+            .scan_typed::<GrantRecord>("grant/")?
+            .into_iter()
+            .map(|(_, v)| v)
+            .collect())
+    }
+
+    pub fn grant(&self, id: &str) -> Result<Option<GrantRecord>> {
+        Ok(self.grants()?.into_iter().find(|g| g.id == id))
+    }
+
+    pub fn put_grant(&self, g: &GrantRecord) -> Result<()> {
+        self.put(&format!("grant/{}", g.id), g)
+    }
+
+    pub fn remove_grant(&self, id: &str) -> Result<bool> {
+        self.remove(&format!("grant/{id}"))
     }
 
     // ----- web console -----

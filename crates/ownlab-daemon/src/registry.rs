@@ -16,10 +16,9 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
+use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
-use axum::routing::{delete, get, post};
-use axum::{Json, Router};
+use axum::http::{Method, StatusCode};
 use ownlab_api::api::{
     RegistryGcReport, RegistryStatus, RegistryTokenCreated, RegistryTokenSpec, RegistryTokenView,
     RepositoryView,
@@ -29,6 +28,7 @@ use ownlab_registry::http::{Auth, Grant};
 use ownlab_registry::{Registry, split_image, valid_repository};
 use time::OffsetDateTime;
 
+use crate::api::routes::{Api, admin, read, write};
 use crate::api::{ApiError, R};
 use crate::daemon::Daemon;
 use crate::store::{RegistryTokenRecord, Store};
@@ -195,13 +195,48 @@ pub async fn pull(d: &Daemon, image: &str) -> Result<ownlab_image::ContainerImag
 
 type D = State<Arc<Daemon>>;
 
-pub fn routes() -> Router<Arc<Daemon>> {
-    Router::new()
-        .route("/v1/registry", get(status))
-        .route("/v1/registry/tokens", get(list_tokens).post(create_token))
-        .route("/v1/registry/tokens/{name}", delete(delete_token))
-        .route("/v1/registry/images", delete(delete_image))
-        .route("/v1/registry/gc", post(gc))
+pub fn routes() -> Api {
+    let tokens = "/v1/registry/tokens";
+    Api::default()
+        .route(
+            Method::GET,
+            "/v1/registry",
+            read("registry", "The built-in registry and what is in it"),
+            status,
+        )
+        .route(
+            Method::GET,
+            tokens,
+            read(
+                "list_registry_tokens",
+                "Registry tokens, without their secrets",
+            ),
+            list_tokens,
+        )
+        .route(
+            Method::POST,
+            tokens,
+            admin("create_registry_token", "Create a registry token"),
+            create_token,
+        )
+        .route(
+            Method::DELETE,
+            "/v1/registry/tokens/{name}",
+            admin("delete_registry_token", "Delete a registry token"),
+            delete_token,
+        )
+        .route(
+            Method::DELETE,
+            "/v1/registry/images",
+            write("delete_image", "Delete a tag or manifest"),
+            delete_image,
+        )
+        .route(
+            Method::POST,
+            "/v1/registry/gc",
+            write("registry_gc", "Delete blobs nothing uses"),
+            gc,
+        )
 }
 
 async fn status(State(d): D) -> Json<RegistryStatus> {
@@ -311,7 +346,7 @@ async fn delete_token(State(d): D, Path(n): Path<String>) -> R<StatusCode> {
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct ImageParams {
     /// `repo:tag` or `repo@digest`, optionally with this registry's host.
     reference: String,

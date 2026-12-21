@@ -10,6 +10,23 @@ pub enum Command {
     /// Run the ownlab daemon (control plane).
     Daemon(DaemonArgs),
 
+    /// Sign in to ownlab on another machine, at the address of its web
+    /// console.
+    ///
+    /// Opens the console in a browser to approve it. Where there is none, or
+    /// with `--device`, it shows a code to enter on another machine instead.
+    Login(LoginArgs),
+    /// Sign out of a host, ending this machine's access to it.
+    Logout {
+        /// The host (see `ownlab host`); the current one by default.
+        name: Option<String>,
+    },
+    /// List the hosts signed in to, or choose the one commands go to.
+    Host {
+        /// The host, or `local` for the daemon on this machine.
+        name: Option<String>,
+    },
+
     // ----- workloads (imperative) -----
     /// Run a container (OCI image in a microVM).
     Run(RunArgs),
@@ -136,7 +153,8 @@ pub enum Command {
     // ----- agents -----
     /// Serve the Model Context Protocol on stdin/stdout, so an AI agent can
     /// drive ownlab through the daemon, e.g.
-    /// `claude mcp add ownlab -- ownlab mcp`.
+    /// `claude mcp add ownlab -- ownlab mcp`. With `--host`, it drives one
+    /// signed in to with `ownlab login`.
     Mcp(McpArgs),
 }
 
@@ -145,6 +163,9 @@ impl Command {
     pub fn name(&self) -> &'static str {
         match self {
             Self::Daemon(_) => "daemon",
+            Self::Login(_) => "login",
+            Self::Logout { .. } => "logout",
+            Self::Host { .. } => "host",
             Self::Run(_) => "run",
             Self::Ls => "ls",
             Self::Logs(_) => "logs",
@@ -191,9 +212,33 @@ pub struct DaemonArgs {
 }
 
 #[derive(Debug, Args)]
+pub struct LoginArgs {
+    /// Address of the web console, e.g. `ownlab.tail1234.ts.net`.
+    pub url: String,
+    /// Show a code to enter on another machine, rather than opening a
+    /// browser on this one.
+    #[arg(long)]
+    pub device: bool,
+    /// Ask only to look at things, not to change them.
+    #[arg(long, conflicts_with = "admin")]
+    pub read_only: bool,
+    /// Ask to change the daemon's settings and who has access, too.
+    #[arg(long, conflicts_with = "only")]
+    pub admin: bool,
+    /// Ask only for these projects (comma-separated, or repeated).
+    #[arg(long, value_name = "PROJECT", value_delimiter = ',')]
+    pub only: Vec<String>,
+    /// What to call this host in `--host`; the first part of its name by
+    /// default.
+    #[arg(long = "as", value_name = "NAME")]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Args)]
 pub struct McpArgs {
     /// Offer only tools that inspect, never ones that change anything (no
-    /// exec, console, apply, create, delete, or S3 credentials).
+    /// exec, console, apply, create, delete, or S3 credentials). To have the
+    /// daemon enforce it, sign in with `ownlab login --read-only`.
     #[arg(long)]
     pub read_only: bool,
 }

@@ -1,10 +1,16 @@
 //! `ownlab mcp`: a Model Context Protocol server on stdin/stdout.
 //!
 //! It lets an AI agent drive ownlab the way the CLI does: every tool is a
-//! call to the daemon's API over its socket, so the agent can do exactly
-//! what the user running `ownlab mcp` can, and nothing more. Nothing runs
-//! unless an agent is configured to start it; `--read-only` offers only the
-//! tools that inspect.
+//! call to the daemon's API, so the agent can do exactly what the user
+//! running `ownlab mcp` can, and nothing more. Nothing runs unless an agent
+//! is configured to start it; `--read-only` offers only the tools that
+//! inspect.
+//!
+//! On the daemon's own machine that goes over its socket, which needs no
+//! sign-in. For a daemon elsewhere (`ownlab --host NAME mcp`) it uses what
+//! `ownlab login` was given, which the daemon enforces: an agent gets less
+//! than its user by signing in for it apart, e.g. with `--read-only
+//! --only shop --as agent`. Only tools that access allows are offered.
 //!
 //! The transport is MCP's stdio transport: one JSON-RPC message per line.
 //! Only the server side of the tools capability is implemented; requests
@@ -22,13 +28,15 @@ use ownlab_api::api::{
     RestoreReport, RestoreRequest, S3Credentials, SecretValue, SecretView, TrashedView, VolumeView,
     WorkloadView,
 };
+use ownlab_api::auth::{Level, Scope, WhoAmI};
 use ownlab_api::guest::frame;
 use ownlab_api::name::Name;
 use ownlab_api::resource::{BucketSpec, DatabaseSpec, VolumeSpec, WorkloadSpec};
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
-use tokio::sync::mpsc;
+use tokio::sync::{OnceCell, mpsc};
 
 use crate::{Ctx, is_live, name, q, resolve_secrets};
 
@@ -40,7 +48,7 @@ const DEFAULT_MAX_BYTES: usize = 64 << 10;
 const MAX_MAX_BYTES: usize = 1 << 20;
 
 const INSTRUCTIONS: &str = "\
-ownlab is a rootless cloud in a box on this machine: containers (OCI images in \
+ownlab is a rootless cloud in a box: containers (OCI images in \
 microVMs), full VMs (cloud disk images), managed Postgres databases, volumes, \
 S3 buckets, secrets, and scheduled jobs. Resources live in projects; every tool takes an \
 optional `project`, defaulting to the one this server was started with.
@@ -54,15 +62,20 @@ api:443`, `* -> metrics:9100` (every workload and database). Read it with \
 changes apply to running instances without restarting them.
 
 Workload specs use the field names of a `[[workload]]` table in \
-`ownlab.toml`. To change anything else about an existing workload (image, \
-replicas, memory, ...), `export` the project, edit the manifest, `diff` it, \
-then `apply` it. `apply` without `prune` never deletes anything.
+`ownlab.toml`. The `update_*` tools change some fields of what exists and \
+keep the others. To change several things at once, `export` the project, edit \
+the manifest, `diff` it, then `apply` it. `apply` without `prune` never \
+deletes anything.
 
 Containers support `exec`; VMs have a serial `console` instead.";
 
 /// Serve MCP on stdin/stdout until stdin closes.
 pub async fn serve(ctx: Ctx, read_only: bool) -> Result<()> {
-    let server = Arc::new(Server { ctx, read_only });
+    let server = Arc::new(Server {
+        ctx,
+        read_only,
+        access: OnceCell::new(),
+    });
     let (tx, mut rx) = mpsc::unbounded_channel::<Value>();
     // stdout carries only protocol messages, one per line, from this task.
     let writer = tokio::spawn(async move {
@@ -117,9 +130,46 @@ fn rpc_error(id: &Value, code: i64, message: &str) -> Value {
 struct Server {
     ctx: Ctx,
     read_only: bool,
+    /// What the daemon lets this server do, once it was asked.
+    access: OnceCell<Scope>,
 }
 
 impl Server {
+    /// What the daemon lets this server do. Only sorts out what to offer, so
+    /// if that can't be known now, everything: the daemon has the last word.
+    async fn access(&self) -> Scope {
+        let ask = self.access.get_or_try_init(async || {
+            let who = self.ctx.client.get::<WhoAmI>("/v1/whoami").await?;
+            anyhow::Ok(who.scope)
+        });
+        match tokio::time::timeout(Duration::from_secs(10), ask).await {
+            Ok(Ok(scope)) => scope.clone(),
+            _ => Scope::ALL,
+        }
+    }
+
+    /// Where this server's ownlab is, for the agent.
+    async fn instructions(&self) -> String {
+        let place = match self.ctx.client.remote_url() {
+            None => "It runs on this machine.".to_owned(),
+            Some(url) => {
+                let scope = self.access().await;
+                let limit = if scope.projects.is_empty() {
+                    String::new()
+                } else {
+                    let names: Vec<&str> = scope.projects.iter().map(Name::as_str).collect();
+                    format!(" to only these projects: {}", names.join(", "))
+                };
+                format!(
+                    "It runs on another machine, {url}: host paths and ports are that \
+                     machine's. You have {} access{limit}.",
+                    scope.level
+                )
+            }
+        };
+        format!("{INSTRUCTIONS}\n\n{place}")
+    }
+
     /// Answer one message; `None` for notifications and responses.
     async fn handle(&self, msg: Value) -> Option<Value> {
         let Some(obj) = msg.as_object() else {
@@ -149,14 +199,16 @@ impl Server {
                             "title": "ownlab",
                             "version": env!("CARGO_PKG_VERSION"),
                         },
-                        "instructions": INSTRUCTIONS,
+                        "instructions": self.instructions().await,
                     }),
                 )
             }
             "ping" => rpc_result(id, json!({})),
             "tools/list" => {
+                let access = self.access().await;
                 let tools: Vec<Value> = self
                     .tools()
+                    .filter(|t| t.allowed(&access))
                     .map(|t| t.describe(&self.ctx.project))
                     .collect();
                 rpc_result(id, json!({ "tools": tools }))
@@ -191,7 +243,7 @@ impl Server {
         })
     }
 
-    /// The tools this server offers.
+    /// The tools this server has.
     fn tools(&self) -> impl Iterator<Item = &'static Tool> {
         let read_only = self.read_only;
         TOOLS
@@ -285,6 +337,12 @@ impl Server {
                         .await?,
                 )
             }
+            "update_workload" => {
+                let path = self.workload(a, "")?;
+                let old: WorkloadView = c.get(&path).await?;
+                let spec: WorkloadSpec = changed(&old.spec, a)?;
+                pretty(&c.put::<_, WorkloadView>(&path, &spec).await?)
+            }
             "start_workload" => {
                 c.post_no_content(&self.workload(a, "/start")?).await?;
                 Ok(format!("started {}", a.str("name")?))
@@ -333,6 +391,26 @@ impl Server {
                 let spec: BucketSpec = a.parse("spec")?;
                 c.post_unit(&self.path(a, "/buckets")?, &spec).await?;
                 Ok(format!("created bucket {}", spec.name))
+            }
+            "update_volume" => {
+                let n = name(a.str("name")?)?;
+                let all: Vec<VolumeView> = c.get(&self.path(a, "/volumes")?).await?;
+                let old = all.into_iter().find(|v| v.spec.name == n);
+                let old = old.with_context(|| format!("volume `{n}` not found"))?;
+                let spec: VolumeSpec = changed(&old.spec, a)?;
+                c.put_unit(&self.path(a, &format!("/volumes/{n}"))?, &spec)
+                    .await?;
+                Ok(format!("updated volume {n} ({})", spec.size))
+            }
+            "update_bucket" => {
+                let n = name(a.str("name")?)?;
+                let all: Vec<BucketView> = c.get(&self.path(a, "/buckets")?).await?;
+                let old = all.into_iter().find(|b| b.spec.name == n);
+                let old = old.with_context(|| format!("bucket `{n}` not found"))?;
+                let spec: BucketSpec = changed(&old.spec, a)?;
+                c.put_unit(&self.path(a, &format!("/buckets/{n}"))?, &spec)
+                    .await?;
+                Ok(format!("updated bucket {n}"))
             }
             "delete_volume" | "delete_bucket" => {
                 let kind = tool.trim_start_matches("delete_");
@@ -388,6 +466,12 @@ impl Server {
                     &c.post::<_, DatabaseView>(&self.path(a, "/databases")?, &spec)
                         .await?,
                 )
+            }
+            "update_database" => {
+                let path = self.database(a, "")?;
+                let old: DatabaseView = c.get(&path).await?;
+                let spec: DatabaseSpec = changed(&old.spec, a)?;
+                pretty(&c.put::<_, DatabaseView>(&path, &spec).await?)
             }
             "delete_database" => {
                 pretty(&c.delete_json::<TrashedView>(&self.database(a, "")?).await?)
@@ -756,6 +840,20 @@ struct Tool {
 }
 
 impl Tool {
+    /// Whether the daemon lets a client with this access use it.
+    fn allowed(&self, access: &Scope) -> bool {
+        let level = match self.effect {
+            Effect::Read => Level::Read,
+            _ if self.name == "s3_credentials" => Level::Admin,
+            _ => Level::Write,
+        };
+        access.level >= level
+            && (access.projects.is_empty()
+                || self.project
+                // The last two take the project from the manifest.
+                || matches!(self.name, "info" | "list_projects" | "diff" | "apply"))
+    }
+
     fn describe(&self, default_project: &Name) -> Value {
         let mut properties = (self.properties)();
         if self.project {
@@ -779,6 +877,42 @@ impl Tool {
             },
         })
     }
+}
+
+/// `old` with the fields in the `changes` argument replaced, or dropped if
+/// they are null.
+fn changed<T: Serialize + DeserializeOwned>(old: &T, a: &Args) -> Result<T> {
+    let changes: Map<String, Value> = a.parse("changes")?;
+    let mut spec = serde_json::to_value(old)?;
+    let fields = spec.as_object_mut().context("a spec is an object")?;
+    for (k, v) in changes {
+        if v.is_null() {
+            fields.remove(&k);
+        } else {
+            fields.insert(k, v);
+        }
+    }
+    serde_json::from_value(spec).context("invalid changes")
+}
+
+/// Arguments of a tool that changes some fields of a `spec`, but not those
+/// that are `fixed`.
+fn changes(mut spec: Value, fixed: &[&str]) -> Value {
+    if let Some(s) = spec.as_object_mut() {
+        s.remove("required");
+        s.insert(
+            "description".into(),
+            "The fields to change, each with its whole new value; null resets one to its \
+             default. The others stay as they are."
+                .into(),
+        );
+    }
+    if let Some(p) = spec["properties"].as_object_mut() {
+        p.retain(|k, _| !fixed.contains(&k.as_str()));
+    }
+    let mut args = resource_name();
+    args["changes"] = spec;
+    args
 }
 
 fn none() -> Value {
@@ -806,6 +940,88 @@ fn with_workload(extra: Value) -> Value {
 }
 
 const MAX_BYTES: &str = "Keep at most this many bytes of output, from the end (default 65536).";
+
+fn workload_spec() -> Value {
+    json!({
+        "type": "object",
+        "description": "The workload, with the fields of a `[[workload]]` table in ownlab.toml. \
+                        Unknown fields are rejected.",
+        "properties": {
+            "name": { "type": "string" },
+            "kind": { "enum": ["container", "vm"] },
+            "image": { "type": "string", "description": "OCI reference (container), or http(s) URL or absolute host path of a raw/qcow2 disk image (vm)." },
+            "command": { "type": "array", "items": { "type": "string" }, "description": "Overrides the image command (containers)." },
+            "entrypoint": { "type": "array", "items": { "type": "string" }, "description": "Overrides the image entrypoint (containers)." },
+            "cpus": { "type": "integer", "minimum": 1 },
+            "memory": { "type": "string", "description": "e.g. \"512MiB\", \"2GiB\"." },
+            "replicas": { "type": "integer", "minimum": 0 },
+            "restart": { "enum": ["never", "on-failure", "always"] },
+            "env": { "type": "object", "description": "Values are strings, or {\"secret\": \"<name>\"}." },
+            "secrets": { "type": "array", "items": { "type": "string" } },
+            "ports": { "type": "array", "items": { "type": "object", "properties": {
+                "host": { "type": "integer" }, "guest": { "type": "integer" },
+                "protocol": { "enum": ["tcp", "udp"] }, "bind": { "type": "string" } } } },
+            "service": { "type": "object", "description": "Serve as a Tailscale Service (defined in the tailnet).", "properties": {
+                "name": { "type": "string", "description": "Service name without `svc:`." },
+                "endpoints": { "type": "array", "items": { "type": "string" }, "description": "type:port[:workload-port], type https, http or tcp, e.g. \"https:443:8080\"." },
+                "app_caps": { "type": "array", "items": { "type": "string" }, "description": "App capabilities passed to HTTP(S) endpoints, e.g. \"example.com/cap/grafana\"." } } },
+            "mounts": { "type": "array", "items": { "type": "object", "properties": {
+                "volume": { "type": "string" }, "path": { "type": "string" }, "read_only": { "type": "boolean" } } } },
+            "scratch": { "type": "object", "properties": { "size": { "type": "string" } } },
+            "limits": { "type": "object", "properties": {
+                "disk_bandwidth": { "type": "string" }, "disk_iops": { "type": "integer" },
+                "network_bandwidth": { "type": "string" } } },
+            "nested_containers": { "type": "boolean" },
+            "sockets": { "type": "array", "items": { "type": "object", "properties": {
+                "name": { "type": "string" }, "path": { "type": "string" } } } },
+            "schedule": { "type": "string", "description": "Cron expression; makes this a job." },
+            "timezone": { "type": "string" },
+            "concurrency": { "enum": ["allow", "forbid", "replace"] },
+            "timeout": { "type": "string", "description": "e.g. \"30m\"." },
+            "history": { "type": "integer" },
+            "disk": { "type": "string", "description": "Root disk size (VMs)." },
+            "ssh_keys": { "type": "array", "items": { "type": "string" } },
+            "user_data": { "type": "string" },
+        },
+        "required": ["name", "kind", "image"],
+    })
+}
+
+fn volume_spec() -> Value {
+    json!({ "type": "object", "properties": {
+                "name": { "type": "string" },
+                "size": { "type": "string", "description": "e.g. \"20GiB\"." },
+            }, "required": ["name", "size"] })
+}
+
+fn bucket_spec() -> Value {
+    json!({ "type": "object", "properties": {
+                "name": { "type": "string" },
+                "quota": { "type": "string", "description": "e.g. \"10GiB\"." },
+            }, "required": ["name"] })
+}
+
+fn database_spec() -> Value {
+    json!({ "type": "object", "properties": {
+                "name": { "type": "string" },
+                "engine": { "type": "string", "enum": ["postgres", "timescaledb"],
+                    "description": "postgres (default), or timescaledb: Postgres with the TimescaleDB extension. Fixed once created." },
+                "image": { "type": "string", "description": "Default cgr.dev/chainguard/postgres:latest, or docker.io/timescale/timescaledb:latest-pg18 for timescaledb." },
+                "cpus": { "type": "integer" },
+                "memory": { "type": "string", "description": "e.g. \"2GiB\" (default 1GiB)." },
+                "storage": { "type": "string", "description": "Data volume size, fixed once created (default 10GiB)." },
+                "user": { "type": "string", "description": "Superuser (default postgres)." },
+                "database": { "type": "string", "description": "Initial database (default: the name with _ for -)." },
+                "config": { "type": "object", "description": "Server settings, e.g. {\"max_connections\": 200}." },
+                "env": { "type": "object", "description": "Server env: \"value\" or {\"secret\": \"NAME\"}." },
+                "query_stats": { "type": "boolean", "description": "Load pg_stat_statements (default true)." },
+                "backup": { "type": "object", "properties": {
+                    "schedule": { "type": "string", "description": "Cron, e.g. \"0 3 * * *\"." },
+                    "timezone": { "type": "string" },
+                    "keep": { "type": "integer", "description": "Scheduled backups to keep (default 7)." },
+                }, "required": ["schedule"] },
+            }, "required": ["name"] })
+}
 
 static TOOLS: &[Tool] = &[
     Tool {
@@ -982,54 +1198,17 @@ static TOOLS: &[Tool] = &[
         description: "Create a workload and start it: a container (OCI image in a microVM), \
                       a VM (cloud disk image), or, with `schedule`, a cron job.",
         effect: Effect::Write,
-        properties: || {
-            json!({
-                "spec": {
-                    "type": "object",
-                    "description": "The workload, with the fields of a `[[workload]]` table in ownlab.toml. \
-                                    Unknown fields are rejected.",
-                    "properties": {
-                        "name": { "type": "string" },
-                        "kind": { "enum": ["container", "vm"] },
-                        "image": { "type": "string", "description": "OCI reference (container), or http(s) URL or absolute host path of a raw/qcow2 disk image (vm)." },
-                        "command": { "type": "array", "items": { "type": "string" }, "description": "Overrides the image command (containers)." },
-                        "entrypoint": { "type": "array", "items": { "type": "string" }, "description": "Overrides the image entrypoint (containers)." },
-                        "cpus": { "type": "integer", "minimum": 1 },
-                        "memory": { "type": "string", "description": "e.g. \"512MiB\", \"2GiB\"." },
-                        "replicas": { "type": "integer", "minimum": 0 },
-                        "restart": { "enum": ["never", "on-failure", "always"] },
-                        "env": { "type": "object", "description": "Values are strings, or {\"secret\": \"<name>\"}." },
-                        "secrets": { "type": "array", "items": { "type": "string" } },
-                        "ports": { "type": "array", "items": { "type": "object", "properties": {
-                            "host": { "type": "integer" }, "guest": { "type": "integer" },
-                            "protocol": { "enum": ["tcp", "udp"] }, "bind": { "type": "string" } } } },
-                        "service": { "type": "object", "description": "Serve as a Tailscale Service (defined in the tailnet).", "properties": {
-                            "name": { "type": "string", "description": "Service name without `svc:`." },
-                            "endpoints": { "type": "array", "items": { "type": "string" }, "description": "type:port[:workload-port], type https, http or tcp, e.g. \"https:443:8080\"." },
-                            "app_caps": { "type": "array", "items": { "type": "string" }, "description": "App capabilities passed to HTTP(S) endpoints, e.g. \"example.com/cap/grafana\"." } } },
-                        "mounts": { "type": "array", "items": { "type": "object", "properties": {
-                            "volume": { "type": "string" }, "path": { "type": "string" }, "read_only": { "type": "boolean" } } } },
-                        "scratch": { "type": "object", "properties": { "size": { "type": "string" } } },
-                        "limits": { "type": "object", "properties": {
-                            "disk_bandwidth": { "type": "string" }, "disk_iops": { "type": "integer" },
-                            "network_bandwidth": { "type": "string" } } },
-                        "nested_containers": { "type": "boolean" },
-                        "sockets": { "type": "array", "items": { "type": "object", "properties": {
-                            "name": { "type": "string" }, "path": { "type": "string" } } } },
-                        "schedule": { "type": "string", "description": "Cron expression; makes this a job." },
-                        "timezone": { "type": "string" },
-                        "concurrency": { "enum": ["allow", "forbid", "replace"] },
-                        "timeout": { "type": "string", "description": "e.g. \"30m\"." },
-                        "history": { "type": "integer" },
-                        "disk": { "type": "string", "description": "Root disk size (VMs)." },
-                        "ssh_keys": { "type": "array", "items": { "type": "string" } },
-                        "user_data": { "type": "string" },
-                    },
-                    "required": ["name", "kind", "image"],
-                },
-            })
-        },
+        properties: || json!({ "spec": workload_spec() }),
         required: &["spec"],
+        project: true,
+    },
+    Tool {
+        name: "update_workload",
+        description: "Change some fields of a workload. Running instances are replaced when the \
+                      change needs it.",
+        effect: Effect::Write,
+        properties: || changes(workload_spec(), &["name", "kind"]),
+        required: &["name", "changes"],
         project: true,
     },
     Tool {
@@ -1115,13 +1294,16 @@ static TOOLS: &[Tool] = &[
         name: "create_volume",
         description: "Create a persistent volume to mount into workloads.",
         effect: Effect::Write,
-        properties: || {
-            json!({ "spec": { "type": "object", "properties": {
-                "name": { "type": "string" },
-                "size": { "type": "string", "description": "e.g. \"20GiB\"." },
-            }, "required": ["name", "size"] } })
-        },
+        properties: || json!({ "spec": volume_spec() }),
         required: &["spec"],
+        project: true,
+    },
+    Tool {
+        name: "update_volume",
+        description: "Change a volume: make it larger. It can't shrink.",
+        effect: Effect::Write,
+        properties: || changes(volume_spec(), &["name"]),
+        required: &["name", "changes"],
         project: true,
     },
     Tool {
@@ -1135,15 +1317,19 @@ static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "create_bucket",
-        description: "Create an S3 bucket. Workloads need a grant (update_workload) to use it.",
+        description: "Create an S3 bucket. Workloads use it once the policy \
+                      allows it (`app -> bucket:<name> (read-write)`).",
         effect: Effect::Write,
-        properties: || {
-            json!({ "spec": { "type": "object", "properties": {
-                "name": { "type": "string" },
-                "quota": { "type": "string", "description": "e.g. \"10GiB\"." },
-            }, "required": ["name"] } })
-        },
+        properties: || json!({ "spec": bucket_spec() }),
         required: &["spec"],
+        project: true,
+    },
+    Tool {
+        name: "update_bucket",
+        description: "Change a bucket's quota.",
+        effect: Effect::Write,
+        properties: || changes(bucket_spec(), &["name"]),
+        required: &["name", "changes"],
         project: true,
     },
     Tool {
@@ -1214,28 +1400,17 @@ static TOOLS: &[Tool] = &[
                       connect to `<name>.<network>.ownlab.internal:5432`; its URL is in secret \
                       `<name>-url` (pass it as env `DATABASE_URL` with that secret).",
         effect: Effect::Write,
-        properties: || {
-            json!({ "spec": { "type": "object", "properties": {
-                "name": { "type": "string" },
-                "engine": { "type": "string", "enum": ["postgres", "timescaledb"],
-                    "description": "postgres (default), or timescaledb: Postgres with the TimescaleDB extension. Fixed once created." },
-                "image": { "type": "string", "description": "Default cgr.dev/chainguard/postgres:latest, or docker.io/timescale/timescaledb:latest-pg18 for timescaledb." },
-                "cpus": { "type": "integer" },
-                "memory": { "type": "string", "description": "e.g. \"2GiB\" (default 1GiB)." },
-                "storage": { "type": "string", "description": "Data volume size, fixed once created (default 10GiB)." },
-                "user": { "type": "string", "description": "Superuser (default postgres)." },
-                "database": { "type": "string", "description": "Initial database (default: the name with _ for -)." },
-                "config": { "type": "object", "description": "Server settings, e.g. {\"max_connections\": 200}." },
-                "env": { "type": "object", "description": "Server env: \"value\" or {\"secret\": \"NAME\"}." },
-                "query_stats": { "type": "boolean", "description": "Load pg_stat_statements (default true)." },
-                "backup": { "type": "object", "properties": {
-                    "schedule": { "type": "string", "description": "Cron, e.g. \"0 3 * * *\"." },
-                    "timezone": { "type": "string" },
-                    "keep": { "type": "integer", "description": "Scheduled backups to keep (default 7)." },
-                }, "required": ["schedule"] },
-            }, "required": ["name"] } })
-        },
+        properties: || json!({ "spec": database_spec() }),
         required: &["spec"],
+        project: true,
+    },
+    Tool {
+        name: "update_database",
+        description: "Change some fields of a database. Its server restarts when the change \
+                      needs it.",
+        effect: Effect::Write,
+        properties: || changes(database_spec(), &["name", "engine", "user", "database"]),
+        required: &["name", "changes"],
         project: true,
     },
     Tool {
@@ -1377,6 +1552,7 @@ mod tests {
                 output: crate::Output::Json,
             },
             read_only,
+            access: OnceCell::new(),
         }
     }
 
@@ -1448,6 +1624,46 @@ mod tests {
         )
         .unwrap();
         assert_eq!(reply["error"]["code"], -32602);
+    }
+
+    #[test]
+    fn offers_what_its_access_allows() {
+        let offered = |scope: &str| -> Vec<&str> {
+            let scope = scope.parse().unwrap();
+            TOOLS
+                .iter()
+                .filter(|t| t.allowed(&scope))
+                .map(|t| t.name)
+                .collect()
+        };
+        assert_eq!(offered("admin").len(), TOOLS.len());
+        assert!(offered("write").contains(&"exec"));
+        assert!(!offered("write").contains(&"s3_credentials"));
+        assert!(!offered("read").contains(&"exec"));
+        let shop = offered("write project:shop");
+        assert!(shop.contains(&"apply") && shop.contains(&"info"));
+        assert!(!shop.contains(&"registry_gc"));
+    }
+
+    #[test]
+    fn updates_keep_other_fields() {
+        let old: DatabaseSpec =
+            serde_json::from_value(json!({ "name": "db", "cpus": 2, "memory": "2GiB" })).unwrap();
+        let change = |c: Value| {
+            let args = json!({ "changes": c });
+            changed(&old, &Args(args.as_object().unwrap().clone()))
+        };
+        let new = change(json!({ "cpus": 4 })).unwrap();
+        assert_eq!((new.cpus, new.memory), (4, old.memory));
+        let default: DatabaseSpec = serde_json::from_value(json!({ "name": "db" })).unwrap();
+        assert_eq!(
+            change(json!({ "memory": null })).unwrap().memory,
+            default.memory
+        );
+        assert!(change(json!({ "cpu": 4 })).is_err());
+        let args = changes(database_spec(), &["name"]);
+        assert!(args["changes"]["properties"].get("name").is_none());
+        assert!(args["changes"].get("required").is_none());
     }
 
     #[test]

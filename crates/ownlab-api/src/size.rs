@@ -8,6 +8,12 @@
 use bytesize::ByteSize;
 use serde::{Deserialize, Deserializer, Serializer};
 
+/// A size, as the schema of the fields written like this.
+#[derive(Debug, schemars::JsonSchema)]
+#[schemars(with = "String", example = "512MiB")]
+#[allow(dead_code)] // only its schema is used
+pub struct Size(String);
+
 /// `size` in the largest unit that holds it exactly: `512MiB`, `1500MB`.
 pub fn exact(size: ByteSize) -> String {
     const UNITS: [(&str, u64); 8] = [

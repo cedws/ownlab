@@ -1,0 +1,1023 @@
+//! Access for clients other than the console, such as the CLI on another
+//! machine: a small OAuth 2 authorization server.
+//!
+//! - Where there is a browser, the client opens `/authorize` in it and gets
+//!   a code back on a loopback address (authorization code flow with PKCE;
+//!   RFC 8252, RFC 7636).
+//! - Where there isn't, it asks for a code to show, and someone enters it at
+//!   `/device` on any other machine (device flow; RFC 8628).
+//!
+//! Either way a person signed in to the console approves it there, and may
+//! give less access than it asked for. That makes a grant: the client holds
+//! a refresh token for it, which changes each time it is used, and gets
+//! access tokens that last an hour. Only hashes of refresh tokens are stored;
+//! access tokens are kept in memory, so clients get new ones when the daemon
+//! restarts. Removing the passkey that approved a grant ends the grant.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use anyhow::{Result, bail};
+use axum::extract::{Extension, Form, Path, State};
+use axum::http::{HeaderMap, Method, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use base64::Engine as _;
+use ownlab_api::auth::{
+    CLIENT_ID, DEVICE_GRANT, DeviceAuthorization, GrantView, OAuthError, Scope, TokenResponse,
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use time::OffsetDateTime;
+
+use super::auth::lock;
+use super::{D, SessionKey, error, peer, site, tailnet_user};
+use crate::api::routes::{Api, Caller, admin};
+use crate::api::{ApiError, R};
+use crate::daemon::Daemon;
+use crate::store::{GrantRecord, Store};
+
+const ACCESS_TTL: Duration = Duration::from_hours(1);
+/// A client that isn't used for this long has to sign in again.
+const GRANT_TTL: time::Duration = time::Duration::days(90);
+const CODE_TTL: Duration = Duration::from_mins(1);
+const DEVICE_TTL: Duration = Duration::from_mins(10);
+const POLL: Duration = Duration::from_secs(3);
+/// Device sign-ins waiting for someone, in all and from one address:
+/// anyone who reaches the console can start one.
+const MAX_DEVICES: usize = 256;
+const DEVICES_PER_PEER: usize = 16;
+const MAX_CLIENT_NAME: usize = 64;
+
+type Hash = [u8; 32];
+
+fn hash(token: &str) -> Hash {
+    Sha256::digest(token.as_bytes()).into()
+}
+
+fn random_token(prefix: &str) -> String {
+    let mut b = [0u8; 32];
+    getrandom::fill(&mut b).expect("the OS random number generator works");
+    format!("{prefix}{}", hex::encode(b))
+}
+
+/// Eight letters to read off one screen and type on another: no vowels (so
+/// no words) and nothing that looks like something else.
+fn user_code() -> String {
+    const LETTERS: &[u8; 20] = b"BCDFGHJKLMNPQRSTVWXZ";
+    let mut out = String::with_capacity(9);
+    while out.len() < 9 {
+        if out.len() == 4 {
+            out.push('-');
+        }
+        let mut b = [0u8; 1];
+        getrandom::fill(&mut b).expect("the OS random number generator works");
+        // 240 is a multiple of 20: every letter is as likely.
+        if b[0] < 240 {
+            out.push(char::from(LETTERS[usize::from(b[0]) % LETTERS.len()]));
+        }
+    }
+    out
+}
+
+/// What someone typed, as [`user_code`] writes it.
+fn normal_user_code(s: &str) -> String {
+    let letters: String = s
+        .chars()
+        .filter(char::is_ascii_alphabetic)
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    match letters.split_at_checked(4) {
+        Some((a, b)) => format!("{a}-{b}"),
+        None => letters,
+    }
+}
+
+/// What someone agreed to, before the client has collected it.
+#[derive(Debug, Clone)]
+struct Approval {
+    client: String,
+    scope: Scope,
+    passkey: String,
+}
+
+#[derive(Debug)]
+struct Code {
+    approval: Approval,
+    challenge: String,
+    redirect_uri: String,
+    expires: Instant,
+}
+
+#[derive(Debug)]
+enum Decision {
+    Waiting,
+    Approved(Approval),
+    Denied,
+}
+
+#[derive(Debug)]
+struct Device {
+    user_code: String,
+    client: String,
+    scope: Scope,
+    /// Where it asked from: its tailnet address and user.
+    peer: String,
+    user: Option<String>,
+    decision: Decision,
+    polled: Option<Instant>,
+    expires: Instant,
+}
+
+#[derive(Debug)]
+struct Access {
+    grant: String,
+    caller: Caller,
+    expires: Instant,
+    /// The hash of the refresh token that came along, until the client shows
+    /// this one: then it has both.
+    unseen: Option<String>,
+}
+
+/// Grants, their access tokens, and sign-ins in progress.
+#[derive(Debug)]
+pub struct OAuth {
+    store: Store,
+    /// Every change to stored grants is made holding this.
+    access: Mutex<HashMap<Hash, Access>>,
+    codes: Mutex<HashMap<Hash, Code>>,
+    devices: Mutex<HashMap<Hash, Device>>,
+}
+
+/// An error the client is told about, as OAuth names it.
+#[derive(Debug)]
+struct Refused(&'static str, String);
+
+impl IntoResponse for Refused {
+    fn into_response(self) -> Response {
+        (
+            StatusCode::BAD_REQUEST,
+            [(header::CACHE_CONTROL, "no-store")],
+            Json(OAuthError {
+                error: self.0.into(),
+                error_description: (!self.1.is_empty()).then_some(self.1),
+            }),
+        )
+            .into_response()
+    }
+}
+
+impl From<anyhow::Error> for Refused {
+    fn from(e: anyhow::Error) -> Self {
+        tracing::error!("oauth: {e:#}");
+        Self("server_error", format!("{e:#}"))
+    }
+}
+
+fn invalid(what: impl Into<String>) -> Refused {
+    Refused("invalid_request", what.into())
+}
+
+fn invalid_grant(what: &str) -> Refused {
+    Refused("invalid_grant", what.into())
+}
+
+/// Whether a redirect stays on the client's own machine (RFC 8252, 7.3).
+/// With no registered clients, nowhere else can be trusted with a code.
+fn is_loopback(uri: &str) -> bool {
+    uri.parse::<axum::http::Uri>().is_ok_and(|u| {
+        u.scheme_str() == Some("http")
+            && u.port_u16().is_some()
+            && u.query().is_none()
+            && u.authority().is_some_and(|a| {
+                !a.as_str().contains('@') && matches!(a.host(), "127.0.0.1" | "[::1]")
+            })
+    })
+}
+
+/// A client's name for itself, fit to show.
+fn client_name(name: Option<&str>) -> String {
+    let name: String = name
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| c.is_ascii_graphic() || *c == ' ')
+        .take(MAX_CLIENT_NAME)
+        .collect();
+    match name.trim() {
+        "" => "unnamed client".into(),
+        n => n.into(),
+    }
+}
+
+fn check_client(id: &str) -> Result<(), Refused> {
+    if id == CLIENT_ID {
+        Ok(())
+    } else {
+        Err(Refused("invalid_client", format!("unknown client `{id}`")))
+    }
+}
+
+fn parse_scope(s: Option<&str>) -> Result<Scope, Refused> {
+    s.unwrap_or("write")
+        .parse()
+        .map_err(|e| Refused("invalid_scope", e))
+}
+
+impl OAuth {
+    pub fn new(store: Store) -> Self {
+        Self {
+            store,
+            access: Mutex::default(),
+            codes: Mutex::default(),
+            devices: Mutex::default(),
+        }
+    }
+
+    /// Who presents an access token.
+    pub fn authenticate(&self, token: &str) -> Option<Caller> {
+        let mut access = lock(&self.access);
+        let a = access.get_mut(&hash(token))?;
+        if a.expires <= Instant::now() {
+            return None;
+        }
+        if let Some(refresh) = &a.unseen {
+            // The refresh token before that one isn't needed again.
+            match self.confirm(&a.grant, refresh) {
+                Ok(()) => a.unseen = None,
+                Err(e) => tracing::warn!("oauth: {e:#}"),
+            }
+        }
+        Some(a.caller.clone())
+    }
+
+    fn confirm(&self, grant: &str, refresh: &str) -> Result<()> {
+        if let Some(mut g) = self.store.grant(grant)?
+            && g.refresh == refresh
+            && let Some(p) = g.previous.take()
+        {
+            g.spent = Some(p);
+            self.store.put_grant(&g)?;
+        }
+        Ok(())
+    }
+
+    /// Grants still good, newest first.
+    fn grants(&self) -> Result<Vec<GrantRecord>> {
+        let now = OffsetDateTime::now_utc();
+        let mut all = self.store.grants()?;
+        all.retain(|g| g.last_used + GRANT_TTL > now);
+        all.sort_by_key(|g| std::cmp::Reverse(g.created_at));
+        Ok(all)
+    }
+
+    /// End the grants `which` picks, and their access tokens.
+    fn end(&self, which: impl Fn(&GrantRecord) -> bool) -> Result<usize> {
+        let mut access = lock(&self.access);
+        self.end_locked(&mut access, which)
+    }
+
+    fn end_locked(
+        &self,
+        access: &mut HashMap<Hash, Access>,
+        which: impl Fn(&GrantRecord) -> bool,
+    ) -> Result<usize> {
+        let mut n = 0;
+        for g in self.store.grants()?.into_iter().filter(which) {
+            // First, so that a failure to write leaves nothing usable.
+            access.retain(|_, a| a.grant != g.id);
+            self.store.remove_grant(&g.id)?;
+            tracing::info!(client = g.client, "oauth: access ended");
+            n += 1;
+        }
+        Ok(n)
+    }
+
+    /// End what a passkey approved; every grant if `None`.
+    pub fn end_approved_by(&self, passkey: Option<&str>) -> Result<usize> {
+        self.end(|g| passkey.is_none_or(|p| g.passkey == p))
+    }
+
+    /// Turn an approval into a grant.
+    fn issue(&self, approval: Approval) -> Result<TokenResponse, Refused> {
+        let now = OffsetDateTime::now_utc();
+        let mut access = lock(&self.access);
+        // It may have been removed since, which ends what it approved.
+        if !self
+            .store
+            .passkeys()?
+            .iter()
+            .any(|p| p.id == approval.passkey)
+        {
+            return Err(invalid_grant("the passkey that approved this was removed"));
+        }
+        self.end_locked(&mut access, |g| g.last_used + GRANT_TTL <= now)?;
+        let refresh = random_token("olg_");
+        let grant = GrantRecord {
+            id: random_token("")[..12].to_owned(),
+            client: approval.client,
+            scope: approval.scope,
+            passkey: approval.passkey,
+            created_at: now,
+            last_used: now,
+            refresh: hex::encode(hash(&refresh)),
+            previous: None,
+            spent: None,
+        };
+        self.store.put_grant(&grant)?;
+        tracing::info!(client = grant.client, scope = %grant.scope, "oauth: access given");
+        Ok(new_access(&mut access, &grant, refresh))
+    }
+
+    /// Exchange a refresh token for new tokens. The one before stays good
+    /// until the new ones are seen in use, so a lost answer doesn't sign the
+    /// client out. One used after that has been copied: that ends the grant.
+    fn refresh(&self, token: &str) -> Result<TokenResponse, Refused> {
+        let gone = || invalid_grant("this sign-in ended; sign in again");
+        let hashed = hex::encode(hash(token));
+        let mut access = lock(&self.access);
+        let mut grants = self.grants()?;
+        let is = |h: &Option<String>| h.as_ref() == Some(&hashed);
+        let Some(i) = grants
+            .iter()
+            .position(|g| g.refresh == hashed || is(&g.previous) || is(&g.spent))
+        else {
+            return Err(gone());
+        };
+        let mut g = grants.swap_remove(i);
+        if is(&g.spent) {
+            tracing::warn!(
+                client = g.client,
+                "oauth: a used refresh token was used again"
+            );
+            self.end_locked(&mut access, |other| other.id == g.id)?;
+            return Err(gone());
+        }
+        if g.refresh == hashed {
+            g.spent = g.previous.take();
+            g.previous = Some(hashed);
+        } else {
+            // Nobody got the tokens that came after this one.
+            access.retain(|_, a| a.grant != g.id);
+        }
+        let refresh = random_token("olg_");
+        g.refresh = hex::encode(hash(&refresh));
+        g.last_used = OffsetDateTime::now_utc();
+        self.store.put_grant(&g)?;
+        Ok(new_access(&mut access, &g, refresh))
+    }
+
+    /// End the grant a refresh or access token belongs to.
+    fn sign_out(&self, token: &str) -> Result<()> {
+        let hashed = hash(token);
+        let mut access = lock(&self.access);
+        let grant = access.get(&hashed).map(|a| a.grant.clone());
+        let hashed = Some(hex::encode(hashed));
+        self.end_locked(&mut access, |g| {
+            Some(&g.id) == grant.as_ref()
+                || Some(&g.refresh) == hashed.as_ref()
+                || g.previous == hashed
+        })?;
+        Ok(())
+    }
+
+    /// A code the client exchanges for tokens, if it also has the verifier
+    /// behind `challenge`.
+    fn new_code(&self, approval: Approval, challenge: String, redirect_uri: String) -> String {
+        let code = random_token("");
+        let now = Instant::now();
+        let mut codes = lock(&self.codes);
+        codes.retain(|_, c| c.expires > now);
+        codes.insert(
+            hash(&code),
+            Code {
+                approval,
+                challenge,
+                redirect_uri,
+                expires: now + CODE_TTL,
+            },
+        );
+        code
+    }
+
+    fn redeem(&self, code: &str, verifier: &str, redirect_uri: &str) -> Result<Approval, Refused> {
+        // Gone whatever comes of it: a code works once.
+        let c = lock(&self.codes)
+            .remove(&hash(code))
+            .filter(|c| c.expires > Instant::now())
+            .ok_or_else(|| invalid_grant("this code expired or was used"))?;
+        let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hash(verifier));
+        if challenge != c.challenge || redirect_uri != c.redirect_uri {
+            return Err(invalid_grant("this code was made for another sign-in"));
+        }
+        Ok(c.approval)
+    }
+
+    fn start_device(
+        &self,
+        client: String,
+        scope: Scope,
+        peer: &str,
+        user: Option<String>,
+    ) -> Result<(String, String), Refused> {
+        let now = Instant::now();
+        let mut devices = lock(&self.devices);
+        devices.retain(|_, d| d.expires > now);
+        if devices.len() >= MAX_DEVICES
+            || devices.values().filter(|d| d.peer == peer).count() >= DEVICES_PER_PEER
+        {
+            return Err(Refused(
+                "slow_down",
+                "too many sign-ins in progress; try again in a few minutes".into(),
+            ));
+        }
+        let user_code = std::iter::repeat_with(user_code)
+            .find(|c| devices.values().all(|d| d.user_code != *c))
+            .expect("an endless iterator");
+        let code = random_token("");
+        devices.insert(
+            hash(&code),
+            Device {
+                user_code: user_code.clone(),
+                client,
+                scope,
+                peer: peer.to_owned(),
+                user,
+                decision: Decision::Waiting,
+                polled: None,
+                expires: now + DEVICE_TTL,
+            },
+        );
+        Ok((code, user_code))
+    }
+
+    fn poll_device(&self, code: &str) -> Result<Approval, Refused> {
+        let now = Instant::now();
+        let mut devices = lock(&self.devices);
+        let key = hash(code);
+        let d = devices
+            .get_mut(&key)
+            .filter(|d| d.expires > now)
+            .ok_or_else(|| Refused("expired_token", "this sign-in expired; start again".into()))?;
+        match d.decision {
+            Decision::Waiting => {
+                // A little early is fine: clocks and networks jitter.
+                let early = d.polled.is_some_and(|t| now - t < POLL.mul_f32(0.7));
+                d.polled = Some(now);
+                let e = if early {
+                    "slow_down"
+                } else {
+                    "authorization_pending"
+                };
+                Err(Refused(e, String::new()))
+            }
+            Decision::Denied => {
+                devices.remove(&key);
+                Err(Refused("access_denied", "the sign-in was refused".into()))
+            }
+            Decision::Approved(_) => match devices.remove(&key).map(|d| d.decision) {
+                Some(Decision::Approved(a)) => Ok(a),
+                _ => unreachable!("it was just there"),
+            },
+        }
+    }
+
+    /// Run `f` on the device sign-in waiting under a user code.
+    fn with_device<T>(&self, user_code: &str, f: impl FnOnce(&mut Device) -> T) -> Option<T> {
+        let code = normal_user_code(user_code);
+        lock(&self.devices)
+            .values_mut()
+            .find(|d| {
+                d.user_code == code
+                    && d.expires > Instant::now()
+                    && matches!(d.decision, Decision::Waiting)
+            })
+            .map(f)
+    }
+}
+
+fn new_access(
+    access: &mut HashMap<Hash, Access>,
+    grant: &GrantRecord,
+    refresh_token: String,
+) -> TokenResponse {
+    let now = Instant::now();
+    access.retain(|_, a| a.expires > now);
+    let token = random_token("ola_");
+    access.insert(
+        hash(&token),
+        Access {
+            grant: grant.id.clone(),
+            caller: Caller {
+                client: Some(grant.client.clone()),
+                scope: grant.scope.clone(),
+            },
+            expires: now + ACCESS_TTL,
+            unseen: Some(grant.refresh.clone()),
+        },
+    );
+    TokenResponse {
+        access_token: token,
+        token_type: "Bearer".into(),
+        expires_in: ACCESS_TTL.as_secs(),
+        refresh_token,
+        scope: grant.scope.to_string(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// For clients
+// ---------------------------------------------------------------------------
+
+/// What clients call themselves; none of it uses the console's session.
+pub fn public() -> Router<Arc<Daemon>> {
+    Router::new()
+        .route("/.well-known/oauth-authorization-server", get(metadata))
+        .route("/oauth/token", post(token))
+        .route("/oauth/device_authorization", post(device_authorization))
+        .route("/oauth/revoke", post(revoke))
+}
+
+/// Authorization server metadata (RFC 8414).
+async fn metadata(State(d): D) -> Response {
+    let Some(site) = site(&d) else {
+        return error(StatusCode::SERVICE_UNAVAILABLE, "not on a tailnet");
+    };
+    let o = site.origin();
+    Json(serde_json::json!({
+        "issuer": o,
+        "authorization_endpoint": format!("{o}/authorize"),
+        "token_endpoint": format!("{o}/oauth/token"),
+        "device_authorization_endpoint": format!("{o}/oauth/device_authorization"),
+        "revocation_endpoint": format!("{o}/oauth/revoke"),
+        "scopes_supported": ["read", "write", "admin"],
+        "response_types_supported": ["code"],
+        "grant_types_supported": ["authorization_code", "refresh_token", DEVICE_GRANT],
+        "token_endpoint_auth_methods_supported": ["none"],
+        "revocation_endpoint_auth_methods_supported": ["none"],
+        "code_challenge_methods_supported": ["S256"],
+        "authorization_response_iss_parameter_supported": true,
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct TokenRequest {
+    grant_type: String,
+    client_id: String,
+    code: Option<String>,
+    code_verifier: Option<String>,
+    redirect_uri: Option<String>,
+    device_code: Option<String>,
+    refresh_token: Option<String>,
+}
+
+async fn token(State(d): D, Form(q): Form<TokenRequest>) -> Result<Response, Refused> {
+    fn need<'a>(v: Option<&'a String>, what: &str) -> Result<&'a str, Refused> {
+        v.map(String::as_str)
+            .ok_or_else(|| invalid(format!("`{what}` is missing")))
+    }
+    check_client(&q.client_id)?;
+    let oauth = &d.web_auth.oauth;
+    let tokens = match q.grant_type.as_str() {
+        "authorization_code" => oauth.issue(oauth.redeem(
+            need(q.code.as_ref(), "code")?,
+            need(q.code_verifier.as_ref(), "code_verifier")?,
+            need(q.redirect_uri.as_ref(), "redirect_uri")?,
+        )?)?,
+        "refresh_token" => oauth.refresh(need(q.refresh_token.as_ref(), "refresh_token")?)?,
+        DEVICE_GRANT => {
+            oauth.issue(oauth.poll_device(need(q.device_code.as_ref(), "device_code")?)?)?
+        }
+        other => {
+            return Err(Refused(
+                "unsupported_grant_type",
+                format!("`{other}` is not supported"),
+            ));
+        }
+    };
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(tokens)).into_response())
+}
+
+#[derive(Debug, Deserialize)]
+struct DeviceRequest {
+    client_id: String,
+    client_name: Option<String>,
+    scope: Option<String>,
+}
+
+async fn device_authorization(
+    State(d): D,
+    headers: HeaderMap,
+    Form(q): Form<DeviceRequest>,
+) -> Result<Response, Refused> {
+    check_client(&q.client_id)?;
+    let site = site(&d).ok_or_else(|| invalid("not on a tailnet"))?;
+    let (device_code, user_code) = d.web_auth.oauth.start_device(
+        client_name(q.client_name.as_deref()),
+        parse_scope(q.scope.as_deref())?,
+        peer(&headers),
+        tailnet_user(&headers),
+    )?;
+    let verification_uri = format!("{}/device", site.origin());
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(DeviceAuthorization {
+            device_code,
+            verification_uri_complete: format!("{verification_uri}?code={user_code}"),
+            verification_uri,
+            user_code,
+            expires_in: DEVICE_TTL.as_secs(),
+            interval: POLL.as_secs(),
+        }),
+    )
+        .into_response())
+}
+
+#[derive(Debug, Deserialize)]
+struct RevokeRequest {
+    token: String,
+}
+
+async fn revoke(State(d): D, Form(q): Form<RevokeRequest>) -> Result<StatusCode, Refused> {
+    d.web_auth.oauth.sign_out(&q.token)?;
+    Ok(StatusCode::OK)
+}
+
+// ---------------------------------------------------------------------------
+// For the person approving, signed in to the console
+// ---------------------------------------------------------------------------
+
+/// The console's side. The caller puts these behind its session.
+pub fn approval() -> Router<Arc<Daemon>> {
+    Router::new()
+        .route("/auth/authorize", post(authorize))
+        .route("/auth/device/{code}", get(show_device).post(decide_device))
+}
+
+/// What is asked for, as the approval page shows it.
+#[derive(Debug, Serialize)]
+struct Asked {
+    client: String,
+    #[serde(flatten)]
+    scope: Scope,
+    /// The tailnet address and user a device asked from.
+    from: String,
+    user: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AuthorizeRequest {
+    client_id: String,
+    client_name: Option<String>,
+    redirect_uri: String,
+    /// What was asked for.
+    scope: Option<String>,
+    code_challenge: String,
+    code_challenge_method: String,
+    state: String,
+    /// What the person gives; none refuses.
+    granted: Option<Scope>,
+}
+
+/// The person's answer to a client that sent their browser to `/authorize`:
+/// where to send the browser back to.
+async fn authorize(
+    State(d): D,
+    Extension(SessionKey(passkey)): Extension<SessionKey>,
+    Json(q): Json<AuthorizeRequest>,
+) -> Response {
+    let answer = || -> Result<String> {
+        check_client(&q.client_id).map_err(|e| anyhow::anyhow!(e.1))?;
+        if !is_loopback(&q.redirect_uri) {
+            bail!("`{}` is not a loopback address", q.redirect_uri);
+        }
+        if q.code_challenge_method != "S256" || q.code_challenge.len() != 43 {
+            bail!("the request has no S256 code challenge");
+        }
+        let asked = parse_scope(q.scope.as_deref()).map_err(|e| anyhow::anyhow!(e.1))?;
+        let answer = match q.granted {
+            None => "error=access_denied".to_owned(),
+            Some(scope) => {
+                let approval = approve(
+                    client_name(q.client_name.as_deref()),
+                    &asked,
+                    &scope,
+                    passkey,
+                )?;
+                let code = d.web_auth.oauth.new_code(
+                    approval,
+                    q.code_challenge.clone(),
+                    q.redirect_uri.clone(),
+                );
+                format!("code={code}")
+            }
+        };
+        let escape = |s: &str| {
+            percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
+        };
+        let iss = site(&d).map(|s| s.origin()).unwrap_or_default();
+        Ok(format!(
+            "{}?{answer}&state={}&iss={}",
+            q.redirect_uri,
+            escape(&q.state),
+            escape(&iss)
+        ))
+    };
+    match answer() {
+        Ok(redirect) => Json(serde_json::json!({ "redirect": redirect })).into_response(),
+        Err(e) => super::anyhow_error(StatusCode::BAD_REQUEST, &e),
+    }
+}
+
+/// `granted`, if it is no more than was asked for.
+fn approve(client: String, asked: &Scope, granted: &Scope, passkey: String) -> Result<Approval> {
+    // Again as text: that checks and sorts it.
+    let scope: Scope = granted.to_string().parse().map_err(anyhow::Error::msg)?;
+    if !scope.within(asked) {
+        bail!("that is more access than was asked for");
+    }
+    Ok(Approval {
+        client,
+        scope,
+        passkey,
+    })
+}
+
+const NO_DEVICE: &str = "no sign-in is waiting under this code: it may have expired";
+
+async fn show_device(State(d): D, Path(code): Path<String>) -> Response {
+    let asked = d.web_auth.oauth.with_device(&code, |d| Asked {
+        client: d.client.clone(),
+        scope: d.scope.clone(),
+        from: d.peer.clone(),
+        user: d.user.clone(),
+    });
+    match asked {
+        Some(a) => Json(a).into_response(),
+        None => error(StatusCode::NOT_FOUND, NO_DEVICE),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct DeviceDecision {
+    granted: Option<Scope>,
+}
+
+async fn decide_device(
+    State(d): D,
+    Extension(SessionKey(passkey)): Extension<SessionKey>,
+    Path(code): Path<String>,
+    Json(q): Json<DeviceDecision>,
+) -> Response {
+    let done = d.web_auth.oauth.with_device(&code, |d| {
+        d.decision = match q.granted {
+            None => Decision::Denied,
+            Some(scope) => {
+                Decision::Approved(approve(d.client.clone(), &d.scope, &scope, passkey)?)
+            }
+        };
+        anyhow::Ok(())
+    });
+    match done {
+        Some(Ok(())) => Json(serde_json::json!({ "ok": true })).into_response(),
+        Some(Err(e)) => super::anyhow_error(StatusCode::BAD_REQUEST, &e),
+        None => error(StatusCode::NOT_FOUND, NO_DEVICE),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Managing grants, in the API
+// ---------------------------------------------------------------------------
+
+pub fn routes() -> Api {
+    Api::default()
+        .route(
+            Method::GET,
+            "/v1/grants",
+            admin("list_grants", "Clients that were given access"),
+            list,
+        )
+        .route(
+            Method::DELETE,
+            "/v1/grants/{id}",
+            admin("delete_grant", "End a client's access"),
+            remove,
+        )
+}
+
+async fn list(State(d): D) -> R<Json<Vec<GrantView>>> {
+    let grants = d.web_auth.oauth.grants()?;
+    Ok(Json(
+        grants
+            .into_iter()
+            .map(|g| GrantView {
+                id: g.id,
+                client: g.client,
+                scope: g.scope,
+                created_at: g.created_at,
+                last_used: g.last_used,
+                expires_at: g.last_used + GRANT_TTL,
+            })
+            .collect(),
+    ))
+}
+
+async fn remove(State(d): D, Path(id): Path<String>) -> R<StatusCode> {
+    match d.web_auth.oauth.end(|g| g.id == id)? {
+        0 => Err(ApiError::not_found("this access")),
+        _ => Ok(StatusCode::NO_CONTENT),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::PasskeyRecord;
+
+    fn oauth() -> (OAuth, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("db")).unwrap();
+        for id in ["k1", "k2"] {
+            store
+                .put_passkey(&PasskeyRecord {
+                    id: id.into(),
+                    label: "test".into(),
+                    created_at: OffsetDateTime::now_utc(),
+                    last_used: None,
+                    static_state: String::new(),
+                    dynamic_state: String::new(),
+                })
+                .unwrap();
+        }
+        (OAuth::new(store), dir)
+    }
+
+    fn approval(passkey: &str) -> Approval {
+        Approval {
+            client: "test".into(),
+            scope: "write project:shop".parse().unwrap(),
+            passkey: passkey.into(),
+        }
+    }
+
+    const REDIRECT: &str = "http://127.0.0.1:4000/callback";
+
+    #[test]
+    fn codes_work_once_and_only_with_their_verifier() {
+        let (o, _dir) = oauth();
+        // RFC 7636, appendix B.
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+        let code = || o.new_code(approval("k1"), challenge.into(), REDIRECT.into());
+        let c = code();
+        assert!(o.redeem(&c, verifier, REDIRECT).is_ok());
+        assert!(o.redeem(&c, verifier, REDIRECT).is_err());
+        // A wrong guess uses it up too.
+        let c = code();
+        assert!(o.redeem(&c, "wrong", REDIRECT).is_err());
+        assert!(o.redeem(&c, verifier, REDIRECT).is_err());
+        assert!(o.redeem(&code(), verifier, "http://127.0.0.1:1/x").is_err());
+    }
+
+    #[test]
+    fn tokens_carry_what_was_approved() {
+        let (o, _dir) = oauth();
+        let t = o.issue(approval("k1")).unwrap();
+        assert_eq!(t.scope, "write project:shop");
+        let caller = o.authenticate(&t.access_token).unwrap();
+        assert_eq!(caller.scope.to_string(), t.scope);
+        assert!(o.authenticate(&t.refresh_token).is_none());
+        assert!(o.authenticate("").is_none());
+        // Secrets aren't stored as they are.
+        let stored = serde_json::to_string(&o.store.grants().unwrap()).unwrap();
+        assert!(!stored.contains(&t.refresh_token[4..]));
+        o.sign_out(&t.refresh_token).unwrap();
+        assert!(o.authenticate(&t.access_token).is_none());
+        assert!(o.refresh(&t.refresh_token).is_err());
+    }
+
+    #[test]
+    fn a_lost_answer_does_not_sign_out() {
+        let (o, _dir) = oauth();
+        let first = o.issue(approval("k1")).unwrap();
+        let lost = o.refresh(&first.refresh_token).unwrap();
+        let again = o.refresh(&first.refresh_token).unwrap();
+        // The lost ones are void.
+        assert!(o.authenticate(&lost.access_token).is_none());
+        assert!(o.authenticate(&again.access_token).is_some());
+        let next = o.refresh(&again.refresh_token).unwrap();
+        assert!(o.authenticate(&next.access_token).is_some());
+    }
+
+    #[test]
+    fn a_copied_refresh_token_ends_the_grant() {
+        let (o, _dir) = oauth();
+        let first = o.issue(approval("k1")).unwrap();
+        let second = o.refresh(&first.refresh_token).unwrap();
+        assert!(o.authenticate(&second.access_token).is_some());
+        assert!(o.refresh(&first.refresh_token).is_err());
+        assert!(o.authenticate(&second.access_token).is_none());
+        assert!(o.refresh(&second.refresh_token).is_err());
+        assert!(o.grants().unwrap().is_empty());
+    }
+
+    #[test]
+    fn grants_end_with_their_passkey() {
+        let (o, _dir) = oauth();
+        let a = o.issue(approval("k1")).unwrap();
+        let b = o.issue(approval("k2")).unwrap();
+        o.store.remove_passkey("k1").unwrap();
+        assert_eq!(o.end_approved_by(Some("k1")).unwrap(), 1);
+        assert!(o.authenticate(&a.access_token).is_none());
+        assert!(o.authenticate(&b.access_token).is_some());
+        // Also when it is removed before the client has its tokens.
+        assert!(o.issue(approval("k1")).is_err());
+        assert_eq!(o.end_approved_by(None).unwrap(), 1);
+        assert!(o.authenticate(&b.access_token).is_none());
+    }
+
+    #[test]
+    fn unused_grants_expire() {
+        let (o, _dir) = oauth();
+        let t = o.issue(approval("k1")).unwrap();
+        let mut g = o.store.grants().unwrap().remove(0);
+        g.last_used -= GRANT_TTL;
+        o.store.put_grant(&g).unwrap();
+        assert!(o.refresh(&t.refresh_token).is_err());
+        assert!(o.grants().unwrap().is_empty());
+        // Signing in clears them out.
+        o.issue(approval("k1")).unwrap();
+        assert_eq!(o.store.grants().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn device_flow() {
+        let (o, _dir) = oauth();
+        let start = |peer: &str| o.start_device("test".into(), Scope::ALL, peer, None);
+        let poll = |code: &str| o.poll_device(code).map_err(|e| e.0);
+        let (device, user) = start("one").unwrap();
+        assert_eq!(poll(&device).unwrap_err(), "authorization_pending");
+        assert_eq!(poll(&device).unwrap_err(), "slow_down");
+        assert_eq!(poll("nope").unwrap_err(), "expired_token");
+        // As people type it.
+        let typed = user.to_lowercase().replace('-', " ");
+        o.with_device(&typed, |d| d.decision = Decision::Approved(approval("k1")))
+            .unwrap();
+        // It is no longer waiting for an answer.
+        assert!(o.with_device(&user, |_| ()).is_none());
+        assert!(poll(&device).is_ok());
+        assert_eq!(poll(&device).unwrap_err(), "expired_token");
+
+        let (device, user) = start("one").unwrap();
+        o.with_device(&user, |d| d.decision = Decision::Denied);
+        assert_eq!(poll(&device).unwrap_err(), "access_denied");
+
+        for _ in 0..DEVICES_PER_PEER {
+            start("one").unwrap();
+        }
+        assert!(start("one").is_err());
+        assert!(start("two").is_ok());
+    }
+
+    #[test]
+    fn approving_gives_no_more_than_was_asked() {
+        let ok = |asked: &str, granted: Scope| {
+            approve("c".into(), &asked.parse().unwrap(), &granted, "k".into()).is_ok()
+        };
+        let s = |s: &str| s.parse::<Scope>().unwrap();
+        assert!(ok("write", s("read project:shop")));
+        assert!(!ok("read", s("write")));
+        assert!(!ok("write project:shop", s("write")));
+    }
+
+    #[test]
+    fn redirects_stay_on_the_machine() {
+        for ok in [REDIRECT, "http://[::1]:4000/"] {
+            assert!(is_loopback(ok), "{ok}");
+        }
+        for bad in [
+            "https://evil.example/callback",
+            "http://127.0.0.1.evil.example:80/",
+            "http://127.0.0.1@evil.example:80/",
+            "http://user@127.0.0.1:80/",
+            "http://localhost:4000/",
+            "http://127.0.0.1/",
+            "http://127.0.0.1:4000/?code=x",
+            "javascript:alert(1)",
+        ] {
+            assert!(!is_loopback(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn user_codes() {
+        let c = user_code();
+        assert_eq!((c.len(), c.as_bytes()[4]), (9, b'-'));
+        assert_eq!(normal_user_code(&c), c);
+        assert_eq!(normal_user_code(" bcdf ghjk "), "BCDF-GHJK");
+        assert_eq!(client_name(Some("a\u{202e}b\nc")), "abc");
+        assert_eq!(client_name(Some("  ")), "unnamed client");
+    }
+}

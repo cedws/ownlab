@@ -6,7 +6,7 @@ import { age, bytes, dateTime, time } from "../lib/format";
 import { useEvents, useNow } from "../lib/live";
 import { passkeysSupported, registerPasskey } from "../lib/passkey";
 import { useInfo, useProjects, useRegistry, useRegistryTokens, useTailscale } from "../lib/queries";
-import type { Passkey, RegistryTokenCreated, WorkloadView } from "../lib/types";
+import type { GrantView, Passkey, RegistryTokenCreated, WorkloadView } from "../lib/types";
 import { actionClass } from "../shell/Shell";
 import { Icon } from "../ui/icons";
 import {
@@ -406,7 +406,7 @@ export function Tailnet() {
                             {s.project}/{s.workload}
                           </td>
                           <td className="font-mono text-[11.5px] text-fg-3">{s.endpoints.join(", ")}</td>
-                          <td className="font-mono text-[11.5px] text-fg-3">{s.addresses.join(", ") || "—"}</td>
+                          <td className="font-mono text-[11.5px] text-fg-3">{s.addresses?.join(", ") || "—"}</td>
                           <td>
                             {s.error ? (
                               <span className="text-[12px] text-warn" title={s.error}>
@@ -564,7 +564,10 @@ export function Settings() {
     queryKey: ["passkeys"],
     queryFn: () => request<Passkey[]>("GET", "/auth/passkeys"),
   });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["passkeys"] });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["passkeys"] });
+    qc.invalidateQueries({ queryKey: ["grants"] });
+  };
 
   return (
     <>
@@ -604,7 +607,7 @@ export function Settings() {
                     disabled={passkeys.data!.length < 2}
                     title={passkeys.data!.length < 2 ? "Register another passkey before removing this one" : undefined}
                     onClick={async () =>
-                      (await confirm({ title: "Remove this passkey?", body: "It can no longer sign in to this console.", confirm: "Remove", danger: true })) &&
+                      (await confirm({ title: "Remove this passkey?", body: "It can no longer sign in to this console, and clients it gave access lose it.", confirm: "Remove", danger: true })) &&
                       act(() => request("DELETE", `/auth/passkeys/${k.id}`).then(refresh), "Passkey removed")
                     }
                   >
@@ -619,6 +622,7 @@ export function Settings() {
             registers a new one.
           </p>
         </Section>
+        <Clients />
         <ConfigSections />
         <Section title="Daemon" actions={<RestartButton />}>
           <Properties
@@ -633,5 +637,64 @@ export function Settings() {
         </Section>
       </Page>
     </>
+  );
+}
+
+/** Other machines and agents that were given access (`ownlab login`). */
+function Clients() {
+  const qc = useQueryClient();
+  const act = useAction();
+  const confirm = useConfirm();
+  const now = useNow(30000);
+  const grants = useQuery({ queryKey: ["grants"], queryFn: () => api.get<GrantView[]>("/grants") });
+
+  return (
+    <Section title="Clients with access">
+      {grants.isPending ? (
+        <Loading />
+      ) : grants.error ? (
+        <ErrorNote error={grants.error} />
+      ) : (
+        grants.data.length > 0 && (
+          <div className="card divide-y divide-line">
+            {grants.data.map((g) => (
+              <div key={g.id} className="flex items-center gap-4 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate">{g.client}</span>
+                    <Badge tone={g.level === "admin" ? "yellow" : "neutral"}>{g.level}</Badge>
+                    {g.projects?.map((p) => <Badge key={p}>{p}</Badge>)}
+                  </div>
+                  <div className="font-mono text-[11px] text-fg-4">
+                    given {age(g.created_at, now)} ago · last renewed {age(g.last_used, now)} ago
+                  </div>
+                </div>
+                <button
+                  className="btn-ghost btn-sm text-err"
+                  onClick={async () =>
+                    (await confirm({
+                      title: `End the access of ${g.client}?`,
+                      body: "It has to sign in again to use this ownlab.",
+                      confirm: "End access",
+                      danger: true,
+                    })) &&
+                    act(
+                      () => api.del(`/grants/${g.id}`).then(() => qc.invalidateQueries({ queryKey: ["grants"] })),
+                      "Access ended",
+                    )
+                  }
+                >
+                  End access
+                </button>
+              </div>
+            ))}
+          </div>
+        )
+      )}
+      <p className="mt-2 text-[12px] text-fg-4">
+        To use this ownlab from another machine, run{" "}
+        <span className="font-mono">ownlab login {window.location.host}</span> there.
+      </p>
+    </Section>
   );
 }

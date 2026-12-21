@@ -8,25 +8,36 @@
 
 use std::sync::Arc;
 
-use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
+use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
 use bytes::Bytes;
 use futures_util::stream::SplitStream;
 use futures_util::{SinkExt as _, Stream, StreamExt as _};
 use ownlab_api::api::ExecParams;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
+use crate::api::routes::{Api, write};
 use crate::daemon::Daemon;
 
-pub fn router(d: Arc<Daemon>) -> Router {
+pub fn routes() -> Api {
     let p = "/v1/projects/{project}/workloads/{name}";
-    Router::new()
-        .route(&format!("{p}/exec/ws"), get(exec))
-        .route(&format!("{p}/console/ws"), get(console))
-        .with_state(d)
+    Api::default()
+        .route(
+            Method::GET,
+            &format!("{p}/exec/ws"),
+            write("exec_ws", "Run a command in an instance, over a web socket")
+                .status(StatusCode::SWITCHING_PROTOCOLS),
+            exec,
+        )
+        .route(
+            Method::GET,
+            &format!("{p}/console/ws"),
+            write("console_ws", "A VM's serial console, over a web socket")
+                .status(StatusCode::SWITCHING_PROTOCOLS),
+            console,
+        )
 }
 
 async fn exec(

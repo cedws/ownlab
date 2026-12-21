@@ -77,7 +77,7 @@ export function stateTone(state: string): Tone {
     case "connecting":
       return "yellow";
     case "failed":
-    case "timed_out":
+    case "timed-out":
     case "down":
       return "red";
     case "skipped":

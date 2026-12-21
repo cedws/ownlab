@@ -5,6 +5,7 @@
 //! that the CLI, the daemon, and the guest init can all share it cheaply.
 
 pub mod api;
+pub mod auth;
 pub mod error;
 pub mod guest;
 pub mod manifest;
@@ -18,3 +19,9 @@ pub mod status;
 pub use error::{Error, ValidationError};
 pub use manifest::Manifest;
 pub use name::Name;
+
+/// An RFC 3339 time, as the schema of the fields written like this.
+#[derive(Debug, schemars::JsonSchema)]
+#[schemars(with = "String", extend("format" = "date-time"))]
+#[allow(dead_code)] // only its schema is used
+pub struct Timestamp(String);

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
@@ -12,7 +13,7 @@ use crate::resource::{BucketSpec, DatabaseSpec, VolumeSpec, WorkloadSpec};
 use crate::status::{InstanceStatus, PlannedChange};
 
 /// Who last wrote a resource.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Origin {
     #[default]
@@ -21,13 +22,13 @@ pub enum Origin {
 }
 
 /// Error body returned with every non-2xx response.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ErrorBody {
     pub error: String,
 }
 
 /// `GET /v1/info`
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct DaemonInfo {
     pub version: String,
     pub data_dir: String,
@@ -44,7 +45,7 @@ pub struct DaemonInfo {
 /// `GET /v1/config`: the daemon's settings, as `config.toml` has them.
 /// `PATCH` takes changes by name (`{"registry.enabled": true}`; `null`
 /// removes one); `POST /v1/restart` applies them.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ConfigView {
     pub file: String,
     pub settings: serde_json::Value,
@@ -60,7 +61,7 @@ pub struct ConfigView {
 // ---------------------------------------------------------------------------
 
 /// A workload with its observed instances.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct WorkloadView {
     pub project: Name,
     pub spec: WorkloadSpec,
@@ -77,6 +78,7 @@ pub struct WorkloadView {
     pub instances: Vec<InstanceStatus>,
     /// Next scheduled run, for jobs.
     #[serde(default, with = "time::serde::rfc3339::option")]
+    #[schemars(with = "Option<crate::Timestamp>")]
     pub next_run: Option<OffsetDateTime>,
     /// Problems that don't stop the workload, e.g. a published port the
     /// host couldn't bind.
@@ -85,34 +87,35 @@ pub struct WorkloadView {
 }
 
 /// A project's policy (see [`crate::policy`]).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PolicyView {
     pub project: Name,
     pub source: String,
     /// The IPv6 /64 the project's instances get addresses from (out of
     /// the host's prefix, which the tailnet routes), once it has any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<String>")]
     pub subnet: Option<ipnet::Ipv6Net>,
     #[serde(default)]
     pub origin: Origin,
 }
 
 /// Body of `PUT .../policy` and `POST .../policy/parse`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PolicySource {
     pub source: String,
 }
 
 /// What a policy text means, for editors: the rules that parse, and the
 /// problems with the rest (syntax, and names the project doesn't have).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PolicyParse {
     pub policy: Policy,
     pub errors: Vec<PolicyError>,
 }
 
 /// Query parameters of the exec upgrade endpoint.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct ExecParams {
     /// JSON-encoded argv (query strings can't carry lists nicely).
     pub argv: String,
@@ -124,7 +127,7 @@ pub struct ExecParams {
 }
 
 /// Query parameters of the logs endpoint.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct LogParams {
     #[serde(default)]
     pub follow: bool,
@@ -143,7 +146,7 @@ pub struct LogParams {
 // Other resources
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct VolumeView {
     pub project: Name,
     pub spec: VolumeSpec,
@@ -154,7 +157,7 @@ pub struct VolumeView {
     pub database: Option<Name>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct BucketView {
     pub project: Name,
     pub spec: BucketSpec,
@@ -167,7 +170,7 @@ pub struct BucketView {
 
 /// A volume or bucket that was deleted: its data is kept until it is
 /// purged, and it can be restored.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum TrashedResource {
     Volume(VolumeSpec),
@@ -192,13 +195,14 @@ impl TrashedResource {
 }
 
 /// An entry of a project's trash.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct TrashedView {
     pub project: Name,
     /// Identifies this entry (a name can be deleted more than once).
     pub id: String,
     pub resource: TrashedResource,
     #[serde(with = "time::serde::rfc3339")]
+    #[schemars(with = "crate::Timestamp")]
     pub deleted_at: OffsetDateTime,
     /// Deleted by a CLI/API call or by `ownlab apply --prune`.
     pub deleted_by: Origin,
@@ -207,14 +211,14 @@ pub struct TrashedView {
 }
 
 /// `POST /v1/projects/{p}/trash/{id}/restore`
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct RestoreRequest {
     /// Restore under this name instead of the original one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<Name>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SecretView {
     pub project: Name,
     pub name: Name,
@@ -222,11 +226,12 @@ pub struct SecretView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub database: Option<Name>,
     #[serde(with = "time::serde::rfc3339")]
+    #[schemars(with = "crate::Timestamp")]
     pub updated_at: OffsetDateTime,
 }
 
 /// `PUT /v1/projects/{p}/secrets/{name}`
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SecretValue {
     pub value: String,
 }
@@ -236,7 +241,7 @@ pub struct SecretValue {
 // ---------------------------------------------------------------------------
 
 /// A managed database with its server's state.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct DatabaseView {
     pub project: Name,
     pub spec: DatabaseSpec,
@@ -266,9 +271,11 @@ pub struct DatabaseView {
     pub backup_bytes: u64,
     /// The newest successful backup.
     #[serde(default, with = "time::serde::rfc3339::option")]
+    #[schemars(with = "Option<crate::Timestamp>")]
     pub last_backup: Option<OffsetDateTime>,
     /// Next scheduled backup.
     #[serde(default, with = "time::serde::rfc3339::option")]
+    #[schemars(with = "Option<crate::Timestamp>")]
     pub next_backup: Option<OffsetDateTime>,
     /// A backup or restore in progress: `backup` or `restore`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -278,7 +285,7 @@ pub struct DatabaseView {
 }
 
 /// `GET /v1/projects/{p}/databases/{name}/credentials`
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct DatabaseCredentials {
     pub user: String,
     pub password: String,
@@ -292,7 +299,7 @@ pub struct DatabaseCredentials {
     pub url_secret: Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum BackupStatus {
     Running,
@@ -300,7 +307,7 @@ pub enum BackupStatus {
     Failed,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum BackupTrigger {
     Schedule,
@@ -313,7 +320,7 @@ pub enum BackupTrigger {
 /// (`pg_dump` per database, plus roles from `pg_dumpall --globals-only`),
 /// taken while it runs. Backups outlive the database they were taken from
 /// and can be restored into any database of the project.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BackupView {
     pub id: String,
     pub project: Name,
@@ -322,8 +329,10 @@ pub struct BackupView {
     pub status: BackupStatus,
     pub trigger: BackupTrigger,
     #[serde(with = "time::serde::rfc3339")]
+    #[schemars(with = "crate::Timestamp")]
     pub started_at: OffsetDateTime,
     #[serde(default, with = "time::serde::rfc3339::option")]
+    #[schemars(with = "Option<crate::Timestamp>")]
     pub finished_at: Option<OffsetDateTime>,
     /// Bytes stored.
     #[serde(default)]
@@ -339,7 +348,7 @@ pub struct BackupView {
 }
 
 /// `POST /v1/projects/{p}/databases/{name}/restore`
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct RestoreBackupRequest {
     /// The backup to restore; any backup of the project, of this database
     /// or another one.
@@ -347,7 +356,7 @@ pub struct RestoreBackupRequest {
 }
 
 /// What a restore did.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct RestoreReport {
     /// The trash entry holding the data the database had before (`ownlab
     /// volume restore` brings it back).
@@ -362,9 +371,10 @@ pub struct RestoreReport {
 
 /// A point of a database's time series (rates are per second over the
 /// interval before `time`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DatabaseSample {
     #[serde(with = "time::serde::rfc3339")]
+    #[schemars(with = "crate::Timestamp")]
     pub time: OffsetDateTime,
     /// Committed and rolled back transactions per second.
     pub commits: f64,
@@ -393,11 +403,12 @@ pub struct DatabaseSample {
 }
 
 /// `GET /v1/projects/{p}/databases/{name}/stats`
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct DatabaseStats {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     #[serde(default, with = "time::serde::rfc3339::option")]
+    #[schemars(with = "Option<crate::Timestamp>")]
     pub started_at: Option<OffsetDateTime>,
     /// Newest last, about one per 10 seconds for the last hour.
     #[serde(default)]
@@ -430,7 +441,7 @@ pub struct DatabaseStats {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DbDatabase {
     pub name: String,
     pub size: u64,
@@ -443,7 +454,7 @@ pub struct DbDatabase {
     pub temp_bytes: u64,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DbSession {
     pub pid: i32,
     pub database: Option<String>,
@@ -459,7 +470,7 @@ pub struct DbSession {
     pub query: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DbTable {
     pub database: String,
     /// `schema.table`.
@@ -471,12 +482,14 @@ pub struct DbTable {
     pub seq_scans: i64,
     pub index_scans: i64,
     #[serde(default, with = "time::serde::rfc3339::option")]
+    #[schemars(with = "Option<crate::Timestamp>")]
     pub last_vacuum: Option<OffsetDateTime>,
     #[serde(default, with = "time::serde::rfc3339::option")]
+    #[schemars(with = "Option<crate::Timestamp>")]
     pub last_analyze: Option<OffsetDateTime>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DbStatement {
     pub database: Option<String>,
     pub query: String,
@@ -494,7 +507,7 @@ pub struct DbStatement {
 // ---------------------------------------------------------------------------
 
 /// `POST /v1/apply`
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ApplyRequest {
     pub manifest: Manifest,
     /// Secret values resolved on the client (`from_env` / `from_file`).
@@ -507,7 +520,7 @@ pub struct ApplyRequest {
     pub dry_run: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ApplyResponse {
     pub changes: Vec<PlannedChange>,
     pub applied: bool,
@@ -517,7 +530,7 @@ pub struct ApplyResponse {
 // Jobs
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum RunStatus {
     Running,
@@ -531,14 +544,14 @@ pub enum RunStatus {
     Cancelled,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum RunTrigger {
     Schedule,
     Manual,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct JobRun {
     pub id: String,
     pub project: Name,
@@ -547,14 +560,16 @@ pub struct JobRun {
     pub trigger: RunTrigger,
     pub status: RunStatus,
     #[serde(with = "time::serde::rfc3339")]
+    #[schemars(with = "crate::Timestamp")]
     pub started_at: OffsetDateTime,
     #[serde(default, with = "time::serde::rfc3339::option")]
+    #[schemars(with = "Option<crate::Timestamp>")]
     pub finished_at: Option<OffsetDateTime>,
     pub exit_code: Option<i32>,
 }
 
 /// S3 credentials (admin or workload-scoped).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct S3Credentials {
     pub access_key_id: String,
@@ -566,6 +581,7 @@ pub struct S3Credentials {
         with = "time::serde::rfc3339::option",
         skip_serializing_if = "Option::is_none"
     )]
+    #[schemars(with = "Option<crate::Timestamp>")]
     pub expiration: Option<OffsetDateTime>,
     pub endpoint: String,
     pub region: String,
@@ -576,7 +592,7 @@ pub struct S3Credentials {
 // ---------------------------------------------------------------------------
 
 /// `GET /v1/registry`
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct RegistryStatus {
     /// `[registry] enabled` in `config.toml`.
     pub enabled: bool,
@@ -598,7 +614,7 @@ pub struct RegistryStatus {
     pub repositories: Vec<RepositoryView>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RepositoryView {
     pub name: String,
     /// Tag and manifest digest.
@@ -608,7 +624,7 @@ pub struct RepositoryView {
 }
 
 /// `POST /v1/registry/tokens`
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct RegistryTokenSpec {
     pub name: Name,
     /// May push (and delete) as well as pull.
@@ -622,20 +638,22 @@ pub struct RegistryTokenSpec {
     pub expires: Option<crate::resource::Duration>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct RegistryTokenView {
     pub name: Name,
     pub push: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repositories: Vec<String>,
     #[serde(with = "time::serde::rfc3339")]
+    #[schemars(with = "crate::Timestamp")]
     pub created_at: OffsetDateTime,
     #[serde(default, with = "time::serde::rfc3339::option")]
+    #[schemars(with = "Option<crate::Timestamp>")]
     pub expires_at: Option<OffsetDateTime>,
 }
 
 /// A new token: the secret is shown this once, never stored.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct RegistryTokenCreated {
     pub token: RegistryTokenView,
     pub secret: String,
@@ -643,7 +661,7 @@ pub struct RegistryTokenCreated {
 }
 
 /// `POST /v1/registry/gc`
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema)]
 pub struct RegistryGcReport {
     pub blobs: u64,
     pub bytes: u64,

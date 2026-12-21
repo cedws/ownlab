@@ -1,13 +1,15 @@
 //! Workloads and their runs.
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use ownlab_api::api::{JobRun, Origin, RunTrigger, WorkloadView};
+use ownlab_api::auth::Level;
 use ownlab_api::name::Name;
 use ownlab_api::resource::{WorkloadKind, WorkloadSpec};
 
 use super::resources::{refuse_if_database, refuse_if_in_policy};
+use super::routes::Caller;
 use super::{ApiError, ConflictError, D, NotFoundError, R, name};
 use crate::daemon::Daemon;
 use crate::store::WorkloadRecord;
@@ -93,13 +95,38 @@ fn check_vm_image(spec: &WorkloadSpec) -> R<()> {
     Ok(())
 }
 
+/// Booting a file of the host shows what is in it, the daemon's own store
+/// included: that takes admin access, unless the workload has that image
+/// already.
+pub(super) fn check_host_image(
+    caller: &Caller,
+    spec: &WorkloadSpec,
+    current: Option<&WorkloadRecord>,
+) -> R<()> {
+    let remote = spec.image.starts_with("http://") || spec.image.starts_with("https://");
+    if spec.kind != WorkloadKind::Vm
+        || remote
+        || caller.scope.level >= Level::Admin
+        || current.is_some_and(|c| c.spec.kind == spec.kind && c.spec.image == spec.image)
+    {
+        return Ok(());
+    }
+    Err(ApiError::forbidden(format!(
+        "workload `{}`: booting a VM from a file on the daemon's host takes admin access; \
+         use an http(s) URL",
+        spec.name
+    )))
+}
+
 pub(super) async fn create_workload(
     State(d): D,
+    Extension(caller): Extension<Caller>,
     Path(project): Path<String>,
     Json(spec): Json<WorkloadSpec>,
 ) -> R<Json<WorkloadView>> {
     let project = name(&project)?;
     let wname = spec.name.clone();
+    check_host_image(&caller, &spec, None)?;
     check_vm_image(&spec)?;
     d.mutate(&project, |p| {
         if p.workloads.contains_key(&spec.name) {
@@ -121,6 +148,7 @@ pub(super) async fn create_workload(
 /// only replaced if the change needs it.
 pub(super) async fn update_workload(
     State(d): D,
+    Extension(caller): Extension<Caller>,
     Path((project, wname)): Path<(String, String)>,
     Json(spec): Json<WorkloadSpec>,
 ) -> R<Json<WorkloadView>> {
@@ -129,6 +157,7 @@ pub(super) async fn update_workload(
         return Err(ApiError::bad("a workload can't be renamed"));
     }
     let old = load_workload(&d, &project, &wname)?;
+    check_host_image(&caller, &spec, Some(&old))?;
     if old.spec.image != spec.image {
         check_vm_image(&spec)?;
     }

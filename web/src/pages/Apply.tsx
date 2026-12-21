@@ -11,17 +11,15 @@ const actionTone = {
   update: "yellow",
   replace: "yellow",
   delete: "red",
-  unchanged: "neutral",
 } as const;
 
 function Changes({ changes }: { changes: PlannedChange[] }) {
-  const shown = changes.filter((c) => c.action !== "unchanged");
-  if (!shown.length) {
+  if (!changes.length) {
     return <div className="card px-4 py-6 text-center text-fg-3">No changes: the project already matches the manifest.</div>;
   }
   return (
     <div className="card divide-y divide-line">
-      {shown.map((c) => (
+      {changes.map((c) => (
         <div key={`${c.kind}/${c.name}`} className="px-4 py-2.5">
           <div className="flex items-center gap-3">
             <Badge tone={actionTone[c.action as keyof typeof actionTone] ?? "neutral"}>{c.action}</Badge>

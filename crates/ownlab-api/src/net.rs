@@ -8,11 +8,23 @@ use std::net::IpAddr;
 use std::str::FromStr;
 
 use ipnet::IpNet;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Transport protocol.
 #[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Serialize,
+    Deserialize,
+    JsonSchema,
 )]
 #[serde(rename_all = "lowercase")]
 pub enum Protocol {
@@ -43,7 +55,9 @@ impl fmt::Display for Protocol {
 }
 
 /// A port, optionally with a protocol: `"5432"`, `"5432/tcp"`, `"53/udp"`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(try_from = "String", into = "String")]
 pub struct PortSpec {
     pub port: u16,
@@ -84,7 +98,7 @@ impl fmt::Display for PortSpec {
 }
 
 /// A port published from the host into a workload.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PortMapping {
     /// Port on the host side.
@@ -113,7 +127,7 @@ pub enum EgressTarget {
 
 /// An allowed outbound destination: `"api.stripe.com:443"`,
 /// `"10.0.0.0/8:5432/tcp"`, `"[2001:db8::/32]:443"`, `"*:53/udp"`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct EgressRule {
     pub target: EgressTarget,
@@ -222,7 +236,7 @@ impl fmt::Display for ServeMode {
 /// An endpoint of a Tailscale Service: `"https:443:3000"` serves HTTPS on
 /// the Service's port 443 and proxies to the workload's port 3000; without
 /// the last part (`"tcp:22"`) the workload's port is the same.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct ServiceEndpoint {
     pub mode: ServeMode,

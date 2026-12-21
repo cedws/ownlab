@@ -22,6 +22,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::ValidationError;
@@ -30,13 +31,13 @@ use crate::net::{EgressRule, PortSpec, Protocol};
 use crate::resource::{Access, BucketGrant};
 
 /// A parsed policy.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Policy {
     pub rules: Vec<Rule>,
 }
 
 /// One rule: a line of the policy.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Rule {
     /// Line number in the source, from 1.
     pub line: usize,
@@ -48,7 +49,7 @@ pub struct Rule {
 }
 
 /// Where connections come from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Source {
     Tailnet,
@@ -56,7 +57,7 @@ pub enum Source {
 }
 
 /// Where connections go.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Target {
     /// Workloads or databases of the project; no ports means any port.
@@ -74,7 +75,7 @@ pub enum Target {
 }
 
 /// A set of the project's workloads and databases.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Group {
     /// `*`: all of them.
@@ -85,7 +86,7 @@ pub enum Group {
 }
 
 /// A problem on one line of a policy.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, thiserror::Error)]
 #[error("policy line {line}: {message}")]
 pub struct PolicyError {
     pub line: usize,
@@ -300,7 +301,9 @@ pub struct Effective {
 }
 
 /// A permitted connection to another workload or database.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 pub struct Flow {
     pub to: Name,
     /// `None`: any port, TCP or UDP.

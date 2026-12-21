@@ -11,11 +11,17 @@
 //!   see [`setup`]) shows it, with a QR code, and nothing else. Once the
 //!   node is on a tailnet, it only links to the console.
 //!
+//! - Other clients, such as the CLI on another machine, use the same API with
+//!   an access token (see [`oauth`]).
+//!
 //! Requests are only answered for the console's own name (`Host`), and
 //! anything that changes state must come from its origin (`Origin`), so
-//! other sites can't drive it through a signed-in browser.
+//! other sites can't drive it through a signed-in browser. Clients that
+//! aren't browsers send no `Origin`; they get by with a token, never with
+//! the console's cookie.
 
 pub mod auth;
+pub mod oauth;
 mod setup;
 mod term;
 
@@ -32,6 +38,7 @@ use axum::routing::{delete, get, post};
 use bytes::Bytes;
 use serde_json::json;
 
+use crate::api::routes::{Api, Caller, read};
 use crate::daemon::Daemon;
 use auth::{Auth, Site};
 
@@ -77,24 +84,37 @@ pub fn site(d: &Daemon) -> Option<Site> {
     Some(Site { host, port })
 }
 
-/// Routes the console adds to the daemon's API: terminals over web sockets,
-/// and manifests as TOML. The daemon's socket serves them too.
-pub fn extras(d: Arc<Daemon>) -> Router {
-    term::router(d.clone()).merge(
-        Router::new()
-            .route("/v1/manifest/parse", post(parse_manifest))
-            .route("/v1/projects/{project}/manifest.toml", get(manifest_toml))
-            .with_state(d),
-    )
+/// The part of the API made for the console: terminals over web sockets,
+/// and manifests as TOML.
+pub fn routes() -> Api {
+    term::routes()
+        .merge(oauth::routes())
+        .route(
+            Method::POST,
+            "/v1/manifest/parse",
+            read(
+                "parse_manifest",
+                "Check a TOML manifest, and turn it into what `apply` takes",
+            )
+            .any_project()
+            .returns::<ownlab_api::Manifest>("application/json"),
+            parse_manifest,
+        )
+        .route(
+            Method::GET,
+            "/v1/projects/{project}/manifest.toml",
+            read("manifest_toml", "The project as a TOML manifest").returns::<String>("text/plain"),
+            manifest_toml,
+        )
 }
 
 fn router(d: Arc<Daemon>) -> Router {
     let api = crate::api::router(d.clone())
-        .merge(extras(d.clone()))
-        .layer(middleware::from_fn_with_state(d.clone(), require_session));
-    let passkeys = Router::new()
+        .layer(middleware::from_fn_with_state(d.clone(), require_caller));
+    let signed_in = Router::new()
         .route("/auth/passkeys", get(list_passkeys))
         .route("/auth/passkeys/{id}", delete(remove_passkey))
+        .merge(oauth::approval())
         .with_state(d.clone())
         .layer(middleware::from_fn_with_state(d.clone(), require_session));
     Router::new()
@@ -104,8 +124,9 @@ fn router(d: Arc<Daemon>) -> Router {
         .route("/auth/login/options", post(login_options))
         .route("/auth/login", post(login))
         .route("/auth/logout", post(logout))
+        .merge(oauth::public())
         .with_state(d.clone())
-        .merge(passkeys)
+        .merge(signed_in)
         .nest("/api", api)
         .fallback(asset)
         .layer(middleware::from_fn_with_state(d, guard))
@@ -137,7 +158,15 @@ async fn guard(State(d): D, req: Request, next: Next) -> Response {
             .headers()
             .get(header::ORIGIN)
             .and_then(|h| h.to_str().ok());
-        if origin != Some(site.origin().as_str()) {
+        let own = match origin {
+            Some(o) => o == site.origin(),
+            None => {
+                !req.headers().contains_key(header::ORIGIN)
+                    && (bearer_token(req.headers()).is_some()
+                        || req.uri().path().starts_with("/oauth/"))
+            }
+        };
+        if !own {
             return error(StatusCode::FORBIDDEN, "cross-origin request refused");
         }
     }
@@ -168,11 +197,50 @@ fn session_token(headers: &HeaderMap) -> Option<&str> {
         .find_map(|c| c.trim().strip_prefix(auth::COOKIE)?.strip_prefix('='))
 }
 
-async fn require_session(State(d): D, req: Request, next: Next) -> Response {
-    let ok = session_token(req.headers()).is_some_and(|t| d.web_auth.valid_session(t));
-    if !ok {
+/// The passkey of the session a request is made in.
+#[derive(Debug, Clone)]
+struct SessionKey(String);
+
+fn session_key(d: &Daemon, headers: &HeaderMap) -> Option<SessionKey> {
+    session_token(headers)
+        .and_then(|t| d.web_auth.session_passkey(t))
+        .map(SessionKey)
+}
+
+/// For what only the console itself may do.
+async fn require_session(State(d): D, mut req: Request, next: Next) -> Response {
+    let Some(key) = session_key(&d, req.headers()) else {
         return error(StatusCode::UNAUTHORIZED, "sign in with your passkey");
-    }
+    };
+    req.extensions_mut().insert(key);
+    next.run(req).await
+}
+
+/// The access token a request carries. One that isn't a proper token counts
+/// too: such a request must not fall back to the cookie.
+fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+    let value = headers.get(header::AUTHORIZATION)?.to_str().unwrap_or("");
+    let (scheme, token) = value.split_once(' ').unwrap_or_default();
+    Some(if scheme.eq_ignore_ascii_case("bearer") {
+        token.trim()
+    } else {
+        ""
+    })
+}
+
+/// For the API: an access token, or else the console's session.
+async fn require_caller(State(d): D, mut req: Request, next: Next) -> Response {
+    let caller = match bearer_token(req.headers()) {
+        Some(token) => d.web_auth.oauth.authenticate(token),
+        None => session_key(&d, req.headers()).map(|_| Caller::OWNER),
+    };
+    let Some(caller) = caller else {
+        let mut r = error(StatusCode::UNAUTHORIZED, "sign in first");
+        r.headers_mut()
+            .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        return r;
+    };
+    req.extensions_mut().insert(caller);
     next.run(req).await
 }
 

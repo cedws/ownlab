@@ -70,6 +70,9 @@ from a single binary.
 - **Agent control over MCP**: `ownlab mcp` serves the Model Context Protocol
   on stdio, so an AI agent can run and manage everything the CLI can, or only
   inspect with `--read-only`.
+- **Remote access**: `ownlab login` signs the CLI, or an agent, in to ownlab
+  on another machine of the tailnet, approved in the web console and limited
+  to what it needs. The API is described by [`openapi.json`](openapi.json).
 
 ## Requirements
 
@@ -872,6 +875,50 @@ Sessions last 12 hours and end when the daemon restarts or their passkey is
 removed. The console only answers for its own name and refuses state-changing
 requests from other origins. With the registry on the same port, the registry keeps `/v2/`.
 
+## Using ownlab from another machine
+
+On the daemon's own machine the CLI needs no sign-in: it uses the daemon's
+socket, which only its user can open. From any other machine on the tailnet,
+sign in at the web console's address:
+
+```sh
+ownlab login ownlab.tail1234.ts.net             # opens a browser to approve it
+ownlab login ownlab.tail1234.ts.net --device    # shows a code to enter elsewhere
+```
+
+Without a browser (over SSH, or with no display) it shows a code by itself:
+open the page it names on any machine, sign in with your passkey, and enter
+it. Approve only what you started yourself.
+
+Commands then go to that host. `ownlab host` lists the hosts and
+`ownlab host NAME` (or `local`) switches; `--host NAME` or `$OWNLAB_HOST`
+choose one for a single command. What needs the machine itself, such as
+`ownlab docker` and `ownlab socket`, still works only there.
+
+A client gets one of three levels, asked for at sign-in, and whoever approves
+it can give less:
+
+| Access | Asked for with | Allows |
+|---|---|---|
+| read | `--read-only` | Seeing everything but credentials and backups' contents |
+| write | (default) | Changing projects and what is in them, and getting into workloads and databases |
+| admin | `--admin` | Also changing the daemon's settings, S3 and registry credentials, and who has access |
+
+`--only shop,blog` limits read or write access to those projects, and hides
+what belongs to the host. Except with admin access, a VM can't be made from a
+disk image that is a file on the host.
+
+Settings in the console lists the clients with access and ends it, as do
+`ownlab logout`, removing the passkey that approved it, and `ownlab web
+reset`. A client unused for 90 days has to sign in again. Its tokens are in
+`~/.config/ownlab/hosts.json`, readable only by its user.
+
+Sign-in is OAuth 2: the authorization code flow with PKCE, and the device
+flow (`/.well-known/oauth-authorization-server` has the endpoints). The API is
+under `/api` and takes the access token as a bearer token.
+[`openapi.json`](openapi.json) describes it, and so does the daemon at
+`/v1/openapi.json`.
+
 ## OCI registry
 
 With `[registry] enabled = true`, the daemon runs an OCI registry
@@ -952,7 +999,7 @@ instance metric carries `ownlab.project`, `ownlab.workload`,
 
 `ownlab mcp` is a [Model Context Protocol](https://modelcontextprotocol.io)
 server on stdin/stdout. It is off unless an agent starts it, and it is just
-another client of the daemon's socket: the agent can do what the user who
+another client of the daemon's API: the agent can do what the user who
 runs it can do, nothing more. Register it with your agent, for example Claude
 Code:
 
@@ -962,12 +1009,26 @@ claude mcp add ownlab -- ownlab mcp --read-only    # inspect only
 claude mcp add ownlab -- ownlab -p shop mcp        # default project `shop`
 ```
 
+It also drives ownlab on another machine (see "Using ownlab from another
+machine"). Sign in for the agent apart from yourself, to give it less and to
+end its access on its own:
+
+```sh
+ownlab login ownlab.tail1234.ts.net --as agent --only shop
+ownlab host local                                  # keep your own commands here
+claude mcp add ownlab -- ownlab --host agent -p shop mcp
+```
+
+The daemon enforces what was approved, and only tools it allows are offered.
+`--read-only` on `ownlab mcp` itself only hides tools: an agent that can also
+run commands on the machine could use the CLI instead.
+
 Tools take an optional `project` (defaulting to `--project`) and cover the
 whole API: workloads (`create_workload`, `start_workload`, `stop_workload`,
-`delete_workload`, `update_workload` for egress, allow, bucket, and tailnet
-rules), `exec` (captured output and exit code), VM `console` input and
-output, `logs`, jobs (`list_runs`, `trigger_job`), networks, volumes, buckets
-(deleting moves them to the trash: `list_trash`, `restore_trashed`,
+`delete_workload`, `update_workload`), the policy (`get_policy`,
+`check_policy`, `set_policy`), databases and their backups, `exec` (captured output and exit code), VM `console` input and
+output, `logs`, jobs (`list_runs`, `trigger_job`), volumes, buckets
+(`update_volume` and `update_bucket` resize them; deleting moves them to the trash: `list_trash`, `restore_trashed`,
 `purge_trashed`), secrets, `stats`, `events`, `tailnet_status`, the
 registry (`registry_status`, `delete_image`, `registry_gc`), the declarative
 `export`, `diff`, and `apply`, and `s3_credentials`. `--read-only` offers only the tools
@@ -982,4 +1043,5 @@ Common tasks are defined in `justfile`:
 ```sh
 just check   # formatting, clippy (-D warnings), and tests
 just build   # release build
+just openapi # openapi.json and the console's types, after changing the API
 ```

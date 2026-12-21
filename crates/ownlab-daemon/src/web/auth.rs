@@ -35,6 +35,7 @@ use webauthn_rp::{
     RegistrationServerState,
 };
 
+use super::oauth::OAuth;
 use crate::store::{PasskeyRecord, Store};
 
 pub const COOKIE: &str = "__Host-ownlab-session";
@@ -90,6 +91,8 @@ pub struct Auth {
     logins: Mutex<FixedCapHashSet<DiscoverableAuthenticationServerState>>,
     /// When each peer started its recent ceremonies.
     started: Mutex<HashMap<String, Vec<Instant>>>,
+    /// Access for other clients, which passkeys approve.
+    pub oauth: OAuth,
     /// By the SHA-256 of their tokens.
     sessions: Mutex<HashMap<[u8; 32], Session>>,
 }
@@ -106,7 +109,7 @@ impl std::fmt::Debug for Auth {
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(super) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -117,6 +120,7 @@ fn hash(token: &str) -> [u8; 32] {
 impl Auth {
     pub fn new(store: Store) -> Self {
         Self {
+            oauth: OAuth::new(store.clone()),
             store,
             registrations: Mutex::new(FixedCapHashSet::new(CEREMONIES)),
             logins: Mutex::new(FixedCapHashSet::new(CEREMONIES)),
@@ -134,21 +138,25 @@ impl Auth {
         self.store.passkeys()
     }
 
-    /// Remove a passkey and end its sessions; refuses to remove the last one
+    /// Remove a passkey and end its sessions, and the access it gave to
+    /// other clients; refuses to remove the last one
     /// (that would lock the console until the next visitor registers
     /// theirs).
     pub fn remove_passkey(&self, id: &str) -> Result<bool> {
         let mut sessions = lock(&self.sessions);
         let removed = self.store.remove_passkey(id)?;
         sessions.retain(|_, s| s.passkey != id);
+        self.oauth.end_approved_by(Some(id))?;
         Ok(removed)
     }
 
-    /// Remove every passkey and end every session (`ownlab web reset`).
+    /// Remove every passkey, and end every session and other client's
+    /// access (`ownlab web reset`).
     pub fn reset(&self) -> Result<usize> {
         let mut sessions = lock(&self.sessions);
         let n = self.store.remove_passkeys()?;
         sessions.clear();
+        self.oauth.end_approved_by(None)?;
         Ok(n)
     }
 
@@ -373,9 +381,15 @@ impl Auth {
     }
 
     pub fn valid_session(&self, token: &str) -> bool {
+        self.session_passkey(token).is_some()
+    }
+
+    /// The passkey a session was opened with, if it is a valid one.
+    pub fn session_passkey(&self, token: &str) -> Option<String> {
         lock(&self.sessions)
             .get(&hash(token))
-            .is_some_and(|s| s.expires > Instant::now())
+            .filter(|s| s.expires > Instant::now())
+            .map(|s| s.passkey.clone())
     }
 
     pub fn end_session(&self, token: &str) {

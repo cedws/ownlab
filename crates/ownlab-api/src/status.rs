@@ -3,6 +3,7 @@
 use std::fmt;
 use std::net::IpAddr;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -11,7 +12,9 @@ use crate::name::Name;
 use crate::resource::WorkloadKind;
 
 /// Kinds of top-level resources.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum ResourceKind {
     Network,
@@ -38,7 +41,7 @@ impl fmt::Display for ResourceKind {
 }
 
 /// Lifecycle state of a single instance of a workload.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum InstanceState {
     Pending,
@@ -51,8 +54,9 @@ pub enum InstanceState {
 }
 
 /// One running (or recently exited) instance.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct InstanceStatus {
+    #[schemars(with = "String", extend("format" = "uuid"))]
     pub id: Uuid,
     /// Short name, e.g. `api-7f3k2`. Used in DNS and identity tokens.
     pub name: String,
@@ -62,6 +66,7 @@ pub struct InstanceStatus {
     pub state: InstanceState,
     pub addresses: Vec<InstanceAddress>,
     #[serde(with = "time::serde::rfc3339::option")]
+    #[schemars(with = "Option<crate::Timestamp>")]
     pub started_at: Option<OffsetDateTime>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
@@ -71,14 +76,14 @@ pub struct InstanceStatus {
 }
 
 /// An instance's address on one network.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct InstanceAddress {
     pub network: Name,
     pub ip: IpAddr,
 }
 
 /// One planned change from `ownlab diff` / `ownlab apply`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PlannedChange {
     pub kind: ResourceKind,
     pub name: Name,
@@ -88,7 +93,7 @@ pub struct PlannedChange {
     pub details: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ChangeAction {
     Create,
@@ -99,9 +104,10 @@ pub enum ChangeAction {
 }
 
 /// Something that happened, for `ownlab events`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Event {
     #[serde(with = "time::serde::rfc3339")]
+    #[schemars(with = "crate::Timestamp")]
     pub time: OffsetDateTime,
     pub project: Name,
     /// `instance`, `workload`, `network`, `volume`, `bucket`, `secret`, or `job`.
@@ -118,7 +124,7 @@ pub struct Event {
 
 /// Resource usage of one running instance (cumulative counters; clients
 /// compute rates from two samples).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct InstanceStats {
     pub project: Name,
     pub workload: Name,
@@ -144,7 +150,7 @@ pub struct InstanceStats {
 }
 
 /// The daemon's Tailscale node.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TailscaleStatus {
     pub enabled: bool,
     /// tailscaled's backend state: `NeedsLogin`, `Running`, ...
@@ -172,7 +178,7 @@ pub struct TailscaleStatus {
 }
 
 /// A workload served as a Tailscale Service.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TailnetServiceStatus {
     /// `svc:<name>`.
     pub name: String,

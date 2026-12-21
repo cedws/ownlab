@@ -177,12 +177,11 @@ export function workloadSpec(base: WorkloadSpec, before: WorkloadFields, f: Work
   const changed = (...keys: (keyof WorkloadFields)[]) =>
     keys.some((k) => JSON.stringify(f[k]) !== JSON.stringify(before[k]));
   /** Set a field, or remove it when there is nothing to set. */
-  const put = (key: string, value: unknown) => {
+  const put = (key: keyof WorkloadSpec, value: unknown) => {
     const nothing =
       value === undefined || value === "" || value === false || (Array.isArray(value) && value.length === 0) ||
       (typeof value === "object" && value !== null && Object.keys(value).length === 0);
-    if (nothing) delete spec[key];
-    else spec[key] = value;
+    Object.assign(spec, { [key]: nothing ? undefined : value });
   };
 
   if (changed("name")) spec.name = f.name.trim();
@@ -225,7 +224,7 @@ export function workloadSpec(base: WorkloadSpec, before: WorkloadFields, f: Work
   if (changed("nested")) put("nested_containers", f.nested);
   if (changed("schedule")) put("schedule", f.schedule.trim());
   if (changed("timezone")) put("timezone", f.timezone.trim());
-  if (changed("concurrency")) spec.concurrency = f.concurrency;
+  if (changed("concurrency")) spec.concurrency = f.concurrency as WorkloadSpec["concurrency"];
   if (changed("timeout")) put("timeout", f.timeout.trim());
   if (changed("history")) put("history", f.history.trim() ? integer("Runs to keep", f.history) : undefined);
   if (changed("disk")) put("disk", f.disk.trim());
@@ -248,7 +247,7 @@ export function workloadSpec(base: WorkloadSpec, before: WorkloadFields, f: Work
 export function effectOf(before: WorkloadSpec, after: WorkloadSpec): "none" | "live" | "resize" | "replace" {
   const live = ["replicas", "service", "history"];
   const size = ["cpus", "memory"];
-  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+  const keys = ([...new Set([...Object.keys(before), ...Object.keys(after)])] as (keyof WorkloadSpec)[]).filter(
     (k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]),
   );
   if (!keys.length) return "none";

@@ -1,6 +1,7 @@
 //! The REST API served on the daemon's unix socket.
 
 mod resources;
+pub(crate) mod routes;
 mod settings;
 mod terminal;
 mod workloads;
@@ -10,13 +11,13 @@ use std::sync::Arc;
 use axum::Json;
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{Path, Query, Request, State};
-use axum::http::{StatusCode, header};
+use axum::extract::{Extension, Path, Query, Request, State};
+use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
 use bytes::Bytes;
 use ownlab_api::Manifest;
 use ownlab_api::api::{ApplyRequest, DaemonInfo, ErrorBody, S3Credentials};
+use ownlab_api::auth::{Level, WhoAmI};
 use ownlab_api::name::Name;
 
 use crate::daemon::Daemon;
@@ -26,6 +27,7 @@ use resources::{
     list_buckets, list_secrets, list_trash, list_volumes, parse_policy, purge_trashed,
     restore_trashed, set_policy, set_secret, update_bucket, update_volume,
 };
+use routes::{Api, Caller, admin, read, write};
 pub(crate) use terminal::{bridge_console, console_hub, open_exec};
 use terminal::{console, exec, logs};
 use workloads::{
@@ -34,6 +36,15 @@ use workloads::{
 };
 
 type D = State<Arc<Daemon>>;
+
+const GET: Method = Method::GET;
+const POST: Method = Method::POST;
+const PUT: Method = Method::PUT;
+const PATCH: Method = Method::PATCH;
+const DELETE: Method = Method::DELETE;
+const CREATED: StatusCode = StatusCode::CREATED;
+const ACCEPTED: StatusCode = StatusCode::ACCEPTED;
+const SWITCHING_PROTOCOLS: StatusCode = StatusCode::SWITCHING_PROTOCOLS;
 
 /// Marks an error as 409 Conflict.
 #[derive(Debug)]
@@ -69,6 +80,9 @@ impl ApiError {
     pub(crate) fn bad(msg: impl Into<String>) -> Self {
         Self(StatusCode::BAD_REQUEST, msg.into())
     }
+    pub(crate) fn forbidden(msg: impl Into<String>) -> Self {
+        Self(StatusCode::FORBIDDEN, msg.into())
+    }
 }
 
 impl From<anyhow::Error> for ApiError {
@@ -101,75 +115,314 @@ pub(crate) fn name(s: &str) -> R<Name> {
         .map_err(|e: ownlab_api::name::InvalidName| ApiError::bad(e.to_string()))
 }
 
+const P: &str = "/v1/projects/{project}";
+
+/// Everything the API has, whichever way it is reached.
+pub fn routes() -> Api {
+    let api = Api::default();
+    let api = api
+        .route(
+            GET,
+            "/v1/info",
+            read("info", "About the daemon").any_project(),
+            info,
+        )
+        .route(
+            GET,
+            "/v1/whoami",
+            read("whoami", "What the caller may do").any_project(),
+            whoami,
+        )
+        .route(
+            GET,
+            "/v1/openapi.json",
+            read("openapi", "This description of the API").any_project(),
+            openapi,
+        )
+        .route(
+            GET,
+            "/v1/config",
+            read("get_config", "The daemon's settings"),
+            settings::show,
+        )
+        .route(
+            PATCH,
+            "/v1/config",
+            admin(
+                "change_config",
+                "Change settings by dotted name; null removes one",
+            ),
+            settings::change,
+        )
+        .route(
+            POST,
+            "/v1/restart",
+            admin("restart", "Stop every instance and start the daemon again").status(ACCEPTED),
+            settings::restart,
+        )
+        .route(
+            GET,
+            "/v1/events",
+            read("events", "Events, oldest first")
+                .any_project()
+                .returns::<ownlab_api::status::Event>("application/x-ndjson"),
+            events,
+        )
+        .route(
+            GET,
+            "/v1/stats",
+            read("stats", "Resource usage of running instances").any_project(),
+            stats,
+        )
+        .route(
+            GET,
+            "/v1/tailscale",
+            read("tailscale", "The daemon's tailnet node"),
+            tailscale,
+        )
+        .route(
+            POST,
+            "/v1/apply",
+            read(
+                "apply",
+                "Make a project match a manifest (takes write access), or see what would change",
+            )
+            .any_project(),
+            apply,
+        )
+        .route(
+            GET,
+            "/v1/s3/credentials",
+            admin("s3_credentials", "S3 credentials for every bucket"),
+            s3_credentials,
+        )
+        .route(
+            GET,
+            "/v1/projects",
+            read("list_projects", "Projects that hold anything").any_project(),
+            projects,
+        )
+        .route(
+            DELETE,
+            P,
+            write("delete_project", "Delete an empty project"),
+            delete_project,
+        )
+        .route(
+            GET,
+            &format!("{P}/export"),
+            read("export", "The project as a manifest"),
+            export,
+        );
+    let w = format!("{P}/workloads");
+    let api = api
+        .route(
+            GET,
+            &w,
+            read("list_workloads", "Workloads and their instances"),
+            list_workloads,
+        )
+        .route(
+            POST,
+            &w,
+            write("create_workload", "Create a workload"),
+            create_workload,
+        );
+    let w = format!("{w}/{{name}}");
+    let api = api
+        .route(
+            GET,
+            &w,
+            read("get_workload", "A workload and its instances"),
+            get_workload,
+        )
+        .route(
+            PUT,
+            &w,
+            write(
+                "update_workload",
+                "Replace a workload's spec; instances are replaced if needed",
+            ),
+            update_workload,
+        )
+        .route(
+            DELETE,
+            &w,
+            write("delete_workload", "Delete a workload"),
+            delete_workload,
+        )
+        .route(
+            POST,
+            &format!("{w}/start"),
+            write("start_workload", "Start a stopped workload"),
+            start_workload,
+        )
+        .route(
+            POST,
+            &format!("{w}/stop"),
+            write("stop_workload", "Stop a workload"),
+            stop_workload,
+        )
+        .route(
+            GET,
+            &format!("{w}/logs"),
+            read("logs", "An instance's output").returns::<String>("text/plain"),
+            logs,
+        )
+        .route(
+            POST,
+            &format!("{w}/exec"),
+            write(
+                "exec",
+                "Run a command in an instance, over an upgraded connection",
+            )
+            .status(SWITCHING_PROTOCOLS),
+            exec,
+        )
+        .route(
+            POST,
+            &format!("{w}/console"),
+            write(
+                "console",
+                "A VM's serial console, over an upgraded connection",
+            )
+            .status(SWITCHING_PROTOCOLS),
+            console,
+        )
+        .route(
+            GET,
+            &format!("{w}/runs"),
+            read("list_runs", "A job's runs"),
+            runs,
+        )
+        .route(
+            POST,
+            &format!("{w}/runs"),
+            write("trigger_run", "Run a job now"),
+            trigger,
+        );
+    let api = api
+        .route(
+            GET,
+            &format!("{P}/policy"),
+            read("get_policy", "The project's policy"),
+            get_policy,
+        )
+        .route(
+            PUT,
+            &format!("{P}/policy"),
+            write("set_policy", "Replace the project's policy"),
+            set_policy,
+        )
+        .route(
+            POST,
+            &format!("{P}/policy/parse"),
+            read("parse_policy", "Check a policy without saving it"),
+            parse_policy,
+        );
+    let (v, b) = (format!("{P}/volumes"), format!("{P}/buckets"));
+    let (v1, b1) = (format!("{v}/{{name}}"), format!("{b}/{{name}}"));
+    let api = api
+        .route(GET, &v, read("list_volumes", "Volumes"), list_volumes)
+        .route(
+            POST,
+            &v,
+            write("create_volume", "Create a volume").status(CREATED),
+            create_volume,
+        )
+        .route(
+            PUT,
+            &v1,
+            write("update_volume", "Grow a volume"),
+            update_volume,
+        )
+        .route(
+            DELETE,
+            &v1,
+            write("delete_volume", "Move a volume to the trash"),
+            delete_volume,
+        )
+        .route(GET, &b, read("list_buckets", "Buckets"), list_buckets)
+        .route(
+            POST,
+            &b,
+            write("create_bucket", "Create a bucket").status(CREATED),
+            create_bucket,
+        )
+        .route(
+            PUT,
+            &b1,
+            write("update_bucket", "Change a bucket's quota"),
+            update_bucket,
+        )
+        .route(
+            DELETE,
+            &b1,
+            write("delete_bucket", "Move a bucket to the trash"),
+            delete_bucket,
+        );
+    let (trash, secrets) = (format!("{P}/trash"), format!("{P}/secrets"));
+    api.route(
+        GET,
+        &trash,
+        read("list_trash", "Deleted volumes and buckets"),
+        list_trash,
+    )
+    .route(
+        DELETE,
+        &format!("{trash}/{{id}}"),
+        write("purge_trashed", "Delete a trashed item's data for good"),
+        purge_trashed,
+    )
+    .route(
+        POST,
+        &format!("{trash}/{{id}}/restore"),
+        write("restore_trashed", "Restore a trashed volume or bucket"),
+        restore_trashed,
+    )
+    .route(
+        GET,
+        &secrets,
+        read("list_secrets", "Secrets, without their values"),
+        list_secrets,
+    )
+    .route(
+        PUT,
+        &format!("{secrets}/{{name}}"),
+        write("set_secret", "Set a secret's value"),
+        set_secret,
+    )
+    .route(
+        DELETE,
+        &format!("{secrets}/{{name}}"),
+        write("delete_secret", "Delete a secret"),
+        delete_secret,
+    )
+    .merge(crate::registry::routes())
+    .merge(crate::databases::api::routes())
+    .merge(crate::web::routes())
+}
+
+/// The API's router. What it is served on adds the [`Caller`].
 pub fn router(d: Arc<Daemon>) -> Router {
-    let p = "/v1/projects/{project}";
-    Router::new()
-        .route("/v1/info", get(info))
-        .route("/v1/config", get(settings::show).patch(settings::change))
-        .route("/v1/restart", post(settings::restart))
-        .route("/v1/projects", get(projects))
-        .route(p, axum::routing::delete(delete_project))
-        .route("/v1/events", get(events))
-        .route("/v1/stats", get(stats))
-        .route("/v1/tailscale", get(tailscale))
-        .route("/v1/apply", post(apply))
-        .route("/v1/s3/credentials", get(s3_credentials))
-        .route(&format!("{p}/export"), get(export))
-        .route(
-            &format!("{p}/workloads"),
-            get(list_workloads).post(create_workload),
-        )
-        .route(
-            &format!("{p}/workloads/{{name}}"),
-            get(get_workload)
-                .put(update_workload)
-                .delete(delete_workload),
-        )
-        .route(
-            &format!("{p}/workloads/{{name}}/start"),
-            post(start_workload),
-        )
-        .route(&format!("{p}/workloads/{{name}}/stop"), post(stop_workload))
-        .route(&format!("{p}/workloads/{{name}}/logs"), get(logs))
-        .route(&format!("{p}/workloads/{{name}}/exec"), post(exec))
-        .route(&format!("{p}/workloads/{{name}}/console"), post(console))
-        .route(
-            &format!("{p}/workloads/{{name}}/runs"),
-            get(runs).post(trigger),
-        )
-        .route(&format!("{p}/policy"), get(get_policy).put(set_policy))
-        .route(&format!("{p}/policy/parse"), post(parse_policy))
-        .route(
-            &format!("{p}/volumes"),
-            get(list_volumes).post(create_volume),
-        )
-        .route(
-            &format!("{p}/volumes/{{name}}"),
-            put(update_volume).delete(delete_volume),
-        )
-        .route(
-            &format!("{p}/buckets"),
-            get(list_buckets).post(create_bucket),
-        )
-        .route(
-            &format!("{p}/buckets/{{name}}"),
-            put(update_bucket).delete(delete_bucket),
-        )
-        .route(&format!("{p}/trash"), get(list_trash))
-        .route(
-            &format!("{p}/trash/{{id}}"),
-            axum::routing::delete(purge_trashed),
-        )
-        .route(&format!("{p}/trash/{{id}}/restore"), post(restore_trashed))
-        .merge(crate::registry::routes())
-        .merge(crate::databases::api::routes())
-        .route(&format!("{p}/secrets"), get(list_secrets))
-        .route(
-            &format!("{p}/secrets/{{name}}"),
-            put(set_secret).delete(delete_secret),
-        )
+    routes()
+        .into_router()
         .layer(axum::middleware::from_fn(json_errors))
         .with_state(d)
+}
+
+/// The API's `OpenAPI` description.
+async fn openapi() -> Json<serde_json::Value> {
+    static DOC: std::sync::LazyLock<serde_json::Value> =
+        std::sync::LazyLock::new(|| routes().openapi());
+    Json(DOC.clone())
+}
+
+async fn whoami(Extension(caller): Extension<Caller>) -> Json<WhoAmI> {
+    Json(WhoAmI {
+        client: caller.client,
+        scope: caller.scope,
+    })
 }
 
 /// Turn axum's plain-text rejections (a body or query that doesn't
@@ -236,7 +489,7 @@ async fn info(State(d): D) -> Json<DaemonInfo> {
     })
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct EventParams {
     /// Only this project (all projects if omitted).
     project: Option<String>,
@@ -247,11 +500,16 @@ struct EventParams {
 }
 
 /// Events as newline-delimited JSON.
-async fn events(State(d): D, Query(q): Query<EventParams>) -> R<Response> {
+async fn events(
+    State(d): D,
+    Extension(caller): Extension<Caller>,
+    Query(q): Query<EventParams>,
+) -> R<Response> {
     let project = q.project.as_deref().map(name).transpose()?;
+    let wanted =
+        move |p: &Name| project.as_ref().is_none_or(|only| only == p) && caller.scope.in_project(p);
     let (recent, rx) = d.events.subscribe();
-    let keep = |e: &ownlab_api::status::Event| project.as_ref().is_none_or(|p| *p == e.project);
-    let mut past: Vec<_> = recent.into_iter().filter(|e| keep(e)).collect();
+    let mut past: Vec<_> = recent.into_iter().filter(|e| wanted(&e.project)).collect();
     if let Some(n) = q.tail {
         past.drain(..past.len().saturating_sub(n));
     }
@@ -266,11 +524,11 @@ async fn events(State(d): D, Query(q): Query<EventParams>) -> R<Response> {
         return Ok(Body::from_stream(past).into_response());
     }
     let live = futures_util::stream::unfold(rx, move |mut rx| {
-        let project = project.clone();
+        let wanted = wanted.clone();
         async move {
             loop {
                 match rx.recv().await {
-                    Ok(e) if project.as_ref().is_none_or(|p| *p == e.project) => {
+                    Ok(e) if wanted(&e.project) => {
                         return Some((Ok(line(&e)), rx));
                     }
                     Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
@@ -282,25 +540,29 @@ async fn events(State(d): D, Query(q): Query<EventParams>) -> R<Response> {
     Ok(Body::from_stream(futures_util::StreamExt::chain(past, live)).into_response())
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct StatsParams {
     project: Option<String>,
 }
 
 async fn stats(
     State(d): D,
+    Extension(caller): Extension<Caller>,
     Query(q): Query<StatsParams>,
 ) -> R<Json<Vec<ownlab_api::status::InstanceStats>>> {
     let project = q.project.as_deref().map(name).transpose()?;
-    Ok(Json(crate::stats::collect(&d, project.as_ref()).await))
+    let mut stats = crate::stats::collect(&d, project.as_ref()).await;
+    stats.retain(|s| caller.scope.in_project(&s.project));
+    Ok(Json(stats))
 }
 
-/// Routes only the daemon's socket serves (not the web console): what must
-/// stay with whoever is on the host.
-pub fn socket_only(d: Arc<Daemon>) -> Router {
-    Router::new()
-        .route("/v1/web/passkeys", axum::routing::delete(reset_passkeys))
-        .with_state(d)
+/// The API as the daemon's socket serves it: to the host's user, who may
+/// do anything, and with what must stay with whoever is on the host.
+pub fn socket(d: Arc<Daemon>) -> Router {
+    router(d.clone()).layer(Extension(Caller::OWNER)).route(
+        "/v1/web/passkeys",
+        axum::routing::delete(reset_passkeys).with_state(d),
+    )
 }
 
 /// Remove every web console passkey (`ownlab web reset`): the next visitor
@@ -312,8 +574,10 @@ async fn reset_passkeys(State(d): D) -> R<Json<serde_json::Value>> {
 }
 
 /// Every project with at least one resource.
-async fn projects(State(d): D) -> R<Json<Vec<Name>>> {
-    Ok(Json(d.store.projects()?))
+async fn projects(State(d): D, Extension(caller): Extension<Caller>) -> R<Json<Vec<Name>>> {
+    let mut projects = d.store.projects()?;
+    projects.retain(|p| caller.scope.in_project(p));
+    Ok(Json(projects))
 }
 
 /// Delete an empty project. Refused while it holds anything, its trash and
@@ -452,8 +716,22 @@ async fn s3_credentials(State(d): D) -> R<Json<S3Credentials>> {
 
 async fn apply(
     State(d): D,
+    Extension(caller): Extension<Caller>,
     Json(req): Json<ApplyRequest>,
 ) -> R<Json<ownlab_api::api::ApplyResponse>> {
+    if !req.dry_run {
+        caller.need(Level::Write)?;
+    }
+    let project = &req.manifest.project;
+    if !caller.scope.in_project(project) {
+        return Err(ApiError::forbidden(format!(
+            "this client wasn't given access to the project `{project}`"
+        )));
+    }
+    let current = d.store.load_project(project)?;
+    for w in &req.manifest.workloads {
+        workloads::check_host_image(&caller, w, current.workloads.get(&w.name))?;
+    }
     Ok(Json(crate::apply::apply(&d, req).await?))
 }
 
@@ -487,6 +765,25 @@ mod rejection_tests {
                 "Failed to deserialize the JSON body into the target type: missing field `name` at line 1 column 2"
             ),
             "missing field `name`"
+        );
+    }
+}
+
+#[cfg(test)]
+mod openapi_tests {
+    /// `openapi.json`, which the web console's types are generated from, is
+    /// checked in: this keeps it current.
+    #[test]
+    fn the_description_is_current() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../openapi.json");
+        let now = serde_json::to_string_pretty(&super::routes().openapi()).unwrap() + "\n";
+        if std::env::var_os("UPDATE_OPENAPI").is_some() {
+            std::fs::write(path, &now).unwrap();
+        }
+        let checked_in = std::fs::read_to_string(path).unwrap_or_default();
+        assert!(
+            checked_in == now,
+            "openapi.json is out of date: run `just openapi` and commit the result"
         );
     }
 }

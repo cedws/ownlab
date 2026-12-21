@@ -334,7 +334,7 @@ function EventLog({ open, setOpen }: { open: boolean; setOpen: (b: boolean) => v
 }
 
 export function actionClass(a: string) {
-  if (["failed", "error", "timed_out", "oom"].some((x) => a.includes(x))) return "text-err";
+  if (["failed", "error", "timed-out", "oom"].some((x) => a.includes(x))) return "text-err";
   if (["running", "created", "succeeded", "started", "restored"].includes(a)) return "text-accent";
   if (["deleted", "exited", "stopped", "purged", "trashed"].includes(a)) return "text-fg-3";
   return "text-warn";

@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bytesize::ByteSize;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ValidationError};
@@ -35,7 +36,7 @@ pub const MAX_SOCKET_PATH: usize = 107;
 ///
 /// Field names are singular so that TOML arrays of tables read naturally:
 /// `[[workload]]`, `[[bucket]]`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
     #[serde(default = "default_project")]

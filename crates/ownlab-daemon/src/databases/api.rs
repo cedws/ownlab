@@ -3,12 +3,10 @@
 use std::sync::Arc;
 
 use axum::Json;
-use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
 use ownlab_api::api::{
     BackupTrigger, BackupView, DatabaseCredentials, DatabaseStats, DatabaseView, Origin,
     RestoreBackupRequest, RestoreReport, TrashedView,
@@ -17,36 +15,97 @@ use ownlab_api::name::Name;
 use ownlab_api::resource::DatabaseSpec;
 use serde::Deserialize;
 
+use crate::api::routes::{Api, read, write};
 use crate::api::{ApiError, ConflictError, NotFoundError, R, name};
 use crate::daemon::Daemon;
 use crate::store::{DatabaseRecord, Project};
 
 type D = State<Arc<Daemon>>;
 
-pub fn routes() -> Router<Arc<Daemon>> {
+pub fn routes() -> Api {
+    use Method as M;
     let p = "/v1/projects/{project}";
-    Router::new()
-        .route(&format!("{p}/databases"), get(list).post(create))
+    let all = format!("{p}/databases");
+    let one = format!("{all}/{{name}}");
+    let backups = format!("{p}/backups");
+    let api = Api::default()
         .route(
-            &format!("{p}/databases/{{name}}"),
-            get(show).put(update).delete(remove),
+            M::GET,
+            &all,
+            read("list_databases", "Managed databases"),
+            list,
         )
         .route(
-            &format!("{p}/databases/{{name}}/credentials"),
-            get(credentials),
+            M::POST,
+            &all,
+            write("create_database", "Create a database"),
+            create,
         )
-        .route(&format!("{p}/databases/{{name}}/stats"), get(stats))
         .route(
-            &format!("{p}/databases/{{name}}/backups"),
-            get(list_backups_of).post(backup),
+            M::GET,
+            &one,
+            read("get_database", "A database and its server's state"),
+            show,
         )
-        .route(&format!("{p}/databases/{{name}}/restore"), post(restore))
-        .route(&format!("{p}/backups"), get(list_backups))
         .route(
-            &format!("{p}/backups/{{id}}"),
-            get(show_backup).delete(delete_backup),
+            M::PUT,
+            &one,
+            write("update_database", "Replace a database's spec"),
+            update,
         )
-        .route(&format!("{p}/backups/{{id}}/download"), get(download))
+        .route(
+            M::DELETE,
+            &one,
+            write(
+                "delete_database",
+                "Delete a database; its data goes to the trash",
+            ),
+            remove,
+        )
+        .route(
+            M::GET,
+            &format!("{one}/credentials"),
+            write("database_credentials", "The superuser's credentials"),
+            credentials,
+        )
+        .route(
+            M::GET,
+            &format!("{one}/stats"),
+            read("database_stats", "Live statistics of the server"),
+            stats,
+        )
+        .route(
+            M::GET,
+            &format!("{one}/backups"),
+            read("list_database_backups", "Backups of a database"),
+            list_backups_of,
+        )
+        .route(
+            M::POST,
+            &format!("{one}/backups"),
+            write("backup_database", "Take a backup now"),
+            backup,
+        )
+        .route(
+            M::POST,
+            &format!("{one}/restore"),
+            write(
+                "restore_database",
+                "Replace a database's data with a backup's",
+            ),
+            restore,
+        );
+    let one = format!("{backups}/{{id}}");
+    api.route(M::GET, &backups, read("list_backups", "Backups of the project's databases"), list_backups)
+        .route(M::GET, &one, read("get_backup", "A backup"), show_backup)
+        .route(M::DELETE, &one, write("delete_backup", "Delete a backup"), delete_backup)
+        // It holds the data itself, and the roles' password hashes.
+        .route(
+            M::GET,
+            &format!("{one}/download"),
+            write("download_backup", "A backup's dumps, as a tar archive").returns::<String>("application/x-tar"),
+            download,
+        )
 }
 
 fn load(d: &Daemon, project: &Name, db: &Name) -> R<(Arc<Project>, DatabaseRecord)> {
@@ -206,7 +265,7 @@ async fn stats(State(d): D, Path((project, db)): Path<(String, String)>) -> R<Js
     Ok(Json(super::stats::detail(&d, &project, &rec).await))
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct WaitParams {
     #[serde(default)]
     wait: bool,
@@ -224,7 +283,7 @@ async fn backup(
     ))
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct RestoreParams {
     /// Don't back up the current data first.
     #[serde(default)]

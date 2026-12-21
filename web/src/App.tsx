@@ -7,6 +7,7 @@ import { EventsProvider } from "./lib/live";
 import { ConfirmProvider, Spinner, ToastProvider } from "./ui/kit";
 import { Shell } from "./shell/Shell";
 import { AuthScreen } from "./pages/Auth";
+import { Authorize, DevicePage } from "./pages/Authorize";
 import { Overview } from "./pages/Overview";
 import { Workloads } from "./pages/Workloads";
 import { WorkloadPage } from "./pages/Workload";
@@ -62,6 +63,8 @@ export function App() {
         <RestartProvider>
           <EventsProvider>
             <Routes>
+              <Route path="authorize" element={<Authorize />} />
+              <Route path="device" element={<DevicePage />} />
               <Route element={<Shell user={auth.data.user} />}>
                 <Route index element={<Overview />} />
                 <Route path="p/:project" element={<Navigate to="workloads" replace />} />

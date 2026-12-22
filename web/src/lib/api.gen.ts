@@ -286,7 +286,7 @@ export type DatabaseView = {
   backups: number;
   /** A backup or restore in progress: `backup` or `restore`. */
   busy?: string;
-  /** Where workloads of the project connect: `<name>.<network>.ownlab.internal`. */
+  /** Where to connect, from the project and the tailnet: `<name>.<project>.ownlab.internal`. */
   host: string;
   /** The server's instance, while it has one. */
   instance?: string;

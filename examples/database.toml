@@ -7,7 +7,7 @@
 #
 # A database gets its own microVM, a data volume, and a generated password.
 # Workloads the policy lets in connect to it at
-# `app-db.default.ownlab.internal:5432`; its URL, password included, is in
+# `app-db.notes.ownlab.internal:5432`; its URL, password included, is in
 # the secret `app-db-url`.
 
 project = "notes"

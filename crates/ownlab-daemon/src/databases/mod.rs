@@ -137,18 +137,24 @@ impl Drop for Busy {
     }
 }
 
-/// The name workloads connect to, on the project's network.
-pub fn host(p: &Project, spec: &DatabaseSpec) -> String {
-    let net = crate::policy::network(p).map_or(crate::policy::DEFAULT_NETWORK, Name::as_str);
-    format!("{}.{net}.ownlab.internal", spec.name)
+/// The name to connect to, for workloads of the project and, if the policy
+/// lets it in, the tailnet.
+pub fn host(project: &Name, spec: &DatabaseSpec) -> String {
+    // Names under `s3` are buckets to workloads: a project called that is
+    // only reached by its network's name.
+    let project = match project.as_str() {
+        "s3" => crate::policy::DEFAULT_NETWORK,
+        p => p,
+    };
+    format!("{}.{project}.ownlab.internal", spec.name)
 }
 
 /// `postgres://user:password@host:port/database`.
-pub fn url(p: &Project, spec: &DatabaseSpec, password: &str) -> String {
+pub fn url(project: &Name, spec: &DatabaseSpec, password: &str) -> String {
     format!(
         "postgres://{}:{password}@{}:{}/{}",
         spec.user(),
-        host(p, spec),
+        host(project, spec),
         spec.engine.port(),
         spec.database()
     )
@@ -279,7 +285,7 @@ pub fn workload_spec(db: &DatabaseSpec) -> WorkloadSpec {
 /// belonged to databases that are gone (their volumes go to the trash; see
 /// [`crate::trash::take_removed`]). Runs on every change of desired state
 /// ([`Daemon::normalize`]).
-pub fn materialize(p: &mut Project) -> Result<()> {
+pub fn materialize(project: &Name, p: &mut Project) -> Result<()> {
     let gone = |owner: &Option<Name>, dbs: &BTreeMap<Name, _>| {
         owner.as_ref().is_some_and(|d| !dbs.contains_key(d))
     };
@@ -319,7 +325,7 @@ pub fn materialize(p: &mut Project) -> Result<()> {
                 value
             }
         };
-        let url = url(p, db, &password);
+        let url = url(project, db, &password);
         match p.secrets.get_mut(&url_name) {
             Some(s) if s.database != mine => return Err(clash("secret")),
             Some(s) if s.value == url => {}
@@ -543,7 +549,7 @@ pub fn view(
             .filter(|i| !matches!(i.state, InstanceState::Exited | InstanceState::Failed))
             .map(|i| i.name.clone()),
         stopped,
-        host: host(p, spec),
+        host: host(project, spec),
         port: spec.engine.port(),
         version,
         volume_bytes: d.volumes.usage(project.as_str(), spec.name.as_str()),
@@ -599,7 +605,7 @@ mod tests {
     fn makes_a_workload_volume_and_secrets() {
         let spec = db("name = \"app-db\"\nconfig = { max_connections = 50, jit = false }");
         let mut p = project(std::slice::from_ref(&spec));
-        materialize(&mut p).unwrap();
+        materialize(&"shop".parse().unwrap(), &mut p).unwrap();
 
         let w = &p.workloads[&spec.name];
         assert_eq!(w.database.as_ref(), Some(&spec.name));
@@ -630,12 +636,12 @@ mod tests {
         assert_eq!(pw.len(), 32);
         assert_eq!(
             p.secrets[&"app-db-url".parse::<Name>().unwrap()].value,
-            format!("postgres://postgres:{pw}@app-db.default.ownlab.internal:5432/app_db")
+            format!("postgres://postgres:{pw}@app-db.shop.ownlab.internal:5432/app_db")
         );
 
         // Nothing changes the second time; the password is kept.
         let before = p.clone();
-        materialize(&mut p).unwrap();
+        materialize(&"shop".parse().unwrap(), &mut p).unwrap();
         assert_eq!(p, before);
 
         // A new setting restarts the server; a backup schedule doesn't.
@@ -646,13 +652,13 @@ mod tests {
                 timezone: None,
                 keep: 3,
             });
-        materialize(&mut p).unwrap();
+        materialize(&"shop".parse().unwrap(), &mut p).unwrap();
         assert_eq!(p.workloads[&spec.name].generation, generation);
         p.databases.get_mut(&spec.name).unwrap().spec.config.insert(
             "work_mem".into(),
             ownlab_api::resource::SettingValue::Str("8MB".into()),
         );
-        materialize(&mut p).unwrap();
+        materialize(&"shop".parse().unwrap(), &mut p).unwrap();
         assert_eq!(p.workloads[&spec.name].generation, generation + 1);
 
         // Exports show the database, not what it is made of.
@@ -663,7 +669,7 @@ mod tests {
 
         // Deleting the database takes its records with it.
         p.databases.clear();
-        materialize(&mut p).unwrap();
+        materialize(&"shop".parse().unwrap(), &mut p).unwrap();
         assert!(p.workloads.is_empty() && p.volumes.is_empty() && p.secrets.is_empty());
     }
 
@@ -725,7 +731,7 @@ mod tests {
                 database: None,
             },
         );
-        assert!(materialize(&mut p).is_err());
+        assert!(materialize(&"shop".parse().unwrap(), &mut p).is_err());
     }
 
     #[test]
@@ -739,7 +745,7 @@ mod tests {
         let mut p = a.clone();
         p.databases.values_mut().next().unwrap().spec.storage = ByteSize::gib(20);
         assert_eq!(change_problems(&a, &p), []);
-        materialize(&mut p).unwrap();
+        materialize(&"shop".parse().unwrap(), &mut p).unwrap();
         assert_eq!(
             p.volumes.values().next().unwrap().spec.size,
             ByteSize::gib(20)

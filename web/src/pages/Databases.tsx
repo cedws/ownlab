@@ -413,7 +413,7 @@ function DatabaseForm({ project, edit, close }: { project: string; edit?: Databa
         )}
         <div className="grid grid-cols-2 gap-x-4">
           {!edit && (
-            <Field label="Name" error={nameError(f.name)} hint={f.name && `Workloads connect to ${f.name}.<network>.ownlab.internal:5432`}>
+            <Field label="Name" error={nameError(f.name)} hint={f.name && `Workloads connect to ${f.name}.${project}.ownlab.internal:5432`}>
               {(id) => <input id={id} className="input-mono" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value.toLowerCase() })} placeholder="app-db" />}
             </Field>
           )}
@@ -784,7 +784,6 @@ function ConnectSection({ v }: { v: DatabaseView }) {
   const qc = useQueryClient();
   const tailnetRule = `tailnet -> ${spec.name}:${v.port}`;
   const onTailnet = policy.data?.source.split("\n").some((l) => l.trim() === tailnetRule);
-  const tailnetHost = `${spec.name}.${v.project}.ownlab.internal:${v.port}`;
   return (
     <Section
       title="Connect"
@@ -827,10 +826,7 @@ function ConnectSection({ v }: { v: DatabaseView }) {
           [
             "Tailnet",
             onTailnet ? (
-              <span className="flex items-center gap-1 font-mono text-[12px]">
-                {tailnetHost}
-                <CopyButton text={tailnetHost} className="size-5" />
-              </span>
+              "reachable, at the same address"
             ) : (
               <span className="flex items-center gap-2 text-fg-3">
                 not reachable

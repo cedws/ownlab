@@ -278,19 +278,25 @@ impl ownlab_net::dns::Backend for Services {
                 return records(vec![ownlab_net::S3_IP]);
             }
             let labels: Vec<&str> = rel.split('.').collect();
-            let (instance, target, network) = match labels.as_slice() {
-                [w, n] => (None, *w, *n),
-                [i, w, n] => (Some(*i), *w, *n),
+            let (instance, target, within) = match labels.as_slice() {
+                [w, p] => (None, *w, *p),
+                [i, w, p] => (Some(*i), *w, *p),
                 _ => return Answer::NxDomain,
             };
             let rt = self.0.rt();
             let Some(me) = Daemon::instance_by_ip(&rt, client) else {
                 return Answer::Refused;
             };
-            // Only networks the client itself is on.
-            if !me.nets.iter().any(|a| a.network.as_str() == network) {
+            // Only the client's own project: by its name, as on the tailnet,
+            // or by its network's, which is what short names are searched in.
+            let Some(network) = me
+                .nets
+                .iter()
+                .map(|a| &a.network)
+                .find(|n| within == project.as_str() || within == n.as_str())
+            else {
                 return Answer::NxDomain;
-            }
+            };
             // Instances by their IPv6 address only (AAAA records): that
             // is how instances reach each other.
             let ips: Vec<IpAddr> = rt
@@ -309,7 +315,7 @@ impl ownlab_net::dns::Backend for Services {
                 .filter_map(|i| {
                     i.nets
                         .iter()
-                        .find(|a| a.network.as_str() == network)
+                        .find(|a| a.network == *network)
                         .and_then(|a| a.ip6)
                         .map(IpAddr::V6)
                 })

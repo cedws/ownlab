@@ -818,7 +818,7 @@
             "type": "string"
           },
           "host": {
-            "description": "Where workloads of the project connect: `<name>.<network>.ownlab.internal`.",
+            "description": "Where to connect, from the project and the tailnet: `<name>.<project>.ownlab.internal`.",
             "type": "string"
           },
           "instance": {

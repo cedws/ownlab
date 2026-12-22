@@ -566,8 +566,7 @@ impl Daemon {
                 },
             );
         }
-        // Databases' URLs name the network.
-        crate::databases::materialize(p)?;
+        crate::databases::materialize(project, p)?;
         self.allocate_subnets(project, p)?;
         crate::policy::derive(p);
         Ok(())

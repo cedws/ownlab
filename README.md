@@ -588,9 +588,9 @@ deleted until the rule is removed.
   (already in use) is reported by `ownlab ls` and `ownlab events`, and
   retried every 30 seconds.
 - **Internal DNS**: Every instance resolves names under `ownlab.internal`:
-  - `<workload>.default.ownlab.internal` (and search-domain shorthand
-    `<workload>`)
-  - `<instance>.<workload>.default.ownlab.internal`
+  - `<workload>.<project>.ownlab.internal`, for its own project, or just
+    `<workload>`. It is the same name as on the tailnet.
+  - `<instance>.<workload>.<project>.ownlab.internal`
   - `metadata.ownlab.internal` (`169.254.169.254`)
   - `s3.ownlab.internal` and `<bucket>.s3.ownlab.internal` (`169.254.169.253`)
 
@@ -743,7 +743,7 @@ buckets and to the registry, are refused while the host's disk has less than
 A `[[database]]` is a managed Postgres server: ownlab runs it in a microVM of
 its own, on a volume of its own, with a password it generates and keeps.
 Workloads the policy lets in (`api -> app-db:5432`, or `ownlab db create
---client api`) connect to it at `<name>.default.ownlab.internal:5432`. Its URL,
+--client api`) connect to it at `<name>.<project>.ownlab.internal:5432`. Its URL,
 password included, is in the secret `<name>-url`, and the password alone in
 `<name>-password`:
 
@@ -791,7 +791,7 @@ The image can be any one built like the official `postgres` image (its
 entrypoint reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and
 `PGDATA`), such as `docker.io/library/postgres:18`. Only workloads and the
 tailnet can reach it, as the policy allows: `tailnet -> app-db:5432` makes it
-reachable from your devices at `app-db.<project>.ownlab.internal:5432` (with
+reachable from your devices at the same address (with
 split DNS for `ownlab.internal`), and it is never published on the host. The
 database's server is an
 ordinary workload of its name (`ownlab logs app-db`, `ownlab stop app-db`), and

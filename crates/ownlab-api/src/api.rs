@@ -255,7 +255,7 @@ pub struct DatabaseView {
     /// Stopped by `ownlab stop`.
     #[serde(default)]
     pub stopped: bool,
-    /// Where workloads of the project connect: `<name>.<network>.ownlab.internal`.
+    /// Where to connect, from the project and the tailnet: `<name>.<project>.ownlab.internal`.
     pub host: String,
     pub port: u16,
     /// Server version, once the daemon has connected to it.

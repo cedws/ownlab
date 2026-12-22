@@ -1,6 +1,6 @@
 //! Resource names.
 //!
-//! Names show up in DNS (`<workload>.<network>.ownlab.internal`), file paths,
+//! Names show up in DNS (`<workload>.<project>.ownlab.internal`), file paths,
 //! interface names, and JWT subjects. They are restricted to a DNS-label
 //! compatible subset: lowercase ASCII letters, digits and `-`, starting with
 //! a letter, not ending with `-`, at most 63 bytes.

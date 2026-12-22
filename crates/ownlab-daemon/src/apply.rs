@@ -431,7 +431,7 @@ pub async fn apply(d: &std::sync::Arc<Daemon>, req: ApplyRequest) -> Result<Appl
     }
     // Databases' records first, so the volumes of deleted ones go to the
     // trash with the others.
-    crate::databases::materialize(&mut new)?;
+    crate::databases::materialize(&project, &mut new)?;
     crate::trash::take_removed(&old, &mut new, Origin::Apply);
     d.commit(&project, &old, new).await?;
     drop(guard);

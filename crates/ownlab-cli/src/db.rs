@@ -20,7 +20,7 @@ use super::{Ctx, age, name, table};
 pub enum DbCommand {
     /// Create a managed database (Postgres). Workloads the policy lets in
     /// (`--client`, or `ownlab policy allow 'app -> <name>:5432'`) connect to
-    /// it at `<name>.<network>.ownlab.internal`; its URL is in the secret
+    /// it at `<name>.<project>.ownlab.internal`; its URL is in the secret
     /// `<name>-url`.
     Create(CreateArgs),
     /// List databases.

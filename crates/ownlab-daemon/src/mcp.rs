@@ -1554,7 +1554,7 @@ static TOOLS: &[Tool] = &[
         name: "create_database",
         description: "Create a managed Postgres database: its own microVM and volume, a \
                       generated password. Workloads the policy lets in (`app -> <name>:5432`) \
-                      connect to `<name>.<network>.ownlab.internal:5432`; its URL is in secret \
+                      connect to `<name>.<project>.ownlab.internal:5432`; its URL is in secret \
                       `<name>-url` (pass it as env `DATABASE_URL` with that secret).",
         effect: Effect::Write,
         properties: || json!({ "spec": database_spec() }),

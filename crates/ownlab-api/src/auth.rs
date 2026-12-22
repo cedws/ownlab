@@ -130,6 +130,8 @@ pub struct GrantView {
     pub id: String,
     /// What it called itself, e.g. `ownlab on laptop`.
     pub client: String,
+    /// It can only use the MCP server.
+    pub mcp: bool,
     #[serde(flatten)]
     pub scope: Scope,
     #[serde(with = "time::serde::rfc3339")]

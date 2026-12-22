@@ -5,7 +5,7 @@ import { api, proj, request } from "../lib/api";
 import { age, bytes, dateTime, time } from "../lib/format";
 import { useEvents, useNow } from "../lib/live";
 import { passkeysSupported, registerPasskey } from "../lib/passkey";
-import { useInfo, useProjects, useRegistry, useRegistryTokens, useTailscale } from "../lib/queries";
+import { useConfig, useInfo, useProjects, useRegistry, useRegistryTokens, useTailscale } from "../lib/queries";
 import type { GrantView, Passkey, RegistryTokenCreated, WorkloadView } from "../lib/types";
 import { actionClass } from "../shell/Shell";
 import { Icon } from "../ui/icons";
@@ -646,6 +646,8 @@ function Clients() {
   const act = useAction();
   const confirm = useConfirm();
   const now = useNow(30000);
+  const config = useConfig();
+  const mcp = !!(config.data?.settings as { mcp?: { enabled?: boolean } } | undefined)?.mcp?.enabled;
   const grants = useQuery({ queryKey: ["grants"], queryFn: () => api.get<GrantView[]>("/grants") });
 
   return (
@@ -662,6 +664,7 @@ function Clients() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="truncate">{g.client}</span>
+                    {g.mcp && <Badge tone="blue">MCP</Badge>}
                     <Badge tone={g.level === "admin" ? "yellow" : "neutral"}>{g.level}</Badge>
                     {g.projects?.map((p) => <Badge key={p}>{p}</Badge>)}
                   </div>
@@ -694,6 +697,14 @@ function Clients() {
       <p className="mt-2 text-[12px] text-fg-4">
         To use this ownlab from another machine, run{" "}
         <span className="font-mono">ownlab login {window.location.host}</span> there.
+        {mcp ? (
+          <>
+            {" "}
+            For an AI agent, add the MCP server <span className="font-mono">{window.location.origin}/mcp</span>.
+          </>
+        ) : (
+          " AI agents can connect once the MCP server is turned on below."
+        )}
       </p>
     </Section>
   );

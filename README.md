@@ -67,11 +67,11 @@ from a single binary.
   and the serial console of VMs in the browser, forms to create and edit every
   resource and the daemon's settings, manifests, the registry, and the event
   log.
-- **Agent control over MCP**: `ownlab mcp` serves the Model Context Protocol
-  on stdio, so an AI agent can run and manage everything the CLI can, or only
-  inspect with `--read-only`.
-- **Remote access**: `ownlab login` signs the CLI, or an agent, in to ownlab
-  on another machine of the tailnet, approved in the web console and limited
+- **Agent control over MCP**: an optional Model Context Protocol server, built
+  into the daemon. AI agents connect to it over the tailnet, sign in through
+  the web console, and get only the access you approve.
+- **Remote access**: `ownlab login` signs the CLI in to ownlab on another
+  machine of the tailnet, approved in the web console and limited
   to what it needs. The API is described by [`openapi.json`](openapi.json).
 
 ## Requirements
@@ -200,6 +200,10 @@ enabled = false
 # Host port of the setup page, which only shows the tailnet login (0 disables)
 # setup_port = 8090
 # setup_bind = "0.0.0.0"
+
+[mcp]
+# MCP server for AI agents (see "Agent Control" below); needs the web console
+enabled = false
 
 [metrics]
 # Push OpenTelemetry metrics over OTLP/HTTP (protobuf) to this collector;
@@ -997,44 +1001,45 @@ instance metric carries `ownlab.project`, `ownlab.workload`,
 
 ## Agent Control (MCP)
 
-`ownlab mcp` is a [Model Context Protocol](https://modelcontextprotocol.io)
-server on stdin/stdout. It is off unless an agent starts it, and it is just
-another client of the daemon's API: the agent can do what the user who
-runs it can do, nothing more. Register it with your agent, for example Claude
-Code:
+The daemon can serve the [Model Context Protocol](https://modelcontextprotocol.io),
+so that AI agents can manage what runs on ownlab. It is off by default: turn it
+on under Settings in the web console, or in `config.toml`, and restart.
 
-```sh
-claude mcp add ownlab -- ownlab mcp                # full control
-claude mcp add ownlab -- ownlab mcp --read-only    # inspect only
-claude mcp add ownlab -- ownlab -p shop mcp        # default project `shop`
+```toml
+[mcp]
+enabled = true
 ```
 
-It also drives ownlab on another machine (see "Using ownlab from another
-machine"). Sign in for the agent apart from yourself, to give it less and to
-end its access on its own:
+It is part of the web console, at `/mcp`, so it needs `[tailscale]` and agents
+have to be on the tailnet. For Claude Code:
 
 ```sh
-ownlab login ownlab.tail1234.ts.net --as agent --only shop
-ownlab host local                                  # keep your own commands here
-claude mcp add ownlab -- ownlab --host agent -p shop mcp
+claude mcp add --transport http ownlab https://ownlab.tail1234.ts.net/mcp
+claude mcp login ownlab
 ```
 
-The daemon enforces what was approved, and only tools it allows are offered.
-`--read-only` on `ownlab mcp` itself only hides tools: an agent that can also
-run commands on the machine could use the CLI instead.
+That opens the console, where you approve it with your passkey and choose what
+it may do: read or write, in every project or only some. Without a browser,
+`claude mcp login --no-browser` prints the address to open elsewhere, and takes
+the address you end up at in return.
 
-Tools take an optional `project` (defaulting to `--project`) and cover the
-whole API: workloads (`create_workload`, `start_workload`, `stop_workload`,
-`delete_workload`, `update_workload`), the policy (`get_policy`,
-`check_policy`, `set_policy`), databases and their backups, `exec` (captured output and exit code), VM `console` input and
-output, `logs`, jobs (`list_runs`, `trigger_job`), volumes, buckets
-(`update_volume` and `update_bucket` resize them; deleting moves them to the trash: `list_trash`, `restore_trashed`,
-`purge_trashed`), secrets, `stats`, `events`, `tailnet_status`, the
-registry (`registry_status`, `delete_image`, `registry_gc`), the declarative
-`export`, `diff`, and `apply`, and `s3_credentials`. `--read-only` offers only the tools
-that inspect: no `exec`, `console`, `apply`, creation, deletion, or
-credentials. Tools carry MCP read-only and destructive hints, so clients that
-ask before destructive actions can do so.
+The daemon enforces what you approved and only offers the tools that allows.
+Agents appear under Settings, where you can end their access. Their tokens work
+for MCP only, not for the rest of the API.
+
+An agent's client has to speak MCP over HTTP and identify itself with a Client
+ID Metadata Document, which the daemon fetches from the client's public site
+when you approve it. Dynamic client registration isn't supported, and neither
+are agents that connect from outside the tailnet, such as claude.ai on the web.
+
+The tools cover the whole API but the daemon's settings: workloads (with
+`exec`, `logs`, and a VM's `console`), jobs, the policy, databases and their
+backups, volumes, buckets, secrets, the trash, events, the registry, and
+manifests (`export`, `diff`, `apply`). `apply` doesn't read the files and
+environment variables a manifest names for its secrets, as they would be the
+daemon's: new secrets are passed along with it. Tools say whether they only
+read or are destructive, so clients that ask before destructive actions can do
+so.
 
 ## Development
 

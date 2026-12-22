@@ -147,44 +147,86 @@ function Consent({
   );
 }
 
-/** A client on this machine sent the browser here, and gets it back. */
+/** What the daemon found out about the client that asks. */
+interface Client {
+  name: string;
+  /** The site that vouches for the name; none for ownlab's own CLI. */
+  site: string | null;
+  back_to: string;
+}
+
+/** A client sent the browser here, and gets it back with the answer. */
 export function Authorize() {
   const [q] = useSearchParams();
   const get = (k: string) => q.get(k) ?? "";
-  const client = get("client_name") || "A client";
-  const missing = ["client_id", "redirect_uri", "code_challenge", "state"].filter((k) => !get(k));
+  const asking = {
+    client_id: get("client_id"),
+    client_name: q.get("client_name"),
+    redirect_uri: get("redirect_uri"),
+    resource: q.get("resource"),
+  };
+  const complete =
+    get("response_type") === "code" && ["client_id", "redirect_uri", "code_challenge"].every((k) => get(k));
+  const about = new URLSearchParams(Object.entries(asking).filter((e): e is [string, string] => e[1] !== null));
+  const client = useQuery({
+    queryKey: ["client", about.toString()],
+    queryFn: () => request<Client>("GET", `/auth/authorize?${about}`),
+    enabled: complete,
+    retry: false,
+  });
+
+  if (!complete) {
+    return (
+      <Frame label="Sign-in" title="This link is incomplete">
+        <p className="text-fg-3">Start the sign-in again, and open the whole address it gives.</p>
+      </Frame>
+    );
+  }
+  if (client.error) {
+    return (
+      <Frame label="Sign-in" title="This request can't be approved">
+        <ErrorNote error={client.error} />
+      </Frame>
+    );
+  }
+  if (!client.data) {
+    return (
+      <Frame label="Sign-in" title="Looking up who is asking">
+        <Spinner />
+      </Frame>
+    );
+  }
+  const { name, site, back_to } = client.data;
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(back_to);
 
   const decide = async (granted: Scope | null) => {
     const r = await request<{ redirect: string }>("POST", "/auth/authorize", {
-      client_id: get("client_id"),
-      client_name: q.get("client_name"),
-      redirect_uri: get("redirect_uri"),
+      ...asking,
       scope: q.get("scope"),
       code_challenge: get("code_challenge"),
       code_challenge_method: get("code_challenge_method"),
-      state: get("state"),
+      state: q.get("state"),
       granted,
     });
     window.location.replace(r.redirect);
   };
 
-  if (missing.length || get("response_type") !== "code") {
-    return (
-      <Frame label="Sign-in" title="This link is incomplete">
-        <p className="text-fg-3">
-          Run <span className="font-mono">ownlab login</span> again, and open the whole address it prints.
-        </p>
-      </Frame>
-    );
-  }
   return (
-    <Frame label="Asking for access" title={client}>
+    <Frame label="Asking for access" title={name}>
       <Consent
         asked={parseScope(get("scope") || "write")}
         note={
-          <Note>
-            Allow this only if you just ran <code>ownlab login</code> on this machine.
-          </Note>
+          site ? (
+            <Note>
+              This is an AI agent's client, as published by <span className="font-mono">{site}</span>. The answer goes to{" "}
+              {local ? "a program on this machine" : <span className="font-mono">{back_to}</span>}. Allow it only if you
+              just started it. Agents can be misled by what they read, so give no more access than it needs.
+            </Note>
+          ) : (
+            <Note>
+              Allow this only if you just ran <code>ownlab login</code> on this machine.
+            </Note>
+          )
         }
         decide={decide}
       />

@@ -1,26 +1,31 @@
-//! `ownlab mcp`: a Model Context Protocol server on stdin/stdout.
+//! The Model Context Protocol server, for AI agents: `/mcp` on the web
+//! console's address, if `[mcp]` is enabled.
 //!
-//! It lets an AI agent drive ownlab the way the CLI does: every tool is a
-//! call to the daemon's API, so the agent can do exactly what the user
-//! running `ownlab mcp` can, and nothing more. Nothing runs unless an agent
-//! is configured to start it; `--read-only` offers only the tools that
-//! inspect.
+//! Every tool is a call to the daemon's own API, made as the client whose
+//! token came with the request, so an agent can do what someone approved for
+//! it in the console and nothing more (see [`crate::web::oauth`]). It is only
+//! offered the tools that allows.
 //!
-//! On the daemon's own machine that goes over its socket, which needs no
-//! sign-in. For a daemon elsewhere (`ownlab --host NAME mcp`) it uses what
-//! `ownlab login` was given, which the daemon enforces: an agent gets less
-//! than its user by signing in for it apart, e.g. with `--read-only
-//! --only shop --as agent`. Only tools that access allows are offered.
-//!
-//! The transport is MCP's stdio transport: one JSON-RPC message per line.
-//! Only the server side of the tools capability is implemented; requests
-//! are answered concurrently, so a slow `exec` doesn't hold up a `logs`.
+//! The transport is Streamable HTTP, without any state between requests.
+//! Both the current protocol revision, where each request says all about
+//! itself, and earlier ones, which start with `initialize`, are spoken. Only
+//! the tools capability is implemented.
 
-use std::sync::Arc;
+use std::convert::Infallible;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
+use axum::extract::{Extension, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use axum::{Json, Router};
+use base64::Engine as _;
+use bytes::Bytes;
 use http_body_util::BodyExt;
+use hyper_util::rt::TokioIo;
+use hyper_util::service::TowerToHyperService;
 use ownlab_api::Manifest;
 use ownlab_api::api::{
     ApplyRequest, ApplyResponse, BackupStatus, BackupView, BucketView, DaemonInfo, DatabaseStats,
@@ -28,20 +33,34 @@ use ownlab_api::api::{
     RestoreReport, RestoreRequest, S3Credentials, SecretValue, SecretView, TrashedView, VolumeView,
     WorkloadView,
 };
-use ownlab_api::auth::{Level, Scope, WhoAmI};
+use ownlab_api::auth::{Level, Scope};
 use ownlab_api::guest::frame;
 use ownlab_api::name::Name;
 use ownlab_api::resource::{BucketSpec, DatabaseSpec, VolumeSpec, WorkloadSpec};
+use ownlab_api::status::InstanceState;
+use ownlab_client::{Client, QUERY, utf8_percent_encode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
-use tokio::sync::{OnceCell, mpsc};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use crate::{Ctx, is_live, name, q, resolve_secrets};
+use crate::api::routes::Caller;
 
-/// Protocol revisions this server speaks, newest first.
-const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+/// The protocol revision where requests stand on their own.
+const CURRENT: &str = "2026-07-28";
+/// The ones before, which start with `initialize`; newest first.
+const EARLIER: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+// Errors the protocol defines.
+const PARSE_ERROR: i64 = -32700;
+const INVALID_REQUEST: i64 = -32600;
+const METHOD_NOT_FOUND: i64 = -32601;
+const INVALID_PARAMS: i64 = -32602;
+const HEADER_MISMATCH: i64 = -32020;
+const UNSUPPORTED_VERSION: i64 = -32022;
+
+/// Where a request says which revision it is in.
+const META_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
 
 /// Most output a tool returns from logs, exec, or a console (per stream).
 const DEFAULT_MAX_BYTES: usize = 64 << 10;
@@ -51,7 +70,7 @@ const INSTRUCTIONS: &str = "\
 ownlab is a rootless cloud in a box: containers (OCI images in \
 microVMs), full VMs (cloud disk images), managed Postgres databases, volumes, \
 S3 buckets, secrets, and scheduled jobs. Resources live in projects; every tool takes an \
-optional `project`, defaulting to the one this server was started with.
+optional `project`, with a default.
 
 Networking is deny by default: each project has a policy, one rule per line, \
 and nothing it doesn't allow is possible. `api -> db:5432` (TCP unless `/udp`), \
@@ -69,52 +88,26 @@ deletes anything.
 
 Containers support `exec`; VMs have a serial `console` instead.";
 
-/// Serve MCP on stdin/stdout until stdin closes.
-pub async fn serve(ctx: Ctx, read_only: bool) -> Result<()> {
-    let server = Arc::new(Server {
-        ctx,
-        read_only,
-        access: OnceCell::new(),
-    });
-    let (tx, mut rx) = mpsc::unbounded_channel::<Value>();
-    // stdout carries only protocol messages, one per line, from this task.
-    let writer = tokio::spawn(async move {
-        let mut out = tokio::io::stdout();
-        while let Some(msg) = rx.recv().await {
-            let mut line = serde_json::to_vec(&msg).unwrap_or_default();
-            line.push(b'\n');
-            if out.write_all(&line).await.is_err() || out.flush().await.is_err() {
-                break;
-            }
-        }
-    });
-    let mut lines = tokio::io::BufReader::new(tokio::io::stdin()).lines();
-    while let Some(line) = lines.next_line().await? {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let msg: Value = match serde_json::from_str(&line) {
-            Ok(v) => v,
-            Err(e) => {
-                let _ = tx.send(rpc_error(
-                    &Value::Null,
-                    -32700,
-                    &format!("parse error: {e}"),
-                ));
-                continue;
-            }
-        };
-        let (server, tx) = (server.clone(), tx.clone());
+/// The MCP endpoint, on top of the API's router. The caller puts a
+/// [`Caller`] on each request.
+pub fn router(api: Router) -> Router {
+    Router::new().route("/mcp", post(receive)).with_state(api)
+}
+
+/// A client of the API within this process, for `caller`.
+fn client(api: Router, caller: Caller) -> Client {
+    let api = api.layer(Extension(caller));
+    Client::within(move || {
+        let (ours, theirs) = tokio::io::duplex(64 << 10);
+        let service = TowerToHyperService::new(api.clone());
         tokio::spawn(async move {
-            if let Some(reply) = server.handle(msg).await {
-                let _ = tx.send(reply);
-            }
+            let _ = hyper::server::conn::http1::Builder::new()
+                .serve_connection(TokioIo::new(theirs), service)
+                .with_upgrades()
+                .await;
         });
-    }
-    // Let requests in flight answer before exiting.
-    drop(tx);
-    let _ = writer.await;
-    Ok(())
+        ours
+    })
 }
 
 fn rpc_result(id: &Value, result: Value) -> Value {
@@ -123,147 +116,289 @@ fn rpc_result(id: &Value, result: Value) -> Value {
     msg
 }
 
-fn rpc_error(id: &Value, code: i64, message: &str) -> Value {
-    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
+/// Why a message can't be answered.
+#[derive(Debug)]
+struct RpcError {
+    status: StatusCode,
+    code: i64,
+    message: String,
+    data: Option<Value>,
 }
 
-struct Server {
-    ctx: Ctx,
-    read_only: bool,
-    /// What the daemon lets this server do, once it was asked.
-    access: OnceCell<Scope>,
-}
-
-impl Server {
-    /// What the daemon lets this server do. Only sorts out what to offer, so
-    /// if that can't be known now, everything: the daemon has the last word.
-    async fn access(&self) -> Scope {
-        let ask = self.access.get_or_try_init(async || {
-            let who = self.ctx.client.get::<WhoAmI>("/v1/whoami").await?;
-            anyhow::Ok(who.scope)
-        });
-        match tokio::time::timeout(Duration::from_secs(10), ask).await {
-            Ok(Ok(scope)) => scope.clone(),
-            _ => Scope::ALL,
+impl RpcError {
+    fn new(status: StatusCode, code: i64, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            code,
+            message: message.into(),
+            data: None,
         }
     }
 
-    /// Where this server's ownlab is, for the agent.
-    async fn instructions(&self) -> String {
-        let place = match self.ctx.client.remote_url() {
-            None => "It runs on this machine.".to_owned(),
-            Some(url) => {
-                let scope = self.access().await;
-                let limit = if scope.projects.is_empty() {
-                    String::new()
-                } else {
-                    let names: Vec<&str> = scope.projects.iter().map(Name::as_str).collect();
-                    format!(" to only these projects: {}", names.join(", "))
-                };
-                format!(
-                    "It runs on another machine, {url}: host paths and ports are that \
-                     machine's. You have {} access{limit}.",
-                    scope.level
-                )
-            }
-        };
-        format!("{INSTRUCTIONS}\n\n{place}")
+    fn bad(code: i64, message: impl Into<String>) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, code, message)
     }
 
-    /// Answer one message; `None` for notifications and responses.
-    async fn handle(&self, msg: Value) -> Option<Value> {
-        let Some(obj) = msg.as_object() else {
-            return Some(rpc_error(
-                &Value::Null,
-                -32600,
-                "expected a JSON-RPC object",
+    fn unsupported(version: &str) -> Self {
+        Self {
+            data: Some(json!({ "supported": [CURRENT], "requested": version })),
+            ..Self::bad(UNSUPPORTED_VERSION, "Unsupported protocol version")
+        }
+    }
+
+    fn answer(self, id: &Value) -> Response {
+        let mut error = json!({ "code": self.code, "message": self.message });
+        if let Some(data) = self.data {
+            error["data"] = data;
+        }
+        let msg = json!({ "jsonrpc": "2.0", "id": id, "error": error });
+        (self.status, Json(msg)).into_response()
+    }
+}
+
+/// Take one message, as each is a request of its own.
+async fn receive(
+    State(api): State<Router>,
+    Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let msg: Value = match serde_json::from_slice(&body) {
+        Ok(v) => v,
+        Err(e) => {
+            return RpcError::bad(PARSE_ERROR, format!("parse error: {e}")).answer(&Value::Null);
+        }
+    };
+    let Some(method) = msg.get("method").and_then(Value::as_str) else {
+        return RpcError::bad(INVALID_REQUEST, "expected one JSON-RPC request")
+            .answer(&Value::Null);
+    };
+    // Notifications (initialized, cancelled, ...) need no answer.
+    let Some(id) = msg.get("id").filter(|v| !v.is_null()) else {
+        return StatusCode::ACCEPTED.into_response();
+    };
+    let params = msg.get("params").unwrap_or(&Value::Null);
+    let current = match is_current(&headers, method, params) {
+        Ok(c) => c,
+        Err(e) => return e.answer(id),
+    };
+    let server = Server::new(client(api, caller.clone()), caller.scope);
+    if method != "tools/call" {
+        return match server.about(method, params, current) {
+            Ok(result) => Json(rpc_result(id, result)).into_response(),
+            Err(e) => e.answer(id),
+        };
+    }
+    let (tool, args) = match server.find(params) {
+        Ok(v) => v,
+        Err(e) => return e.answer(id),
+    };
+    let id = id.clone();
+    let run = async move {
+        let (text, is_error) = match server.call(tool, &args).await {
+            Ok(text) => (text, false),
+            Err(e) => (format!("{e:#}"), true),
+        };
+        rpc_result(
+            &id,
+            json!({
+                "resultType": "complete",
+                "content": [{ "type": "text", "text": text }],
+                "isError": is_error,
+            }),
+        )
+    };
+    let streams = headers
+        .get(header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("text/event-stream"));
+    if !streams {
+        return Json(run.await).into_response();
+    }
+    // As a stream of one event, whose comments meanwhile keep a connection
+    // that waits for a long command open. If the client goes away, the
+    // stream is dropped, and the call with it.
+    let answer = futures_util::stream::once(async move {
+        Ok::<_, Infallible>(
+            Event::default()
+                .event("message")
+                .data(run.await.to_string()),
+        )
+    });
+    (
+        [("x-accel-buffering", "no")],
+        Sse::new(answer).keep_alive(KeepAlive::default()),
+    )
+        .into_response()
+}
+
+/// Whether a request is in the current protocol revision, or else in an
+/// earlier one. What the current one repeats in headers has to match.
+fn is_current(headers: &HeaderMap, method: &str, params: &Value) -> Result<bool, RpcError> {
+    let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+    let version = header("mcp-protocol-version");
+    let Some(meta) = params["_meta"][META_VERSION].as_str() else {
+        return match version {
+            None => Ok(false),
+            Some(v) if EARLIER.contains(&v) => Ok(false),
+            Some(CURRENT) => Err(RpcError::bad(
+                HEADER_MISMATCH,
+                format!("Header mismatch: the request has no `{META_VERSION}` in its `_meta`"),
+            )),
+            Some(v) => Err(RpcError::unsupported(v)),
+        };
+    };
+    if meta != CURRENT {
+        return Err(RpcError::unsupported(meta));
+    }
+    let name = params["name"].as_str().filter(|_| method == "tools/call");
+    for (key, want) in [
+        ("MCP-Protocol-Version", Some(meta)),
+        ("Mcp-Method", Some(method)),
+        ("Mcp-Name", name),
+    ] {
+        if want.is_some() && header(key).map(decoded).as_deref() != want {
+            return Err(RpcError::bad(
+                HEADER_MISMATCH,
+                format!("Header mismatch: `{key}` is missing, or isn't what the body says"),
             ));
+        }
+    }
+    Ok(true)
+}
+
+/// A header's value, which is `=?base64?...?=` if it can't be as it is.
+fn decoded(value: &str) -> String {
+    value
+        .strip_prefix("=?base64?")
+        .and_then(|v| v.strip_suffix("?="))
+        .and_then(|v| base64::engine::general_purpose::STANDARD.decode(v).ok())
+        .and_then(|v| String::from_utf8(v).ok())
+        .unwrap_or_else(|| value.to_owned())
+}
+
+/// Answers one request.
+#[derive(Debug)]
+struct Server {
+    client: Client,
+    /// What the agent may do. The API enforces it; here it only decides
+    /// what to offer.
+    scope: Scope,
+    /// Where tools work unless told otherwise.
+    project: Name,
+}
+
+impl Server {
+    fn new(client: Client, scope: Scope) -> Self {
+        let project = match scope.projects.as_slice() {
+            [only] => only.clone(),
+            _ => "default".parse().expect("a valid name"),
         };
-        let method = obj.get("method").and_then(Value::as_str)?;
-        // Notifications (initialized, cancelled, ...) need no answer.
-        let id = obj.get("id")?;
-        let params = obj.get("params").cloned().unwrap_or(Value::Null);
-        Some(match method {
-            "initialize" => {
-                let wanted = params.get("protocolVersion").and_then(Value::as_str);
-                let version = wanted
-                    .filter(|v| PROTOCOL_VERSIONS.contains(v))
-                    .unwrap_or(PROTOCOL_VERSIONS[0]);
-                rpc_result(
-                    id,
-                    json!({
-                        "protocolVersion": version,
-                        "capabilities": { "tools": { "listChanged": false } },
-                        "serverInfo": {
-                            "name": "ownlab",
-                            "title": "ownlab",
-                            "version": env!("CARGO_PKG_VERSION"),
-                        },
-                        "instructions": self.instructions().await,
-                    }),
-                )
-            }
-            "ping" => rpc_result(id, json!({})),
-            "tools/list" => {
-                let access = self.access().await;
-                let tools: Vec<Value> = self
-                    .tools()
-                    .filter(|t| t.allowed(&access))
-                    .map(|t| t.describe(&self.ctx.project))
-                    .collect();
-                rpc_result(id, json!({ "tools": tools }))
-            }
-            "tools/call" => {
-                let Some(tool) = params.get("name").and_then(Value::as_str) else {
-                    return Some(rpc_error(id, -32602, "missing tool name"));
-                };
-                if !self.tools().any(|t| t.name == tool) {
-                    return Some(rpc_error(id, -32602, &format!("unknown tool `{tool}`")));
-                }
-                let args = Args(
-                    params
-                        .get("arguments")
-                        .and_then(Value::as_object)
-                        .cloned()
-                        .unwrap_or_default(),
-                );
-                let (text, is_error) = match self.call(tool, &args).await {
-                    Ok(text) => (text, false),
-                    Err(e) => (format!("{e:#}"), true),
-                };
-                rpc_result(
-                    id,
-                    json!({
-                        "content": [{ "type": "text", "text": text }],
-                        "isError": is_error,
-                    }),
-                )
-            }
-            _ => rpc_error(id, -32601, &format!("method `{method}` not found")),
-        })
+        Self {
+            client,
+            scope,
+            project,
+        }
     }
 
-    /// The tools this server has.
+    /// Answer a request about the server, rather than to do something.
+    fn about(&self, method: &str, params: &Value, current: bool) -> Result<Value, RpcError> {
+        let info = json!({
+            "name": "ownlab",
+            "title": "ownlab",
+            "version": env!("CARGO_PKG_VERSION"),
+        });
+        let mut result = match (method, current) {
+            ("tools/list", _) => {
+                let tools: Vec<Value> = self.tools().map(|t| t.describe(&self.project)).collect();
+                json!({ "tools": tools })
+            }
+            ("server/discover", true) => json!({
+                "supportedVersions": [CURRENT],
+                "capabilities": { "tools": {} },
+                "instructions": self.instructions(),
+            }),
+            ("initialize", false) => {
+                let wanted = params["protocolVersion"].as_str();
+                json!({
+                    "protocolVersion": wanted
+                        .filter(|v| EARLIER.contains(v))
+                        .unwrap_or(EARLIER[0]),
+                    "capabilities": { "tools": {} },
+                    "serverInfo": info,
+                    "instructions": self.instructions(),
+                })
+            }
+            ("ping", false) => json!({}),
+            _ => {
+                let status = if current {
+                    StatusCode::NOT_FOUND
+                } else {
+                    StatusCode::OK
+                };
+                let message = format!("Method `{method}` not found");
+                return Err(RpcError::new(status, METHOD_NOT_FOUND, message));
+            }
+        };
+        if current {
+            result["resultType"] = "complete".into();
+            result["_meta"] = json!({ "io.modelcontextprotocol/serverInfo": info });
+            // What there is depends on who asks, and changes with updates.
+            result["ttlMs"] = 60_000.into();
+            result["cacheScope"] = "private".into();
+        }
+        Ok(result)
+    }
+
+    fn instructions(&self) -> String {
+        let limit = if self.scope.projects.is_empty() {
+            String::new()
+        } else {
+            let names: Vec<&str> = self.scope.projects.iter().map(Name::as_str).collect();
+            format!(" to only these projects: {}", names.join(", "))
+        };
+        format!(
+            "{INSTRUCTIONS}\n\nHost paths and ports are those of the machine ownlab runs on, \
+             usually not yours. You have {} access{limit}.",
+            self.scope.level
+        )
+    }
+
+    /// The tools the agent may use.
     fn tools(&self) -> impl Iterator<Item = &'static Tool> {
-        let read_only = self.read_only;
-        TOOLS
-            .iter()
-            .filter(move |t| !read_only || t.effect == Effect::Read)
+        TOOLS.iter().filter(|t| t.allowed(&self.scope))
+    }
+
+    /// The tool a `tools/call` is for, and its arguments.
+    fn find(&self, params: &Value) -> Result<(&'static str, Args), RpcError> {
+        let name = params["name"].as_str().unwrap_or_default();
+        let tool = self.tools().find(|t| t.name == name).ok_or_else(|| {
+            RpcError::new(
+                StatusCode::OK,
+                INVALID_PARAMS,
+                format!("Unknown tool: `{name}`"),
+            )
+        })?;
+        let args = params["arguments"].as_object().cloned();
+        Ok((tool.name, Args(args.unwrap_or_default())))
     }
 
     fn path(&self, args: &Args, rest: &str) -> Result<String> {
-        Ok(format!("/v1/projects/{}{rest}", args.project(&self.ctx)?))
+        Ok(format!(
+            "/v1/projects/{}{rest}",
+            args.project(&self.project)?
+        ))
     }
 
     async fn call(&self, tool: &str, a: &Args) -> Result<String> {
-        let c = &self.ctx.client;
+        let c = &self.client;
         match tool {
             "info" => pretty(&c.get::<DaemonInfo>("/v1/info").await?),
             "list_projects" => pretty(&c.get::<Vec<Name>>("/v1/projects").await?),
             "delete_project" => {
                 let path = self.path(a, "")?;
                 c.delete(&path).await?;
-                Ok(format!("deleted project {}", a.project(&self.ctx)?))
+                Ok(format!("deleted project {}", a.project(&self.project)?))
             }
             "list_workloads" => pretty(
                 &c.get::<Vec<WorkloadView>>(&self.path(a, "/workloads")?)
@@ -276,7 +411,10 @@ impl Server {
                 let path = if a.bool("all_projects") {
                     "/v1/stats".to_owned()
                 } else {
-                    format!("/v1/stats?project={}", q(a.project(&self.ctx)?.as_str()))
+                    format!(
+                        "/v1/stats?project={}",
+                        q(a.project(&self.project)?.as_str())
+                    )
                 };
                 pretty(
                     &c.get::<Vec<ownlab_api::status::InstanceStats>>(&path)
@@ -534,7 +672,7 @@ impl Server {
         if let Some(i) = a.opt_str("instance")? {
             path.push_str(&format!("&instance={}", q(i)));
         }
-        let mut body = self.ctx.client.stream(&path).await?;
+        let mut body = self.client.stream(&path).await?;
         let mut out = Tail::new(a.max_bytes()?);
         while let Some(frame) = body.frame().await {
             if let Ok(data) = frame?.into_data() {
@@ -552,9 +690,12 @@ impl Server {
         let tail = a.u64("tail")?.unwrap_or(50);
         let mut path = format!("/v1/events?follow=false&tail={tail}");
         if !a.bool("all_projects") {
-            path.push_str(&format!("&project={}", q(a.project(&self.ctx)?.as_str())));
+            path.push_str(&format!(
+                "&project={}",
+                q(a.project(&self.project)?.as_str())
+            ));
         }
-        let mut body = self.ctx.client.stream(&path).await?;
+        let mut body = self.client.stream(&path).await?;
         let mut raw = Vec::new();
         while let Some(frame) = body.frame().await {
             if let Ok(data) = frame?.into_data() {
@@ -572,21 +713,19 @@ impl Server {
 
     async fn apply(&self, a: &Args, dry_run: bool) -> Result<String> {
         let manifest = Manifest::from_toml(a.str("manifest")?)?;
-        // Secret sources resolve as for `ownlab apply` run where this server
-        // runs; values given directly take precedence.
-        let mut secrets = resolve_secrets(&manifest, std::path::Path::new("."))?;
-        if let Some(given) = a.0.get("secrets") {
-            let given: std::collections::BTreeMap<Name, String> =
-                serde_json::from_value(given.clone()).context("secrets")?;
-            secrets.extend(given);
-        }
+        // The files and environment variables a manifest names for its secrets
+        // aren't read: here they would be the daemon's, not the agent's.
+        let secrets = match a.0.get("secrets") {
+            Some(given) => serde_json::from_value(given.clone()).context("secrets")?,
+            None => std::collections::BTreeMap::new(),
+        };
         let req = ApplyRequest {
             manifest,
             secrets,
             prune: a.bool("prune"),
             dry_run,
         };
-        let resp: ApplyResponse = self.ctx.client.post("/v1/apply", &req).await?;
+        let resp: ApplyResponse = self.client.post("/v1/apply", &req).await?;
         let mut out = String::new();
         if resp.changes.is_empty() {
             out.push_str("no changes\n");
@@ -594,7 +733,7 @@ impl Server {
         for c in &resp.changes {
             out.push_str(&format!(
                 "{} {} {}\n",
-                crate::kebab(&c.action),
+                serde_json::to_value(c.action)?.as_str().unwrap_or_default(),
                 c.kind,
                 c.name
             ));
@@ -625,7 +764,7 @@ impl Server {
         let timeout = Duration::from_secs(a.u64("timeout_secs")?.unwrap_or(120));
         let max = a.max_bytes()?;
 
-        let io = self.ctx.client.upgrade(&path, "ownlab-exec").await?;
+        let io = self.client.upgrade(&path, "ownlab-exec").await?;
         let (mut r, mut w) = tokio::io::split(io);
         let mut input = Vec::new();
         if let Some(stdin) = a.opt_str("stdin")? {
@@ -636,11 +775,11 @@ impl Server {
         input.extend(frame::encode(frame::STDIN_EOF, &[]));
         // Written alongside reading, so a large stdin can't deadlock
         // against a process that writes before it reads.
-        let feeder = tokio::spawn(async move {
+        let feed = async move {
             let _ = w.write_all(&input).await;
             // Keep the write half open until the session ends.
             std::future::pending::<()>().await;
-        });
+        };
 
         let (mut stdout, mut stderr) = (Tail::new(max), Tail::new(max));
         let mut errors = Vec::new();
@@ -656,8 +795,13 @@ impl Server {
             }
             None
         };
-        let outcome = tokio::time::timeout(timeout, read).await;
-        feeder.abort();
+        let outcome = tokio::time::timeout(timeout, async {
+            tokio::select! {
+                code = read => code,
+                () = feed => None,
+            }
+        })
+        .await;
 
         let mut out = match outcome {
             Ok(Some(code)) => format!("exit code: {code}\n"),
@@ -686,7 +830,7 @@ impl Server {
     async fn console(&self, a: &Args) -> Result<String> {
         let path = self.workload(a, "/console")?;
         let wait = Duration::from_secs_f64(a.f64("wait_secs")?.unwrap_or(2.0).clamp(0.0, 60.0));
-        let io = self.ctx.client.upgrade(&path, "ownlab-console").await?;
+        let io = self.client.upgrade(&path, "ownlab-console").await?;
         let (mut r, mut w) = tokio::io::split(io);
         if let Some(input) = a.opt_str("input")? {
             w.write_all(input.as_bytes()).await?;
@@ -708,6 +852,18 @@ impl Server {
             out.text()
         })
     }
+}
+
+fn name(s: &str) -> Result<Name> {
+    Ok(s.parse()?)
+}
+
+fn q(s: &str) -> String {
+    utf8_percent_encode(s, QUERY).to_string()
+}
+
+fn is_live(s: InstanceState) -> bool {
+    !matches!(s, InstanceState::Exited | InstanceState::Failed)
 }
 
 fn pretty<T: Serialize>(v: &T) -> Result<String> {
@@ -752,6 +908,7 @@ impl Tail {
 }
 
 /// A tool call's arguments.
+#[derive(Debug)]
 struct Args(Map<String, Value>);
 
 impl Args {
@@ -800,9 +957,9 @@ impl Args {
         serde_json::from_value(v.clone()).with_context(|| format!("`{key}`"))
     }
 
-    fn project(&self, ctx: &Ctx) -> Result<Name> {
+    fn project(&self, default: &Name) -> Result<Name> {
         self.opt_str("project")?
-            .map_or_else(|| Ok(ctx.project.clone()), name)
+            .map_or_else(|| Ok(default.clone()), name)
     }
 
     fn max_bytes(&self) -> Result<usize> {
@@ -1487,8 +1644,8 @@ static TOOLS: &[Tool] = &[
     Tool {
         name: "apply",
         description: "Converge a project to an ownlab.toml manifest: create and update what it \
-                      describes and, with `prune`, delete what it doesn't. Secrets with \
-                      `from_env`/`from_file` are read where this server runs.",
+                      describes and, with `prune`, delete what it doesn't. New secrets need \
+                      their value in `secrets`: `from_env`/`from_file` aren't read.",
         effect: Effect::Destructive,
         properties: || {
             json!({
@@ -1496,7 +1653,7 @@ static TOOLS: &[Tool] = &[
                 "prune": { "type": "boolean", "description": "Delete resources the manifest doesn't mention." },
                 "dry_run": { "type": "boolean", "description": "Only show the plan." },
                 "secrets": { "type": "object", "additionalProperties": { "type": "string" },
-                             "description": "Secret values by name, overriding the manifest's sources." },
+                             "description": "Secret values by name. A secret that exists keeps its value without one." },
             })
         },
         required: &["manifest"],
@@ -1544,44 +1701,29 @@ static TOOLS: &[Tool] = &[
 mod tests {
     use super::*;
 
-    fn server(read_only: bool) -> Server {
-        Server {
-            ctx: Ctx {
-                client: ownlab_client::Client::new("/nonexistent/ownlab.sock"),
-                project: "default".parse().unwrap(),
-                output: crate::Output::Json,
-            },
-            read_only,
-            access: OnceCell::new(),
-        }
+    fn server(scope: &str) -> Server {
+        Server::new(
+            Client::new("/nonexistent/ownlab.sock"),
+            scope.parse().unwrap(),
+        )
     }
 
-    fn call(s: &Server, msg: &Value) -> Option<Value> {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(s.handle(msg.clone()))
+    fn offered(scope: &str) -> Vec<&'static str> {
+        server(scope).tools().map(|t| t.name).collect()
     }
 
-    #[test]
-    fn tool_names_are_unique_and_dispatched() {
+    #[tokio::test]
+    async fn tool_names_are_unique_and_dispatched() {
         let mut names: Vec<_> = TOOLS.iter().map(|t| t.name).collect();
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), TOOLS.len());
-        // Every tool reaches the daemon (and fails: there is none), rather
+        // Every tool reaches the API (and fails: there is none), rather
         // than falling through to "unknown tool".
-        let s = server(false);
+        let s = server("admin");
         for t in TOOLS {
-            let reply = call(
-                &s,
-                &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                        "params": {"name": t.name, "arguments": {}}}),
-            )
-            .unwrap();
-            let text = reply["result"]["content"][0]["text"].as_str().unwrap();
-            assert!(!text.contains("unknown tool"), "{}: {text}", t.name);
+            let e = s.call(t.name, &Args(Map::new())).await.unwrap_err();
+            assert!(!e.to_string().contains("unknown tool"), "{}: {e}", t.name);
         }
     }
 
@@ -1600,49 +1742,33 @@ mod tests {
     }
 
     #[test]
-    fn read_only_hides_tools_that_change_things() {
-        let s = server(true);
-        let reply = call(
-            &s,
-            &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
-        )
-        .unwrap();
-        let names: Vec<&str> = reply["result"]["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|t| t["name"].as_str().unwrap())
-            .collect();
-        assert!(names.contains(&"logs"));
-        for hidden in ["exec", "apply", "delete_workload", "s3_credentials"] {
-            assert!(!names.contains(&hidden), "{hidden} offered read-only");
-        }
-        let reply = call(
-            &s,
-            &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                    "params": {"name": "exec", "arguments": {}}}),
-        )
-        .unwrap();
-        assert_eq!(reply["error"]["code"], -32602);
-    }
-
-    #[test]
     fn offers_what_its_access_allows() {
-        let offered = |scope: &str| -> Vec<&str> {
-            let scope = scope.parse().unwrap();
-            TOOLS
-                .iter()
-                .filter(|t| t.allowed(&scope))
-                .map(|t| t.name)
-                .collect()
-        };
         assert_eq!(offered("admin").len(), TOOLS.len());
         assert!(offered("write").contains(&"exec"));
         assert!(!offered("write").contains(&"s3_credentials"));
-        assert!(!offered("read").contains(&"exec"));
+        assert!(offered("read").contains(&"logs"));
+        for hidden in ["exec", "apply", "delete_workload"] {
+            assert!(!offered("read").contains(&hidden), "{hidden}");
+            let call = json!({ "name": hidden });
+            assert_eq!(server("read").find(&call).unwrap_err().code, INVALID_PARAMS);
+        }
         let shop = offered("write project:shop");
         assert!(shop.contains(&"apply") && shop.contains(&"info"));
         assert!(!shop.contains(&"registry_gc"));
+    }
+
+    #[test]
+    fn works_in_the_only_project_it_may() {
+        assert_eq!(server("write project:shop").project.as_str(), "shop");
+        assert_eq!(
+            server("write project:shop project:blog").project.as_str(),
+            "default"
+        );
+        assert!(
+            server("read project:shop")
+                .instructions()
+                .contains("read access to only")
+        );
     }
 
     #[test]
@@ -1667,32 +1793,115 @@ mod tests {
     }
 
     #[test]
-    fn negotiates_the_protocol_version() {
-        let s = server(false);
-        let init = |v: &str| {
-            call(
-                &s,
-                &json!({"jsonrpc": "2.0", "id": 0, "method": "initialize",
-                        "params": {"protocolVersion": v, "capabilities": {},
-                                   "clientInfo": {"name": "t", "version": "0"}}}),
-            )
-            .unwrap()["result"]["protocolVersion"]
-                .clone()
+    fn speaks_both_kinds_of_revisions() {
+        let headers = |all: &[(&'static str, &str)]| -> HeaderMap {
+            all.iter()
+                .map(|(k, v)| (k.parse().unwrap(), v.parse().unwrap()))
+                .collect()
         };
-        assert_eq!(init("2024-11-05"), "2024-11-05");
-        assert_eq!(init("1999-01-01"), PROTOCOL_VERSIONS[0]);
+        let modern = |v: &str| json!({ "name": "logs", "_meta": { META_VERSION: v } });
+        let code = |h: &HeaderMap, p: &Value| {
+            is_current(h, "tools/call", p).map_err(|e| (e.status.as_u16(), e.code))
+        };
+        let full = [
+            ("mcp-protocol-version", CURRENT),
+            ("mcp-method", "tools/call"),
+            ("mcp-name", "logs"),
+        ];
+        assert_eq!(code(&headers(&full), &modern(CURRENT)), Ok(true));
+        let mut encoded = full;
+        encoded[2].1 = "=?base64?bG9ncw==?=";
+        assert_eq!(code(&headers(&encoded), &modern(CURRENT)), Ok(true));
+        let mut other = full;
+        other[2].1 = "exec";
+        for h in [&full[..1], &full[1..], &full[..2], &other] {
+            assert_eq!(
+                code(&headers(h), &modern(CURRENT)),
+                Err((400, HEADER_MISMATCH))
+            );
+        }
+        assert_eq!(
+            code(&headers(&full), &json!({ "name": "logs" })),
+            Err((400, HEADER_MISMATCH))
+        );
+        assert_eq!(
+            code(&headers(&full), &modern("2030-01-01")),
+            Err((400, UNSUPPORTED_VERSION))
+        );
+
+        let legacy = json!({ "name": "logs" });
+        assert_eq!(code(&headers(&[]), &legacy), Ok(false));
+        let h = headers(&[("mcp-protocol-version", "2025-06-18")]);
+        assert_eq!(code(&h, &legacy), Ok(false));
+        let h = headers(&[("mcp-protocol-version", "2030-01-01")]);
+        assert_eq!(code(&h, &legacy), Err((400, UNSUPPORTED_VERSION)));
     }
 
     #[test]
-    fn notifications_get_no_reply() {
-        let s = server(false);
-        assert!(
-            call(
-                &s,
-                &json!({"jsonrpc": "2.0", "method": "notifications/initialized"})
-            )
-            .is_none()
-        );
+    fn introduces_itself() {
+        let s = server("write");
+        let d = s.about("server/discover", &Value::Null, true).unwrap();
+        assert_eq!(d["supportedVersions"], json!([CURRENT]));
+        assert_eq!(d["resultType"], "complete");
+        assert_eq!(d["cacheScope"], "private");
+        let init = |v: &str| {
+            s.about("initialize", &json!({ "protocolVersion": v }), false)
+                .unwrap()["protocolVersion"]
+                .clone()
+        };
+        assert_eq!(init("2024-11-05"), "2024-11-05");
+        assert_eq!(init("1999-01-01"), EARLIER[0]);
+        let e = s.about("initialize", &Value::Null, true).unwrap_err();
+        assert_eq!((e.status.as_u16(), e.code), (404, METHOD_NOT_FOUND));
+    }
+
+    /// Send `msg` as a read-only client of an API that has one project.
+    async fn post(msg: &str, headers: &[(&'static str, &str)]) -> (u16, String) {
+        let projects = |Extension(c): Extension<Caller>| async move {
+            Json(vec![format!("{}-project", c.scope.level)])
+        };
+        let api = Router::new().route("/v1/projects", axum::routing::get(projects));
+        let caller = Caller {
+            client: Some("test".into()),
+            scope: "read".parse().unwrap(),
+        };
+        let headers = headers
+            .iter()
+            .map(|(k, v)| (k.parse().unwrap(), v.parse().unwrap()))
+            .collect();
+        let body = Bytes::from(msg.to_owned());
+        let r = receive(State(api), Extension(caller), headers, body).await;
+        let status = r.status().as_u16();
+        let body = r.into_body().collect().await.unwrap().to_bytes();
+        (status, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    #[tokio::test]
+    async fn calls_the_api_as_the_caller() {
+        let call =
+            r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"list_projects"}}"#;
+        let (status, body) = post(call, &[]).await;
+        let v: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!((status, &v["id"]), (200, &json!(7)));
+        assert_eq!(v["result"]["isError"], false);
+        let text = v["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("read-project"), "{text}");
+
+        let accept = ("accept", "application/json, text/event-stream");
+        let (status, body) = post(call, &[accept]).await;
+        assert_eq!(status, 200);
+        let data = body.lines().find_map(|l| l.strip_prefix("data: ")).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(data).unwrap(), v);
+    }
+
+    #[tokio::test]
+    async fn takes_one_message_at_a_time() {
+        let status = async |msg: &str| post(msg, &[]).await.0;
+        let note = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
+        assert_eq!(status(note).await, 202);
+        for bad in ["{", "[]", "{}", "7"] {
+            assert_eq!(status(bad).await, 400, "{bad}");
+        }
     }
 
     #[test]

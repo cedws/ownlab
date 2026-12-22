@@ -8,6 +8,7 @@ use http::{Method, Request, Response};
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::UnixStream;
 
 /// Build a request with an optional JSON body.
@@ -32,6 +33,14 @@ pub async fn send(socket: &Path, req: Request<Full<Bytes>>) -> Result<Response<I
     let stream = UnixStream::connect(socket)
         .await
         .with_context(|| format!("connecting to {}", socket.display()))?;
+    send_on(stream, req).await
+}
+
+/// Send one request on a connection of its own.
+pub(crate) async fn send_on(
+    stream: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    req: Request<Full<Bytes>>,
+) -> Result<Response<Incoming>> {
     let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
     tokio::spawn(async move {
         let _ = conn.with_upgrades().await;

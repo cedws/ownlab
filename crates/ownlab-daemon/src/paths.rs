@@ -62,6 +62,15 @@ pub struct Settings {
     pub metrics: MetricsSettings,
     pub registry: RegistrySettings,
     pub web: WebSettings,
+    pub mcp: McpSettings,
+}
+
+/// `[mcp]`: the Model Context Protocol server for AI agents. It is part of
+/// the web console, at `/mcp`, and access to it is approved there.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct McpSettings {
+    pub enabled: bool,
 }
 
 /// `[web]`: the web console. It is served on the tailnet over HTTPS (on the

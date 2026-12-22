@@ -32,6 +32,7 @@ mod housekeeping;
 mod inner;
 mod instance;
 mod logfile;
+mod mcp;
 mod network;
 mod paths;
 mod policy;

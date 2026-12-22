@@ -412,6 +412,8 @@ export type GrantView = {
    */
   last_used: Timestamp;
   level: Level;
+  /** It can only use the MCP server. */
+  mcp: boolean;
   /**
    * Only these projects, and nothing that belongs to the host; every
    * project if empty.

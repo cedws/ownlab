@@ -7,6 +7,10 @@
 //! - Where there isn't, it asks for a code to show, and someone enters it at
 //!   `/device` on any other machine (device flow; RFC 8628).
 //!
+//! - Other programs, such as Claude Code, come the first way too, but only get
+//!   to use [MCP](crate::mcp), and only if that is on. What they publish about
+//!   themselves says who they are (see [`clients`](super::clients)).
+//!
 //! Either way a person signed in to the console approves it there, and may
 //! give less access than it asked for. That makes a grant: the client holds
 //! a refresh token for it, which changes each time it is used, and gets
@@ -18,8 +22,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, bail};
-use axum::extract::{Extension, Form, Path, State};
+use anyhow::{Context, Result, bail};
+use axum::extract::{Extension, Form, Path, Query, State};
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -32,7 +36,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 
+use super::auth::Site;
 use super::auth::lock;
+use super::clients::Clients;
 use super::{D, SessionKey, error, peer, site, tailnet_user};
 use crate::api::routes::{Api, Caller, admin};
 use crate::api::{ApiError, R};
@@ -42,6 +48,8 @@ use crate::store::{GrantRecord, Store};
 const ACCESS_TTL: Duration = Duration::from_hours(1);
 /// A client that isn't used for this long has to sign in again.
 const GRANT_TTL: time::Duration = time::Duration::days(90);
+/// How long a client may take to notice that it renewed its tokens.
+const RACE: time::Duration = time::Duration::minutes(1);
 const CODE_TTL: Duration = Duration::from_mins(1);
 const DEVICE_TTL: Duration = Duration::from_mins(10);
 const POLL: Duration = Duration::from_secs(3);
@@ -98,6 +106,8 @@ fn normal_user_code(s: &str) -> String {
 /// What someone agreed to, before the client has collected it.
 #[derive(Debug, Clone)]
 struct Approval {
+    client_id: String,
+    /// What to call it.
     client: String,
     scope: Scope,
     passkey: String,
@@ -134,6 +144,8 @@ struct Device {
 #[derive(Debug)]
 struct Access {
     grant: String,
+    /// It is for MCP, and nothing else.
+    mcp: bool,
     caller: Caller,
     expires: Instant,
     /// The hash of the refresh token that came along, until the client shows
@@ -145,6 +157,7 @@ struct Access {
 #[derive(Debug)]
 pub struct OAuth {
     store: Store,
+    clients: Clients,
     /// Every change to stored grants is made holding this.
     access: Mutex<HashMap<Hash, Access>>,
     codes: Mutex<HashMap<Hash, Code>>,
@@ -211,12 +224,24 @@ fn client_name(name: Option<&str>) -> String {
     }
 }
 
-fn check_client(id: &str) -> Result<(), Refused> {
-    if id == CLIENT_ID {
-        Ok(())
-    } else {
-        Err(Refused("invalid_client", format!("unknown client `{id}`")))
+/// The address of the MCP server, which is what tokens for it are for.
+pub fn mcp_url(site: &Site) -> String {
+    format!("{}/mcp", site.origin())
+}
+
+/// Clients other than ownlab's own say what they want to use
+/// (RFC 8707). There is only MCP for them.
+fn check_resource(d: &Daemon, client_id: &str, resource: Option<&str>) -> Result<(), Refused> {
+    let Some(r) = resource.filter(|_| client_id != CLIENT_ID) else {
+        return Ok(());
+    };
+    if site(d).is_some_and(|s| mcp_url(&s) == r.trim_end_matches('/')) {
+        return Ok(());
     }
+    Err(Refused(
+        "invalid_target",
+        format!("this gives no access to `{r}`"),
+    ))
 }
 
 fn parse_scope(s: Option<&str>) -> Result<Scope, Refused> {
@@ -229,17 +254,18 @@ impl OAuth {
     pub fn new(store: Store) -> Self {
         Self {
             store,
+            clients: Clients::default(),
             access: Mutex::default(),
             codes: Mutex::default(),
             devices: Mutex::default(),
         }
     }
 
-    /// Who presents an access token.
-    pub fn authenticate(&self, token: &str) -> Option<Caller> {
+    /// Who presents an access token, to use MCP or the API itself.
+    pub fn authenticate(&self, token: &str, mcp: bool) -> Option<Caller> {
         let mut access = lock(&self.access);
         let a = access.get_mut(&hash(token))?;
-        if a.expires <= Instant::now() {
+        if a.expires <= Instant::now() || a.mcp != mcp {
             return None;
         }
         if let Some(refresh) = &a.unseen {
@@ -316,6 +342,7 @@ impl OAuth {
         let refresh = random_token("olg_");
         let grant = GrantRecord {
             id: random_token("")[..12].to_owned(),
+            client_id: approval.client_id,
             client: approval.client,
             scope: approval.scope,
             passkey: approval.passkey,
@@ -332,21 +359,25 @@ impl OAuth {
 
     /// Exchange a refresh token for new tokens. The one before stays good
     /// until the new ones are seen in use, so a lost answer doesn't sign the
-    /// client out. One used after that has been copied: that ends the grant.
-    fn refresh(&self, token: &str) -> Result<TokenResponse, Refused> {
+    /// client out. One used after that has been copied: that ends the grant,
+    /// unless it comes so soon that two of the client's processes may just
+    /// have renewed at once.
+    fn refresh(&self, client_id: &str, token: &str) -> Result<TokenResponse, Refused> {
         let gone = || invalid_grant("this sign-in ended; sign in again");
         let hashed = hex::encode(hash(token));
         let mut access = lock(&self.access);
         let mut grants = self.grants()?;
         let is = |h: &Option<String>| h.as_ref() == Some(&hashed);
-        let Some(i) = grants
-            .iter()
-            .position(|g| g.refresh == hashed || is(&g.previous) || is(&g.spent))
-        else {
+        let Some(i) = grants.iter().position(|g| {
+            g.client_id == client_id && (g.refresh == hashed || is(&g.previous) || is(&g.spent))
+        }) else {
             return Err(gone());
         };
         let mut g = grants.swap_remove(i);
         if is(&g.spent) {
+            if OffsetDateTime::now_utc() - g.last_used < RACE {
+                return Err(gone());
+            }
             tracing::warn!(
                 client = g.client,
                 "oauth: a used refresh token was used again"
@@ -401,14 +432,23 @@ impl OAuth {
         code
     }
 
-    fn redeem(&self, code: &str, verifier: &str, redirect_uri: &str) -> Result<Approval, Refused> {
+    fn redeem(
+        &self,
+        client_id: &str,
+        code: &str,
+        verifier: &str,
+        redirect_uri: &str,
+    ) -> Result<Approval, Refused> {
         // Gone whatever comes of it: a code works once.
         let c = lock(&self.codes)
             .remove(&hash(code))
             .filter(|c| c.expires > Instant::now())
             .ok_or_else(|| invalid_grant("this code expired or was used"))?;
         let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hash(verifier));
-        if challenge != c.challenge || redirect_uri != c.redirect_uri {
+        if challenge != c.challenge
+            || redirect_uri != c.redirect_uri
+            || client_id != c.approval.client_id
+        {
             return Err(invalid_grant("this code was made for another sign-in"));
         }
         Ok(c.approval)
@@ -509,6 +549,7 @@ fn new_access(
         hash(&token),
         Access {
             grant: grant.id.clone(),
+            mcp: grant.client_id != CLIENT_ID,
             caller: Caller {
                 client: Some(grant.client.clone()),
                 scope: grant.scope.clone(),
@@ -534,6 +575,10 @@ fn new_access(
 pub fn public() -> Router<Arc<Daemon>> {
     Router::new()
         .route("/.well-known/oauth-authorization-server", get(metadata))
+        .route(
+            "/.well-known/oauth-protected-resource/mcp",
+            get(mcp_metadata),
+        )
         .route("/oauth/token", post(token))
         .route("/oauth/device_authorization", post(device_authorization))
         .route("/oauth/revoke", post(revoke))
@@ -558,6 +603,22 @@ async fn metadata(State(d): D) -> Response {
         "revocation_endpoint_auth_methods_supported": ["none"],
         "code_challenge_methods_supported": ["S256"],
         "authorization_response_iss_parameter_supported": true,
+        "client_id_metadata_document_supported": d.cfg.settings.mcp.enabled,
+    }))
+    .into_response()
+}
+
+/// Where clients of the MCP server sign in (RFC 9728).
+async fn mcp_metadata(State(d): D) -> Response {
+    let Some(site) = site(&d).filter(|_| d.cfg.settings.mcp.enabled) else {
+        return super::mcp_is_off();
+    };
+    Json(serde_json::json!({
+        "resource": mcp_url(&site),
+        "resource_name": "ownlab",
+        "authorization_servers": [site.origin()],
+        "scopes_supported": ["read", "write"],
+        "bearer_methods_supported": ["header"],
     }))
     .into_response()
 }
@@ -571,6 +632,7 @@ struct TokenRequest {
     redirect_uri: Option<String>,
     device_code: Option<String>,
     refresh_token: Option<String>,
+    resource: Option<String>,
 }
 
 async fn token(State(d): D, Form(q): Form<TokenRequest>) -> Result<Response, Refused> {
@@ -578,15 +640,19 @@ async fn token(State(d): D, Form(q): Form<TokenRequest>) -> Result<Response, Ref
         v.map(String::as_str)
             .ok_or_else(|| invalid(format!("`{what}` is missing")))
     }
-    check_client(&q.client_id)?;
+    check_resource(&d, &q.client_id, q.resource.as_deref())?;
     let oauth = &d.web_auth.oauth;
     let tokens = match q.grant_type.as_str() {
         "authorization_code" => oauth.issue(oauth.redeem(
+            &q.client_id,
             need(q.code.as_ref(), "code")?,
             need(q.code_verifier.as_ref(), "code_verifier")?,
             need(q.redirect_uri.as_ref(), "redirect_uri")?,
         )?)?,
-        "refresh_token" => oauth.refresh(need(q.refresh_token.as_ref(), "refresh_token")?)?,
+        "refresh_token" => oauth.refresh(
+            &q.client_id,
+            need(q.refresh_token.as_ref(), "refresh_token")?,
+        )?,
         DEVICE_GRANT => {
             oauth.issue(oauth.poll_device(need(q.device_code.as_ref(), "device_code")?)?)?
         }
@@ -612,7 +678,12 @@ async fn device_authorization(
     headers: HeaderMap,
     Form(q): Form<DeviceRequest>,
 ) -> Result<Response, Refused> {
-    check_client(&q.client_id)?;
+    if q.client_id != CLIENT_ID {
+        return Err(Refused(
+            "invalid_client",
+            format!("unknown client `{}`", q.client_id),
+        ));
+    }
     let site = site(&d).ok_or_else(|| invalid("not on a tailnet"))?;
     let (device_code, user_code) = d.web_auth.oauth.start_device(
         client_name(q.client_name.as_deref()),
@@ -652,7 +723,7 @@ async fn revoke(State(d): D, Form(q): Form<RevokeRequest>) -> Result<StatusCode,
 /// The console's side. The caller puts these behind its session.
 pub fn approval() -> Router<Arc<Daemon>> {
     Router::new()
-        .route("/auth/authorize", post(authorize))
+        .route("/auth/authorize", get(show_client).post(authorize))
         .route("/auth/device/{code}", get(show_device).post(decide_device))
 }
 
@@ -667,16 +738,72 @@ struct Asked {
     user: Option<String>,
 }
 
+/// Who sent the browser to `/authorize`, and where it goes back to.
 #[derive(Debug, Deserialize)]
-struct AuthorizeRequest {
+struct ClientRequest {
     client_id: String,
     client_name: Option<String>,
     redirect_uri: String,
+    resource: Option<String>,
+}
+
+/// A client whose request is in order, as the approval page shows it.
+#[derive(Debug, Serialize)]
+struct ClientView {
+    name: String,
+    /// The site that vouches for the name; none for ownlab's own CLI, which
+    /// just says it.
+    site: Option<String>,
+    /// The host the browser goes back to.
+    back_to: String,
+}
+
+async fn check_client(d: &Daemon, q: &ClientRequest) -> Result<ClientView> {
+    let host = |uri: &str| -> Option<String> {
+        Some(uri.parse::<axum::http::Uri>().ok()?.host()?.to_owned())
+    };
+    let (name, site, allowed) = if q.client_id == CLIENT_ID {
+        let name = client_name(q.client_name.as_deref());
+        (name, None, is_loopback(&q.redirect_uri))
+    } else {
+        if !d.cfg.settings.mcp.enabled {
+            bail!("MCP is off: only `ownlab login` can ask for access");
+        }
+        check_resource(d, &q.client_id, q.resource.as_deref()).map_err(|e| anyhow::anyhow!(e.1))?;
+        let m = d.web_auth.oauth.clients.get(&q.client_id).await?;
+        let allowed = m.allows_redirect(&q.redirect_uri);
+        (
+            client_name(Some(&m.client_name)),
+            host(&q.client_id),
+            allowed,
+        )
+    };
+    let back_to = host(&q.redirect_uri)
+        .filter(|_| allowed)
+        .with_context(|| format!("{name} may not be answered at `{}`", q.redirect_uri))?;
+    Ok(ClientView {
+        name,
+        site,
+        back_to,
+    })
+}
+
+async fn show_client(State(d): D, Query(q): Query<ClientRequest>) -> Response {
+    match check_client(&d, &q).await {
+        Ok(c) => Json(c).into_response(),
+        Err(e) => super::anyhow_error(StatusCode::BAD_REQUEST, &e),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct AuthorizeRequest {
+    #[serde(flatten)]
+    client: ClientRequest,
     /// What was asked for.
     scope: Option<String>,
     code_challenge: String,
     code_challenge_method: String,
-    state: String,
+    state: Option<String>,
     /// What the person gives; none refuses.
     granted: Option<Scope>,
 }
@@ -688,61 +815,61 @@ async fn authorize(
     Extension(SessionKey(passkey)): Extension<SessionKey>,
     Json(q): Json<AuthorizeRequest>,
 ) -> Response {
-    let answer = || -> Result<String> {
-        check_client(&q.client_id).map_err(|e| anyhow::anyhow!(e.1))?;
-        if !is_loopback(&q.redirect_uri) {
-            bail!("`{}` is not a loopback address", q.redirect_uri);
-        }
-        if q.code_challenge_method != "S256" || q.code_challenge.len() != 43 {
-            bail!("the request has no S256 code challenge");
-        }
-        let asked = parse_scope(q.scope.as_deref()).map_err(|e| anyhow::anyhow!(e.1))?;
-        let answer = match q.granted {
-            None => "error=access_denied".to_owned(),
-            Some(scope) => {
-                let approval = approve(
-                    client_name(q.client_name.as_deref()),
-                    &asked,
-                    &scope,
-                    passkey,
-                )?;
-                let code = d.web_auth.oauth.new_code(
-                    approval,
-                    q.code_challenge.clone(),
-                    q.redirect_uri.clone(),
-                );
-                format!("code={code}")
-            }
-        };
-        let escape = |s: &str| {
-            percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
-        };
-        let iss = site(&d).map(|s| s.origin()).unwrap_or_default();
-        Ok(format!(
-            "{}?{answer}&state={}&iss={}",
-            q.redirect_uri,
-            escape(&q.state),
-            escape(&iss)
-        ))
-    };
-    match answer() {
+    match answer(&d, q, passkey).await {
         Ok(redirect) => Json(serde_json::json!({ "redirect": redirect })).into_response(),
         Err(e) => super::anyhow_error(StatusCode::BAD_REQUEST, &e),
     }
 }
 
+async fn answer(d: &Daemon, q: AuthorizeRequest, passkey: String) -> Result<String> {
+    let client = check_client(d, &q.client).await?;
+    if q.code_challenge_method != "S256" || q.code_challenge.len() != 43 {
+        bail!("the request has no S256 code challenge");
+    }
+    let asked = parse_scope(q.scope.as_deref()).map_err(|e| anyhow::anyhow!(e.1))?;
+    let redirect_uri = q.client.redirect_uri;
+    let mut answer = vec![match q.granted {
+        None => ("error", "access_denied".to_owned()),
+        Some(scope) => {
+            let approval = Approval {
+                client_id: q.client.client_id,
+                client: match client.site {
+                    Some(site) => format!("{} ({site})", client.name),
+                    None => client.name,
+                },
+                scope: approve(&asked, &scope)?,
+                passkey,
+            };
+            let code = d
+                .web_auth
+                .oauth
+                .new_code(approval, q.code_challenge, redirect_uri.clone());
+            ("code", code)
+        }
+    }];
+    answer.extend(q.state.map(|s| ("state", s)));
+    answer.extend(site(d).map(|s| ("iss", s.origin())));
+    let mut out = redirect_uri;
+    for (k, v) in answer {
+        out.push(if out.contains('?') { '&' } else { '?' });
+        out.push_str(k);
+        out.push('=');
+        out.extend(percent_encoding::utf8_percent_encode(
+            &v,
+            percent_encoding::NON_ALPHANUMERIC,
+        ));
+    }
+    Ok(out)
+}
+
 /// `granted`, if it is no more than was asked for.
-fn approve(client: String, asked: &Scope, granted: &Scope, passkey: String) -> Result<Approval> {
+fn approve(asked: &Scope, granted: &Scope) -> Result<Scope> {
     // Again as text: that checks and sorts it.
     let scope: Scope = granted.to_string().parse().map_err(anyhow::Error::msg)?;
     if !scope.within(asked) {
         bail!("that is more access than was asked for");
     }
-    Ok(Approval {
-        client,
-        scope,
-        passkey,
-    })
+    Ok(scope)
 }
 
 const NO_DEVICE: &str = "no sign-in is waiting under this code: it may have expired";
@@ -774,9 +901,12 @@ async fn decide_device(
     let done = d.web_auth.oauth.with_device(&code, |d| {
         d.decision = match q.granted {
             None => Decision::Denied,
-            Some(scope) => {
-                Decision::Approved(approve(d.client.clone(), &d.scope, &scope, passkey)?)
-            }
+            Some(scope) => Decision::Approved(Approval {
+                client_id: CLIENT_ID.into(),
+                client: d.client.clone(),
+                scope: approve(&d.scope, &scope)?,
+                passkey,
+            }),
         };
         anyhow::Ok(())
     });
@@ -814,6 +944,7 @@ async fn list(State(d): D) -> R<Json<Vec<GrantView>>> {
             .into_iter()
             .map(|g| GrantView {
                 id: g.id,
+                mcp: g.client_id != CLIENT_ID,
                 client: g.client,
                 scope: g.scope,
                 created_at: g.created_at,
@@ -856,6 +987,7 @@ mod tests {
 
     fn approval(passkey: &str) -> Approval {
         Approval {
+            client_id: CLIENT_ID.into(),
             client: "test".into(),
             scope: "write project:shop".parse().unwrap(),
             passkey: passkey.into(),
@@ -872,13 +1004,16 @@ mod tests {
         let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
         let code = || o.new_code(approval("k1"), challenge.into(), REDIRECT.into());
         let c = code();
-        assert!(o.redeem(&c, verifier, REDIRECT).is_ok());
-        assert!(o.redeem(&c, verifier, REDIRECT).is_err());
+        assert!(o.redeem(CLIENT_ID, &c, verifier, REDIRECT).is_ok());
+        assert!(o.redeem(CLIENT_ID, &c, verifier, REDIRECT).is_err());
         // A wrong guess uses it up too.
         let c = code();
-        assert!(o.redeem(&c, "wrong", REDIRECT).is_err());
-        assert!(o.redeem(&c, verifier, REDIRECT).is_err());
-        assert!(o.redeem(&code(), verifier, "http://127.0.0.1:1/x").is_err());
+        assert!(o.redeem(CLIENT_ID, &c, "wrong", REDIRECT).is_err());
+        assert!(o.redeem(CLIENT_ID, &c, verifier, REDIRECT).is_err());
+        assert!(
+            o.redeem(CLIENT_ID, &code(), verifier, "http://127.0.0.1:1/x")
+                .is_err()
+        );
     }
 
     #[test]
@@ -886,40 +1021,46 @@ mod tests {
         let (o, _dir) = oauth();
         let t = o.issue(approval("k1")).unwrap();
         assert_eq!(t.scope, "write project:shop");
-        let caller = o.authenticate(&t.access_token).unwrap();
+        let caller = o.authenticate(&t.access_token, false).unwrap();
         assert_eq!(caller.scope.to_string(), t.scope);
-        assert!(o.authenticate(&t.refresh_token).is_none());
-        assert!(o.authenticate("").is_none());
+        assert!(o.authenticate(&t.refresh_token, false).is_none());
+        assert!(o.authenticate("", false).is_none());
         // Secrets aren't stored as they are.
         let stored = serde_json::to_string(&o.store.grants().unwrap()).unwrap();
         assert!(!stored.contains(&t.refresh_token[4..]));
         o.sign_out(&t.refresh_token).unwrap();
-        assert!(o.authenticate(&t.access_token).is_none());
-        assert!(o.refresh(&t.refresh_token).is_err());
+        assert!(o.authenticate(&t.access_token, false).is_none());
+        assert!(o.refresh(CLIENT_ID, &t.refresh_token).is_err());
     }
 
     #[test]
     fn a_lost_answer_does_not_sign_out() {
         let (o, _dir) = oauth();
         let first = o.issue(approval("k1")).unwrap();
-        let lost = o.refresh(&first.refresh_token).unwrap();
-        let again = o.refresh(&first.refresh_token).unwrap();
+        let lost = o.refresh(CLIENT_ID, &first.refresh_token).unwrap();
+        let again = o.refresh(CLIENT_ID, &first.refresh_token).unwrap();
         // The lost ones are void.
-        assert!(o.authenticate(&lost.access_token).is_none());
-        assert!(o.authenticate(&again.access_token).is_some());
-        let next = o.refresh(&again.refresh_token).unwrap();
-        assert!(o.authenticate(&next.access_token).is_some());
+        assert!(o.authenticate(&lost.access_token, false).is_none());
+        assert!(o.authenticate(&again.access_token, false).is_some());
+        let next = o.refresh(CLIENT_ID, &again.refresh_token).unwrap();
+        assert!(o.authenticate(&next.access_token, false).is_some());
     }
 
     #[test]
     fn a_copied_refresh_token_ends_the_grant() {
         let (o, _dir) = oauth();
         let first = o.issue(approval("k1")).unwrap();
-        let second = o.refresh(&first.refresh_token).unwrap();
-        assert!(o.authenticate(&second.access_token).is_some());
-        assert!(o.refresh(&first.refresh_token).is_err());
-        assert!(o.authenticate(&second.access_token).is_none());
-        assert!(o.refresh(&second.refresh_token).is_err());
+        let second = o.refresh(CLIENT_ID, &first.refresh_token).unwrap();
+        assert!(o.authenticate(&second.access_token, false).is_some());
+        // Right away, it can be the client racing itself.
+        assert!(o.refresh(CLIENT_ID, &first.refresh_token).is_err());
+        assert_eq!(o.grants().unwrap().len(), 1);
+        let mut g = o.store.grants().unwrap().remove(0);
+        g.last_used -= RACE;
+        o.store.put_grant(&g).unwrap();
+        assert!(o.refresh(CLIENT_ID, &first.refresh_token).is_err());
+        assert!(o.authenticate(&second.access_token, false).is_none());
+        assert!(o.refresh(CLIENT_ID, &second.refresh_token).is_err());
         assert!(o.grants().unwrap().is_empty());
     }
 
@@ -930,12 +1071,29 @@ mod tests {
         let b = o.issue(approval("k2")).unwrap();
         o.store.remove_passkey("k1").unwrap();
         assert_eq!(o.end_approved_by(Some("k1")).unwrap(), 1);
-        assert!(o.authenticate(&a.access_token).is_none());
-        assert!(o.authenticate(&b.access_token).is_some());
+        assert!(o.authenticate(&a.access_token, false).is_none());
+        assert!(o.authenticate(&b.access_token, false).is_some());
         // Also when it is removed before the client has its tokens.
         assert!(o.issue(approval("k1")).is_err());
         assert_eq!(o.end_approved_by(None).unwrap(), 1);
-        assert!(o.authenticate(&b.access_token).is_none());
+        assert!(o.authenticate(&b.access_token, false).is_none());
+    }
+
+    #[test]
+    fn tokens_of_other_clients_are_for_mcp() {
+        let (o, _dir) = oauth();
+        let mut a = approval("k1");
+        a.client_id = "https://claude.ai/client".into();
+        let theirs = o.issue(a.clone()).unwrap();
+        assert!(o.authenticate(&theirs.access_token, true).is_some());
+        assert!(o.authenticate(&theirs.access_token, false).is_none());
+        let ours = o.issue(approval("k1")).unwrap();
+        assert!(o.authenticate(&ours.access_token, true).is_none());
+        // Nor can one client use what another was given.
+        assert!(o.refresh(CLIENT_ID, &theirs.refresh_token).is_err());
+        assert!(o.refresh(&a.client_id, &theirs.refresh_token).is_ok());
+        let code = o.new_code(a, String::new(), REDIRECT.into());
+        assert!(o.redeem(CLIENT_ID, &code, "", REDIRECT).is_err());
     }
 
     #[test]
@@ -945,7 +1103,7 @@ mod tests {
         let mut g = o.store.grants().unwrap().remove(0);
         g.last_used -= GRANT_TTL;
         o.store.put_grant(&g).unwrap();
-        assert!(o.refresh(&t.refresh_token).is_err());
+        assert!(o.refresh(CLIENT_ID, &t.refresh_token).is_err());
         assert!(o.grants().unwrap().is_empty());
         // Signing in clears them out.
         o.issue(approval("k1")).unwrap();
@@ -983,9 +1141,7 @@ mod tests {
 
     #[test]
     fn approving_gives_no_more_than_was_asked() {
-        let ok = |asked: &str, granted: Scope| {
-            approve("c".into(), &asked.parse().unwrap(), &granted, "k".into()).is_ok()
-        };
+        let ok = |asked: &str, granted: Scope| approve(&asked.parse().unwrap(), &granted).is_ok();
         let s = |s: &str| s.parse::<Scope>().unwrap();
         assert!(ok("write", s("read project:shop")));
         assert!(!ok("read", s("write")));

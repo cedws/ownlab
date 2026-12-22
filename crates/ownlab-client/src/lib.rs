@@ -46,7 +46,7 @@ use hyper_util::rt::TokioIo;
 use ownlab_api::api::ErrorBody;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
 
 pub use percent_encoding::utf8_percent_encode;
 
@@ -68,10 +68,38 @@ impl<T: AsyncRead + AsyncWrite + Send> Io for T {}
 #[derive(Debug, Clone)]
 pub struct Client(Transport);
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 enum Transport {
     Socket(PathBuf),
     Remote(Arc<remote::Remote>),
+    Within(Arc<dyn Fn() -> DuplexStream + Send + Sync>),
+}
+
+impl std::fmt::Debug for Transport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Socket(s) => f.debug_tuple("Socket").field(s).finish(),
+            Self::Remote(r) => f.debug_tuple("Remote").field(r).finish(),
+            Self::Within(_) => f.write_str("Within"),
+        }
+    }
+}
+
+/// Send a request to a daemon on this machine.
+async fn send_here(
+    transport: &Transport,
+    req: http::Request<http_body_util::Full<Bytes>>,
+) -> Result<hyper::Response<hyper::body::Incoming>> {
+    match transport {
+        Transport::Socket(socket) => unix::send(socket, req).await.with_context(|| {
+            format!(
+                "cannot reach the ownlab daemon at {} (is `ownlab daemon` running?)",
+                socket.display()
+            )
+        }),
+        Transport::Within(connect) => unix::send_on(connect(), req).await,
+        Transport::Remote(_) => bail!("not on this machine"),
+    }
 }
 
 impl Client {
@@ -85,11 +113,16 @@ impl Client {
         Ok(Self(Transport::Remote(Arc::new(remote))))
     }
 
+    /// The daemon this runs in: `connect` makes a connection to its API.
+    pub fn within(connect: impl Fn() -> DuplexStream + Send + Sync + 'static) -> Self {
+        Self(Transport::Within(Arc::new(connect)))
+    }
+
     /// The URL of a daemon that isn't reached over this machine's socket.
     pub fn remote_url(&self) -> Option<&str> {
         match &self.0 {
-            Transport::Socket(_) => None,
             Transport::Remote(r) => Some(r.url()),
+            _ => None,
         }
     }
 
@@ -100,20 +133,14 @@ impl Client {
         body: Option<Vec<u8>>,
     ) -> Result<hyper::Response<Body>> {
         match &self.0 {
-            Transport::Socket(socket) => {
-                let req = unix::json_request(method, path, body)?;
-                let resp = unix::send(socket, req).await.with_context(|| {
-                    format!(
-                        "cannot reach the ownlab daemon at {} (is `ownlab daemon` running?)",
-                        socket.display()
-                    )
-                })?;
-                Ok(resp.map(|b| b.map_err(anyhow::Error::from).boxed_unsync()))
-            }
             Transport::Remote(r) => {
                 let resp = r.send(method, path, body, None).await?;
                 Ok(http::Response::from(resp)
                     .map(|b: reqwest::Body| b.map_err(anyhow::Error::from).boxed_unsync()))
+            }
+            here => {
+                let resp = send_here(here, unix::json_request(method, path, body)?).await?;
+                Ok(resp.map(|b| b.map_err(anyhow::Error::from).boxed_unsync()))
             }
         }
     }
@@ -205,7 +232,14 @@ impl Client {
     /// Upgrade a connection to a raw bidirectional stream (exec, console).
     pub async fn upgrade(&self, path: &str, protocol: &str) -> Result<Pin<Box<dyn Io>>> {
         let (status, body) = match &self.0 {
-            Transport::Socket(socket) => {
+            Transport::Remote(r) => {
+                let resp = r.send(Method::POST, path, None, Some(protocol)).await?;
+                if resp.status() == StatusCode::SWITCHING_PROTOCOLS {
+                    return Ok(Box::pin(resp.upgrade().await?));
+                }
+                (resp.status(), resp.bytes().await?)
+            }
+            here => {
                 let req = hyper::Request::builder()
                     .method(Method::POST)
                     .uri(path)
@@ -213,18 +247,11 @@ impl Client {
                     .header(http::header::CONNECTION, "upgrade")
                     .header(http::header::UPGRADE, protocol)
                     .body(http_body_util::Full::new(Bytes::new()))?;
-                let resp = unix::send(socket, req).await?;
+                let resp = send_here(here, req).await?;
                 if resp.status() == StatusCode::SWITCHING_PROTOCOLS {
                     return Ok(Box::pin(TokioIo::new(hyper::upgrade::on(resp).await?)));
                 }
                 (resp.status(), resp.into_body().collect().await?.to_bytes())
-            }
-            Transport::Remote(r) => {
-                let resp = r.send(Method::POST, path, None, Some(protocol)).await?;
-                if resp.status() == StatusCode::SWITCHING_PROTOCOLS {
-                    return Ok(Box::pin(resp.upgrade().await?));
-                }
-                (resp.status(), resp.bytes().await?)
             }
         };
         check(status, &body)?;

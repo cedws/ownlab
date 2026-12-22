@@ -1239,6 +1239,10 @@
           "level": {
             "$ref": "#/components/schemas/Level"
           },
+          "mcp": {
+            "description": "It can only use the MCP server.",
+            "type": "boolean"
+          },
           "projects": {
             "description": "Only these projects, and nothing that belongs to the host; every\nproject if empty.",
             "items": {
@@ -1250,6 +1254,7 @@
         "required": [
           "id",
           "client",
+          "mcp",
           "level",
           "created_at",
           "last_used",

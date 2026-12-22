@@ -53,6 +53,12 @@ const GROUPS = {
       { key: "web.setup_bind", label: "Setup page address", unset: "0.0.0.0" },
     ],
   },
+  mcp: {
+    title: "MCP server",
+    settings: [
+      { key: "mcp.enabled", label: "Let AI agents connect", kind: "bool", hint: "Each one still needs your approval here before it can do anything." },
+    ],
+  },
   registry: {
     title: "Registry",
     settings: [

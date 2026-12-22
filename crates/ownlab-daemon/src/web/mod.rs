@@ -12,7 +12,7 @@
 //!   node is on a tailnet, it only links to the console.
 //!
 //! - Other clients, such as the CLI on another machine, use the same API with
-//!   an access token (see [`oauth`]).
+//!   an access token (see [`oauth`]), and AI agents use [MCP](crate::mcp).
 //!
 //! Requests are only answered for the console's own name (`Host`), and
 //! anything that changes state must come from its origin (`Origin`), so
@@ -21,6 +21,7 @@
 //! the console's cookie.
 
 pub mod auth;
+mod clients;
 pub mod oauth;
 mod setup;
 mod term;
@@ -58,6 +59,9 @@ type D = State<Arc<Daemon>>;
 /// Serve the console and its setup page until the daemon stops.
 pub async fn run(d: Arc<Daemon>) {
     if !d.cfg.web_enabled() {
+        if d.cfg.settings.mcp.enabled {
+            tracing::warn!("[mcp] is enabled, but needs the web console, which is off");
+        }
         return;
     }
     tokio::spawn(serve("setup page", SETUP_LISTEN, setup::router(d.clone())));
@@ -109,8 +113,10 @@ pub fn routes() -> Api {
 }
 
 fn router(d: Arc<Daemon>) -> Router {
-    let api = crate::api::router(d.clone())
-        .layer(middleware::from_fn_with_state(d.clone(), require_caller));
+    let api = crate::api::router(d.clone());
+    let mcp = crate::mcp::router(api.clone())
+        .layer(middleware::from_fn_with_state(d.clone(), require_mcp));
+    let api = api.layer(middleware::from_fn_with_state(d.clone(), require_caller));
     let signed_in = Router::new()
         .route("/auth/passkeys", get(list_passkeys))
         .route("/auth/passkeys/{id}", delete(remove_passkey))
@@ -127,6 +133,7 @@ fn router(d: Arc<Daemon>) -> Router {
         .merge(oauth::public())
         .with_state(d.clone())
         .merge(signed_in)
+        .merge(mcp)
         .nest("/api", api)
         .fallback(asset)
         .layer(middleware::from_fn_with_state(d, guard))
@@ -163,7 +170,9 @@ async fn guard(State(d): D, req: Request, next: Next) -> Response {
             None => {
                 !req.headers().contains_key(header::ORIGIN)
                     && (bearer_token(req.headers()).is_some()
-                        || req.uri().path().starts_with("/oauth/"))
+                        // These don't look at the cookie.
+                        || req.uri().path().starts_with("/oauth/")
+                        || req.uri().path() == "/mcp")
             }
         };
         if !own {
@@ -231,7 +240,7 @@ fn bearer_token(headers: &HeaderMap) -> Option<&str> {
 /// For the API: an access token, or else the console's session.
 async fn require_caller(State(d): D, mut req: Request, next: Next) -> Response {
     let caller = match bearer_token(req.headers()) {
-        Some(token) => d.web_auth.oauth.authenticate(token),
+        Some(token) => d.web_auth.oauth.authenticate(token, false),
         None => session_key(&d, req.headers()).map(|_| Caller::OWNER),
     };
     let Some(caller) = caller else {
@@ -242,6 +251,38 @@ async fn require_caller(State(d): D, mut req: Request, next: Next) -> Response {
     };
     req.extensions_mut().insert(caller);
     next.run(req).await
+}
+
+fn mcp_is_off() -> Response {
+    error(
+        StatusCode::NOT_FOUND,
+        "MCP is off: it is turned on under Settings, or with `[mcp] enabled = true`",
+    )
+}
+
+/// For MCP: an access token made for it. Without, clients are told where to
+/// sign in.
+async fn require_mcp(State(d): D, mut req: Request, next: Next) -> Response {
+    let Some(site) = site(&d).filter(|_| d.cfg.settings.mcp.enabled) else {
+        return mcp_is_off();
+    };
+    let token = bearer_token(req.headers());
+    if let Some(caller) = token.and_then(|t| d.web_auth.oauth.authenticate(t, true)) {
+        req.extensions_mut().insert(caller);
+        return next.run(req).await;
+    }
+    let mut challenge = format!(
+        "Bearer resource_metadata=\"{}/.well-known/oauth-protected-resource/mcp\", scope=\"write\"",
+        site.origin()
+    );
+    if token.is_some() {
+        challenge.push_str(", error=\"invalid_token\"");
+    }
+    let mut r = error(StatusCode::UNAUTHORIZED, "sign in first");
+    if let Ok(v) = HeaderValue::from_str(&challenge) {
+        r.headers_mut().insert(header::WWW_AUTHENTICATE, v);
+    }
+    r
 }
 
 fn error(status: StatusCode, msg: &str) -> Response {

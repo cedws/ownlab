@@ -149,13 +149,7 @@ pub enum Command {
     },
     /// Print a project's current desired state as a manifest.
     Export,
-
     // ----- agents -----
-    /// Serve the Model Context Protocol on stdin/stdout, so an AI agent can
-    /// drive ownlab through the daemon, e.g.
-    /// `claude mcp add ownlab -- ownlab mcp`. With `--host`, it drives one
-    /// signed in to with `ownlab login`.
-    Mcp(McpArgs),
 }
 
 impl Command {
@@ -196,7 +190,6 @@ impl Command {
             Self::Diff { .. } => "diff",
             Self::Apply { .. } => "apply",
             Self::Export => "export",
-            Self::Mcp(_) => "mcp",
         }
     }
 }
@@ -232,15 +225,6 @@ pub struct LoginArgs {
     /// default.
     #[arg(long = "as", value_name = "NAME")]
     pub name: Option<String>,
-}
-
-#[derive(Debug, Args)]
-pub struct McpArgs {
-    /// Offer only tools that inspect, never ones that change anything (no
-    /// exec, console, apply, create, delete, or S3 credentials). To have the
-    /// daemon enforce it, sign in with `ownlab login --read-only`.
-    #[arg(long)]
-    pub read_only: bool,
 }
 
 #[derive(Debug, Args)]

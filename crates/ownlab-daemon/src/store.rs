@@ -160,6 +160,9 @@ pub struct RegistryTokenRecord {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GrantRecord {
     pub id: String,
+    /// The client's id: ownlab's own CLI's, or the URL of another's
+    /// metadata.
+    pub client_id: String,
     /// What the client called itself.
     pub client: String,
     pub scope: ownlab_api::auth::Scope,

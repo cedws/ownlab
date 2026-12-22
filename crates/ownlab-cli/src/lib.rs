@@ -10,7 +10,6 @@ mod commands;
 mod db;
 mod engine;
 mod login;
-mod mcp;
 mod observe;
 mod parse;
 mod policy;
@@ -396,7 +395,6 @@ async fn dispatch(cli: Cli) -> Result<u8> {
             let resp = apply(&ctx, &file, prune, false).await?;
             println!("applied {} change(s)", resp.changes.len());
         }
-        Command::Mcp(a) => mcp::serve(ctx, a.read_only).await?,
         Command::Export => {
             let m: Manifest = ctx.client.get(&ctx.p("/export")).await?;
             if !ctx.json(&m)? {

@@ -37,6 +37,13 @@ fn winsize_frame() -> Option<Vec<u8>> {
     Some(frame::encode(frame::RESIZE, &payload))
 }
 
+/// Write all of `data`, and see it off: TLS, to another machine, otherwise
+/// keeps what the socket has no room for until the next write.
+async fn send(w: &mut (impl AsyncWrite + Unpin), data: &[u8]) -> std::io::Result<()> {
+    w.write_all(data).await?;
+    w.flush().await
+}
+
 /// Run an exec session; returns the remote exit code.
 pub async fn exec_session<S>(io: S, tty: bool) -> Result<u8>
 where
@@ -49,7 +56,7 @@ where
     let (tx, mut rx) = mpsc::channel::<Vec<u8>>(32);
     let writer = tokio::spawn(async move {
         while let Some(buf) = rx.recv().await {
-            if w.write_all(&buf).await.is_err() {
+            if send(&mut w, &buf).await.is_err() {
                 break;
             }
         }
@@ -164,10 +171,10 @@ where
                 };
                 // Ctrl-] (0x1d) detaches.
                 if let Some(pos) = buf[..n].iter().position(|b| *b == 0x1d) {
-                    let _ = w.write_all(&buf[..pos]).await;
+                    let _ = send(&mut w, &buf[..pos]).await;
                     break;
                 }
-                if w.write_all(&buf[..n]).await.is_err() {
+                if send(&mut w, &buf[..n]).await.is_err() {
                     break;
                 }
             }

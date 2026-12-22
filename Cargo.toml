@@ -69,7 +69,7 @@ getrandom = "0.4"
 cap-std = "4.0"
 subtle = "2.6"
 webauthn_rp = { version = "0.3", default-features = false, features = ["bin", "serde_relaxed"] }
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 rust-embed = { version = "8", features = ["mime-guess"] }
 
 # Domain

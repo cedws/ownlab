@@ -44,7 +44,7 @@ function DatabaseBadge({ project, database }: { project: string; database?: stri
   );
 }
 
-function ListPage<T>({
+export function ListPage<T>({
   icon,
   title,
   project,
@@ -104,7 +104,7 @@ function ListPage<T>({
   );
 }
 
-function useInvalidate(...keys: unknown[][]) {
+export function useInvalidate(...keys: unknown[][]) {
   const qc = useQueryClient();
   return () => {
     for (const k of keys) qc.invalidateQueries({ queryKey: k });
@@ -112,7 +112,7 @@ function useInvalidate(...keys: unknown[][]) {
   };
 }
 
-function CreateDialog({
+export function CreateDialog({
   title,
   submit,
   close,

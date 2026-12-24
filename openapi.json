@@ -1375,6 +1375,27 @@
         ],
         "type": "object"
       },
+      "ForkRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/projects/{p}/workloads/{name}/fork` and\n`POST /v1/projects/{p}/snapshots/{name}/fork`",
+        "properties": {
+          "instance": {
+            "description": "Which instance to fork, if the workload has several. (A snapshot is\nof one already.)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name",
+            "description": "The new workload's name."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "GrantView": {
         "description": "A client that was given access.",
         "properties": {
@@ -2636,6 +2657,54 @@
         ],
         "type": "string"
       },
+      "SnapshotView": {
+        "description": "A saved instance: its disks, its volumes, and its memory.",
+        "properties": {
+          "bytes": {
+            "description": "Bytes it takes on the host.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "instance": {
+            "description": "The instance it was taken of.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkloadKind"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "volumes": {
+            "description": "The volumes saved with it.",
+            "items": {
+              "$ref": "#/components/schemas/Name"
+            },
+            "type": "array"
+          },
+          "workload": {
+            "$ref": "#/components/schemas/Name"
+          }
+        },
+        "required": [
+          "project",
+          "name",
+          "workload",
+          "kind",
+          "instance",
+          "created_at",
+          "volumes",
+          "bytes"
+        ],
+        "type": "object"
+      },
       "SocketSpec": {
         "additionalProperties": false,
         "description": "A Unix socket in the guest, forwarded to\n`$XDG_RUNTIME_DIR/ownlab/sockets/<project>/<workload>/<name>.sock`.",
@@ -2756,6 +2825,37 @@
         },
         "required": [
           "enabled"
+        ],
+        "type": "object"
+      },
+      "TakeSnapshot": {
+        "additionalProperties": false,
+        "description": "`POST /v1/projects/{p}/snapshots`",
+        "properties": {
+          "instance": {
+            "description": "Which instance, if the workload has several.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Name"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to call it; the workload's name and a random suffix by default."
+          },
+          "workload": {
+            "$ref": "#/components/schemas/Name"
+          }
+        },
+        "required": [
+          "workload"
         ],
         "type": "object"
       },
@@ -5534,6 +5634,284 @@
         ]
       }
     },
+    "/v1/projects/{project}/snapshots": {
+      "get": {
+        "operationId": "list_snapshots",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SnapshotView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Snapshots of instances, newest first",
+        "tags": [
+          "snapshots"
+        ]
+      },
+      "post": {
+        "operationId": "take_snapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeSnapshot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Save a running instance: its memory, disk, and volumes",
+        "tags": [
+          "snapshots"
+        ]
+      }
+    },
+    "/v1/projects/{project}/snapshots/{name}": {
+      "delete": {
+        "operationId": "delete_snapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Delete a snapshot for good",
+        "tags": [
+          "snapshots"
+        ]
+      }
+    },
+    "/v1/projects/{project}/snapshots/{name}/fork": {
+      "post": {
+        "operationId": "fork_snapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Start a new workload from a snapshot",
+        "tags": [
+          "snapshots"
+        ]
+      }
+    },
+    "/v1/projects/{project}/snapshots/{name}/restore": {
+      "post": {
+        "operationId": "restore_snapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Take a workload back to a snapshot; its volumes' present data goes to the trash",
+        "tags": [
+          "snapshots"
+        ]
+      }
+    },
     "/v1/projects/{project}/trash": {
       "get": {
         "operationId": "list_trash",
@@ -6421,6 +6799,72 @@
           }
         ],
         "summary": "Run a command in an instance, over a web socket",
+        "tags": [
+          "workloads"
+        ]
+      }
+    },
+    "/v1/projects/{project}/workloads/{name}/fork": {
+      "post": {
+        "operationId": "fork_workload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "write"
+            ]
+          }
+        ],
+        "summary": "Start a copy of a running instance as a new workload",
         "tags": [
           "workloads"
         ]

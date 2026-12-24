@@ -56,6 +56,19 @@ fn handle(guest: &Arc<Guest>, stream: VsockStream) -> Result<()> {
             Ok(())
         }
         AgentRequest::Exec { argv, env, tty } => exec(guest, reader, &stream, &argv, &env, tty),
+        AgentRequest::Adopt {
+            identity,
+            time,
+            entropy,
+        } => {
+            let answer = match crate::adopt::adopt(guest, identity, time, &entropy) {
+                Ok(()) => "ok".to_owned(),
+                Err(e) => format!("{e:#}").replace('\n', " "),
+            };
+            let mut s = stream;
+            s.write_all(format!("{answer}\n").as_bytes())?;
+            Ok(())
+        }
         AgentRequest::Forward { path } => forward(reader, stream, &path),
     }
 }

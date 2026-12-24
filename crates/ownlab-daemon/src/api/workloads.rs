@@ -7,6 +7,7 @@ use ownlab_api::api::{JobRun, Origin, RunTrigger, WorkloadView};
 use ownlab_api::auth::Level;
 use ownlab_api::name::Name;
 use ownlab_api::resource::{WorkloadKind, WorkloadSpec};
+use ownlab_api::status::InstanceState;
 
 use super::resources::{refuse_if_database, refuse_if_in_policy};
 use super::routes::Caller;
@@ -36,6 +37,17 @@ pub(super) fn view(d: &Daemon, project: &Name, rec: &WorkloadRecord) -> Workload
                 .get(&(project.clone(), rec.spec.name.clone()))
             {
                 w.push(format!("a replica cannot start: {e}"));
+            }
+            if let Some(r) = &rec.resume
+                && d.instances_of(project, &rec.spec.name)
+                    .iter()
+                    .any(|i| i.state == InstanceState::Failed)
+            {
+                w.push(format!(
+                    "it could not start from snapshot `{}` (its logs say why) and is trying \
+                     again; `ownlab start {}` boots it without",
+                    r.snapshot, rec.spec.name
+                ));
             }
             w
         },
@@ -216,6 +228,8 @@ pub(super) async fn start_workload(
             .ok_or_else(|| NotFoundError(format!("workload `{wname}`")))?;
         w.stopped = false;
         w.completed = None;
+        // Where a snapshot can't be started from, this is the way out.
+        w.resume = None;
         Ok(())
     })
     .await?;

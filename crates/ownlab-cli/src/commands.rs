@@ -109,6 +109,12 @@ pub enum Command {
     /// Manage persistent volumes.
     #[command(subcommand)]
     Volume(VolumeCommand),
+    /// Save running instances with their memory, disk, and volumes, and go
+    /// back to them.
+    #[command(subcommand)]
+    Snapshot(crate::snapshot::SnapshotCommand),
+    /// Start a copy of a running instance, as it is now, as a new workload.
+    Fork(crate::snapshot::ForkArgs),
     /// The host's drives, for volumes to be stored on.
     #[cfg(feature = "os")]
     #[command(subcommand)]
@@ -186,6 +192,8 @@ impl Command {
             Self::Web(_) => "web",
             Self::Project(_) => "project",
             Self::Volume(_) => "volume",
+            Self::Snapshot(_) => "snapshot",
+            Self::Fork(_) => "fork",
             #[cfg(feature = "os")]
             Self::Drive(_) => "drive",
             Self::Bucket(_) => "bucket",

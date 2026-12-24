@@ -14,6 +14,7 @@ import type { DrivesView,
   RegistryToken,
   SecretView,
   TailscaleStatus,
+  SnapshotView,
   TrashedView,
   VolumeView,
   WorkloadView,
@@ -68,6 +69,9 @@ export const useSecrets = (project: string) =>
 
 export const useTrash = (project: string) =>
   useQuery({ queryKey: ["trash", project], queryFn: () => api.get<TrashedView[]>(`${proj(project)}/trash`) });
+
+export const useSnapshots = (project: string) =>
+  useQuery({ queryKey: ["snapshots", project], queryFn: () => api.get<SnapshotView[]>(`${proj(project)}/snapshots`) });
 
 export const db = (project: string, name: string) =>
   `${proj(project)}/databases/${encodeURIComponent(name)}`;

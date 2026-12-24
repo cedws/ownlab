@@ -35,7 +35,7 @@ use workloads::{
     stop_workload, trigger, update_workload,
 };
 
-type D = State<Arc<Daemon>>;
+pub(crate) type D = State<Arc<Daemon>>;
 
 const GET: Method = Method::GET;
 const POST: Method = Method::POST;
@@ -113,6 +113,16 @@ pub(crate) type R<T> = Result<T, ApiError>;
 pub(crate) fn name(s: &str) -> R<Name> {
     s.parse()
         .map_err(|e: ownlab_api::name::InvalidName| ApiError::bad(e.to_string()))
+}
+
+/// A workload as the API shows it.
+pub(crate) fn workload_view(
+    d: &Daemon,
+    project: &Name,
+    workload: &Name,
+) -> R<ownlab_api::api::WorkloadView> {
+    let rec = workloads::load_workload(d, project, workload)?;
+    Ok(workloads::view(d, project, &rec))
 }
 
 const P: &str = "/v1/projects/{project}";
@@ -363,6 +373,7 @@ pub fn routes() -> Api {
         );
     #[cfg(feature = "os")]
     let api = api.merge(crate::drives::routes());
+    let api = api.merge(crate::snapshots::routes());
     let (trash, secrets) = (format!("{P}/trash"), format!("{P}/secrets"));
     api.route(
         GET,
@@ -627,6 +638,7 @@ async fn delete_project(State(d): D, Path(project): Path<String>) -> R<StatusCod
         d.cfg.buckets_dir().join(".trash").join(project.as_str()),
         d.cfg.buckets_dir().join(project.as_str()),
         data.join("backups").join(project.as_str()),
+        d.cfg.snapshots_dir().join(project.as_str()),
     ] {
         remove_dir(&dir, false);
     }
@@ -663,6 +675,7 @@ fn left_in(p: &crate::store::Project, backups: usize) -> Vec<String> {
             "secret",
         ),
         (p.trash.len(), "trashed item"),
+        (p.snapshots.len(), "snapshot"),
         (backups, "database backup"),
     ]
     .into_iter()

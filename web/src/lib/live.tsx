@@ -48,6 +48,9 @@ function keysFor(e: OwnlabEvent): unknown[][] {
     case "bucket":
       keys.push(["buckets", p], ["trash", p]);
       break;
+    case "snapshot":
+      keys.push(["snapshots", p]);
+      break;
     case "secret":
       keys.push(["secrets", p]);
       break;

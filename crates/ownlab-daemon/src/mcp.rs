@@ -29,9 +29,9 @@ use hyper_util::service::TowerToHyperService;
 use ownlab_api::Manifest;
 use ownlab_api::api::{
     ApplyRequest, ApplyResponse, BackupStatus, BackupView, BucketView, DaemonInfo, DatabaseStats,
-    DatabaseView, JobRun, PolicyParse, PolicySource, PolicyView, RestoreBackupRequest,
-    RestoreReport, RestoreRequest, S3Credentials, SecretValue, SecretView, TrashedView, VolumeView,
-    WorkloadView,
+    DatabaseView, ForkRequest, JobRun, PolicyParse, PolicySource, PolicyView, RestoreBackupRequest,
+    RestoreReport, RestoreRequest, S3Credentials, SecretValue, SecretView, SnapshotView,
+    TakeSnapshot, TrashedView, VolumeView, WorkloadView,
 };
 use ownlab_api::auth::{Level, Scope};
 use ownlab_api::guest::frame;
@@ -558,6 +558,45 @@ impl Server {
                     &c.delete_json::<TrashedView>(&self.path(a, &format!("/{kind}s/{n}"))?)
                         .await?,
                 )
+            }
+            "list_snapshots" => pretty(
+                &c.get::<Vec<SnapshotView>>(&self.path(a, "/snapshots")?)
+                    .await?,
+            ),
+            "take_snapshot" => {
+                let req = TakeSnapshot {
+                    workload: name(a.str("workload")?)?,
+                    name: a.opt_str("name")?.map(name).transpose()?,
+                    instance: a.opt_str("instance")?.map(str::to_owned),
+                };
+                let s: SnapshotView = c.post(&self.path(a, "/snapshots")?, &req).await?;
+                pretty(&s)
+            }
+            "restore_snapshot" => {
+                let path = format!("/snapshots/{}/restore", q(a.str("snapshot")?));
+                let w: WorkloadView = c.post(&self.path(a, &path)?, &()).await?;
+                Ok(format!("restoring {}", w.spec.name))
+            }
+            "fork_workload" => {
+                let (from, instance) = match a.opt_str("snapshot")? {
+                    Some(s) => (format!("/snapshots/{}/fork", q(s)), None),
+                    None => (
+                        format!("/workloads/{}/fork", q(a.str("workload")?)),
+                        a.opt_str("instance")?.map(str::to_owned),
+                    ),
+                };
+                let req = ForkRequest {
+                    name: name(a.str("name")?)?,
+                    instance,
+                };
+                let w: WorkloadView = c.post(&self.path(a, &from)?, &req).await?;
+                Ok(format!("starting {}", w.spec.name))
+            }
+            "delete_snapshot" => {
+                let s = a.str("snapshot")?;
+                c.delete(&self.path(a, &format!("/snapshots/{}", q(s)))?)
+                    .await?;
+                Ok(format!("deleted snapshot {s}"))
             }
             "restore_trashed" => {
                 let id = a.str("id")?;
@@ -1498,6 +1537,65 @@ static TOOLS: &[Tool] = &[
         effect: Effect::Write,
         properties: resource_name,
         required: &["name"],
+        project: true,
+    },
+    Tool {
+        name: "list_snapshots",
+        description: "List a project's snapshots of instances, newest first.",
+        effect: Effect::Read,
+        properties: none,
+        required: &[],
+        project: true,
+    },
+    Tool {
+        name: "take_snapshot",
+        description: "Save a running instance with its memory, disk, and volumes, to go back to \
+                      (restore_snapshot) or start copies from (fork_workload). It is paused \
+                      meanwhile. Not for databases, which have backups, or jobs.",
+        effect: Effect::Write,
+        properties: || {
+            json!({
+                "workload": { "type": "string", "description": "The workload to save." },
+                "name": { "type": "string", "description": "What to call the snapshot." },
+                "instance": { "type": "string", "description": "Which instance, if the workload has several." },
+            })
+        },
+        required: &["workload"],
+        project: true,
+    },
+    Tool {
+        name: "restore_snapshot",
+        description: "Take a workload back to a snapshot. What it did since is lost, but for \
+                      its volumes' data, which goes to the trash (list_trash).",
+        effect: Effect::Destructive,
+        properties: || json!({ "snapshot": { "type": "string", "description": "Name from list_snapshots." } }),
+        required: &["snapshot"],
+        project: true,
+    },
+    Tool {
+        name: "fork_workload",
+        description: "Start a copy of a running instance (`workload`), or of a `snapshot`, as a \
+                      new workload with copies of its volumes. A container goes on from the \
+                      same memory; a VM boots from the copied disk. Published ports aren't \
+                      copied, and the policy applies to the new name.",
+        effect: Effect::Write,
+        properties: || {
+            json!({
+                "name": { "type": "string", "description": "The new workload's name." },
+                "workload": { "type": "string", "description": "The workload to copy, unless `snapshot` is given." },
+                "instance": { "type": "string", "description": "Which instance, if the workload has several." },
+                "snapshot": { "type": "string", "description": "The snapshot to copy instead (list_snapshots)." },
+            })
+        },
+        required: &["name"],
+        project: true,
+    },
+    Tool {
+        name: "delete_snapshot",
+        description: "Delete a snapshot for good.",
+        effect: Effect::Destructive,
+        properties: || json!({ "snapshot": { "type": "string", "description": "Name from list_snapshots." } }),
+        required: &["snapshot"],
         project: true,
     },
     Tool {

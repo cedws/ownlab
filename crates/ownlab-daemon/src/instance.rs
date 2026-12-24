@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use ownlab_api::api::RunStatus;
-use ownlab_api::guest::{self, AgentRequest, GuestConfig, GuestInterface, GuestMount};
+use ownlab_api::guest::{self, AgentRequest, GuestConfig, GuestInterface, GuestMount, Identity};
 use ownlab_api::name::Name;
 use ownlab_api::resource::{EnvValue, WorkloadKind, WorkloadSpec};
 use ownlab_api::status::InstanceState;
@@ -18,6 +18,7 @@ use tokio::process::Child;
 
 use crate::daemon::{Attachment, ConsoleHub, Daemon};
 use crate::logfile::{FifoLog, tail};
+use crate::snapshots::Start;
 use crate::store::WorkloadRecord;
 
 const STOP_GRACE: Duration = Duration::from_secs(10);
@@ -130,6 +131,23 @@ struct Plan {
     dir: PathBuf,
     log_dir: PathBuf,
     stop: Arc<tokio::sync::Notify>,
+    record: WorkloadRecord,
+}
+
+/// What an instance runs, once everything it needs is there.
+struct Prepared {
+    vm: VmSpec,
+    image_digest: Option<String>,
+    /// Go on from a snapshot's memory rather than boot.
+    memory: Option<Memory>,
+}
+
+struct Memory {
+    /// The saved VM, made ready to be this instance.
+    dir: PathBuf,
+    saved: ownlab_vmm::saved::Prepared,
+    /// Who the guest is to be told it is, if it can be told.
+    identity: Option<Identity>,
 }
 
 /// Run an instance to completion. Spawned by the reconciler/scheduler.
@@ -149,6 +167,7 @@ pub async fn run(d: Arc<Daemon>, project: Name, name: String, record: WorkloadRe
                 .cfg
                 .log_dir(project.as_str(), record.spec.name.as_str(), &name),
             stop: i.stop.clone(),
+            record: record.clone(),
         })
     }) else {
         return;
@@ -162,6 +181,7 @@ pub async fn run(d: Arc<Daemon>, project: Name, name: String, record: WorkloadRe
         d.links.delete_tap(&a.tap).await;
     }
     let _ = tokio::fs::remove_dir_all(&plan.dir).await;
+    let _ = tokio::fs::remove_dir_all(d.cfg.snapshot_staging_dir(&plan.name)).await;
     let _ = tokio::fs::remove_file(d.cfg.scratch_dir().join(format!("{}.ext4", plan.name))).await;
 
     let (exit_code, error) = match result {
@@ -283,25 +303,35 @@ async fn boot_and_wait_inner(
     d.set_state(&plan.name, InstanceState::Pulling);
 
     // Pulling an image can take long: a stop doesn't wait for it.
+    let from = crate::snapshots::start(d, &plan.project, &plan.record, plan.slot)?;
     let prepare = async {
-        match plan.spec.kind {
-            WorkloadKind::Container => prepare_container(d, plan).await,
-            WorkloadKind::Vm => prepare_vm(d, plan).await,
+        match (plan.spec.kind, &from) {
+            (WorkloadKind::Container, None) => prepare_container(d, plan).await,
+            (WorkloadKind::Container, Some(from)) => resume_container(d, plan, from).await,
+            (WorkloadKind::Vm, from) => prepare_vm(d, plan, from.as_ref()).await,
         }
     };
-    let (mut vm, digest) = tokio::select! {
+    let Prepared {
+        mut vm,
+        image_digest,
+        memory,
+    } = tokio::select! {
         prepared = prepare => prepared?,
         () = plan.stop.notified() => return Ok(None),
     };
     if let Some(i) = d.rt().instances.get_mut(&plan.name) {
-        i.image_digest = digest;
+        i.image_digest = image_digest;
     }
     if stop_requested(d, &plan.name) {
         return Ok(None);
     }
     d.set_state(&plan.name, InstanceState::Starting);
 
-    let multi_queue = ownlab_vmm::queue_pairs(vm.cpus) > 1;
+    // A saved VM has the queues and room to grow it was booted with.
+    let (multi_queue, hotplug) = match &memory {
+        Some(m) => (m.saved.multi_queue, m.saved.hotplug),
+        None => (ownlab_vmm::queue_pairs(vm.cpus) > 1, vm.hotplug),
+    };
     for a in &plan.nets {
         d.links
             .create_tap(&a.tap, multi_queue, a.gateway, a.ip, a.ip6)
@@ -323,9 +353,30 @@ async fn boot_and_wait_inner(
         }
     }
 
-    let hotplug = vm.hotplug;
+    // From when the guest runs, its disks no longer fit the snapshot: it
+    // must be on record by then that this start is used up.
+    let use_up = async || match (&from, plan.slot) {
+        (Some(from), Some(slot)) => {
+            crate::snapshots::resumed(
+                d,
+                &plan.project,
+                &plan.spec.name,
+                plan.generation,
+                slot,
+                &from.snapshot,
+            )
+            .await
+        }
+        _ => Ok(()),
+    };
     let vmm_log = plan.log_dir.join("vmm.log");
-    let started = ownlab_vmm::start(&d.cfg.tools.cloud_hypervisor, &vm, &vmm_log).await;
+    let binary = &d.cfg.tools.cloud_hypervisor;
+    let started = if let Some(m) = &memory {
+        ownlab_vmm::restore(binary, &vm, &m.dir, &vmm_log).await
+    } else {
+        use_up().await?;
+        ownlab_vmm::start(binary, &vm, &vmm_log).await
+    };
     for log in logs.iter_mut() {
         log.vmm_started();
     }
@@ -339,6 +390,21 @@ async fn boot_and_wait_inner(
         }
     };
     let api = ownlab_vmm::Api::new(&vm.api_socket);
+    if let Some(m) = &memory {
+        let resumed = async {
+            use_up().await?;
+            api.resume().await?;
+            match &m.identity {
+                Some(identity) => adopt(plan, identity).await,
+                None => Ok(()),
+            }
+        };
+        if let Err(e) = resumed.await {
+            kill(&api, &mut child).await;
+            return Err(e.context("resuming from the snapshot"));
+        }
+        tracing::info!(instance = %plan.name, "resumed from a snapshot");
+    }
     {
         let mut rt = d.rt();
         if let Some(i) = rt.instances.get_mut(&plan.name) {
@@ -774,7 +840,47 @@ fn workload_env(d: &Daemon, plan: &Plan, image_env: &[String]) -> Result<Vec<Str
     Ok(env.into_iter().map(|(k, v)| format!("{k}={v}")).collect())
 }
 
-fn base_vm(plan: &Plan, boot: Boot) -> VmSpec {
+/// How long a guest resumed from a snapshot gets to take its identity.
+const ADOPT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Tell a guest resumed from a snapshot who it is now. Until then its
+/// packets are dropped: they come from an address that isn't its own.
+async fn adopt(plan: &Plan, identity: &Identity) -> Result<()> {
+    let mut entropy = [0; 64];
+    getrandom::fill(&mut entropy).context("random numbers for the guest")?;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
+    let request = serde_json::to_string(&AgentRequest::Adopt {
+        identity: identity.clone(),
+        time: u64::try_from(now.as_nanos())?,
+        entropy: hex::encode(entropy),
+    })?;
+    let ask = async {
+        let vsock = plan.dir.join("vsock.sock");
+        let mut agent = ownlab_vmm::vsock_connect(&vsock, guest::AGENT_PORT).await?;
+        agent.write_all(format!("{request}\n").as_bytes()).await?;
+        let mut answer = String::new();
+        agent.read_to_string(&mut answer).await?;
+        match answer.trim() {
+            "ok" => Ok(()),
+            "" => bail!("the guest agent did not answer"),
+            e => bail!("the guest could not take its new identity: {e}"),
+        }
+    };
+    tokio::time::timeout(ADOPT_TIMEOUT, ask)
+        .await
+        .context("the guest did not answer in time")?
+}
+
+/// Where the instance's VMM may write a snapshot.
+async fn snapshot_staging(d: &Daemon, plan: &Plan) -> Result<PathBuf> {
+    let dir = d.cfg.snapshot_staging_dir(&plan.name);
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .with_context(|| format!("creating {}", dir.display()))?;
+    Ok(dir)
+}
+
+fn base_vm(plan: &Plan, staging: PathBuf, boot: Boot) -> VmSpec {
     let limits = &plan.spec.limits;
     VmSpec {
         cpus: plan.spec.cpus,
@@ -796,6 +902,7 @@ fn base_vm(plan: &Plan, boot: Boot) -> VmSpec {
         platform_serial: Some(format!("ownlab:{}/{}", plan.project, plan.name)),
         event_monitor: Some(plan.dir.join("events.json")),
         extra_read_paths: Vec::new(),
+        snapshot_dir: Some(staging),
         // Full OSes run a watchdog daemon; the container init doesn't.
         watchdog: plan.spec.kind == WorkloadKind::Vm,
         limits: IoLimits {
@@ -808,7 +915,14 @@ fn base_vm(plan: &Plan, boot: Boot) -> VmSpec {
 }
 
 /// Attach persistent volumes; returns guest mounts.
-async fn attach_volumes(d: &Daemon, plan: &Plan, vm: &mut VmSpec) -> Result<Vec<GuestMount>> {
+///
+/// Volumes that come `from` a snapshot are filled with what it holds.
+async fn attach_volumes(
+    d: &Daemon,
+    plan: &Plan,
+    vm: &mut VmSpec,
+    from: Option<&Start>,
+) -> Result<Vec<GuestMount>> {
     let project = d.store.load_project(&plan.project)?;
     let mut mounts = Vec::new();
     for (i, m) in plan.spec.mounts.iter().enumerate() {
@@ -817,14 +931,24 @@ async fn attach_volumes(d: &Daemon, plan: &Plan, vm: &mut VmSpec) -> Result<Vec<
             .get(&m.volume)
             .with_context(|| format!("volume `{}` does not exist", m.volume))?;
         wait_for_volume(d, plan, &m.volume).await?;
-        let path = d
-            .volumes_on(rec.spec.drive.as_ref())?
-            .ensure(
-                plan.project.as_str(),
-                m.volume.as_str(),
-                rec.spec.size.as_u64(),
-            )
-            .await?;
+        let volumes = d.volumes_on(rec.spec.drive.as_ref())?;
+        let (project, name) = (plan.project.as_str(), m.volume.as_str());
+        let path = match from {
+            // At its size in the snapshot, which is the one the guest
+            // knows; it grows, if it has to, at the next boot.
+            Some(from) => {
+                let saved = from.record.spec.mounts.get(i);
+                let saved = saved.context("the snapshot has other volumes")?;
+                let path = volumes.path(project, name);
+                ownlab_storage::place_copy(&from.files.volume(&saved.volume), &path).await?;
+                path
+            }
+            None => {
+                volumes
+                    .ensure(project, name, rec.spec.size.as_u64())
+                    .await?
+            }
+        };
         let serial = format!("ownlab-vol-{i}");
         let direct = !m.read_only && ownlab_vmm::direct_io_supported(&path);
         vm.disks.push(DiskSpec {
@@ -875,12 +999,112 @@ async fn wait_for_volume(d: &Daemon, plan: &Plan, volume: &Name) -> Result<()> {
     }
 }
 
-async fn prepare_container(d: &Arc<Daemon>, plan: &Plan) -> Result<(VmSpec, Option<String>)> {
+/// A container that goes on from a snapshot, as this instance.
+async fn resume_container(d: &Arc<Daemon>, plan: &Plan, from: &Start) -> Result<Prepared> {
+    let mut vm = container_vm(d, plan).await?;
+    // The very image its memory refers to, whatever its tag means now.
+    let rootfs = ownlab_vmm::saved::disk(from.files.vm(), guest::ROOT_DISK_SERIAL)?;
+    if !rootfs.is_file() {
+        bail!("the image it runs is gone ({})", rootfs.display());
+    }
+    vm.disks.push(root_disk(rootfs));
+    let scratch = d.cfg.scratch_dir().join(format!("{}.ext4", plan.name));
+    ownlab_storage::place_copy(&from.files.scratch(), &scratch).await?;
+    vm.disks.push(scratch_disk(scratch));
+    attach_volumes(d, plan, &mut vm, Some(from)).await?;
+    // Read when it booted, and never again.
+    let config_disk = plan.dir.join("config.img");
+    tokio::fs::write(&config_disk, [0; 512]).await?;
+    vm.disks.push(config_disk_of(config_disk));
+
+    let dir = plan.dir.join("saved");
+    let saved = ownlab_vmm::saved::prepare(from.files.vm(), &vm, &dir)?;
+    Ok(Prepared {
+        vm,
+        image_digest: from.record.image_digest.clone(),
+        memory: Some(Memory {
+            dir,
+            saved,
+            identity: Some(Identity {
+                hostname: plan.name.clone(),
+                interfaces: guest_interfaces(plan),
+                nameservers: nameservers(plan),
+            }),
+        }),
+    })
+}
+
+fn root_disk(path: PathBuf) -> DiskSpec {
+    DiskSpec {
+        path,
+        readonly: true,
+        serial: Some(guest::ROOT_DISK_SERIAL.into()),
+        image_type: "raw".into(),
+        direct: false,
+    }
+}
+
+fn scratch_disk(path: PathBuf) -> DiskSpec {
+    DiskSpec {
+        direct: ownlab_vmm::direct_io_supported(&path),
+        path,
+        readonly: false,
+        serial: Some(guest::SCRATCH_DISK_SERIAL.into()),
+        image_type: "raw".into(),
+    }
+}
+
+fn config_disk_of(path: PathBuf) -> DiskSpec {
+    DiskSpec {
+        path,
+        readonly: true,
+        serial: Some(guest::CONFIG_DISK_SERIAL.into()),
+        image_type: "raw".into(),
+        direct: false,
+    }
+}
+
+fn guest_interfaces(plan: &Plan) -> Vec<GuestInterface> {
+    plan.nets
+        .iter()
+        .enumerate()
+        .map(|(i, a)| GuestInterface {
+            mac: a.mac.clone(),
+            address: a.ip,
+            prefix_len: a.subnet.prefix_len(),
+            gateway: a.gateway,
+            address6: a.ip6,
+            default_route: i == 0,
+        })
+        .collect()
+}
+
+fn nameservers(plan: &Plan) -> Vec<std::net::Ipv4Addr> {
+    plan.nets.first().map(|a| a.gateway).into_iter().collect()
+}
+
+/// A container's VM, still without disks.
+async fn container_vm(d: &Daemon, plan: &Plan) -> Result<VmSpec> {
     let kernel = container_kernel(d).await?;
-    let initrd = d
+    let initramfs = d
         .initrd
         .clone()
         .context("the guest initramfs is not available (see daemon log)")?;
+    let mut vm = base_vm(
+        plan,
+        snapshot_staging(d, plan).await?,
+        Boot::Kernel {
+            kernel,
+            initramfs,
+            cmdline: kernel_cmdline().into(),
+        },
+    );
+    vm.vsock = Some((plan.cid, plan.dir.join("vsock.sock")));
+    Ok(vm)
+}
+
+async fn prepare_container(d: &Arc<Daemon>, plan: &Plan) -> Result<Prepared> {
+    let mut vm = container_vm(d, plan).await?;
     // On its own: if this instance is stopped meanwhile, the next one finds
     // the image, or goes on waiting for it.
     let image = tokio::spawn({
@@ -890,23 +1114,7 @@ async fn prepare_container(d: &Arc<Daemon>, plan: &Plan) -> Result<(VmSpec, Opti
     .await??;
     d.set_state(&plan.name, InstanceState::Starting);
 
-    let mut vm = base_vm(
-        plan,
-        Boot::Kernel {
-            kernel,
-            initramfs: initrd,
-            cmdline: kernel_cmdline().into(),
-        },
-    );
-    vm.vsock = Some((plan.cid, plan.dir.join("vsock.sock")));
-
-    vm.disks.push(DiskSpec {
-        path: image.rootfs.clone(),
-        readonly: true,
-        serial: Some(guest::ROOT_DISK_SERIAL.into()),
-        image_type: "raw".into(),
-        direct: false,
-    });
+    vm.disks.push(root_disk(image.rootfs.clone()));
     let scratch = d.cfg.scratch_dir().join(format!("{}.ext4", plan.name));
     let scratch_size = plan
         .spec
@@ -920,14 +1128,8 @@ async fn prepare_container(d: &Arc<Daemon>, plan: &Plan) -> Result<(VmSpec, Opti
         "ownlab-scratch",
     )
     .await?;
-    vm.disks.push(DiskSpec {
-        direct: ownlab_vmm::direct_io_supported(&scratch),
-        path: scratch,
-        readonly: false,
-        serial: Some(guest::SCRATCH_DISK_SERIAL.into()),
-        image_type: "raw".into(),
-    });
-    let mounts = attach_volumes(d, plan, &mut vm).await?;
+    vm.disks.push(scratch_disk(scratch));
+    let mounts = attach_volumes(d, plan, &mut vm, None).await?;
 
     // argv: Docker semantics for entrypoint/cmd overrides.
     let entrypoint = plan
@@ -961,24 +1163,8 @@ async fn prepare_container(d: &Arc<Daemon>, plan: &Plan) -> Result<(VmSpec, Opti
             image.config.workdir.clone()
         },
         user: image.config.user.clone(),
-        interfaces: plan
-            .nets
-            .iter()
-            .enumerate()
-            .map(|(i, a)| GuestInterface {
-                mac: a.mac.clone(),
-                address: a.ip,
-                prefix_len: a.subnet.prefix_len(),
-                gateway: a.gateway,
-                address6: a.ip6,
-                default_route: i == 0,
-            })
-            .collect(),
-        nameservers: plan
-            .nets
-            .first()
-            .map(|a| vec![a.gateway])
-            .unwrap_or_default(),
+        interfaces: guest_interfaces(plan),
+        nameservers: nameservers(plan),
         search: search_domains(plan),
         hosts: plan
             .nets
@@ -992,14 +1178,12 @@ async fn prepare_container(d: &Arc<Daemon>, plan: &Plan) -> Result<(VmSpec, Opti
     };
     let config_disk = plan.dir.join("config.img");
     ownlab_storage::write_config_disk(&config_disk, &config).await?;
-    vm.disks.push(DiskSpec {
-        path: config_disk,
-        readonly: true,
-        serial: Some(guest::CONFIG_DISK_SERIAL.into()),
-        image_type: "raw".into(),
-        direct: false,
-    });
-    Ok((vm, Some(image.digest)))
+    vm.disks.push(config_disk_of(config_disk));
+    Ok(Prepared {
+        vm,
+        image_digest: Some(image.digest),
+        memory: None,
+    })
 }
 
 fn search_domains(plan: &Plan) -> Vec<String> {
@@ -1009,7 +1193,7 @@ fn search_domains(plan: &Plan) -> Vec<String> {
         .collect()
 }
 
-async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)> {
+async fn prepare_vm(d: &Daemon, plan: &Plan, from: Option<&Start>) -> Result<Prepared> {
     let firmware = match d.cfg.settings.firmware.clone() {
         Some(path) => path,
         None => d
@@ -1021,6 +1205,9 @@ async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)>
     let slot = plan.slot.unwrap_or(0);
     let (project, workload) = (plan.project.as_str(), plan.spec.name.as_str());
     let disk = d.cfg.vm_disk(project, workload, slot);
+    if let Some(from) = from {
+        ownlab_storage::place_copy(&from.files.vm_disk(), &disk).await?;
+    }
     let new_disk = !disk.exists();
     let image = &plan.spec.image;
     // A VM keeps its disk, and with it the image that was made from, when
@@ -1044,7 +1231,11 @@ async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)>
     }
     d.set_state(&plan.name, InstanceState::Starting);
 
-    let mut vm = base_vm(plan, Boot::Firmware(firmware));
+    let mut vm = base_vm(
+        plan,
+        snapshot_staging(d, plan).await?,
+        Boot::Firmware(firmware),
+    );
     // The per-VM disk is a qcow2 overlay; with Landlock, the VMM may only
     // read the base image it is backed by if that is granted explicitly.
     vm.extra_read_paths.push(base);
@@ -1058,7 +1249,10 @@ async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)>
     });
 
     let seed = plan.dir.join("seed.iso");
-    write_seed(d, plan, &disk, new_disk, &seed).await?;
+    // A fork's disk is an existing one, but its first boot is one of a new
+    // machine.
+    let new_machine = new_disk || (from.is_some() && !disk.with_extension("id").exists());
+    write_seed(d, plan, &disk, new_machine, &seed).await?;
     vm.disks.push(DiskSpec {
         path: seed,
         readonly: true,
@@ -1066,8 +1260,27 @@ async fn prepare_vm(d: &Daemon, plan: &Plan) -> Result<(VmSpec, Option<String>)>
         image_type: "raw".into(),
         direct: false,
     });
-    let _ = attach_volumes(d, plan, &mut vm).await?;
-    Ok((vm, None))
+    let _ = attach_volumes(d, plan, &mut vm, from).await?;
+
+    // Its memory knows the addresses it had, and there is no telling it
+    // others: with those gone (a fork), or on another host, it boots.
+    let mut memory = None;
+    if let Some(from) = from
+        && from.record.addresses == crate::snapshots::addresses(&plan.nets)
+        && from.record.host == crate::snapshots::host(d).await?
+    {
+        let dir = plan.dir.join("saved");
+        memory = Some(Memory {
+            saved: ownlab_vmm::saved::prepare(from.files.vm(), &vm, &dir)?,
+            dir,
+            identity: None,
+        });
+    }
+    Ok(Prepared {
+        vm,
+        image_digest: None,
+        memory,
+    })
 }
 
 /// Have cloud-init apply the seed's network config on every boot, not only

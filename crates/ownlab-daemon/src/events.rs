@@ -120,6 +120,11 @@ pub fn changes(project: &Name, old: &Project, new: &Project) -> Vec<Event> {
         &old.databases,
         &new.databases,
     );
+    let kept = |p: &Project| -> BTreeMap<Name, _> {
+        let kept = p.snapshots.iter().filter(|(_, s)| !s.temporary);
+        kept.map(|(n, s)| (n.clone(), s.clone())).collect()
+    };
+    diff(&mut out, project, "snapshot", &kept(old), &kept(new));
     // A deleted volume or bucket goes to the trash: say so rather than
     // "deleted", and say when it is restored or purged.
     let trashed: Vec<_> = new

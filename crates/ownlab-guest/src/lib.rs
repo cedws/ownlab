@@ -21,6 +21,7 @@
 //! [`GuestConfig`]: ownlab_api::guest::GuestConfig
 //! [`EXIT_MARKER`]: ownlab_api::guest::EXIT_MARKER
 
+mod adopt;
 mod agent;
 mod boot;
 mod net;
@@ -53,6 +54,8 @@ pub(crate) struct Guest {
     pub reaper: reaper::Reaper,
     /// The main workload process.
     pub main: std::sync::Mutex<Main>,
+    /// Who the guest is now ([`adopt`]).
+    pub identity: std::sync::Mutex<ownlab_api::guest::Identity>,
 }
 
 /// Where the main workload process is in its life.
@@ -96,6 +99,7 @@ fn boot_and_run() -> Result<i32> {
     }
 
     let guest = Arc::new(Guest {
+        identity: std::sync::Mutex::new(config.identity()),
         config,
         uid,
         gid,

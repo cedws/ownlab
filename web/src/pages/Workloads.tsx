@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, wl } from "../lib/api";
+import { api, proj, wl } from "../lib/api";
 import { age, pct, until } from "../lib/format";
 import { useNow, useStats } from "../lib/live";
 import { useWorkloads } from "../lib/queries";
@@ -40,6 +40,11 @@ export function useWorkloadActions(project: string) {
         await api.post(`${wl(project, n)}/start`);
         refresh();
       }, `Restarting ${n}`),
+    snapshot: (n: string) =>
+      act(async () => {
+        await api.post(`${proj(project)}/snapshots`, { workload: n });
+        qc.invalidateQueries({ queryKey: ["snapshots", project] });
+      }, `Saved a snapshot of ${n}`),
     trigger: (n: string) => act(() => api.post(`${wl(project, n)}/runs`).then(refresh), `Started a run of ${n}`),
     remove: async (n: string, after?: () => void) => {
       const ok = await confirm({

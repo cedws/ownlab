@@ -31,6 +31,20 @@ pub fn check_free_space(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Like [`check_free_space`], once `bytes` more are stored.
+pub fn check_room(path: &Path, bytes: u64) -> Result<()> {
+    let fs = rustix::fs::statvfs(path)?;
+    let (size, free) = (fs.f_blocks * fs.f_frsize, fs.f_bavail * fs.f_frsize);
+    if free < bytes.saturating_add((size / 20).min(5 << 30)) {
+        bail!(
+            "this takes up to {} MiB of disk space, and the host has {} MiB left",
+            bytes >> 20,
+            free >> 20
+        );
+    }
+    Ok(())
+}
+
 /// Create a sparse file of `size` bytes and format it as ext4.
 pub async fn create_ext4(mkfs: &Path, path: &Path, size: u64, label: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
@@ -72,6 +86,81 @@ pub async fn write_config_disk(path: &Path, config: &GuestConfig) -> Result<()> 
     data.resize(data.len().div_ceil(512) * 512, 0);
     tokio::fs::write(path, data).await?;
     Ok(())
+}
+
+/// Copy a disk image, sharing its blocks with the copy where the filesystem
+/// can, and otherwise copying only what isn't a hole. The copy may not be on
+/// disk yet when this returns.
+pub fn copy_image(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let src = std::fs::File::open(from)?;
+    let dst = std::fs::File::create(to)?;
+    if rustix::fs::ioctl_ficlone(&dst, &src).is_ok() {
+        return Ok(());
+    }
+    let size = src.metadata()?.len();
+    dst.set_len(size)?;
+    let mut at = 0;
+    while at < size {
+        let start = match rustix::fs::seek(&src, rustix::fs::SeekFrom::Data(at)) {
+            Ok(start) => start,
+            // Only a hole is left.
+            Err(rustix::io::Errno::NXIO) => break,
+            Err(e) => return Err(e.into()),
+        };
+        let end = rustix::fs::seek(&src, rustix::fs::SeekFrom::Hole(start))?;
+        (&src).seek(SeekFrom::Start(start))?;
+        (&dst).seek(SeekFrom::Start(start))?;
+        let copied = std::io::copy(&mut (&src).take(end - start), &mut &dst)?;
+        if copied != end - start {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
+        at = end;
+    }
+    Ok(())
+}
+
+/// Put a copy of the image `from` at `to`, whole or not at all.
+pub async fn place_copy(from: &Path, to: &Path) -> Result<()> {
+    let (from, to) = (from.to_owned(), to.to_owned());
+    tokio::task::spawn_blocking(move || {
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let partial = to.with_extension("partial");
+        let copied = copy_image(&from, &partial)
+            .and_then(|()| std::fs::File::open(&partial)?.sync_all())
+            .and_then(|()| std::fs::rename(&partial, &to));
+        if copied.is_err() {
+            let _ = std::fs::remove_file(&partial);
+        }
+        copied.with_context(|| format!("copying {} to {}", from.display(), to.display()))
+    })
+    .await?
+}
+
+/// Give back the space a file's zeros take, and write the rest to disk.
+pub fn sparsify(path: &Path) -> std::io::Result<()> {
+    use rustix::fs::FallocateFlags;
+    use std::io::Read as _;
+    const CHUNK: usize = 64 << 10;
+    let file = std::fs::File::options().read(true).write(true).open(path)?;
+    let zeros = vec![0; CHUNK];
+    let mut buf = vec![0; CHUNK];
+    let mut at = 0;
+    while at + CHUNK as u64 <= file.metadata()?.len() {
+        (&file).read_exact(&mut buf)?;
+        if buf == zeros {
+            rustix::fs::fallocate(
+                &file,
+                FallocateFlags::PUNCH_HOLE | FallocateFlags::KEEP_SIZE,
+                at,
+                CHUNK as u64,
+            )?;
+        }
+        at += CHUNK as u64;
+    }
+    file.sync_all()
 }
 
 /// Persistent volumes.
@@ -172,7 +261,8 @@ impl VolumeStore {
     }
 }
 
-fn allocated(path: &Path) -> u64 {
+/// Bytes a file takes on the host.
+pub fn allocated(path: &Path) -> u64 {
     use std::os::unix::fs::MetadataExt;
     std::fs::metadata(path).map_or(0, |m| m.blocks() * 512)
 }
@@ -204,6 +294,35 @@ mod tests {
             let store = VolumeStore::new(tmp.path(), mkfs);
             assert!(store.ensure("p", "data", 1 << 20).await.is_err());
             assert!(!store.exists("p", "data"));
+        }
+    }
+
+    #[test]
+    fn copies_keep_the_contents_and_the_holes() {
+        use std::os::unix::fs::FileExt as _;
+        let tmp = tempfile::tempdir().unwrap();
+        let (a, b) = (tmp.path().join("a"), tmp.path().join("b"));
+        let file = std::fs::File::create(&a).unwrap();
+        file.set_len(8 << 20).unwrap();
+        file.write_all_at(b"start", 0).unwrap();
+        file.write_all_at(b"middle", (5 << 20) + 3).unwrap();
+        copy_image(&a, &b).unwrap();
+        let same = std::fs::read(&a).unwrap() == std::fs::read(&b).unwrap();
+        assert!(same);
+        assert!(allocated(&b) < 1 << 20, "{}", allocated(&b));
+
+        // Written zeros become holes; what isn't zero stays.
+        std::fs::write(&b, std::fs::read(&a).unwrap()).unwrap();
+        sparsify(&b).unwrap();
+        let same = std::fs::read(&a).unwrap() == std::fs::read(&b).unwrap();
+        assert!(same);
+        assert!(allocated(&b) < 1 << 20, "{}", allocated(&b));
+
+        // Nothing but a hole, and nothing at all.
+        for size in [1 << 20, 0] {
+            std::fs::File::create(&a).unwrap().set_len(size).unwrap();
+            copy_image(&a, &b).unwrap();
+            assert_eq!(std::fs::metadata(&b).unwrap().len(), size);
         }
     }
 

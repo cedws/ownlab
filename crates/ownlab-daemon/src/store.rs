@@ -2,7 +2,8 @@
 //!
 //! One table maps `"<kind>/<project>/<name>"` to JSON records. Job runs live
 //! under `"run/<project>/<workload>/<run id>"`, deleted volumes and buckets
-//! under `"trash/<project>/<id>"`, registry tokens under
+//! under `"trash/<project>/<id>"`, snapshots under
+//! `"snapshot/<project>/<name>"`, registry tokens under
 //! `"registry-token/<name>"`, the web console's passkeys under
 //! `"passkey/<credential id>"` (their user handle is `"web-user"`), clients
 //! with access under `"grant/<id>"`, and
@@ -100,6 +101,41 @@ pub struct WorkloadRecord {
     /// The database whose server this is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub database: Option<Name>,
+    /// The snapshot its next instances start from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<Resume>,
+}
+
+/// Which replica slots are still to start from a snapshot. A slot leaves
+/// before its guest runs: what the guest then does to its volumes no longer
+/// fits the snapshot's memory.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Resume {
+    pub snapshot: Name,
+    pub slots: BTreeSet<u32>,
+}
+
+/// A saved instance ([`crate::snapshots`]).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SnapshotRecord {
+    /// The workload, as it was.
+    pub spec: WorkloadSpec,
+    pub instance: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    /// The volumes it had mounted.
+    pub volumes: Vec<VolumeSpec>,
+    /// The image a container runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_digest: Option<String>,
+    /// Its memory only fits this: the host ([`crate::snapshots::host`]),
+    pub host: String,
+    /// and, for a VM, these MAC and IP addresses.
+    pub addresses: Vec<String>,
+    pub bytes: u64,
+    /// Made to fork a running instance; it goes once the fork runs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub temporary: bool,
 }
 
 impl WorkloadRecord {
@@ -111,6 +147,7 @@ impl WorkloadRecord {
             generation: 1,
             completed: None,
             database: None,
+            resume: None,
         }
     }
 
@@ -124,6 +161,7 @@ impl WorkloadRecord {
         if !live && !resized {
             self.generation += 1;
             self.completed = None;
+            self.resume = None;
         }
         self.spec = spec;
         resized
@@ -214,6 +252,7 @@ pub struct Project {
     pub databases: BTreeMap<Name, DatabaseRecord>,
     /// Deleted volumes and buckets by trash id.
     pub trash: BTreeMap<String, TrashRecord>,
+    pub snapshots: BTreeMap<Name, SnapshotRecord>,
 }
 
 impl Project {
@@ -349,7 +388,7 @@ impl Store {
         let mut names = BTreeSet::new();
         for kind in [
             "network", "volume", "bucket", "secret", "workload", "database", "trash", "backup",
-            "policy",
+            "policy", "snapshot",
         ] {
             for (k, _) in self.scan(&format!("{kind}/"))? {
                 names.extend(k.split('/').nth(1).and_then(|p| p.parse().ok()));
@@ -422,6 +461,7 @@ impl Store {
             workloads: load(self, "workload", project)?,
             databases: load(self, "database", project)?,
             trash: load(self, "trash", project)?,
+            snapshots: load(self, "snapshot", project)?,
         };
         crate::policy::derive(&mut p);
         Ok(p)
@@ -461,6 +501,7 @@ impl Store {
             sync!(workloads, "workload");
             sync!(databases, "database");
             sync!(trash, "trash");
+            sync!(snapshots, "snapshot");
             let k = key("policy", project.as_str(), "policy");
             if new.policy == PolicyRecord::default() {
                 table.remove(k.as_str())?;
@@ -490,6 +531,42 @@ impl Store {
         })?;
         self.changed(project);
         Ok(())
+    }
+
+    /// Record that a replica slot is about to run what `snapshot` holds, so
+    /// that it doesn't start from it again. False if it isn't to any more.
+    pub fn resumed(
+        &self,
+        project: &Name,
+        workload: &Name,
+        generation: u64,
+        slot: u32,
+        snapshot: &Name,
+    ) -> Result<bool> {
+        let k = key("workload", project.as_str(), workload.as_str());
+        let resumed = self.write(|table| {
+            let Some(v) = table.get(k.as_str())?.map(|v| v.value().to_owned()) else {
+                return Ok(false);
+            };
+            let mut rec: WorkloadRecord = serde_json::from_str(&v)?;
+            let Some(resume) = rec
+                .resume
+                .as_mut()
+                .filter(|r| rec.generation == generation && r.snapshot == *snapshot)
+            else {
+                return Ok(false);
+            };
+            if !resume.slots.remove(&slot) {
+                return Ok(false);
+            }
+            if resume.slots.is_empty() {
+                rec.resume = None;
+            }
+            table.insert(k.as_str(), serde_json::to_string(&rec)?.as_str())?;
+            Ok(true)
+        })?;
+        self.changed(project);
+        Ok(resumed)
     }
 
     // ----- registry tokens -----
@@ -718,6 +795,37 @@ mod tests {
             size: bytesize::ByteSize::gib(1),
             drive: None,
         }
+    }
+
+    #[test]
+    fn a_slot_starts_from_a_snapshot_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("db.redb")).unwrap();
+        let [project, w, s, other] = ["p", "w", "s", "t"].map(|n| n.parse::<Name>().unwrap());
+        let spec: WorkloadSpec = serde_json::from_value(
+            serde_json::json!({ "name": "w", "kind": "container", "image": "x" }),
+        )
+        .unwrap();
+        let mut rec = WorkloadRecord::new(spec, Origin::Cli);
+        rec.resume = Some(Resume {
+            snapshot: s.clone(),
+            slots: [0, 1].into(),
+        });
+        let mut p = Project::default();
+        p.workloads.insert(w.clone(), rec);
+        store
+            .save_project(&project, &Project::default(), &p)
+            .unwrap();
+
+        let resumed =
+            |generation, slot, s| store.resumed(&project, &w, generation, slot, s).unwrap();
+        assert!(!resumed(2, 0, &s), "of another generation");
+        assert!(!resumed(1, 0, &other), "from another snapshot");
+        assert!(resumed(1, 0, &s));
+        assert!(!resumed(1, 0, &s), "again");
+        assert!(resumed(1, 1, &s));
+        let p = store.load_project(&project).unwrap();
+        assert_eq!(p.workloads[&w].resume, None);
     }
 
     #[test]

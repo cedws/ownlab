@@ -7,18 +7,18 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 use std::os::fd::{AsRawFd, OwnedFd};
 
 use anyhow::{Context, Result, bail};
-use ownlab_api::guest::GuestConfig;
+use ownlab_api::guest::GuestInterface;
 use rustix::net::{AddressFamily, SocketType};
 
 use crate::log;
 
-pub fn configure(config: &GuestConfig) -> Result<()> {
+pub fn configure(interfaces: &[GuestInterface]) -> Result<()> {
     let sock =
         rustix::net::socket(AddressFamily::INET, SocketType::DGRAM, None).context("socket")?;
 
     set_up(&sock, "lo")?;
 
-    for iface in &config.interfaces {
+    for iface in interfaces {
         let name = interface_by_mac(&iface.mac)
             .with_context(|| format!("no interface with MAC {}", iface.mac))?;
         set_addr(&sock, &name, libc::SIOCSIFADDR, iface.address)?;
@@ -43,6 +43,29 @@ pub fn configure(config: &GuestConfig) -> Result<()> {
             log!("{name}: {ip6}/128");
         }
     }
+    Ok(())
+}
+
+/// Give interfaces the addresses (MAC included) of `new` instead of `old`'s.
+pub fn readdress(old: &[GuestInterface], new: &[GuestInterface]) -> Result<()> {
+    if old.len() != new.len() {
+        bail!("{} interfaces instead of {}", new.len(), old.len());
+    }
+    let sock =
+        rustix::net::socket(AddressFamily::INET, SocketType::DGRAM, None).context("socket")?;
+    let names = old
+        .iter()
+        .map(|i| {
+            interface_by_mac(&i.mac).with_context(|| format!("no interface with MAC {}", i.mac))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    for (name, iface) in names.iter().zip(new) {
+        // Down, it loses its routes and IPv6 addresses. Setting an IPv4
+        // address replaces the one it has.
+        set_flags(&sock, name, |flags| flags & !up_flags())?;
+        set_mac(&sock, name, &iface.mac)?;
+    }
+    configure(new)?;
     Ok(())
 }
 
@@ -183,7 +206,19 @@ fn set_addr(sock: &OwnedFd, name: &str, request: libc::Ioctl, addr: Ipv4Addr) ->
     ioctl(sock, request, (&raw mut req).cast(), "setting address")
 }
 
+fn up_flags() -> libc::c_short {
+    libc::c_short::try_from(libc::IFF_UP | libc::IFF_RUNNING).expect("flags fit")
+}
+
 fn set_up(sock: &OwnedFd, name: &str) -> Result<()> {
+    set_flags(sock, name, |flags| flags | up_flags())
+}
+
+fn set_flags(
+    sock: &OwnedFd,
+    name: &str,
+    change: impl FnOnce(libc::c_short) -> libc::c_short,
+) -> Result<()> {
     let mut req = ifreq(name)?;
     ioctl(
         sock,
@@ -193,14 +228,39 @@ fn set_up(sock: &OwnedFd, name: &str) -> Result<()> {
     )?;
     // SAFETY: SIOCGIFFLAGS filled the flags member of the union.
     let flags = unsafe { req.ifr_ifru.ifru_flags };
-    let up = libc::c_short::try_from(libc::IFF_UP | libc::IFF_RUNNING).expect("flags fit");
-    req.ifr_ifru.ifru_flags = flags | up;
+    req.ifr_ifru.ifru_flags = change(flags);
     ioctl(
         sock,
         libc::SIOCSIFFLAGS,
         (&raw mut req).cast(),
         "SIOCSIFFLAGS",
     )
+}
+
+fn set_mac(sock: &OwnedFd, name: &str, mac: &str) -> Result<()> {
+    let octets = parse_mac(mac).with_context(|| format!("bad MAC address {mac}"))?;
+    // SAFETY: sockaddr is plain old data; all-zero is a valid value.
+    let mut addr: libc::sockaddr = unsafe { std::mem::zeroed() };
+    addr.sa_family = libc::ARPHRD_ETHER;
+    for (to, from) in addr.sa_data.iter_mut().zip(octets) {
+        *to = libc::c_char::from_ne_bytes([from]);
+    }
+    let mut req = ifreq(name)?;
+    req.ifr_ifru.ifru_hwaddr = addr;
+    ioctl(
+        sock,
+        libc::SIOCSIFHWADDR,
+        (&raw mut req).cast(),
+        "setting the MAC address",
+    )
+}
+
+fn parse_mac(mac: &str) -> Option<[u8; 6]> {
+    let octets: Vec<u8> = mac
+        .split(':')
+        .map(|o| u8::from_str_radix(o, 16).ok())
+        .collect::<Option<_>>()?;
+    octets.try_into().ok()
 }
 
 fn add_default_route(sock: &OwnedFd, dev: &str, gateway: Ipv4Addr) -> Result<()> {

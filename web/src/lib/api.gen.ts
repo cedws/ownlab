@@ -455,6 +455,20 @@ export type Event = {
   workload?: Name;
 };
 
+/**
+ * `POST /v1/projects/{p}/workloads/{name}/fork` and
+ * `POST /v1/projects/{p}/snapshots/{name}/fork`
+ */
+export type ForkRequest = {
+  /**
+   * Which instance to fork, if the workload has several. (A snapshot is
+   * of one already.)
+   */
+  instance?: string | null;
+  /** The new workload's name. */
+  name: Name;
+};
+
 /** A client that was given access. */
 export type GrantView = {
   /** What it called itself, e.g. `ownlab on laptop`. */
@@ -898,6 +912,21 @@ export type SettingValue = boolean | number | string;
 /** A size, as the schema of the fields written like this. */
 export type Size = string;
 
+/** A saved instance: its disks, its volumes, and its memory. */
+export type SnapshotView = {
+  /** Bytes it takes on the host. */
+  bytes: number;
+  created_at: Timestamp;
+  /** The instance it was taken of. */
+  instance: string;
+  kind: WorkloadKind;
+  name: Name;
+  project: Name;
+  /** The volumes saved with it. */
+  volumes: Name[];
+  workload: Name;
+};
+
 /**
  * A Unix socket in the guest, forwarded to
  * `$XDG_RUNTIME_DIR/ownlab/sockets/<project>/<workload>/<name>.sock`.
@@ -944,6 +973,15 @@ export type TailscaleStatus = {
   services?: TailnetServiceStatus[];
   /** tailscaled's backend state: `NeedsLogin`, `Running`, ... */
   state?: string;
+};
+
+/** `POST /v1/projects/{p}/snapshots` */
+export type TakeSnapshot = {
+  /** Which instance, if the workload has several. */
+  instance?: string | null;
+  /** What to call it; the workload's name and a random suffix by default. */
+  name?: Name | null;
+  workload: Name;
 };
 
 /** Where connections go. */

@@ -390,6 +390,7 @@ pub fn materialize(project: &Name, p: &mut Project) -> Result<()> {
                         generation: 1,
                         completed: None,
                         database: mine.clone(),
+                        resume: None,
                     },
                 );
             }

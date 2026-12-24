@@ -578,6 +578,7 @@ mod tests {
                 generation: 1,
                 completed: None,
                 database: None,
+                resume: None,
             },
         );
         p.policy.source = "api -> bucket:gone\napi -> internet: *:443\n".into();

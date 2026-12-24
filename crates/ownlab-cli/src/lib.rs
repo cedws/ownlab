@@ -16,6 +16,7 @@ mod observe;
 mod parse;
 mod policy;
 mod registry;
+mod snapshot;
 mod term;
 mod trash;
 
@@ -354,6 +355,8 @@ async fn dispatch(cli: Cli) -> Result<u8> {
         Command::Web(cmd) => web(&ctx, cmd).await?,
         Command::Project(cmd) => project(&ctx, cmd).await?,
         Command::Volume(cmd) => volume(&ctx, cmd).await?,
+        Command::Snapshot(cmd) => snapshot::run(&ctx, cmd).await?,
+        Command::Fork(args) => snapshot::fork(&ctx, args).await?,
         #[cfg(feature = "os")]
         Command::Drive(cmd) => drive::run(&ctx, cmd).await?,
         Command::Bucket(cmd) => bucket(&ctx, cmd).await?,

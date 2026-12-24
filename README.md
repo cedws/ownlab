@@ -405,6 +405,43 @@ for `restore`, every one for `purge`) or a trash ID. A volume must not be
 attached to a running instance or mounted by a workload to be deleted, as
 before.
 
+### Snapshots and forks
+
+A snapshot saves a running instance whole: its memory, its disk, and its
+volumes, all of the same moment. A workload can go back to it, and copies
+(forks) can start from it:
+
+```sh
+ownlab snapshot create api --name before-upgrade
+ownlab snapshot ls
+ownlab snapshot restore before-upgrade        # back to it (asks first)
+ownlab snapshot fork before-upgrade api-test  # a new workload from it
+ownlab fork api api-test                      # the same, of `api` as it is now
+ownlab snapshot rm before-upgrade
+```
+
+The instance is paused while its memory and disks are copied, which takes
+longer the more data it has. Restoring loses what the workload did since,
+but for its volumes' data, which goes to the trash.
+
+A fork gets a name, addresses, and copies of the volumes of its own
+(`api-test-data` for `data`), but no published ports or Tailscale service.
+The policy applies to it by its new name, so it may reach less than the
+original.
+
+- **Containers** go on from memory, with every process where it was.
+  Connections to others are cut, and `OWNLAB_INSTANCE` still names the
+  original. A fork has everything the original had in memory, secrets and
+  the state of programs' own random number generators included.
+- **VMs** are restored from memory too. A fork of one boots from its disk, as
+  after a power cut, and cloud-init sets it up as a new machine, with SSH host
+  keys of its own. Its `/etc/machine-id` stays the original's.
+- A container's snapshot only works with the version of cloud-hypervisor and
+  the kind of CPU it was taken with. A VM boots from its disk if they changed.
+- It is a one-off start: when an instance that came from a snapshot is
+  restarted, it boots like any other.
+- Databases have backups instead, and jobs can't be saved.
+
 A project exists while it holds anything, and is deleted once it is empty:
 
 ```sh
@@ -413,7 +450,7 @@ ownlab project rm shop                        # refused while it holds anything
 ```
 
 Deleting a project never deletes data either: it is refused while the
-project has resources, trashed items, or database backups, and says which.
+project has resources, trashed items, snapshots, or database backups, and says which.
 Once empty, deleting it clears its job history and logs. The web console's
 project menu does the same, listing what is left with links to delete it.
 
@@ -1099,7 +1136,7 @@ are agents that connect from outside the tailnet, such as claude.ai on the web.
 
 The tools cover the whole API but the daemon's settings: workloads (with
 `exec`, `logs`, and a VM's `console`), jobs, the policy, databases and their
-backups, volumes, buckets, secrets, the trash, events, the registry, and
+backups, volumes, buckets, secrets, snapshots, the trash, events, the registry, and
 manifests (`export`, `diff`, `apply`). `apply` doesn't read the files and
 environment variables a manifest names for its secrets, as they would be the
 daemon's: new secrets are passed along with it. Tools say whether they only

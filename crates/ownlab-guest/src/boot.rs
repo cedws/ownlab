@@ -37,7 +37,7 @@ pub fn boot() -> Result<GuestConfig> {
     write_etc(&config)?;
 
     rustix::system::sethostname(config.hostname.as_bytes()).context("sethostname")?;
-    crate::net::configure(&config).context("network")?;
+    crate::net::configure(&config.interfaces).context("network")?;
 
     switch_root()?;
     Ok(config)

@@ -90,6 +90,11 @@ export function WorkloadPage() {
             <button className="btn-secondary" onClick={() => actions.restart(name)} disabled={v.stopped}>
               <Icon.Restart size={12} /> Restart
             </button>
+            {!v.database && !isJob && st === "running" && (
+              <button className="btn-secondary" onClick={() => actions.snapshot(name)}>
+                <Icon.Copy size={12} /> Snapshot
+              </button>
+            )}
             {!v.database && (
               <button className="btn-secondary" onClick={() => setEdit("")}>
                 Edit

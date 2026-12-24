@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
+use ownlab_api::resource::WorkloadKind;
 use ownlab_image::InUse;
 
 use crate::daemon::Daemon;
@@ -27,6 +28,7 @@ pub async fn run(d: Arc<Daemon>) {
         };
         report("unused images", images);
         report("S3 uploads", d.objects.expire_uploads(S3_UPLOADS).await);
+        report("snapshot leftovers", crate::snapshots::sweep(&d).await);
         if let Some(registry) = &d.registry {
             let expired = registry.expire_uploads(REGISTRY_UPLOADS).await;
             report("registry uploads", Ok(expired));
@@ -44,11 +46,16 @@ fn report(what: &str, removed: Result<usize>) {
 
 /// The images workloads and their instances need.
 fn in_use(d: &Daemon) -> Result<InUse> {
-    let images = d
-        .store
-        .all()?
+    let projects = d.store.all()?;
+    let snapshots = || {
+        projects
+            .iter()
+            .flat_map(|(n, p)| p.snapshots.iter().map(move |s| (n, s)))
+    };
+    let images = projects
         .values()
         .flat_map(|p| p.workloads.values().map(|w| w.spec.image.clone()))
+        .chain(snapshots().map(|(_, (_, s))| s.spec.image.clone()))
         .collect();
     let digests = d
         .rt()
@@ -56,6 +63,7 @@ fn in_use(d: &Daemon) -> Result<InUse> {
         .values()
         .filter(|i| i.live())
         .filter_map(|i| i.image_digest.clone())
+        .chain(snapshots().filter_map(|(_, (_, s))| s.image_digest.clone()))
         .collect();
     let mut vm_disks = vec![d.cfg.vms_dir()];
     // <project>/<workload>/<slot>.qcow2
@@ -63,6 +71,11 @@ fn in_use(d: &Daemon) -> Result<InUse> {
         vm_disks = entries(&vm_disks)?;
     }
     vm_disks.retain(|p| p.extension().is_some_and(|e| e == "qcow2"));
+    vm_disks.extend(
+        snapshots()
+            .filter(|(_, (_, s))| s.spec.kind == WorkloadKind::Vm)
+            .map(|(project, (name, _))| crate::snapshots::Files::of(d, project, name).vm_disk()),
+    );
     Ok(InUse {
         images,
         digests,

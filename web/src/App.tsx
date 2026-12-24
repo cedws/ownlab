@@ -11,6 +11,7 @@ import { Authorize, DevicePage } from "./pages/Authorize";
 import { Overview } from "./pages/Overview";
 import { Workloads } from "./pages/Workloads";
 import { WorkloadPage } from "./pages/Workload";
+import { Snapshots } from "./pages/Snapshots";
 import { Buckets, Secrets, Trash, Volumes } from "./pages/Resources";
 import { PolicyPage } from "./pages/Policy";
 import { EventsPage, Registry, Settings, Tailnet } from "./pages/Host";
@@ -78,6 +79,7 @@ export function App() {
                 <Route path="p/:project/volumes" element={<Volumes />} />
                 <Route path="p/:project/buckets" element={<Buckets />} />
                 <Route path="p/:project/secrets" element={<Secrets />} />
+                <Route path="p/:project/snapshots" element={<Snapshots />} />
                 <Route path="p/:project/trash" element={<Trash />} />
                 <Route path="p/:project/apply" element={<Apply />} />
                 <Route path="drives" element={<Drives />} />

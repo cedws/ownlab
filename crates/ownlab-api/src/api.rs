@@ -9,7 +9,7 @@ use time::OffsetDateTime;
 use crate::manifest::Manifest;
 use crate::name::Name;
 use crate::policy::{Policy, PolicyError};
-use crate::resource::{BucketSpec, DatabaseSpec, VolumeSpec, WorkloadSpec};
+use crate::resource::{BucketSpec, DatabaseSpec, VolumeSpec, WorkloadKind, WorkloadSpec};
 use crate::status::{InstanceStatus, PlannedChange};
 
 /// Who last wrote a resource.
@@ -278,6 +278,50 @@ pub struct RestoreRequest {
     /// Restore under this name instead of the original one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<Name>,
+}
+
+/// A saved instance: its disks, its volumes, and its memory.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct SnapshotView {
+    pub project: Name,
+    pub name: Name,
+    pub workload: Name,
+    pub kind: WorkloadKind,
+    /// The instance it was taken of.
+    pub instance: String,
+    #[serde(with = "time::serde::rfc3339")]
+    #[schemars(with = "crate::Timestamp")]
+    pub created_at: OffsetDateTime,
+    /// The volumes saved with it.
+    pub volumes: Vec<Name>,
+    /// Bytes it takes on the host.
+    pub bytes: u64,
+}
+
+/// `POST /v1/projects/{p}/snapshots`
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TakeSnapshot {
+    pub workload: Name,
+    /// What to call it; the workload's name and a random suffix by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<Name>,
+    /// Which instance, if the workload has several.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<String>,
+}
+
+/// `POST /v1/projects/{p}/workloads/{name}/fork` and
+/// `POST /v1/projects/{p}/snapshots/{name}/fork`
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ForkRequest {
+    /// The new workload's name.
+    pub name: Name,
+    /// Which instance to fork, if the workload has several. (A snapshot is
+    /// of one already.)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

@@ -11,6 +11,8 @@
 //! The daemon starts cloud-hypervisor inside its network namespace, so it
 //! inherits the TAP devices and needs no privileges beyond `/dev/kvm`.
 
+pub mod saved;
+
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -148,6 +150,8 @@ pub struct VmSpec {
     /// Landlock to the files in the spec plus these (see
     /// [`landlock_supported`]).
     pub extra_read_paths: Vec<PathBuf>,
+    /// A directory the VMM may write to, for snapshots. It must exist.
+    pub snapshot_dir: Option<PathBuf>,
     /// A virtio-watchdog device: a guest whose watchdog daemon stops
     /// petting it is reset.
     pub watchdog: bool,
@@ -467,6 +471,11 @@ impl VmSpec {
                 .extra_read_paths
                 .iter()
                 .map(|path| LandlockConfig { path, access: "r" })
+                .chain(
+                    self.snapshot_dir
+                        .iter()
+                        .map(|path| LandlockConfig { path, access: "rw" }),
+                )
                 .collect(),
         })
     }
@@ -558,6 +567,34 @@ const API_READY_TIMEOUT: Duration = Duration::from_secs(10);
 pub async fn start(binary: &Path, spec: &VmSpec, log_file: &Path) -> Result<Child> {
     // Build the config first: a bad spec fails before anything is started.
     let config = serde_json::to_vec(&spec.config()?).context("encoding the VM config")?;
+    launch(binary, spec, log_file, async |api| {
+        api.put_json("vm.create", config).await?;
+        api.put("vm.boot").await
+    })
+    .await
+}
+
+/// Like [`start`], but bring back the VM saved in `dir` ([`saved::prepare`]),
+/// paused: [`Api::resume`] lets it run.
+pub async fn restore(binary: &Path, spec: &VmSpec, dir: &Path, log_file: &Path) -> Result<Child> {
+    let body = serde_json::to_vec(&serde_json::json!({ "source_url": file_url(dir)? }))?;
+    launch(binary, spec, log_file, async |api| {
+        api.put_json("vm.restore", body).await
+    })
+    .await
+}
+
+fn file_url(dir: &Path) -> Result<String> {
+    let dir = dir.to_str().context("the path isn't UTF-8")?;
+    Ok(format!("file://{dir}"))
+}
+
+async fn launch(
+    binary: &Path,
+    spec: &VmSpec,
+    log_file: &Path,
+    begin: impl AsyncFnOnce(&Api) -> Result<()>,
+) -> Result<Child> {
     let log = std::fs::File::create(log_file)
         .with_context(|| format!("creating {}", log_file.display()))?;
     let mut cmd = Command::new(binary);
@@ -574,8 +611,7 @@ pub async fn start(binary: &Path, spec: &VmSpec, log_file: &Path) -> Result<Chil
     let api = Api::new(&spec.api_socket);
     let boot = async {
         api.wait_ready(API_READY_TIMEOUT).await?;
-        api.put_json("vm.create", config).await?;
-        api.put("vm.boot").await
+        begin(&api).await
     };
     let booted = tokio::select! {
         r = boot => r,
@@ -666,6 +702,32 @@ impl Api {
             "desired_ram": memory_mib << 20,
         });
         self.put_json("vm.resize", serde_json::to_vec(&body)?).await
+    }
+
+    /// The memory the VM has, in bytes.
+    pub async fn memory(&self) -> Result<u64> {
+        let body = self.request(Method::GET, "vm.info", None).await?;
+        let info: serde_json::Value = serde_json::from_slice(&body)?;
+        info["memory_actual_size"]
+            .as_u64()
+            .context("vm.info has no memory size")
+    }
+
+    /// Stop the vCPUs, once the disks have nothing in flight.
+    pub async fn pause(&self) -> Result<()> {
+        self.put("vm.pause").await
+    }
+
+    pub async fn resume(&self) -> Result<()> {
+        self.put("vm.resume").await
+    }
+
+    /// Save a paused VM's memory and devices (not its disks) to `dir`,
+    /// which must be its [`VmSpec::snapshot_dir`].
+    pub async fn snapshot(&self, dir: &Path) -> Result<()> {
+        let body = serde_json::json!({ "destination_url": file_url(dir)? });
+        self.put_json("vm.snapshot", serde_json::to_vec(&body)?)
+            .await
     }
 
     /// ACPI/GPIO power button: a full OS shuts down cleanly.
@@ -840,6 +902,7 @@ mod tests {
             platform_serial: Some("ownlab:p/vm".into()),
             event_monitor: Some("/run/events.json".into()),
             extra_read_paths: vec!["/images/base.img".into()],
+            snapshot_dir: Some("/snapshots/vm".into()),
             watchdog: true,
             limits: IoLimits {
                 disk_bandwidth: Some(50 << 20),
@@ -903,7 +966,10 @@ mod tests {
         assert_eq!(c["landlock_enable"], json!(true));
         assert_eq!(
             c["landlock_rules"],
-            json!([{"path": "/images/base.img", "access": "r"}])
+            json!([
+                {"path": "/images/base.img", "access": "r"},
+                {"path": "/snapshots/vm", "access": "rw"},
+            ])
         );
         assert_eq!(c["watchdog"], json!(true));
         assert_eq!(c["pvpanic"], json!(true));
@@ -921,6 +987,7 @@ mod tests {
             hotplug: None,
             platform_serial: None,
             extra_read_paths: Vec::new(),
+            snapshot_dir: None,
             ..spec()
         };
         let c = config(&s);

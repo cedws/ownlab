@@ -7,6 +7,7 @@ import {
   useBuckets,
   useDatabases,
   useSecrets,
+  useSnapshots,
   useTrash,
   useVolumes,
   useWorkloads,
@@ -37,6 +38,7 @@ export function DeleteProject({ project, onClose }: { project: string; onClose: 
     buckets: useBuckets(project),
     secrets: useSecrets(project),
     trash: useTrash(project),
+    snapshots: useSnapshots(project),
     backups: useBackups(project),
   };
   const loading = Object.values(qs).some((q) => q.isLoading);
@@ -48,6 +50,7 @@ export function DeleteProject({ project, onClose }: { project: string; onClose: 
     { label: "volume", n: own(qs.volumes.data)?.length ?? 0, to: `${p}/volumes` },
     { label: "bucket", n: qs.buckets.data?.length ?? 0, to: `${p}/buckets` },
     { label: "secret", n: own(qs.secrets.data)?.length ?? 0, to: `${p}/secrets` },
+    { label: "snapshot", n: qs.snapshots.data?.length ?? 0, to: `${p}/snapshots` },
     { label: "trashed item", n: qs.trash.data?.length ?? 0, to: `${p}/trash` },
   ].filter((x) => x.n > 0);
   const backups = qs.backups.data ?? [];

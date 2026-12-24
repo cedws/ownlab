@@ -68,6 +68,25 @@ pub struct GuestMount {
     pub read_only: bool,
 }
 
+/// Who a guest is on the network. A guest resumed from a snapshot has the one
+/// it was saved with until it is given its own.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Identity {
+    pub hostname: String,
+    pub interfaces: Vec<GuestInterface>,
+    pub nameservers: Vec<Ipv4Addr>,
+}
+
+impl GuestConfig {
+    pub fn identity(&self) -> Identity {
+        Identity {
+            hostname: self.hostname.clone(),
+            interfaces: self.interfaces.clone(),
+            nameservers: self.nameservers.clone(),
+        }
+    }
+}
+
 /// First line (JSON) sent by the daemon on a new agent connection.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
@@ -85,6 +104,17 @@ pub enum AgentRequest {
     /// Connect to a Unix socket in the guest. The connection then carries
     /// the socket's bytes both ways.
     Forward { path: String },
+    /// Take a new identity, after being resumed from a snapshot. Answered
+    /// with `ok`, or a line with what went wrong. Snapshots keep the agent
+    /// they were taken with, so this must stay readable by older ones.
+    Adopt {
+        identity: Identity,
+        /// Nanoseconds since 1970: the clock may have stood still.
+        time: u64,
+        /// Random bytes, hex: guests resumed from one snapshot would
+        /// otherwise come up with the same random numbers.
+        entropy: String,
+    },
 }
 
 /// Framing for exec streams: `[kind: u8][len: u32 BE][payload]`.

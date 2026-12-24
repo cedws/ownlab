@@ -428,6 +428,16 @@ impl Config {
     pub fn scratch_dir(&self) -> PathBuf {
         self.data_dir.join("scratch")
     }
+    /// Snapshots, and where instances' VMMs write new ones.
+    pub fn snapshots_dir(&self) -> PathBuf {
+        self.data_dir.join("snapshots")
+    }
+    pub fn snapshot_dir(&self, project: &str, name: &str) -> PathBuf {
+        self.snapshots_dir().join(project).join(name)
+    }
+    pub fn snapshot_staging_dir(&self, instance: &str) -> PathBuf {
+        self.snapshots_dir().join(".staging").join(instance)
+    }
     pub fn vm_disk(&self, project: &str, workload: &str, slot: u32) -> PathBuf {
         self.vm_dir(project, workload).join(format!("{slot}.qcow2"))
     }

@@ -150,6 +150,7 @@ async fn main(cfg: Config) -> Result<bool> {
     let _ = std::fs::remove_dir_all(cfg.runtime_dir.join("sockets"));
     let _ = std::fs::remove_dir_all(cfg.scratch_dir());
     std::fs::create_dir_all(cfg.scratch_dir())?;
+    let _ = std::fs::remove_dir_all(cfg.snapshots_dir().join(".staging"));
 
     let links = ownlab_net::links::Links::new()?;
     links.init().await.context("setting up the namespace")?;

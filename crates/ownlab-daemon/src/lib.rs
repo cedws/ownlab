@@ -45,6 +45,7 @@ mod reconcile;
 mod registry;
 mod sched;
 mod services;
+mod snapshots;
 mod stats;
 mod store;
 mod supervisor;

@@ -352,6 +352,11 @@
           "data_dir": {
             "type": "string"
           },
+          "drives": {
+            "default": false,
+            "description": "Whether the host has drives to manage (`/v1/drives`): it runs ownlab\nOS.",
+            "type": "boolean"
+          },
           "issuer": {
             "description": "OIDC issuer of workload identity tokens.",
             "type": "string"
@@ -372,7 +377,8 @@
           "data_dir",
           "issuer",
           "s3_endpoint",
-          "arch"
+          "arch",
+          "drives"
         ],
         "type": "object"
       },
@@ -556,6 +562,10 @@
             "description": "The database created at first start (`POSTGRES_DB`), by default named\nlike the resource with `-` turned into `_`. Fixed when the database is\ncreated.",
             "type": "string"
           },
+          "drive": {
+            "$ref": "#/components/schemas/Name",
+            "description": "The drive its data is stored on, on a host that runs ownlab OS; the\nhost's own disk by default. Fixed when the database is created."
+          },
           "engine": {
             "$ref": "#/components/schemas/DatabaseEngine"
           },
@@ -632,6 +642,17 @@
               "string",
               "null"
             ]
+          },
+          "drive": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Name"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The drive its data is stored on, on a host that runs ownlab OS; the\nhost's own disk by default. Fixed when the database is created."
           },
           "engine": {
             "$ref": "#/components/schemas/DatabaseEngine"
@@ -1136,6 +1157,145 @@
           "index_scans",
           "last_vacuum",
           "last_analyze"
+        ],
+        "type": "object"
+      },
+      "DriveSetup": {
+        "description": "`POST /v1/drives/{id}/setup`",
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name",
+            "description": "What volumes call it: up to 20 characters."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "DriveState": {
+        "oneOf": [
+          {
+            "enum": [
+              "failed"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "blank",
+            "description": "It has nothing on it.",
+            "type": "string"
+          },
+          {
+            "const": "used",
+            "description": "It has something on it that isn't ownlab's.",
+            "type": "string"
+          },
+          {
+            "const": "setting-up",
+            "description": "It waits for someone at the machine, or is being formatted.",
+            "type": "string"
+          },
+          {
+            "const": "ready",
+            "description": "It can store volumes.",
+            "type": "string"
+          },
+          {
+            "const": "locked",
+            "description": "It is one of ownlab's, but isn't open.",
+            "type": "string"
+          },
+          {
+            "const": "missing",
+            "description": "It was set up, but isn't connected.",
+            "type": "string"
+          }
+        ]
+      },
+      "DriveView": {
+        "properties": {
+          "contents": {
+            "description": "What is on a drive that is used for something else.",
+            "type": "string"
+          },
+          "corrupted": {
+            "description": "How often, since the host started, it returned something else than\nwas written to it.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "device": {
+            "description": "The kernel's name for it, e.g. `sdb`.",
+            "type": "string"
+          },
+          "encrypted": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "free": {
+            "description": "Bytes left on a drive that is ready.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "description": "The drive's until it is unplugged; empty if it is missing.",
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "description": "What it was called when it was set up; empty if it wasn't.",
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "size": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DriveState"
+          }
+        },
+        "required": [
+          "id",
+          "device",
+          "name",
+          "model",
+          "serial",
+          "size",
+          "state",
+          "contents",
+          "error",
+          "free",
+          "encrypted",
+          "corrupted"
+        ],
+        "type": "object"
+      },
+      "DrivesView": {
+        "description": "`GET /v1/drives`: the disks of a host that runs ownlab OS, besides the\none the OS is on.",
+        "properties": {
+          "drives": {
+            "items": {
+              "$ref": "#/components/schemas/DriveView"
+            },
+            "type": "array"
+          },
+          "prompt": {
+            "description": "What to do at the machine for the drive being set up.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "drives"
         ],
         "type": "object"
       },
@@ -1698,7 +1858,7 @@
           },
           "volume": {
             "items": {
-              "$ref": "#/components/schemas/VolumeSpec"
+              "$ref": "#/components/schemas/VolumeSpecInput"
             },
             "type": "array"
           },
@@ -2679,6 +2839,10 @@
             "additionalProperties": false,
             "description": "A persistent block volume.",
             "properties": {
+              "drive": {
+                "$ref": "#/components/schemas/Name",
+                "description": "The drive it is stored on, on a host that runs ownlab OS; the host's\nown disk by default. Fixed when the volume is created."
+              },
               "kind": {
                 "const": "volume",
                 "type": "string"
@@ -2761,6 +2925,38 @@
         "additionalProperties": false,
         "description": "A persistent block volume.",
         "properties": {
+          "drive": {
+            "$ref": "#/components/schemas/Name",
+            "description": "The drive it is stored on, on a host that runs ownlab OS; the host's\nown disk by default. Fixed when the volume is created."
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "size": {
+            "$ref": "#/components/schemas/Size"
+          }
+        },
+        "required": [
+          "name",
+          "size"
+        ],
+        "type": "object"
+      },
+      "VolumeSpecInput": {
+        "additionalProperties": false,
+        "description": "A persistent block volume.",
+        "properties": {
+          "drive": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Name"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The drive it is stored on, on a host that runs ownlab OS; the host's\nown disk by default. Fixed when the volume is created."
+          },
           "name": {
             "$ref": "#/components/schemas/Name"
           },
@@ -3393,6 +3589,167 @@
           }
         ],
         "summary": "Change settings by dotted name; null removes one",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/drives": {
+      "get": {
+        "operationId": "list_drives",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrivesView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "The host's drives besides its own",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/drives/cancel": {
+      "post": {
+        "operationId": "cancel_drive",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "admin"
+            ]
+          }
+        ],
+        "summary": "Stop setting up a drive",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/drives/{id}/setup": {
+      "post": {
+        "operationId": "set_up_drive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriveSetup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "admin"
+            ]
+          }
+        ],
+        "summary": "Set up a drive for volumes; it goes on at the machine itself",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/drives/{name}": {
+      "delete": {
+        "operationId": "forget_drive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "admin"
+            ]
+          }
+        ],
+        "summary": "Forget a drive that is gone for good",
         "tags": [
           "daemon"
         ]
@@ -5402,7 +5759,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VolumeSpec"
+                "$ref": "#/components/schemas/VolumeSpecInput"
               }
             }
           },
@@ -5515,7 +5872,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VolumeSpec"
+                "$ref": "#/components/schemas/VolumeSpecInput"
               }
             }
           },

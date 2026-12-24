@@ -347,7 +347,11 @@ pub fn materialize(project: &Name, p: &mut Project) -> Result<()> {
         // The volume, which grows with `storage`.
         match p.volumes.get_mut(name) {
             Some(v) if v.database != mine => return Err(clash("volume")),
-            Some(v) => v.spec.size = v.spec.size.max(db.storage),
+            Some(v) => {
+                v.spec.size = v.spec.size.max(db.storage);
+                // Refused if it differs (`Daemon::check_change`).
+                v.spec.drive.clone_from(&db.drive);
+            }
             None => {
                 p.volumes.insert(
                     name.clone(),
@@ -355,6 +359,7 @@ pub fn materialize(project: &Name, p: &mut Project) -> Result<()> {
                         spec: VolumeSpec {
                             name: name.clone(),
                             size: db.storage,
+                            drive: db.drive.clone(),
                         },
                         origin: rec.origin,
                         database: mine.clone(),
@@ -550,7 +555,9 @@ pub fn view(
         host: host(project, spec),
         port: spec.engine.port(),
         version,
-        volume_bytes: d.volumes.usage(project.as_str(), spec.name.as_str()),
+        volume_bytes: d
+            .volumes_on(spec.drive.as_ref())
+            .map_or(0, |v| v.usage(project.as_str(), spec.name.as_str())),
         backups: mine
             .iter()
             .filter(|b| b.status == BackupStatus::Succeeded)

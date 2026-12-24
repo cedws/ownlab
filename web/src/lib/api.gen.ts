@@ -121,6 +121,11 @@ export type DaemonInfo = {
    */
   arch: string;
   data_dir: string;
+  /**
+   * Whether the host has drives to manage (`/v1/drives`): it runs ownlab
+   * OS.
+   */
+  drives: boolean;
   /** OIDC issuer of workload identity tokens. */
   issuer: string;
   /** S3 endpoint reachable from the host, if published. */
@@ -194,6 +199,11 @@ export type DatabaseSpec = {
    * created.
    */
   database?: string;
+  /**
+   * The drive its data is stored on, on a host that runs ownlab OS; the
+   * host's own disk by default. Fixed when the database is created.
+   */
+  drive?: Name;
   engine?: DatabaseEngine;
   /** Extra environment variables of the server. */
   env?: Record<string, EnvValue>;
@@ -232,6 +242,11 @@ export type DatabaseSpecInput = {
    * created.
    */
   database?: string | null;
+  /**
+   * The drive its data is stored on, on a host that runs ownlab OS; the
+   * host's own disk by default. Fixed when the database is created.
+   */
+  drive?: Name | null;
   engine?: DatabaseEngine;
   /** Extra environment variables of the server. */
   env?: Record<string, EnvValue>;
@@ -363,6 +378,48 @@ export type DbTable = {
   seq_scans: number;
   /** Bytes with indexes and TOAST. */
   size: number;
+};
+
+/** `POST /v1/drives/{id}/setup` */
+export type DriveSetup = {
+  /** What volumes call it: up to 20 characters. */
+  name: Name;
+};
+
+export type DriveState = "failed" | "blank" | "used" | "setting-up" | "ready" | "locked" | "missing";
+
+export type DriveView = {
+  /** What is on a drive that is used for something else. */
+  contents: string;
+  /**
+   * How often, since the host started, it returned something else than
+   * was written to it.
+   */
+  corrupted: number;
+  /** The kernel's name for it, e.g. `sdb`. */
+  device: string;
+  encrypted: boolean;
+  error: string;
+  /** Bytes left on a drive that is ready. */
+  free: number;
+  /** The drive's until it is unplugged; empty if it is missing. */
+  id: string;
+  model: string;
+  /** What it was called when it was set up; empty if it wasn't. */
+  name: string;
+  serial: string;
+  size: number;
+  state: DriveState;
+};
+
+/**
+ * `GET /v1/drives`: the disks of a host that runs ownlab OS, besides the
+ * one the OS is on.
+ */
+export type DrivesView = {
+  drives: DriveView[];
+  /** What to do at the machine for the drive being set up. */
+  prompt?: string;
 };
 
 /** A human-friendly duration such as `"90s"`, `"30m"`, `"1h30m"`, or `"2d"`. */
@@ -546,7 +603,7 @@ export type ManifestInput = {
   policy?: string;
   project?: Name;
   secret?: SecretSpecInput[];
-  volume?: VolumeSpec[];
+  volume?: VolumeSpecInput[];
   workload?: WorkloadSpecInput[];
 };
 
@@ -911,6 +968,11 @@ export type Timestamp = string;
  * purged, and it can be restored.
  */
 export type TrashedResource = {
+  /**
+   * The drive it is stored on, on a host that runs ownlab OS; the host's
+   * own disk by default. Fixed when the volume is created.
+   */
+  drive?: Name;
   kind: "volume";
   name: Name;
   size: Size;
@@ -935,6 +997,22 @@ export type TrashedView = {
 
 /** A persistent block volume. */
 export type VolumeSpec = {
+  /**
+   * The drive it is stored on, on a host that runs ownlab OS; the host's
+   * own disk by default. Fixed when the volume is created.
+   */
+  drive?: Name;
+  name: Name;
+  size: Size;
+};
+
+/** A persistent block volume. */
+export type VolumeSpecInput = {
+  /**
+   * The drive it is stored on, on a host that runs ownlab OS; the host's
+   * own disk by default. Fixed when the volume is created.
+   */
+  drive?: Name | null;
   name: Name;
   size: Size;
 };

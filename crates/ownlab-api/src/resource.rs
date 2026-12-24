@@ -48,6 +48,10 @@ pub struct VolumeSpec {
     #[serde(with = "crate::size")]
     #[schemars(with = "crate::size::Size")]
     pub size: ByteSize,
+    /// The drive it is stored on, on a host that runs ownlab OS; the host's
+    /// own disk by default. Fixed when the volume is created.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drive: Option<Name>,
 }
 
 /// An S3 bucket.
@@ -541,6 +545,10 @@ pub struct DatabaseSpec {
     #[serde(with = "crate::size", default = "default_db_storage")]
     #[schemars(with = "crate::size::Size")]
     pub storage: ByteSize,
+    /// The drive its data is stored on, on a host that runs ownlab OS; the
+    /// host's own disk by default. Fixed when the database is created.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drive: Option<Name>,
 
     /// The superuser (`POSTGRES_USER`). Fixed when the database is created.
     #[serde(default, skip_serializing_if = "Option::is_none")]

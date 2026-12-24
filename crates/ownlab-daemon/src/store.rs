@@ -716,6 +716,7 @@ mod tests {
         VolumeSpec {
             name: name.parse().unwrap(),
             size: bytesize::ByteSize::gib(1),
+            drive: None,
         }
     }
 

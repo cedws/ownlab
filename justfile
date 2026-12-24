@@ -15,7 +15,7 @@ test:
 
 # Update openapi.json and the web console's types made from it.
 openapi:
-    UPDATE_OPENAPI=1 cargo test -p ownlab-daemon --lib openapi_tests
+    UPDATE_OPENAPI=1 cargo test -p ownlab-daemon --all-features --lib openapi_tests
     cd web && npm run types
 
 check: fmt-check lint test

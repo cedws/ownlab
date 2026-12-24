@@ -22,7 +22,7 @@ pub enum DbCommand {
     /// (`--client`, or `ownlab policy allow 'app -> <name>:5432'`) connect to
     /// it at `<name>.<project>.ownlab.internal`; its URL is in the secret
     /// `<name>-url`.
-    Create(CreateArgs),
+    Create(Box<CreateArgs>),
     /// List databases.
     Ls,
     /// Show a database: state, where to connect, size, backups.
@@ -118,6 +118,11 @@ pub struct CreateArgs {
     /// Size of the data volume (fixed once created).
     #[arg(long, default_value = "10GiB")]
     pub storage: ByteSize,
+    /// The drive to store it on (see `ownlab drive ls`), instead of the
+    /// host's own disk.
+    #[cfg(feature = "os")]
+    #[arg(long)]
+    pub drive: Option<String>,
     /// A workload that may connect to it (repeatable; adds a policy rule).
     #[arg(long = "client", value_name = "WORKLOAD")]
     pub clients: Vec<String>,
@@ -164,6 +169,10 @@ fn spec(a: CreateArgs) -> Result<DatabaseSpec> {
         cpus: a.cpus,
         memory: a.memory,
         storage: a.storage,
+        #[cfg(feature = "os")]
+        drive: a.drive.as_deref().map(super::name).transpose()?,
+        #[cfg(not(feature = "os"))]
+        drive: None,
         user: a.user,
         database: a.database,
         config: a
@@ -227,7 +236,7 @@ pub async fn run(ctx: &Ctx, cmd: DbCommand) -> Result<u8> {
                 };
                 rules.push(format!("{clients} -> {}:{}", a.name, a.engine.port()));
             }
-            let s = spec(a)?;
+            let s = spec(*a)?;
             let v: DatabaseView = ctx.client.post(&ctx.p("/databases"), &s).await?;
             if !rules.is_empty() {
                 crate::policy::add(ctx, &rules).await.with_context(|| {

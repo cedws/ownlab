@@ -584,7 +584,8 @@ pub async fn roll_back(d: &Arc<Daemon>, project: &Name, db: &Name) -> Result<()>
     let mut new = Project::clone(&old);
     if let Some(id) = restoring(&old) {
         // Data first: until the records are saved this can be done again.
-        d.volumes
+        let drive = old.databases.get(db).and_then(|r| r.spec.drive.as_ref());
+        d.volumes_on(drive)?
             .put_back(project.as_str(), &id, db.as_str())
             .await?;
         if let (Some(rec), Some(v)) = (new.trash.remove(&id), new.volumes.get_mut(db))
@@ -641,7 +642,7 @@ async fn replace_and_load(
         let mut new = Project::clone(&old);
         // A server that never started has no image yet. Make one, so there
         // always is something to put back.
-        d.volumes
+        d.volumes_on(spec.drive.as_ref())?
             .ensure(project.as_str(), target.as_str(), spec.storage.as_u64())
             .await?;
         let id = crate::trash::take(&mut new, crate::trash::Kind::Volume, target, Origin::Cli)?;

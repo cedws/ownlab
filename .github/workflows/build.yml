@@ -46,5 +46,9 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --all-features --locked -- -D warnings
 
+      # As it is released: without what only ownlab OS has.
+      - name: Clippy, default features
+        run: cargo clippy --all-targets --locked -- -D warnings
+
       - name: Test
         run: cargo test --all-targets --all-features --locked

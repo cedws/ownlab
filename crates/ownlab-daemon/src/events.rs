@@ -241,6 +241,7 @@ mod tests {
                 spec: VolumeSpec {
                     name: "data".parse().unwrap(),
                     size: bytesize::ByteSize::gib(1),
+                    drive: None,
                 },
                 origin: Origin::Cli,
                 database: None,

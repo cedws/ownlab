@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, broadcast, mpsc};
 
 use crate::paths::Config;
-use crate::store::{NetworkRecord, Project, Store};
+use crate::store::{NetworkRecord, Project, Store, VolumeRecord};
 
 /// S3 credentials of the operator (stored under `keys/`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -151,7 +151,8 @@ pub struct Daemon {
     pub cfg: Config,
     pub store: Store,
     pub images: ownlab_image::ImageStore,
-    pub volumes: ownlab_storage::VolumeStore,
+    /// Volumes on the host's own disk; see [`Daemon::volumes_on`].
+    pub own_volumes: ownlab_storage::VolumeStore,
     pub objects: ownlab_s3::Store,
     pub links: Links,
     pub firewall: Firewall,
@@ -776,7 +777,20 @@ impl Daemon {
         let mut problems = project_problems(project, p);
         problems.extend(self.port_problems(project, p)?);
         problems.extend(self.service_problems(project, p)?);
+        problems.extend(drive_problems(p));
         Ok(problems)
+    }
+
+    /// The volumes on a drive, or on the host's own disk. It fails if the
+    /// drive isn't connected.
+    pub fn volumes_on(&self, drive: Option<&Name>) -> Result<ownlab_storage::VolumeStore> {
+        match drive {
+            None => Ok(self.own_volumes.clone()),
+            Some(drive) => Ok(ownlab_storage::VolumeStore::new(
+                crate::drives::volumes_dir(drive)?,
+                &self.cfg.tools.mkfs_ext4,
+            )),
+        }
     }
 
     /// Refuse a change from `old` to `new` that introduces problems. Ones
@@ -790,12 +804,63 @@ impl Daemon {
             .filter(|e| !before.contains(e))
             .chain(crate::databases::change_problems(old, new))
             .chain(shrinks(old, new))
+            .chain(moves(old, new))
             .collect();
         if !fresh.is_empty() {
             bail!(ownlab_api::Error::Invalid(fresh));
         }
         Ok(())
     }
+}
+
+/// Where a volume's problems are reported: a database's as its own.
+fn volume_path(name: &Name, v: &VolumeRecord, field: &str) -> String {
+    let kind = if v.database.is_some() {
+        "database"
+    } else {
+        "volume"
+    };
+    format!("{kind}[{name}].{field}")
+}
+
+/// Volumes on drives that aren't there.
+fn drive_problems(p: &Project) -> Vec<ValidationError> {
+    p.volumes
+        .iter()
+        .filter_map(|(name, v)| {
+            let e = crate::drives::volumes_dir(v.spec.drive.as_ref()?).err()?;
+            Some(ValidationError::new(
+                volume_path(name, v, "drive"),
+                e.to_string(),
+            ))
+        })
+        .collect()
+}
+
+/// Volumes that would change drives: their data wouldn't follow.
+fn moves(old: &Project, new: &Project) -> Vec<ValidationError> {
+    let on = |v: &VolumeRecord| {
+        v.spec
+            .drive
+            .as_ref()
+            .map_or_else(|| "the host's own disk".to_owned(), |d| format!("`{d}`"))
+    };
+    new.volumes
+        .iter()
+        .filter_map(|(name, n)| {
+            let o = old.volumes.get(name)?;
+            (o.spec.drive != n.spec.drive).then(|| {
+                ValidationError::new(
+                    volume_path(name, n, "drive"),
+                    format!(
+                        "can't change ({} -> {}): its data would stay behind",
+                        on(o),
+                        on(n)
+                    ),
+                )
+            })
+        })
+        .collect()
 }
 
 /// Volumes and VM disks made smaller: they only grow.
@@ -946,4 +1011,52 @@ pub fn project_problems(project: &Name, p: &Project) -> Vec<ValidationError> {
         }
     }
     problems
+}
+
+#[cfg(test)]
+mod tests {
+    use bytesize::ByteSize;
+    use ownlab_api::api::Origin;
+    use ownlab_api::resource::VolumeSpec;
+
+    use super::*;
+
+    fn project(drive: Option<&str>) -> Project {
+        let name: Name = "data".parse().unwrap();
+        let mut p = Project::default();
+        p.volumes.insert(
+            name.clone(),
+            VolumeRecord {
+                spec: VolumeSpec {
+                    name,
+                    size: ByteSize::gib(1),
+                    drive: drive.map(|d| d.parse().unwrap()),
+                },
+                origin: Origin::Cli,
+                database: None,
+            },
+        );
+        p
+    }
+
+    /// The volume would start out empty on the other drive.
+    #[test]
+    fn volumes_stay_on_their_drive() {
+        for (from, to) in [(None, Some("a")), (Some("a"), None), (Some("a"), Some("b"))] {
+            let problems = moves(&project(from), &project(to));
+            assert_eq!(problems.len(), 1, "{from:?} -> {to:?}");
+            assert_eq!(problems[0].path, "volume[data].drive");
+        }
+        assert_eq!(moves(&project(Some("a")), &project(Some("a"))), []);
+        assert_eq!(moves(&Project::default(), &project(Some("a"))), []);
+        assert_eq!(moves(&project(Some("a")), &Project::default()), []);
+    }
+
+    #[test]
+    fn volumes_need_their_drive() {
+        assert_eq!(drive_problems(&project(None)), []);
+        let problems = drive_problems(&project(Some("no-such-drive")));
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].path, "volume[data].drive");
+    }
 }

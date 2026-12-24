@@ -6,6 +6,7 @@ import { age, bytes, dateTime, nameError } from "../lib/format";
 import { useNow } from "../lib/live";
 import { useBuckets, useInfo, useSecrets, useTrash, useVolumes } from "../lib/queries";
 import type { BucketView, VolumeView } from "../lib/types";
+import { DriveField } from "./Drives";
 import { Icon } from "../ui/icons";
 import {
   Badge,
@@ -212,7 +213,7 @@ export function Volumes() {
   const refresh = useInvalidate(["volumes", project], ["trash", project]);
   const act = useAction();
   const confirm = useConfirm();
-  const [f, setF] = useState({ name: "", size: "1GiB" });
+  const [f, setF] = useState({ name: "", size: "1GiB", drive: "" });
   const [editing, setEditing] = useState<VolumeView | null>(null);
   return (
     <>
@@ -230,12 +231,13 @@ export function Volumes() {
             close={close}
             disabled={!f.name || !!nameError(f.name)}
             submit={async () => {
-              await api.post(`${proj(project)}/volumes`, { name: f.name, size: f.size });
+              await api.post(`${proj(project)}/volumes`, { name: f.name, size: f.size, drive: f.drive || undefined });
               refresh();
             }}
           >
             <Field label="Name" error={nameError(f.name)}>{(id) => <input id={id} className="input-mono" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
             <Field label="Size">{(id) => <input id={id} className="input-mono" value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} />}</Field>
+            <DriveField value={f.drive} onChange={(drive) => setF({ ...f, drive })} />
           </CreateDialog>
         ),
       }}
@@ -255,7 +257,10 @@ export function Volumes() {
               <DatabaseBadge project={project} database={v.database} />
             </div>
           </td>
-          <td className="font-mono text-[12px] text-fg-2">{v.spec.size}</td>
+          <td className="font-mono text-[12px] text-fg-2">
+            {v.spec.size}
+            {v.spec.drive && <span className="text-fg-4"> · {v.spec.drive}</span>}
+          </td>
           <td className="font-mono text-[12px]">{v.attached_to ?? <span className="text-fg-4">—</span>}</td>
           <td>
             <Menu

@@ -103,7 +103,15 @@ fn put(p: &mut Project, resource: TrashedResource, by: Origin) -> String {
 pub async fn move_data(d: &Daemon, project: &Name, id: &str, rec: &TrashRecord) -> Result<()> {
     let p = project.as_str();
     match &rec.resource {
-        TrashedResource::Volume(v) => d.volumes.trash(p, v.name.as_str(), id).await,
+        TrashedResource::Volume(v) => match d.volumes_on(v.drive.as_ref()) {
+            Ok(volumes) => volumes.trash(p, v.name.as_str(), id).await,
+            // `recover` does it once the drive is back, which takes a
+            // restart. Until then no volume of that name can be made there.
+            Err(e) => {
+                tracing::warn!(%project, %id, "leaving the data of volume `{}` where it is: {e:#}", v.name);
+                Ok(())
+            }
+        },
         TrashedResource::Bucket(b) => d.objects.trash_bucket(p, b.name.as_str(), id).await,
     }
     .with_context(|| {
@@ -203,13 +211,19 @@ pub async fn restore(
     // Data first: if the record can't be saved, the data goes back.
     let p = project.as_str();
     match &rec.resource {
-        TrashedResource::Volume(_) => d.volumes.restore(p, id, name.as_str()).await,
+        TrashedResource::Volume(v) => match d.volumes_on(v.drive.as_ref()) {
+            Ok(volumes) => volumes.restore(p, id, name.as_str()).await,
+            Err(e) => Err(e),
+        },
         TrashedResource::Bucket(_) => d.objects.restore_bucket(p, id, name.as_str()).await,
     }
     .with_context(|| format!("restoring the data of {kind} `{name}`"))?;
     if let Err(e) = d.commit(project, &old, new).await {
         let back = match &rec.resource {
-            TrashedResource::Volume(_) => d.volumes.trash(p, name.as_str(), id).await,
+            TrashedResource::Volume(v) => match d.volumes_on(v.drive.as_ref()) {
+                Ok(volumes) => volumes.trash(p, name.as_str(), id).await,
+                Err(e) => Err(e),
+            },
             TrashedResource::Bucket(_) => d.objects.trash_bucket(p, name.as_str(), id).await,
         };
         if let Err(back) = back {
@@ -234,7 +248,18 @@ pub async fn purge(d: &Arc<Daemon>, project: &Name, id: &str) -> Result<TrashRec
     // purging again clears, rather than data nothing refers to.
     let p = project.as_str();
     match &rec.resource {
-        TrashedResource::Volume(_) => d.volumes.purge(p, id).await,
+        TrashedResource::Volume(v) => match d.volumes_on(v.drive.as_ref()) {
+            Ok(volumes) => volumes.purge(p, id).await,
+            // It is gone with its drive.
+            Err(_)
+                if v.drive
+                    .as_ref()
+                    .is_some_and(|d| !crate::drives::is_known(d)) =>
+            {
+                Ok(())
+            }
+            Err(e) => Err(anyhow::anyhow!(ConflictError(format!("{e:#}")))),
+        },
         TrashedResource::Bucket(_) => d.objects.purge_bucket(p, id).await,
     }?;
     let mut new = Project::clone(&old);
@@ -252,7 +277,9 @@ pub async fn purge(d: &Arc<Daemon>, project: &Name, id: &str) -> Result<TrashRec
 
 pub async fn view(d: &Daemon, project: &Name, id: &str, rec: &TrashRecord) -> TrashedView {
     let bytes = match &rec.resource {
-        TrashedResource::Volume(_) => d.volumes.trash_usage(project.as_str(), id),
+        TrashedResource::Volume(v) => d
+            .volumes_on(v.drive.as_ref())
+            .map_or(0, |volumes| volumes.trash_usage(project.as_str(), id)),
         TrashedResource::Bucket(_) => d.objects.trash_usage(project.as_str(), id).await.1,
     };
     TrashedView {
@@ -274,10 +301,15 @@ pub async fn recover(d: &Daemon) {
             let name = rec.resource.name();
             let ps = project.as_str();
             let stranded = match &rec.resource {
-                TrashedResource::Volume(_) => {
-                    !p.volumes.contains_key(name)
-                        && !d.volumes.trash_path(ps, id).exists()
-                        && d.volumes.exists(ps, name.as_str())
+                TrashedResource::Volume(v) => {
+                    d.volumes_on(v.drive.as_ref()).is_ok_and(|volumes| {
+                        // One of the same name may be on another drive.
+                        p.volumes
+                            .get(name)
+                            .is_none_or(|live| live.spec.drive != v.drive)
+                            && !volumes.trash_path(ps, id).exists()
+                            && volumes.exists(ps, name.as_str())
+                    })
                 }
                 TrashedResource::Bucket(_) => {
                     !p.buckets.contains_key(name)

@@ -8,6 +8,8 @@
 
 mod commands;
 mod db;
+#[cfg(feature = "os")]
+mod drive;
 mod engine;
 mod login;
 mod observe;
@@ -352,6 +354,8 @@ async fn dispatch(cli: Cli) -> Result<u8> {
         Command::Web(cmd) => web(&ctx, cmd).await?,
         Command::Project(cmd) => project(&ctx, cmd).await?,
         Command::Volume(cmd) => volume(&ctx, cmd).await?,
+        #[cfg(feature = "os")]
+        Command::Drive(cmd) => drive::run(&ctx, cmd).await?,
         Command::Bucket(cmd) => bucket(&ctx, cmd).await?,
         Command::Secret(cmd) => secret(&ctx, cmd).await?,
         Command::Job(cmd) => job(&ctx, cmd).await?,
@@ -885,13 +889,21 @@ async fn project(ctx: &Ctx, cmd: ProjectCommand) -> Result<()> {
 
 async fn volume(ctx: &Ctx, cmd: VolumeCommand) -> Result<()> {
     match cmd {
-        VolumeCommand::Create { name: n, size } => {
+        VolumeCommand::Create {
+            name: n,
+            size,
+            #[cfg(feature = "os")]
+            drive,
+        } => {
+            #[cfg(not(feature = "os"))]
+            let drive: Option<String> = None;
             ctx.client
                 .post_unit(
                     &ctx.p("/volumes"),
                     &VolumeSpec {
                         name: name(&n)?,
                         size,
+                        drive: drive.as_deref().map(name).transpose()?,
                     },
                 )
                 .await?;
@@ -903,11 +915,16 @@ async fn volume(ctx: &Ctx, cmd: VolumeCommand) -> Result<()> {
             if ctx.json(&vs)? {
                 return Ok(());
             }
-            let mut rows = vec![["VOLUME", "SIZE", "ATTACHED TO"].map(String::from).to_vec()];
+            let mut rows = vec![
+                ["VOLUME", "SIZE", "DRIVE", "ATTACHED TO"]
+                    .map(String::from)
+                    .to_vec(),
+            ];
             for v in vs {
                 rows.push(vec![
                     v.spec.name.to_string(),
                     v.spec.size.to_string(),
+                    v.spec.drive.map_or_else(|| "-".into(), |d| d.to_string()),
                     v.attached_to.unwrap_or_else(|| "-".into()),
                 ]);
             }

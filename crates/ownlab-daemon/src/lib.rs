@@ -27,6 +27,11 @@ mod apply;
 mod cloudinit;
 mod daemon;
 mod databases;
+#[cfg(feature = "os")]
+mod drives;
+#[cfg(not(feature = "os"))]
+#[path = "drives_none.rs"]
+mod drives;
 mod events;
 mod housekeeping;
 mod inner;

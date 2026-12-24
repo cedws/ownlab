@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router";
 import { api, proj, wl } from "./api";
-import type {
+import type { DrivesView,
   BackupView,
   BucketView,
   ConfigView,
@@ -55,6 +55,10 @@ export const usePolicy = (project: string) =>
 
 export const useVolumes = (project: string) =>
   useQuery({ queryKey: ["volumes", project], queryFn: () => api.get<VolumeView[]>(`${proj(project)}/volumes`) });
+
+/** The host's drives, on ownlab OS. */
+export const useDrives = (enabled = true) =>
+  useQuery({ queryKey: ["drives"], queryFn: () => api.get<DrivesView>("/drives"), enabled, refetchInterval: 3000 });
 
 export const useBuckets = (project: string) =>
   useQuery({ queryKey: ["buckets", project], queryFn: () => api.get<BucketView[]>(`${proj(project)}/buckets`) });

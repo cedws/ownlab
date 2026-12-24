@@ -431,6 +431,26 @@ the workload that mounts it; changing a VM's `disk` or a database's `storage`
 restarts it. File systems grow along, except on a volume mounted in a full
 VM: run `resize2fs` on its device there.
 
+### Drives
+
+Only on ownlab OS, which builds ownlab with the `os` feature
+(`cargo build --release --features os`): volumes and databases can be stored on
+other drives of the machine.
+
+```sh
+ownlab drive ls                 # the machine's other drives
+ownlab drive add sdb tank       # goes on at the machine's own screen
+ownlab volume create media --size 500GiB --drive tank
+```
+
+In a manifest that is `drive = "tank"` in a `[[volume]]` or `[[database]]`. It is
+fixed when the volume or database is created. While a drive isn't connected, what
+uses its volumes doesn't start; nothing is made in their place.
+
+On a drive, a volume is the file `volumes/<project>/<name>.ext4`. If the
+machine's own disk is lost, create the volume again with the same project, name,
+and drive, and its data is there.
+
 ### VM sandboxing and guest health
 
 Every instance runs in its own `cloud-hypervisor` process with its seccomp

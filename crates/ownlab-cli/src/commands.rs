@@ -109,6 +109,10 @@ pub enum Command {
     /// Manage persistent volumes.
     #[command(subcommand)]
     Volume(VolumeCommand),
+    /// The host's drives, for volumes to be stored on.
+    #[cfg(feature = "os")]
+    #[command(subcommand)]
+    Drive(crate::drive::DriveCommand),
     /// Manage S3 buckets (the policy grants access to them).
     #[command(subcommand)]
     Bucket(BucketCommand),
@@ -182,6 +186,8 @@ impl Command {
             Self::Web(_) => "web",
             Self::Project(_) => "project",
             Self::Volume(_) => "volume",
+            #[cfg(feature = "os")]
+            Self::Drive(_) => "drive",
             Self::Bucket(_) => "bucket",
             Self::Secret(_) => "secret",
             Self::Job(_) => "job",
@@ -428,6 +434,11 @@ pub enum VolumeCommand {
         /// Size, e.g. `10GiB`.
         #[arg(long)]
         size: ByteSize,
+        /// The drive to store it on (see `ownlab drive ls`), instead of the
+        /// host's own disk.
+        #[cfg(feature = "os")]
+        #[arg(long)]
+        drive: Option<String>,
     },
     /// List volumes and what they are attached to.
     Ls {

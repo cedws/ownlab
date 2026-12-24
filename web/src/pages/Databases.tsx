@@ -16,6 +16,7 @@ import type {
   RestoreReport,
 } from "../lib/types";
 import { Check, Rows } from "../ui/form";
+import { DriveField } from "./Drives";
 import { Icon } from "../ui/icons";
 import {
   Badge,
@@ -259,6 +260,7 @@ function databaseFields(s: DatabaseSpec) {
     cpus: String(s.cpus ?? 1),
     memory: s.memory ?? "1GiB",
     storage: s.storage ?? "10GiB",
+    drive: s.drive ?? "",
     user: s.user ?? "",
     database: s.database ?? "",
     config: configRows(s.config),
@@ -286,6 +288,7 @@ function databaseSpec(base: DatabaseSpec, before: DatabaseFields, f: DatabaseFie
   if (changed("cpus")) spec.cpus = whole("vCPUs", f.cpus);
   if (changed("memory")) spec.memory = f.memory.trim();
   if (changed("storage")) spec.storage = f.storage.trim();
+  if (changed("drive")) spec.drive = f.drive || undefined;
   if (changed("user")) spec.user = f.user.trim() || undefined;
   if (changed("database")) spec.database = f.database.trim() || undefined;
   if (changed("config")) spec.config = rowsConfig(f.config, base.config);
@@ -427,6 +430,7 @@ function DatabaseForm({ project, edit, close }: { project: string; edit?: Databa
             {(id) => <input id={id} className="input-mono" value={f.storage} onChange={set("storage")} />}
           </Field>
         </div>
+        {!edit && <DriveField value={f.drive} onChange={(drive) => setF({ ...f, drive })} />}
         <Check label="Back up on a schedule" checked={f.backups} onChange={(backups) => setF({ ...f, backups })} />
         {f.backups && (
           <div className="grid grid-cols-3 gap-x-4">

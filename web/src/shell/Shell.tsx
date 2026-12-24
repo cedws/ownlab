@@ -6,6 +6,7 @@ import {
   useCurrentProject,
   useProjects,
   useDatabases,
+  useInfo,
   useWorkloads,
 } from "../lib/queries";
 import { age, time } from "../lib/format";
@@ -189,6 +190,7 @@ function ResourceTree({ project }: { project: string }) {
 function Sidebar({ project, user }: { project: string; user: string | null }) {
   const workloads = useWorkloads(project);
   const databases = useDatabases(project);
+  const info = useInfo();
   const qc = useQueryClient();
   const p = `/p/${encodeURIComponent(project)}`;
   return (
@@ -217,6 +219,7 @@ function Sidebar({ project, user }: { project: string; user: string | null }) {
         </div>
         <div className="label mb-1 mt-6 px-5 text-[10px] text-fg-4">Host</div>
         <div className="px-2">
+          {info.data?.drives && <NavItem to="/drives" icon={<Icon.Volume />} label="Drives" />}
           <NavItem to="/registry" icon={<Icon.Registry />} label="Registry" />
           <NavItem to="/tailnet" icon={<Icon.Tailnet />} label="Tailnet" />
           <NavItem to="/events" icon={<Icon.Events />} label="Events" />

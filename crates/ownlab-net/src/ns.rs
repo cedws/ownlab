@@ -13,7 +13,10 @@ use rustix::thread::UnshareFlags;
 /// `resolv_conf` replaces `/etc/resolv.conf` in the new mount namespace so
 /// that the daemon's own lookups go to [`UPSTREAM_DNS_IP`](crate::UPSTREAM_DNS_IP),
 /// which the uplink connects to the host's resolver.
-pub fn enter(resolv_conf: &Path) -> Result<()> {
+///
+/// With `follow_mounts`, what is mounted on the host later appears in the
+/// namespace too (from mounts the host shares).
+pub fn enter(resolv_conf: &Path, follow_mounts: bool) -> Result<()> {
     let uid = rustix::process::getuid().as_raw();
     let gid = rustix::process::getgid().as_raw();
 
@@ -31,11 +34,12 @@ pub fn enter(resolv_conf: &Path) -> Result<()> {
     std::fs::write("/proc/self/gid_map", format!("0 {gid} 1")).context("writing gid_map")?;
 
     // Don't propagate our mounts back to the host.
-    mount_change(
-        "/",
-        MountPropagationFlags::PRIVATE | MountPropagationFlags::REC,
-    )
-    .context("making mounts private")?;
+    let propagation = if follow_mounts {
+        MountPropagationFlags::DOWNSTREAM
+    } else {
+        MountPropagationFlags::PRIVATE
+    };
+    mount_change("/", propagation | MountPropagationFlags::REC).context("making mounts private")?;
 
     // /etc/resolv.conf is often a symlink; bind over its target.
     let target =

@@ -361,6 +361,8 @@ pub fn routes() -> Api {
             write("delete_bucket", "Move a bucket to the trash"),
             delete_bucket,
         );
+    #[cfg(feature = "os")]
+    let api = api.merge(crate::drives::routes());
     let (trash, secrets) = (format!("{P}/trash"), format!("{P}/secrets"));
     api.route(
         GET,
@@ -486,6 +488,7 @@ async fn info(State(d): D) -> Json<DaemonInfo> {
         issuer: d.signer.issuer().to_owned(),
         s3_endpoint: s3_endpoint(&d),
         arch: std::env::consts::ARCH.into(),
+        drives: crate::drives::available(),
     })
 }
 
@@ -772,7 +775,8 @@ mod rejection_tests {
 #[cfg(test)]
 mod openapi_tests {
     /// `openapi.json`, which the web console's types are generated from, is
-    /// checked in: this keeps it current.
+    /// checked in: this keeps it current. It has every feature's routes.
+    #[cfg(feature = "os")]
     #[test]
     fn the_description_is_current() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../openapi.json");

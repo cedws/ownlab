@@ -19,7 +19,7 @@ use crate::store::Store;
 /// Run until told to stop; returns whether to start again.
 pub fn run(cfg: &Config) -> Result<bool> {
     // Must happen while single-threaded.
-    ownlab_net::ns::enter(&cfg.resolv_conf())?;
+    ownlab_net::ns::enter(&cfg.resolv_conf(), cfg!(feature = "os"))?;
     raise_fd_limit();
     {
         let mut out = std::io::stdout();
@@ -179,7 +179,7 @@ async fn main(cfg: Config) -> Result<bool> {
                 qemu_img: cfg.tools.qemu_img.clone(),
             },
         ),
-        volumes: ownlab_storage::VolumeStore::new(cfg.volumes_dir(), &cfg.tools.mkfs_ext4),
+        own_volumes: ownlab_storage::VolumeStore::new(cfg.volumes_dir(), &cfg.tools.mkfs_ext4),
         objects: ownlab_s3::Store::open(&cfg.buckets_dir())?,
         links,
         firewall,

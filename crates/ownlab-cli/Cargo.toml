@@ -22,5 +22,9 @@ rustix.workspace = true
 time.workspace = true
 uuid.workspace = true
 
+[features]
+# Managing the host's drives, on ownlab OS.
+os = []
+
 [lints]
 workspace = true

@@ -15,6 +15,7 @@ import { Buckets, Secrets, Trash, Volumes } from "./pages/Resources";
 import { PolicyPage } from "./pages/Policy";
 import { EventsPage, Registry, Settings, Tailnet } from "./pages/Host";
 import { Apply } from "./pages/Apply";
+import { Drives } from "./pages/Drives";
 import { RestartProvider } from "./pages/Config";
 import { DatabasePage, Databases } from "./pages/Databases";
 
@@ -79,6 +80,7 @@ export function App() {
                 <Route path="p/:project/secrets" element={<Secrets />} />
                 <Route path="p/:project/trash" element={<Trash />} />
                 <Route path="p/:project/apply" element={<Apply />} />
+                <Route path="drives" element={<Drives />} />
                 <Route path="registry" element={<Registry />} />
                 <Route path="tailnet" element={<Tailnet />} />
                 <Route path="events" element={<EventsPage />} />

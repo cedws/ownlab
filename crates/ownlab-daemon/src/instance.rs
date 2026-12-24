@@ -818,7 +818,7 @@ async fn attach_volumes(d: &Daemon, plan: &Plan, vm: &mut VmSpec) -> Result<Vec<
             .with_context(|| format!("volume `{}` does not exist", m.volume))?;
         wait_for_volume(d, plan, &m.volume).await?;
         let path = d
-            .volumes
+            .volumes_on(rec.spec.drive.as_ref())?
             .ensure(
                 plan.project.as_str(),
                 m.volume.as_str(),

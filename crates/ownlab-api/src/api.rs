@@ -40,6 +40,68 @@ pub struct DaemonInfo {
     /// must be built for it.
     #[serde(default)]
     pub arch: String,
+    /// Whether the host has drives to manage (`/v1/drives`): it runs ownlab
+    /// OS.
+    #[serde(default)]
+    pub drives: bool,
+}
+
+/// `GET /v1/drives`: the disks of a host that runs ownlab OS, besides the
+/// one the OS is on.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct DrivesView {
+    pub drives: Vec<DriveView>,
+    /// What to do at the machine for the drive being set up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct DriveView {
+    /// The drive's until it is unplugged; empty if it is missing.
+    pub id: String,
+    /// The kernel's name for it, e.g. `sdb`.
+    pub device: String,
+    /// What it was called when it was set up; empty if it wasn't.
+    pub name: String,
+    pub model: String,
+    pub serial: String,
+    pub size: u64,
+    pub state: DriveState,
+    /// What is on a drive that is used for something else.
+    pub contents: String,
+    pub error: String,
+    /// Bytes left on a drive that is ready.
+    pub free: u64,
+    pub encrypted: bool,
+    /// How often, since the host started, it returned something else than
+    /// was written to it.
+    pub corrupted: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum DriveState {
+    /// It has nothing on it.
+    Blank,
+    /// It has something on it that isn't ownlab's.
+    Used,
+    /// It waits for someone at the machine, or is being formatted.
+    SettingUp,
+    /// It can store volumes.
+    Ready,
+    /// It is one of ownlab's, but isn't open.
+    Locked,
+    /// It was set up, but isn't connected.
+    Missing,
+    Failed,
+}
+
+/// `POST /v1/drives/{id}/setup`
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct DriveSetup {
+    /// What volumes call it: up to 20 characters.
+    pub name: Name,
 }
 
 /// `GET /v1/config`: the daemon's settings, as `config.toml` has them.

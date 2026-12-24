@@ -23,5 +23,9 @@ clap.workspace = true
 anyhow.workspace = true
 tracing-subscriber.workspace = true
 
+[features]
+# What only ownlab OS has: managing the machine's drives.
+os = ["ownlab-daemon/os", "ownlab-cli/os"]
+
 [lints]
 workspace = true

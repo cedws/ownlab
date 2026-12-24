@@ -937,7 +937,12 @@ async fn bulk_tcp(dst: impl Into<SocketAddr>, len: usize) -> Result<()> {
 /// data: the uplink couldn't or wouldn't connect.
 async fn refused_tcp(dst: impl Into<SocketAddr>) -> Result<()> {
     let dst: SocketAddr = dst.into();
-    let mut tcp = TcpStream::connect(dst).await?;
+    let mut tcp = match TcpStream::connect(dst).await {
+        Ok(tcp) => tcp,
+        // On a busy machine the reset can arrive before `connect` returns.
+        Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
     let _ = tcp.write_all(b"x").await;
     let mut buf = [0u8; 16];
     match tcp.read(&mut buf).await {

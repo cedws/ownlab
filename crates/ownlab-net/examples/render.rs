@@ -37,7 +37,7 @@ async fn main() {
         )],
         egress_any6: vec![(ip6("fd00:0:0:1::3"), Proto::Tcp, 443)],
         s3_clients: vec![ip("10.80.0.2")],
-        tailnet: vec![(ip6("fd00:0:0:1::2"), Proto::Tcp, 80)],
+        tailnet: vec![ip6("fd00:0:0:1::2")],
         hosts: vec![(ip("10.80.0.2"), "api.stripe.com".into(), Proto::Tcp, 443)],
     };
     let firewall = ownlab_net::firewall::Firewall::new().unwrap();

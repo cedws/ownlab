@@ -2247,7 +2247,7 @@
             "type": "boolean"
           },
           "from": {
-            "$ref": "#/components/schemas/Source"
+            "$ref": "#/components/schemas/Group"
           },
           "line": {
             "description": "Line number in the source, from 1.",
@@ -2493,39 +2493,6 @@
           "path"
         ],
         "type": "object"
-      },
-      "Source": {
-        "description": "Where connections come from.",
-        "oneOf": [
-          {
-            "properties": {
-              "kind": {
-                "const": "tailnet",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "group": {
-                "$ref": "#/components/schemas/Group"
-              },
-              "kind": {
-                "const": "group",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "group"
-            ],
-            "type": "object"
-          }
-        ]
       },
       "TailnetServiceStatus": {
         "description": "A workload served as a Tailscale Service.",

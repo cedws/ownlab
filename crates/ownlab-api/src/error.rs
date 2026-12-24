@@ -13,7 +13,8 @@ pub enum Error {
          `buckets`, and `tailnet` fields, and databases' `host_port` are replaced by the \
          project's `policy`, e.g.\n\
          policy = \"\"\"\napi -> db:5432\napi -> internet: api.stripe.com:443\n\
-         api -> bucket:uploads (read-write)\ntailnet -> api:443\n\"\"\""
+         api -> bucket:uploads (read-write)\n\"\"\"\n\
+         Who on the tailnet may connect is up to the tailnet's own policy."
     )]
     Legacy(toml::de::Error),
 

@@ -138,9 +138,6 @@ pub struct CreateArgs {
     /// Don't load `pg_stat_statements` (the console's query stats).
     #[arg(long)]
     pub no_query_stats: bool,
-    /// Make it reachable from the tailnet (adds a policy rule).
-    #[arg(long)]
-    pub tailnet: bool,
     /// Back it up on this cron schedule, e.g. `0 3 * * *`.
     #[arg(long, value_name = "CRON")]
     pub backup_schedule: Option<String>,
@@ -229,9 +226,6 @@ pub async fn run(ctx: &Ctx, cmd: DbCommand) -> Result<u8> {
                     format!("{{{}}}", a.clients.join(", "))
                 };
                 rules.push(format!("{clients} -> {}:{}", a.name, a.engine.port()));
-            }
-            if a.tailnet {
-                rules.push(format!("tailnet -> {}:{}", a.name, a.engine.port()));
             }
             let s = spec(a)?;
             let v: DatabaseView = ctx.client.post(&ctx.p("/databases"), &s).await?;

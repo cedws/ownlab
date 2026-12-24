@@ -128,12 +128,20 @@ impl LocalApi {
         Ok(bytes)
     }
 
-    /// `ipnstate.Status`, without peers.
+    /// `ipnstate.Status`.
     pub async fn status(&self) -> Result<Value> {
         let body = self
-            .call(Method::GET, "status?peers=false", None, StatusCode::OK)
+            .call(Method::GET, "status", None, StatusCode::OK)
             .await?;
         serde_json::from_slice(&body).context("decoding tailscaled status")
+    }
+
+    /// `apitype.WhoIsResponse`: whose device has a tailnet address, and in
+    /// `CapMap` what the tailnet policy grants it toward this node.
+    pub async fn whois(&self, addr: std::net::IpAddr) -> Result<Value> {
+        let path = format!("whois?addr={addr}");
+        let body = self.call(Method::GET, &path, None, StatusCode::OK).await?;
+        serde_json::from_slice(&body).context("decoding tailscaled's whois answer")
     }
 
     /// Bring the node up with `prefs`, like `tailscale up --reset`: edit the

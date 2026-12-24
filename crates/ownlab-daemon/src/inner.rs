@@ -281,6 +281,7 @@ async fn main(cfg: Config) -> Result<bool> {
     crate::databases::backup::recover_restores(&d).await?;
     crate::network::refresh(&d).await;
     tokio::spawn(watch_ipv6(d.clone()));
+    crate::tailscale::grants::start(&d);
     tokio::spawn(crate::tailscale::run(d.clone()));
     tokio::spawn(crate::web::run(d.clone()));
     // Have the guest kernel ready (and the memory floor sized) before the

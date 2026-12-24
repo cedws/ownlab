@@ -29,7 +29,7 @@ from a single binary.
   devices with atomic `nftables` rules,
   and source-address anti-spoofing. Each project has one policy, a few lines
   of text (or a graph in the web console), that says exactly what may talk
-  to what: workloads, databases, buckets, the tailnet, and the internet, with
+  to what: workloads, databases, buckets, and the internet, with
   hostname-aware egress filtering.
 - **Declarative and imperative workflows**: Manage a project with an
   `ownlab.toml` manifest (`diff`, `apply`, `export`) or drive it interactively
@@ -58,8 +58,9 @@ from a single binary.
   `apply --prune`, keeps its data in the project's trash until it is purged
   with a separate command.
 - **Tailscale subnet routing and Services**: Optional isolated `tailscaled`
-  inside ownlab's namespace so workloads can expose selected ports and split
-  DNS to a tailnet, or be served as Tailscale Services with their own name,
+  inside ownlab's namespace, so the tailnet's own policy can say who reaches
+  which workload, by name, and which devices a workload reaches. Workloads can
+  also be served as Tailscale Services with their own name,
   HTTPS certificate, and access grants, without touching the host network or
   the host's own Tailscale node.
 - **Web console**: A live web UI served over HTTPS on the tailnet and signed
@@ -326,7 +327,6 @@ policy = """
 api -> db:5432
 api -> internet: api.stripe.com:443
 api -> bucket:uploads (read-write)
-tailnet -> api:80
 """
 
 [[volume]]
@@ -554,9 +554,6 @@ api -> internet: api.stripe.com:443, *.amazonaws.com:443
 
 # buckets: read (the default), write, or read-write
 api -> bucket:uploads (read-write)
-
-# reachable from the tailnet (the IPv6 subnet route); ports required
-tailnet -> api:443
 ```
 
 Set it with `policy = """..."""` in the manifest, `ownlab policy edit` (in
@@ -606,19 +603,67 @@ interactive login URL with:
 ownlab tailnet status
 ```
 
-Once the route is approved in your tailnet, expose individual workload ports
-with a policy rule such as `tailnet -> api:8080`. The tailnet policy has to let
-devices reach the prefix too, e.g. a grant with `"dst": ["fd12:3456:789a::/48"]`.
+The tailnet policy then decides who connects to which workload, by name. Nothing
+is reachable until it says so:
+
+```json
+"grants": [
+  { "src": ["group:dev"], "dst": ["fd12:3456:789a::/48"], "ip": ["*"] },
+  { "src": ["group:dev"], "dst": ["tag:ownlab"],
+    "app": { "github.com/cedws/ownlab": [
+      { "dst": ["shop/api"], "ip": ["tcp:8080"] }
+    ] } }
+]
+```
+
+The first grant lets devices send packets to the prefix, which on its own opens
+nothing. ownlab enforces the second: it holds each new connection while it looks
+up who it is from. Access that is taken away ends within 30 seconds, for open
+connections too.
+
+- `dst` lists workloads and databases as `project/workload`. Either part may end
+  in `*` (`shop/web-*`, `shop/*`), and `*` is all of them.
+- `ip` lists ports as Tailscale writes them: `tcp:443`, `udp:8000-8100`, `tcp:*`,
+  `443` (TCP and UDP), or `*`. Only TCP and UDP reach workloads.
+- `hosts` (optional) limits an entry to some ownlab nodes, by their names on the
+  tailnet.
+
+An entry with a mistake in it is ignored, and logged.
+
 Pointing split DNS for `ownlab.internal` at the node's Tailscale IP resolves
-`<workload>.<project>.ownlab.internal` for exposed workloads.
+`<workload>.<project>.ownlab.internal`, for the workloads the device asking may
+connect to.
+
+#### Reaching the tailnet from workloads
+
+Workloads can connect to devices on the tailnet without being nodes themselves.
+Let the ownlab node reach the device, and say in the node's attributes which
+workloads may use that:
+
+```json
+"grants": [
+  { "src": ["tag:ownlab"], "dst": ["tag:nas"], "ip": ["tcp:445"] }
+],
+"nodeAttrs": [
+  { "target": ["tag:ownlab"],
+    "app": { "github.com/cedws/ownlab": [
+      { "src": ["shop/worker"], "dst": ["tag:nas"], "ip": ["tcp:445"] }
+    ] } }
+]
+```
+
+Here `src` lists workloads, and `dst` devices: by tag, or by machine name (which
+may end in `*`). Users and groups don't work there, as the node isn't told who is
+in them. The workload connects to the device's full name, `nas.<tailnet>.ts.net`,
+which resolves only for workloads that may reach it. The device sees the
+connection coming from the ownlab node, so its own grants can't tell workloads
+apart.
 
 #### Tailscale Services
 
-The subnet route lets the tailnet policy allow instance addresses, which
-change. A workload can instead be served as a
+A workload can also be served as a
 [Tailscale Service](https://tailscale.com/docs/features/tailscale-services),
-which has its own name and address on the tailnet, so the policy can grant
-access to it by name:
+which has its own name and address on the tailnet, and HTTPS with a certificate:
 
 ```toml
 [[workload]]
@@ -635,9 +680,9 @@ endpoints = ["https:443:3000"]
 tailscaled serves `https://grafana.<tailnet>.ts.net` with the Service's
 certificate and proxies each connection to one of the workload's running
 instances. TCP endpoints (`"tcp:22"`) pass connections through unchanged. A Service is
-reached through tailscaled rather than the subnet route, so `tailnet ->`
-rules aren't needed for it, and listing the same ports there would let the subnet
-route bypass the Service's grants.
+reached through tailscaled rather than the subnet route, so it needs no entry
+naming the workload; one for the same ports would be a way around the Service's
+grants.
 
 One-time setup in the tailnet:
 
@@ -790,9 +835,9 @@ version than the database runs.
 The image can be any one built like the official `postgres` image (its
 entrypoint reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and
 `PGDATA`), such as `docker.io/library/postgres:18`. Only workloads and the
-tailnet can reach it, as the policy allows: `tailnet -> app-db:5432` makes it
-reachable from your devices at the same address (with
-split DNS for `ownlab.internal`), and it is never published on the host. The
+tailnet can reach it, as their policies allow (`shop/app-db` on `tcp:5432` in the
+[tailnet's](#tailscale), at the same address with split DNS for
+`ownlab.internal`), and it is never published on the host. The
 database's server is an
 ordinary workload of its name (`ownlab logs app-db`, `ownlab stop app-db`), and
 its volume and secrets are listed with the others, marked as the database's:

@@ -42,5 +42,10 @@ name = "egress"
 # Runs in its own namespaces: needs a single-threaded start.
 harness = false
 
+[[test]]
+name = "connect"
+# Likewise.
+harness = false
+
 [dev-dependencies]
 tracing-subscriber.workspace = true

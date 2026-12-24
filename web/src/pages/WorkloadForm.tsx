@@ -58,7 +58,6 @@ export function WorkloadForm({
   const [before] = useState(() => workloadFields(base));
   const [f, setF] = useState(before);
   const [egress, setEgress] = useState("");
-  const [tailnet, setTailnet] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const put = <K extends keyof WorkloadFields>(k: K, v: WorkloadFields[K]) => setF((f) => ({ ...f, [k]: v }));
@@ -89,10 +88,9 @@ export function WorkloadForm({
         toast("ok", `Saved ${spec.name}`);
       } else {
         await api.post(`${proj(project)}/workloads`, spec);
-        // Its egress and tailnet ports are policy rules.
+        // Its egress is a policy rule.
         const rules: string[] = [];
         if (egress.trim()) rules.push(`${spec.name} -> internet: ${items(egress).join(", ")}`);
-        if (tailnet.trim()) rules.push(`tailnet -> ${spec.name}:${items(tailnet).join(", ")}`);
         await addRules(project, rules).catch((e) => {
           throw new Error(`${spec.name} was created, but adding its rules to the policy failed: ${e.message}`);
         });
@@ -288,14 +286,9 @@ export function WorkloadForm({
             .
           </p>
         ) : (
-          <div className="grid grid-cols-2 gap-x-4">
-            <Field label="Tailnet ports" hint="PORT[/udp], reachable from the tailnet (adds a policy rule)">
-              {(id) => <textarea id={id} rows={2} className="input-mono h-auto py-1.5" placeholder="80" value={tailnet} onChange={(e) => setTailnet(e.target.value)} />}
-            </Field>
             <Field label="Egress" hint="host:port, cidr:port or *:port[/udp] (adds a policy rule); nothing else outside the project is reachable">
               {(id) => <textarea id={id} rows={2} className="input-mono h-auto py-1.5" placeholder="*:443" value={egress} onChange={(e) => setEgress(e.target.value)} />}
             </Field>
-          </div>
         )}
       </Group>
 

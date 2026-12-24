@@ -9,10 +9,9 @@ import { api, proj } from "./api";
 import type { PolicyGroup, PolicyRule, PolicyTarget, PolicyView } from "./types";
 
 export const INTERNET = "internet";
-export const TAILNET = "tailnet";
 export const bucketId = (name: string) => `bucket:${name}`;
 
-export type NodeKind = "workload" | "database" | "bucket" | "internet" | "tailnet";
+export type NodeKind = "workload" | "database" | "bucket" | "internet";
 
 export interface GraphNode {
   id: string;
@@ -44,9 +43,8 @@ export function groupText(g: PolicyGroup): string {
 
 /** The canonical text of a rule (as the daemon prints it). */
 export function ruleText(r: Omit<PolicyRule, "line">): string {
-  const from = r.from.kind === "tailnet" ? TAILNET : groupText(r.from.group);
   const arrow = r.both ? " <-> " : " -> ";
-  return from + arrow + targetText(r.to);
+  return groupText(r.from) + arrow + targetText(r.to);
 }
 
 export function targetText(t: PolicyTarget): string {
@@ -99,20 +97,14 @@ export const lineAt = (text: string, pos: number) => text.slice(0, pos).split("\
  */
 export function withoutPair(rule: PolicyRule, from: string, to: string, all: string[]): string[] {
   const names = (g: PolicyGroup) => (g.kind === "all" ? all : g.names);
-  const at = (id: string) => (id.startsWith("bucket:") ? id.slice(7) : id);
   const keep = (xs: string[], x: string) => xs.filter((y) => y !== x);
   const group = (xs: string[]): PolicyGroup => ({ kind: "names", names: xs });
 
-  if (rule.from.kind === "tailnet") {
-    if (rule.to.kind !== "group") return [];
-    const rest = keep(names(rule.to.group), at(to));
-    return rest.length ? [ruleText({ ...rule, to: { ...rule.to, group: group(rest) } })] : [];
-  }
-  const sources = names(rule.from.group);
+  const sources = names(rule.from);
   if (rule.to.kind !== "group") {
     // Internet or bucket: drop the source.
     const rest = keep(sources, from);
-    return rest.length ? [ruleText({ ...rule, from: { kind: "group", group: group(rest) } })] : [];
+    return rest.length ? [ruleText({ ...rule, from: group(rest) })] : [];
   }
   const targets = names(rule.to.group);
   // Every allowed pair, minus this one (both ways for `<->`), as few
@@ -137,7 +129,7 @@ export function withoutPair(rule: PolicyRule, from: string, to: string, all: str
   }
   return [...lines].map(([k, as]) =>
     ruleText({
-      from: { kind: "group", group: group(as) },
+      from: group(as),
       to: { kind: "group", group: group(k.split(",")), ports: rule.to.kind === "group" ? rule.to.ports : [] },
       both: false,
     }),
@@ -154,7 +146,6 @@ export function graphOf(
   project: { workloads: string[]; databases: string[]; buckets: string[] },
 ): { nodes: GraphNode[]; edges: GraphEdge[] } {
   const nodes = new Map<string, GraphNode>();
-  nodes.set(TAILNET, { id: TAILNET, kind: "tailnet", label: "tailnet" });
   for (const w of project.workloads) nodes.set(w, { id: w, kind: "workload", label: w });
   for (const d of project.databases) nodes.set(d, { id: d, kind: "database", label: d });
   for (const b of project.buckets) nodes.set(bucketId(b), { id: bucketId(b), kind: "bucket", label: b });
@@ -181,8 +172,8 @@ export function graphOf(
   };
 
   for (const r of rules) {
-    const fromAll = r.from.kind === "group" && r.from.group.kind === "all";
-    const sources = r.from.kind === "tailnet" ? [TAILNET] : members(r.from.group);
+    const fromAll = r.from.kind === "all";
+    const sources = members(r.from);
     switch (r.to.kind) {
       case "group": {
         const wildcard = fromAll || r.to.group.kind === "all";
@@ -211,10 +202,7 @@ export function graphOf(
 
 /** What a new connection from `from` to `to` may be, if anything. */
 export function canConnect(from: GraphNode, to: GraphNode): boolean {
-  if (from.id === to.id) return false;
-  if (from.kind === "internet" || from.kind === "bucket" || to.kind === "tailnet") return false;
-  if (from.kind === "tailnet") return to.kind === "workload" || to.kind === "database";
-  return true;
+  return from.id !== to.id && from.kind !== "internet" && from.kind !== "bucket";
 }
 
 /** The rule for a new connection, from what the user entered. */
@@ -228,7 +216,7 @@ export function connectionRule(
       .split(/[,\s]+/)
       .map((x) => x.trim())
       .filter(Boolean);
-  const src = from.kind === "tailnet" ? TAILNET : from.id;
+  const src = from.id;
   if (to.kind === "internet") return `${src} -> ${INTERNET}: ${list(detail.targets).join(", ")}`;
   if (to.kind === "bucket")
     return `${src} -> bucket:${to.label}${detail.access && detail.access !== "read" ? ` (${detail.access})` : ""}`;

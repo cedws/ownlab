@@ -112,7 +112,11 @@ pub(crate) enum Expr {
     },
     Verdict(Verdict),
     Counter,
+    /// Send from the address of the interface the packet leaves by.
+    Masquerade,
     Reject(Reject),
+    /// Hold the packet for whoever listens on this queue.
+    Queue(u16),
     SocketTransparent {
         dest: Reg,
     },
@@ -221,6 +225,7 @@ impl Expr {
                 }),
             ),
             Self::Counter => ("counter", Box::new(|_| {})),
+            Self::Masquerade => ("masq", Box::new(|_| {})),
             Self::Reject(r) => (
                 "reject",
                 Box::new(move |a| {
@@ -231,6 +236,13 @@ impl Expr {
                         Reject::AdminProhibited => (2, 3),
                     };
                     a.be32(1, ty).bytes(2, &[code]);
+                }),
+            ),
+            Self::Queue(num) => (
+                "queue",
+                Box::new(move |a| {
+                    // One queue, starting at `num`.
+                    a.bytes(1, &num.to_be_bytes()).bytes(2, &1u16.to_be_bytes());
                 }),
             ),
             Self::SocketTransparent { dest } => (
@@ -249,7 +261,7 @@ impl Expr {
         };
         list.nest(1, |elem| {
             elem.string(1, name);
-            if !matches!(self, Self::Counter) {
+            if !matches!(self, Self::Counter | Self::Masquerade) {
                 elem.nest(2, body);
             }
         });

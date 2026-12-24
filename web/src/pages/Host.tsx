@@ -379,7 +379,7 @@ export function Tailnet() {
                   ))}
                 </div>
               ) : (
-                <Empty title="No routes" body="Workloads with tailnet ports are routed here." />
+                <Empty title="No routes" body="The route to workloads appears here." />
               )}
             </Section>
             <Section title="Services" actions={!!t.services?.length && <ServeWorkload small />}>

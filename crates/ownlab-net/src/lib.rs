@@ -43,6 +43,7 @@ pub mod ipam;
 mod limit;
 pub mod links;
 pub mod ns;
+pub mod tailnet;
 pub mod uplink;
 
 use std::net::{Ipv4Addr, Ipv6Addr};

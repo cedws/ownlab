@@ -2,8 +2,7 @@
 //! workload, and moving stores from before policies over to them.
 //!
 //! The firewall, DNS, the metadata service, and S3 read a workload's
-//! networking from its spec (`networks`, `flows`, `egress`, `tailnet`,
-//! `buckets`). Those fields are never stored: [`derive`] fills them in from
+//! networking from its spec (`networks`, `flows`, `egress`, `buckets`). Those fields are never stored: [`derive`] fills them in from
 //! the policy whenever a project is loaded or changed.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use anyhow::{Context, Result};
 use ownlab_api::name::Name;
 use ownlab_api::net::{EgressRule, PortSpec, Protocol};
-use ownlab_api::policy::{Group, Policy, Rule, Source, Target};
+use ownlab_api::policy::{Group, Policy, Rule, Target};
 use ownlab_api::resource::BucketGrant;
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use serde_json::{Map, Value};
@@ -39,7 +38,6 @@ pub fn derive(p: &mut Project) {
         w.spec.networks.clone_from(&net);
         w.spec.flows = e.flows;
         w.spec.egress = e.egress;
-        w.spec.tailnet = e.tailnet;
         w.spec.buckets = e
             .buckets
             .into_iter()
@@ -175,12 +173,11 @@ pub fn migrate(db: &Database, table: TableDefinition<&str, &str>) -> Result<()> 
     Ok(())
 }
 
-/// Databases are no longer published on the host: a database that was
-/// (`host_port`) is made reachable from the tailnet instead, by a rule
-/// added to its project's policy.
-pub fn migrate_host_ports(db: &Database, table: TableDefinition<&str, &str>) -> Result<()> {
-    // (key, record, project, rule)
-    let mut found: Vec<(String, Value, String, String)> = Vec::new();
+/// Who on the tailnet may connect is up to the tailnet's policy now: comment
+/// out the rules that said it here, and forget databases' host ports, which
+/// had become such rules.
+pub fn migrate_tailnet(db: &Database, table: TableDefinition<&str, &str>) -> Result<()> {
+    let mut found: Vec<(String, String)> = Vec::new();
     {
         let txn = db.begin_read()?;
         let t = txn.open_table(table)?;
@@ -188,19 +185,19 @@ pub fn migrate_host_ports(db: &Database, table: TableDefinition<&str, &str>) -> 
             let (k, v) = item?;
             let k = k.value().to_owned();
             let rec = serde_json::from_str::<Value>(v.value()).with_context(|| k.clone())?;
-            if !spec(&rec).contains_key("host_port") {
-                continue;
+            if spec(&rec).contains_key("host_port") {
+                found.push((k, strip(&rec, &["host_port"])?));
             }
-            let Some(project) = k.split('/').nth(1).map(str::to_owned) else {
-                continue;
-            };
-            let name = spec(&rec)
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            // Both engines listen on Postgres's port.
-            let rule = format!("tailnet -> {name}:5432");
-            found.push((k, rec, project, rule));
+        }
+        for item in t.range("policy/".."policy0")? {
+            let (k, v) = item?;
+            let k = k.value().to_owned();
+            let mut rec = serde_json::from_str::<crate::store::PolicyRecord>(v.value())
+                .with_context(|| k.clone())?;
+            if let Some(source) = without_tailnet(&rec.source) {
+                rec.source = source;
+                found.push((k, serde_json::to_string(&rec)?));
+            }
         }
     }
     if found.is_empty() {
@@ -209,32 +206,38 @@ pub fn migrate_host_ports(db: &Database, table: TableDefinition<&str, &str>) -> 
     let txn = db.begin_write()?;
     {
         let mut t = txn.open_table(table)?;
-        for (k, rec, project, rule) in &found {
-            tracing::info!(
-                project,
+        for (k, rec) in &found {
+            tracing::warn!(
                 key = k,
-                "databases aren't published on the host any more; allowing the tailnet instead"
+                "who on the tailnet may connect is up to the tailnet's policy now: \
+                 grant it there"
             );
-            let pk = format!("policy/{project}/policy");
-            let mut policy = match t.get(pk.as_str())? {
-                Some(v) => serde_json::from_str::<crate::store::PolicyRecord>(v.value())?,
-                None => crate::store::PolicyRecord {
-                    source: String::new(),
-                    origin: ownlab_api::api::Origin::Cli,
-                },
-            };
-            if !policy.source.is_empty() && !policy.source.ends_with('\n') {
-                policy.source.push('\n');
-            }
-            policy.source.push_str(&format!(
-                "# Was published on the host (host_port); now reachable from the tailnet.\n{rule}\n"
-            ));
-            t.insert(pk.as_str(), serde_json::to_string(&policy)?.as_str())?;
-            t.insert(k.as_str(), strip(rec, &["host_port"])?.as_str())?;
+            t.insert(k.as_str(), rec.as_str())?;
         }
     }
     txn.commit()?;
     Ok(())
+}
+
+/// A policy with its `tailnet -> ...` rules commented out, if it has any.
+fn without_tailnet(source: &str) -> Option<String> {
+    let is_rule = |line: &str| {
+        let code = line.split('#').next().unwrap_or_default();
+        code.split_once("->")
+            .is_some_and(|(from, _)| from.trim().trim_end_matches('<') == "tailnet")
+    };
+    if !source.lines().any(is_rule) {
+        return None;
+    }
+    let mut out = String::new();
+    for line in source.lines() {
+        if is_rule(line) {
+            out.push_str("# (now up to the tailnet's policy) ");
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    Some(out)
 }
 
 fn strip(rec: &Value, fields: &[&str]) -> Result<String> {
@@ -253,7 +256,7 @@ fn legacy_policy(l: &Legacy) -> (String, Option<String>) {
     let name = |s: &str| s.parse::<Name>().ok();
     let names = |v: Vec<Name>| Group::Names { names: v };
     let mut rules: Vec<Rule> = Vec::new();
-    let mut rule = |from: Source, to: Target, both: bool| {
+    let mut rule = |from: Group, to: Target, both: bool| {
         rules.push(Rule {
             line: 0,
             from,
@@ -288,9 +291,7 @@ fn legacy_policy(l: &Legacy) -> (String, Option<String>) {
         let Some(w) = s.get("name").and_then(Value::as_str).and_then(name) else {
             continue;
         };
-        let from = || Source::Group {
-            group: names(vec![w.clone()]),
-        };
+        let from = || names(vec![w.clone()]);
         // East-west rules, by target.
         let mut allow: BTreeMap<Name, Vec<PortSpec>> = BTreeMap::new();
         for a in s
@@ -340,21 +341,6 @@ fn legacy_policy(l: &Legacy) -> (String, Option<String>) {
                 false,
             );
         }
-        let tailnet: Vec<PortSpec> = strings(s, "tailnet")
-            .iter()
-            .filter_map(|p| p.parse().ok())
-            .collect();
-        // A database's tailnet port is its database's `tailnet = true`.
-        if !tailnet.is_empty() && !is_db.contains(&w) {
-            rule(
-                Source::Tailnet,
-                Target::Group {
-                    group: names(vec![w.clone()]),
-                    ports: tailnet,
-                },
-                false,
-            );
-        }
     }
 
     // Open networks: their members reached each other on any port.
@@ -362,9 +348,7 @@ fn legacy_policy(l: &Legacy) -> (String, Option<String>) {
         let open = spec(rec).get("policy").and_then(Value::as_str) == Some("open");
         if let Some(m) = members.get(last(key)).filter(|m| open && m.len() > 1) {
             rule(
-                Source::Group {
-                    group: names(m.clone()),
-                },
+                names(m.clone()),
                 Target::Group {
                     group: names(m.clone()),
                     ports: Vec::new(),
@@ -394,21 +378,9 @@ fn legacy_policy(l: &Legacy) -> (String, Option<String>) {
             .collect();
         if !clients.is_empty() {
             rule(
-                Source::Group {
-                    group: names(clients),
-                },
+                names(clients),
                 Target::Group {
                     group: names(vec![db.clone()]),
-                    ports: vec![port],
-                },
-                false,
-            );
-        }
-        if s.get("tailnet").and_then(Value::as_bool) == Some(true) {
-            rule(
-                Source::Tailnet,
-                Target::Group {
-                    group: names(vec![db]),
                     ports: vec![port],
                 },
                 false,
@@ -503,17 +475,15 @@ mod tests {
                 "api -> cache:6379",
                 "api -> internet: api.stripe.com:443, *:53/udp",
                 "api -> bucket:uploads (read-write)",
-                "tailnet -> api:443",
                 "{api, cache, db} <-> {api, cache, db}",
                 "{api, cache} -> db:5432",
-                "tailnet -> db:5432",
             ],
             "{source}"
         );
     }
 
     #[test]
-    fn database_host_ports_become_tailnet_rules() {
+    fn tailnet_rules_are_commented_out() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("db.redb");
         let table: TableDefinition<&str, &str> = TableDefinition::new("state");
@@ -529,7 +499,7 @@ mod tests {
                 .unwrap();
                 t.insert(
                     "policy/p/policy",
-                    r#"{"source":"api -> pg:5432","origin":"cli"}"#,
+                    r#"{"source":"api -> pg:5432\n tailnet -> pg:5432 # me\n# tailnet -> x:1","origin":"cli"}"#,
                 )
                 .unwrap();
             }
@@ -537,16 +507,13 @@ mod tests {
         }
         let store = crate::store::Store::open(&path).unwrap();
         let p = store.load_project(&"p".parse().unwrap()).unwrap();
-        assert!(
-            p.policy.source.starts_with("api -> pg:5432\n"),
-            "{}",
-            p.policy.source
+        assert_eq!(
+            p.policy.source,
+            "api -> pg:5432\n\
+             # (now up to the tailnet's policy)  tailnet -> pg:5432 # me\n\
+             # tailnet -> x:1\n"
         );
-        assert!(
-            p.policy.source.ends_with("tailnet -> pg:5432\n"),
-            "{}",
-            p.policy.source
-        );
+        assert!(Policy::parse_strict(&p.policy.source).is_ok());
         assert!(p.databases.contains_key(&"pg".parse::<Name>().unwrap()));
     }
 

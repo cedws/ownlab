@@ -747,7 +747,7 @@ export type RestoreRequest = {
 export type Rule = {
   /** `<->`: the rule also holds from `to` to `from` (workloads only). */
   both?: boolean;
-  from: Source;
+  from: Group;
   /** Line number in the source, from 1. */
   line: number;
   to: Target;
@@ -849,14 +849,6 @@ export type SocketSpec = {
   name: Name;
   /** Absolute path of the socket in the guest. */
   path: string;
-};
-
-/** Where connections come from. */
-export type Source = {
-  kind: "tailnet";
-} | {
-  group: Group;
-  kind: "group";
 };
 
 /** A workload served as a Tailscale Service. */

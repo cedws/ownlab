@@ -137,8 +137,7 @@ impl Drop for Busy {
     }
 }
 
-/// The name to connect to, for workloads of the project and, if the policy
-/// lets it in, the tailnet.
+/// The name to connect to, for workloads and devices on the tailnet that may.
 pub fn host(project: &Name, spec: &DatabaseSpec) -> String {
     // Names under `s3` are buckets to workloads: a project called that is
     // only reached by its network's name.
@@ -252,12 +251,11 @@ pub fn workload_spec(db: &DatabaseSpec) -> WorkloadSpec {
         // Networking comes from the project's policy
         // (`crate::policy::derive`).
         networks: Vec::new(),
-        // Never published on the host: workloads and the tailnet reach it
-        // as the policy allows.
+        // Never published on the host: workloads reach it as the policy
+        // allows, and devices as the tailnet's does.
         ports: Vec::new(),
         flows: Vec::new(),
         egress: Vec::new(),
-        tailnet: Vec::new(),
         service: None,
         mounts: vec![Mount {
             volume: db.name.clone(),

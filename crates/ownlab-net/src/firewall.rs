@@ -24,6 +24,14 @@ use crate::{METADATA_IP, NON_PUBLIC, NON_PUBLIC6, S3_IP, TAILNET_IF, TAP_PREFIX,
 const TABLE: &str = "ownlab";
 const LEARNED_SET: &str = "egress_dns4";
 const LEARNED_SET6: &str = "egress_dns6";
+/// Flows from the tailnet that were asked about and allowed.
+const CONNECTED_SET6: &str = "connected6";
+/// The queues connections from and to the tailnet are held in
+/// ([`crate::tailnet`]).
+pub(crate) const FROM_TAILNET_QUEUE: u16 = 1;
+pub(crate) const TO_TAILNET_QUEUE: u16 = 2;
+/// Marks held packets that were refused.
+pub(crate) const REFUSED_MARK: u32 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Proto {
@@ -64,9 +72,10 @@ pub struct Policy {
     pub hosts: Vec<(Ipv4Addr, String, Proto, u16)>,
     /// Instances allowed to reach the S3 endpoint.
     pub s3_clients: Vec<Ipv4Addr>,
-    /// Reachable from the tailnet, over IPv6: (instance address, proto,
-    /// port).
-    pub tailnet: Vec<(Ipv6Addr, Proto, u16)>,
+    /// Instances the tailnet may reach, over IPv6. Each connection is asked
+    /// about ([`crate::tailnet`]), as are those instances open to the
+    /// tailnet.
+    pub tailnet: Vec<Ipv6Addr>,
 }
 
 impl Proto {
@@ -215,6 +224,14 @@ impl Policy {
                 .map(|(e, ip6)| Element::new(vec![Value::Ifname(e.tap.clone()), ip6.into()]))
                 .collect::<Vec<_>>(),
         );
+        let instances6 = t.set(
+            &SetSpec::new("instances6", &[KeyType::Ipv6Addr]),
+            &self
+                .endpoints
+                .iter()
+                .filter_map(|e| Some(Element::new(vec![e.ip6?.into()])))
+                .collect::<Vec<_>>(),
+        );
         let allow6 = t.set(
             &SetSpec::new("allow6", &FLOW6_KEY),
             &elements(&self.allow, |(a, b, p, port)| flow(a, b, p, port)),
@@ -228,9 +245,13 @@ impl Policy {
             &elements(&self.s3_clients, |a| vec![a.into()]),
         );
         let tailnet6 = t.set(
-            &SetSpec::new("tailnet6", &SERVICE6_KEY),
-            &elements(&self.tailnet, |(a, p, port)| service(a, p, port)),
+            &SetSpec::new("tailnet6", &[KeyType::Ipv6Addr]),
+            &elements(&self.tailnet, |a| vec![a.into()]),
         );
+
+        // Empty in every new ruleset, so that a change has open connections
+        // asked about again.
+        let connected6 = t.set(&SetSpec::new(CONNECTED_SET6, &FLOW6_KEY).timeout(), &[]);
 
         // Egress: to ranges, to addresses learned from DNS, to anything
         // public; and who has hostname rules at all.
@@ -452,14 +473,45 @@ impl Policy {
                 .lookup(&[Field::SourceAddr6, Field::DestAddr6], &allow_any6, false)
                 .accept(),
         );
-        t.rule(
-            "forward",
-            &rule()
+        // With the tailnet: whoever decides on held packets says yes for a
+        // while. When that expires the connection's next packet is held
+        // again: that is how access ends.
+        let from_tailnet = || {
+            rule()
                 .iif(ts)
                 .oif(taps)
-                .lookup(&FLOW6_FIELDS[1..], &tailnet6, false)
-                .accept(),
-        );
+                .lookup(&[Field::DestAddr6], &tailnet6, false)
+        };
+        let to_tailnet = || rule().iif(taps).oif(ts).ipv6();
+        for (packets, queue) in [
+            (&from_tailnet as &dyn Fn() -> Rule, FROM_TAILNET_QUEUE),
+            (&to_tailnet, TO_TAILNET_QUEUE),
+        ] {
+            let refused = || packets().marked(REFUSED_MARK);
+            t.rule(
+                "forward",
+                &refused()
+                    .l4proto(L4Proto::Tcp)
+                    .count()
+                    .reject(Reject::TcpReset),
+            );
+            t.rule(
+                "forward",
+                &refused().count().reject(Reject::AdminProhibited),
+            );
+            t.rule(
+                "forward",
+                &packets().lookup(&FLOW6_FIELDS, &connected6, false).accept(),
+            );
+            let l4 = t.set(&tcp_or_udp(), &tcp_udp_elements);
+            t.rule(
+                "forward",
+                &packets()
+                    .lookup(&[Field::L4Proto], &l4, false)
+                    .count()
+                    .queue(queue),
+            );
+        }
         let egress = || rule().iif(taps).oif(uplink);
         for (fields, ranges, learned, any, hosts, non_public) in [
             (
@@ -515,6 +567,17 @@ impl Policy {
             &rule().iif(taps).count().reject(Reject::AdminProhibited),
         );
         t.rule("forward", &rule().count().drop());
+
+        // The tailnet knows the node, not its instances: what they send
+        // there comes from the node.
+        t.chain("postrouting", Some(BaseChain::source_nat()));
+        t.rule(
+            "postrouting",
+            &rule()
+                .oif(ts)
+                .lookup(&[Field::SourceAddr6], &instances6, false)
+                .masquerade(),
+        );
         t.into_batch()
     }
 }
@@ -586,6 +649,22 @@ impl Firewall {
         self.apply_batch(policy.build_with(&state.learned, now))
             .await
             .context("loading the firewall rules")
+    }
+
+    /// Let `src` connect to `dst`, one of which is on the tailnet, for `ttl`.
+    pub(crate) async fn allow_tailnet(
+        &self,
+        (src, dst, proto, port): (Ipv6Addr, Ipv6Addr, Proto, u16),
+        ttl: Duration,
+    ) -> Result<()> {
+        // Not while the ruleset is being replaced.
+        let _state = self.state.lock().await;
+        let mut batch = Batch::new();
+        let element = Element::new(flow(src, dst, proto, port)).expires_in(ttl);
+        ownlab_nft::put_elements(&mut batch, Family::Inet, TABLE, CONNECTED_SET6, &[element]);
+        self.apply_batch(batch)
+            .await
+            .context("allowing a connection with the tailnet")
     }
 
     /// Remember that `src` resolved `name` to `addrs` (with their TTLs),

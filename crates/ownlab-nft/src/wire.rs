@@ -74,6 +74,25 @@ impl Attrs {
     }
 }
 
+/// One message outside a batch: its header, the general netfilter header with
+/// `res_id`, and `attrs`.
+pub(crate) fn message(ty: u16, flags: u16, res_id: u16, attrs: &Attrs) -> Vec<u8> {
+    let mut b = Batch::default();
+    b.header(ty, flags, 0, res_id, &attrs.0);
+    b.buf
+}
+
+/// The attributes in `data`: (type, value).
+pub(crate) fn attributes(mut data: &[u8]) -> impl Iterator<Item = (u16, &[u8])> {
+    std::iter::from_fn(move || {
+        let len = usize::from(u16::from_ne_bytes([*data.first()?, *data.get(1)?]));
+        let ty = u16::from_ne_bytes([*data.get(2)?, *data.get(3)?]) & 0x3fff;
+        let value = data.get(4..len)?;
+        data = data.get(len.next_multiple_of(4)..).unwrap_or(&[]);
+        Some((ty, value))
+    })
+}
+
 /// A batch of `nf_tables` messages, applied by the kernel as one transaction.
 #[derive(Debug, Default)]
 pub struct Batch {

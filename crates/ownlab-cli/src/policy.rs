@@ -108,7 +108,7 @@ async fn save(ctx: &Ctx, source: String) -> Result<PolicyView> {
         .await
 }
 
-/// Append rules to the policy (used by `run --egress/--tailnet` too).
+/// Append rules to the policy (used by `run --egress` too).
 pub async fn add(ctx: &Ctx, rules: &[String]) -> Result<()> {
     for r in rules {
         if let Err(e) = Policy::parse_strict(r) {
@@ -230,7 +230,6 @@ const TEMPLATE: &str = "\
 #   {web, api} <-> {web, api}           both ways, any port
 #   api -> internet: api.stripe.com:443, *.docker.io:443, *:53/udp
 #   api -> bucket:uploads (read-write)  read (default), write, read-write
-#   tailnet -> api:443
 #   * -> metrics:9100                   every workload and database
 ";
 

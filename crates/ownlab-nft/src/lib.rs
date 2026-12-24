@@ -19,6 +19,7 @@
 //! ```
 
 mod expr;
+mod queue;
 mod rule;
 mod set;
 mod wire;
@@ -29,6 +30,7 @@ use netlink_sys::protocols::NETLINK_NETFILTER;
 use netlink_sys::{Socket, SocketAddr};
 
 pub use expr::{Reject, Verdict};
+pub use queue::{Decision, Held, Queue};
 pub use rule::{CtState, Field, Interface, L4Proto, Rule};
 pub use set::{Element, KeyType, SetSpec, Value, put_elements, ranges, ranges6};
 pub use wire::Batch;
@@ -59,6 +61,7 @@ pub enum Hook {
     Prerouting = 0,
     Input = 1,
     Forward = 2,
+    Postrouting = 4,
 }
 
 /// A chain attached to a hook, which packets enter on their own.
@@ -67,6 +70,7 @@ pub struct BaseChain {
     hook: Hook,
     priority: i32,
     policy: Verdict,
+    nat: bool,
 }
 
 impl BaseChain {
@@ -78,6 +82,18 @@ impl BaseChain {
             hook,
             priority,
             policy,
+            nat: false,
+        }
+    }
+
+    /// A chain that translates source addresses: it sees the first packet of
+    /// each connection, as it leaves.
+    pub fn source_nat() -> Self {
+        Self {
+            hook: Hook::Postrouting,
+            priority: 100,
+            policy: Verdict::Accept,
+            nat: true,
         }
     }
 }
@@ -135,7 +151,7 @@ impl Ruleset {
                 a.string(1, &table).string(3, name);
                 if let Some(base) = base {
                     a.be32(5, base.policy as u32)
-                        .string(7, "filter")
+                        .string(7, if base.nat { "nat" } else { "filter" })
                         .nest(4, |h| {
                             h.be32(1, base.hook as u32)
                                 // The kernel reads the priority as signed.

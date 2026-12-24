@@ -405,15 +405,11 @@ async fn dispatch(cli: Cli) -> Result<u8> {
     Ok(0)
 }
 
-/// The policy rules `--egress` and `--tailnet` stand for, added once the
-/// workload exists.
+/// The policy rule `--egress` stands for, added once the workload exists.
 async fn add_instance_rules(ctx: &Ctx, n: &Name, a: &InstanceArgs) -> Result<()> {
     let mut rules = Vec::new();
     if !a.egress.is_empty() {
         rules.push(format!("{n} -> internet: {}", a.egress.join(", ")));
-    }
-    if !a.tailnet.is_empty() {
-        rules.push(format!("tailnet -> {n}:{}", a.tailnet.join(", ")));
     }
     if rules.is_empty() {
         return Ok(());
@@ -450,11 +446,6 @@ fn base_spec(n: &str, kind: WorkloadKind, image: &str, a: &InstanceArgs) -> Resu
         e.parse::<ownlab_api::net::EgressRule>()
             .map_err(anyhow::Error::msg)
             .context("--egress")?;
-    }
-    for p in &a.tailnet {
-        p.parse::<ownlab_api::net::PortSpec>()
-            .map_err(anyhow::Error::msg)
-            .context("--tailnet")?;
     }
     spec.mounts = a
         .volumes

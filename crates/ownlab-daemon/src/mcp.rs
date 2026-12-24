@@ -75,8 +75,9 @@ optional `project`, with a default.
 Networking is deny by default: each project has a policy, one rule per line, \
 and nothing it doesn't allow is possible. `api -> db:5432` (TCP unless `/udp`), \
 `{web, api} <-> {web, api}` (both ways, any port), `api -> internet: \
-pypi.org:443, *:53/udp`, `api -> bucket:uploads (read-write)`, `tailnet -> \
-api:443`, `* -> metrics:9100` (every workload and database). Read it with \
+pypi.org:443, *:53/udp`, `api -> bucket:uploads (read-write)`, \
+`* -> metrics:9100` (every workload and database). Who on the tailnet may \
+connect is up to the tailnet's own policy, not this one. Read it with \
 `get_policy`, check a change with `check_policy`, save it with `set_policy`; \
 changes apply to running instances without restarting them.
 

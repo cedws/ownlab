@@ -457,6 +457,28 @@ impl Rule {
         self.push(Expr::Reject(how))
     }
 
+    /// The packet has this mark, e.g. from
+    /// [`Decision::Repeat`](crate::Decision::Repeat).
+    #[must_use]
+    pub fn marked(self, mark: u32) -> Self {
+        // Marks are in host byte order.
+        self.cmp(MetaKey::Mark, CmpOp::Eq, mark.to_ne_bytes().to_vec())
+    }
+
+    /// Send the connection from the address of the interface it leaves by
+    /// (in a [`source_nat`](crate::BaseChain::source_nat) chain).
+    #[must_use]
+    pub fn masquerade(self) -> Self {
+        self.push(Expr::Masquerade)
+    }
+
+    /// Hold the packet until a [`Queue`](crate::Queue) with this number
+    /// decides; drop it if there is none.
+    #[must_use]
+    pub fn queue(self, num: u16) -> Self {
+        self.push(Expr::Queue(num))
+    }
+
     #[must_use]
     pub fn verdict(self, v: Verdict) -> Self {
         self.push(Expr::Verdict(v))

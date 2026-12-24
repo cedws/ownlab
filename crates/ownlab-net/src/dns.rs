@@ -50,18 +50,15 @@ pub enum Answer {
     Refused,
 }
 
+type BoxFuture<T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send>>;
+
 /// Daemon-side policy for DNS.
 pub trait Backend: Send + Sync + 'static {
     /// `name` is lowercase without the trailing dot.
-    fn answer(&self, client: Ipv4Addr, name: &str, qtype: u16) -> Answer;
+    fn answer(&self, client: Ipv4Addr, name: String, qtype: u16) -> BoxFuture<Answer>;
     /// Called with the A and AAAA records of every upstream answer. The
     /// reply is sent once the returned future completes.
-    fn learned(
-        &self,
-        client: Ipv4Addr,
-        name: String,
-        addrs: Vec<(IpAddr, u32)>,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
+    fn learned(&self, client: Ipv4Addr, name: String, addrs: Vec<(IpAddr, u32)>) -> BoxFuture<()>;
 }
 
 /// A parsed query.
@@ -268,7 +265,8 @@ pub async fn serve(
         tokio::spawn(async move {
             let _slot = slot;
             let client = *peer4.ip();
-            let reply = match backend.answer(client, &query.name, query.qtype) {
+            let answer = backend.answer(client, query.name.clone(), query.qtype);
+            let reply = match answer.await {
                 Answer::Records(addrs) => build_response(&query, 0, true, &addrs, 5),
                 Answer::NxDomain => build_response(&query, RCODE_NXDOMAIN, true, &[], 5),
                 Answer::Refused => build_response(&query, RCODE_REFUSED, false, &[], 0),

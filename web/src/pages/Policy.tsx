@@ -213,7 +213,7 @@ function Subnet({ view }: { view?: PolicyView }) {
   return (
     <span
       className="mr-3 font-mono text-[11px] text-fg-3"
-      title="Instances reach each other, and are reached from the tailnet, at addresses in this subnet. It's part of the host's IPv6 prefix, which the tailnet routes."
+      title="Instances reach each other, and devices on the tailnet reach them, at addresses in this subnet. It's part of the host's IPv6 prefix, which the tailnet routes."
     >
       {view.subnet}
     </span>
@@ -243,7 +243,7 @@ const LABEL_ROOM = 120;
 type Pos = Record<string, [number, number]>;
 
 /** Where kinds sit around the ring, clockwise from the top left. */
-const kindOrder: NodeKind[] = ["tailnet", "workload", "database", "bucket", "internet"];
+const kindOrder: NodeKind[] = ["workload", "database", "bucket", "internet"];
 
 /** Nodes on a ring around (0, 0), grouped by kind, and the ring's radius. */
 function ringLayout(nodes: GraphNode[]): { pos: Pos; radius: number } {
@@ -265,12 +265,10 @@ const kindStyle: Record<NodeKind, { icon: (p: { size?: number }) => ReactNode; c
   database: { icon: Icon.Database, color: DATABASE },
   bucket: { icon: Icon.Bucket, color: "var(--color-purple)" },
   internet: { icon: Icon.Globe, color: "var(--color-warn)" },
-  tailnet: { icon: Icon.Tailnet, color: "var(--color-info)" },
 };
 
-/** An edge's colour: by where it goes (or comes from, for the tailnet). */
+/** An edge's colour: by where it goes. */
 function edgeKind(e: GraphEdge, kinds: Map<string, NodeKind>): NodeKind {
-  if (kinds.get(e.from) === "tailnet") return "tailnet";
   return kinds.get(e.to) ?? "workload";
 }
 
@@ -560,7 +558,6 @@ function Legend() {
       {item(kindStyle.database.color, "to databases")}
       {item(kindStyle.internet.color, "to the internet")}
       {item(kindStyle.bucket.color, "to buckets")}
-      {item(kindStyle.tailnet.color, "from the tailnet")}
       {item("var(--color-fg-3)", "through *", true)}
     </div>
   );
@@ -583,8 +580,7 @@ function ConnectDialog({
   const [both, setBoth] = useState(false);
   const peer = to.kind === "workload" || to.kind === "database";
   const line = connectionRule(from, to, { ports, targets, access, both });
-  const missing =
-    (to.kind === "internet" && !targets.trim()) || (from.kind === "tailnet" && !ports.trim());
+  const missing = to.kind === "internet" && !targets.trim();
   return (
     <Modal
       open
@@ -617,17 +613,16 @@ function ConnectDialog({
             <input
               autoFocus
               className="input-mono"
-              placeholder={from.kind === "tailnet" ? "443" : "any port"}
+              placeholder="any port"
               value={ports}
               onChange={(e) => setPorts(e.target.value)}
             />
             <div className="mt-1 text-[12px] text-fg-4">
-              Comma-separated; TCP unless written <code className="font-mono">53/udp</code>.
-              {from.kind !== "tailnet" && " Empty allows any port."}
+              Comma-separated; TCP unless written <code className="font-mono">53/udp</code>. Empty allows any port.
             </div>
           </div>
         )}
-        {peer && from.kind !== "tailnet" && (
+        {peer && (
           <label className="mb-4 flex items-center gap-2 text-fg-2">
             <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} className="accent-[#3ddc97]" />
             Both ways ({to.label} may connect to {from.label} too)
@@ -780,7 +775,7 @@ function Inspector({
 /** How many connections a rule allows. */
 function pairsOf(r: PolicyRule, all: string[]): number {
   const n = (g: { kind: "all" } | { kind: "names"; names: string[] }) => (g.kind === "all" ? all.length : g.names.length);
-  const from = r.from.kind === "tailnet" ? 1 : n(r.from.group);
+  const from = n(r.from);
   const to = r.to.kind === "group" ? n(r.to.group) : 1;
   return from * to;
 }
@@ -850,7 +845,7 @@ function highlight(line: string): ReactNode[] {
   const comment = hash < 0 ? "" : line.slice(hash);
   const out: ReactNode[] = [];
   const re =
-    /(<->|->)|\b(internet|tailnet)\b|(bucket:)|(\((?:read-write|read|write)\))|([{}*,])|((?<=[:,\s])\d+(?:\/(?:tcp|udp))?(?=[,\s]|$))/g;
+    /(<->|->)|\b(internet)\b|(bucket:)|(\((?:read-write|read|write)\))|([{}*,])|((?<=[:,\s])\d+(?:\/(?:tcp|udp))?(?=[,\s]|$))/g;
   let last = 0;
   let m: RegExpExecArray | null;
   while ((m = re.exec(code))) {
@@ -997,7 +992,6 @@ function Syntax() {
     ["{web, api} <-> {web, api}", "both ways, between all of them"],
     ["api -> internet: api.stripe.com:443", "also *.domain:443, 10.0.0.0/8:22, *:443"],
     ["api -> bucket:uploads (read-write)", "read (default), write, read-write"],
-    ["tailnet -> api:443", "reachable from the tailnet"],
     ["* -> metrics:9100", "* is every workload and database"],
   ];
   return (
@@ -1033,7 +1027,7 @@ export function RulesFor({ project, name }: { project: string; name: string }) {
   const names = (g: { kind: "all" } | { kind: "names"; names: string[] }) => g.kind === "all" || g.names.includes(name);
   const mine = parsed.policy.rules.filter(
     (r) =>
-      (r.from.kind === "group" && names(r.from.group)) ||
+      names(r.from) ||
       (r.to.kind === "group" && names(r.to.group)),
   );
   if (!mine.length) {

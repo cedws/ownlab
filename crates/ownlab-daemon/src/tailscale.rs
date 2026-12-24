@@ -8,7 +8,9 @@
 //! - The node advertises the host's IPv6 prefix (one route, whatever the
 //!   projects: each gets a /64 of it). Approving the route in the admin
 //!   console makes instances routable from the tailnet, but the firewall
-//!   only lets through ports listed in a workload's `tailnet`.
+//!   only lets through what the tailnet policy grants, by the names of
+//!   workloads (see [`grants`]). Workloads reach devices on the tailnet the
+//!   same way, as this node.
 //! - Subnet-route SNAT is off: workloads see the real tailnet address of
 //!   the client.
 //! - ownlab's DNS server answers tailnet clients for `*.ownlab.internal`
@@ -29,6 +31,7 @@
 //! - ownlab configures tailscaled through its `LocalAPI` (see [`localapi`]);
 //!   it doesn't run the `tailscale` CLI.
 
+pub mod grants;
 mod localapi;
 mod relay;
 
@@ -74,6 +77,7 @@ pub struct Tailscale {
     state_dir: PathBuf,
     log: PathBuf,
     status: Mutex<TailscaleStatus>,
+    tailnet: Mutex<grants::Tailnet>,
     /// The tailnet HTTPS port to serve the registry on, if any.
     registry_port: Option<u16>,
     /// The tailnet HTTPS port to serve the web console on, if any.
@@ -115,6 +119,7 @@ impl Tailscale {
                 enabled: true,
                 ..TailscaleStatus::default()
             }),
+            tailnet: Mutex::default(),
             settings,
             registry_port,
             web_port,
@@ -128,6 +133,13 @@ impl Tailscale {
 
     pub fn status(&self) -> TailscaleStatus {
         self.lock().clone()
+    }
+
+    /// The tailnet as of the last poll.
+    pub fn tailnet(&self) -> std::sync::MutexGuard<'_, grants::Tailnet> {
+        self.tailnet
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, TailscaleStatus> {
@@ -251,6 +263,7 @@ impl Tailscale {
                 .map(|s| s.trim_end_matches('.').to_owned())
         };
         let node = NodeInfo::from_status(&v);
+        self.tailnet().update(&v);
         let mut st = self.lock();
         *st = TailscaleStatus {
             enabled: true,

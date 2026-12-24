@@ -14,7 +14,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::name::Name;
-use crate::net::{EgressRule, PortMapping, PortSpec, ServiceEndpoint};
+use crate::net::{EgressRule, PortMapping, ServiceEndpoint};
 use crate::policy::Flow;
 
 // ---------------------------------------------------------------------------
@@ -185,15 +185,13 @@ pub struct WorkloadSpec {
     /// The fields below are derived from the project's policy by the daemon
     /// (never written in a manifest or stored): the networks it joins (the
     /// project's one), the connections it may open to other workloads, its
-    /// egress, the ports the tailnet reaches, and its bucket grants.
+    /// egress, and its bucket grants.
     #[serde(skip)]
     pub networks: Vec<Name>,
     #[serde(skip)]
     pub flows: Vec<Flow>,
     #[serde(skip)]
     pub egress: Vec<EgressRule>,
-    #[serde(skip)]
-    pub tailnet: Vec<PortSpec>,
     #[serde(skip)]
     pub buckets: Vec<BucketGrant>,
     /// Serve the workload on the tailnet as a Tailscale Service, so the
@@ -265,7 +263,6 @@ impl WorkloadSpec {
             networks: Vec::new(),
             flows: Vec::new(),
             egress: Vec::new(),
-            tailnet: Vec::new(),
             service: None,
             buckets: Vec::new(),
             replicas: 0,
@@ -283,7 +280,6 @@ impl WorkloadSpec {
             networks: Vec::new(),
             flows: Vec::new(),
             egress: Vec::new(),
-            tailnet: Vec::new(),
             buckets: Vec::new(),
             ..self.clone()
         }

@@ -113,12 +113,11 @@ pub fn compute(d: &Daemon) -> anyhow::Result<(Policy, PublishMap)> {
             continue;
         }
 
-        // Reachable from the tailnet, which routes the host's IPv6 prefix.
-        for port in &spec.tailnet {
-            for ip in inst.nets.iter().filter_map(|a| a.ip6) {
-                policy.tailnet.push((ip, proto(port.protocol), port.port));
-            }
-        }
+        // Open to the tailnet, which routes the host's IPv6 prefix and says
+        // who may connect (`crate::tailscale::grants`).
+        policy
+            .tailnet
+            .extend(inst.nets.iter().filter_map(|a| a.ip6));
 
         // Published ports go to the instance's first network.
         if inst.status.state == InstanceState::Running

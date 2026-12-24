@@ -287,8 +287,8 @@ impl Store {
             cache: Arc::default(),
         };
         crate::policy::migrate(&store.db, TABLE).context("moving networking rules to policies")?;
-        crate::policy::migrate_host_ports(&store.db, TABLE)
-            .context("moving databases' host ports to policies")?;
+        crate::policy::migrate_tailnet(&store.db, TABLE)
+            .context("taking the tailnet out of policies")?;
         Ok(store)
     }
 

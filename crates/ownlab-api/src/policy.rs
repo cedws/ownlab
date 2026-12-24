@@ -1,6 +1,7 @@
 //! A project's communication policy: which of its workloads and databases
-//! may talk to each other, to its buckets, to the internet, and which are
-//! reachable from the tailnet. Nothing else is allowed.
+//! may talk to each other, to its buckets, and to the internet. Nothing else
+//! is allowed. Connections from and to the tailnet are up to the tailnet's
+//! own policy.
 //!
 //! The policy is text, one rule per line:
 //!
@@ -12,7 +13,6 @@
 //! worker -> internet: api.stripe.com:443, *.docker.io:443
 //! worker -> internet: *:53/udp            # any public address
 //! api -> bucket:uploads (read-write)      # read (the default), write, read-write
-//! tailnet -> api:443
 //! * -> metrics:9100                       # `*`: every workload and database
 //! ```
 //!
@@ -41,19 +41,11 @@ pub struct Policy {
 pub struct Rule {
     /// Line number in the source, from 1.
     pub line: usize,
-    pub from: Source,
+    pub from: Group,
     pub to: Target,
     /// `<->`: the rule also holds from `to` to `from` (workloads only).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub both: bool,
-}
-
-/// Where connections come from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
-pub enum Source {
-    Tailnet,
-    Group { group: Group },
 }
 
 /// Where connections go.
@@ -106,7 +98,7 @@ impl Rule {
     /// Whether the rule names `n`: a workload, database, or bucket.
     pub fn names(&self, n: &Name) -> bool {
         let in_group = |g: &Group| matches!(g, Group::Names { names } if names.contains(n));
-        matches!(&self.from, Source::Group { group } if in_group(group))
+        in_group(&self.from)
             || match &self.to {
                 Target::Group { group, .. } => in_group(group),
                 Target::Bucket { bucket, .. } => bucket == n,
@@ -173,10 +165,7 @@ impl Policy {
                 message,
             };
             let mut names: Vec<&Name> = Vec::new();
-            if let Source::Group {
-                group: Group::Names { names: n },
-            } = &r.from
-            {
+            if let Group::Names { names: n } = &r.from {
                 names.extend(n);
             }
             match &r.to {
@@ -207,8 +196,9 @@ impl Policy {
             .map(|n| (n.clone(), Effective::default()))
             .collect();
         for r in &self.rules {
-            match (&r.from, &r.to) {
-                (Source::Group { group: from }, Target::Group { group: to, ports }) => {
+            let from = &r.from;
+            match &r.to {
+                Target::Group { group: to, ports } => {
                     let pairs = from
                         .members(endpoints)
                         .iter()
@@ -237,29 +227,20 @@ impl Policy {
                         }
                     }
                 }
-                (Source::Group { group: from }, Target::Internet { targets }) => {
+                Target::Internet { targets } => {
                     for a in from.members(endpoints) {
                         if let Some(e) = out.get_mut(a) {
                             e.egress.extend(targets.iter().cloned());
                         }
                     }
                 }
-                (Source::Group { group: from }, Target::Bucket { bucket, access }) => {
+                Target::Bucket { bucket, access } => {
                     for a in from.members(endpoints) {
                         if let Some(e) = out.get_mut(a) {
                             grant(&mut e.buckets, bucket, *access);
                         }
                     }
                 }
-                (Source::Tailnet, Target::Group { group: to, ports }) => {
-                    for b in to.members(endpoints) {
-                        if let Some(e) = out.get_mut(b) {
-                            e.tailnet.extend(ports.iter().copied());
-                        }
-                    }
-                }
-                // Refused by the parser.
-                (Source::Tailnet, Target::Internet { .. } | Target::Bucket { .. }) => {}
             }
         }
         for e in out.values_mut() {
@@ -267,8 +248,6 @@ impl Policy {
             e.flows.dedup();
             let mut seen = BTreeSet::new();
             e.egress.retain(|r| seen.insert(r.to_string()));
-            e.tailnet.sort();
-            e.tailnet.dedup();
         }
         out
     }
@@ -296,8 +275,6 @@ pub struct Effective {
     pub flows: Vec<Flow>,
     pub egress: Vec<EgressRule>,
     pub buckets: Vec<BucketGrant>,
-    /// Ports reachable from the tailnet.
-    pub tailnet: Vec<PortSpec>,
 }
 
 /// A permitted connection to another workload or database.
@@ -314,7 +291,11 @@ pub struct Flow {
 // Parsing
 // ---------------------------------------------------------------------------
 
-fn parse_rule(text: &str) -> Result<(Source, Target, bool), String> {
+/// Why the tailnet isn't in rules.
+const TAILNET: &str = "the tailnet's own policy decides about connections from and to it: \
+                       grant them there, by the names of workloads";
+
+fn parse_rule(text: &str) -> Result<(Group, Target, bool), String> {
     let (left, right, both) = if let Some((l, r)) = text.split_once("<->") {
         (l, r, true)
     } else if let Some((l, r)) = text.split_once("->") {
@@ -325,16 +306,14 @@ fn parse_rule(text: &str) -> Result<(Source, Target, bool), String> {
     let (left, right) = (left.trim(), right.trim());
 
     let from = match left {
-        "tailnet" => Source::Tailnet,
+        "tailnet" => return Err(TAILNET.into()),
         "internet" => {
             return Err(
                 "the internet can't open connections in; publish a port on the host instead".into(),
             );
         }
         l if l.starts_with("bucket:") => return Err("buckets don't open connections".into()),
-        l => Source::Group {
-            group: parse_group(l)?,
-        },
+        l => parse_group(l)?,
     };
 
     let to = if let Some(rest) = keyword(right, "internet") {
@@ -378,11 +357,7 @@ fn parse_rule(text: &str) -> Result<(Source, Target, bool), String> {
             access,
         }
     } else if keyword(right, "tailnet").is_some() {
-        return Err(
-            "the tailnet is reached by the host, not by workloads; to let the tailnet in, \
-             write `tailnet -> <workload>:<port>`"
-                .into(),
-        );
+        return Err(TAILNET.into());
     } else {
         let (group, ports) = split_ports(right)?;
         Target::Group {
@@ -391,19 +366,10 @@ fn parse_rule(text: &str) -> Result<(Source, Target, bool), String> {
         }
     };
 
-    match (&from, &to) {
-        (_, Target::Internet { .. } | Target::Bucket { .. }) if both => {
-            Err("`<->` only joins workloads and databases; use `->`".into())
-        }
-        (Source::Tailnet, _) if both => Err("the tailnet only reaches in; use `->`".into()),
-        (Source::Tailnet, Target::Group { ports, .. }) if ports.is_empty() => {
-            Err("name the ports the tailnet may reach, e.g. `tailnet -> api:443`".into())
-        }
-        (Source::Tailnet, Target::Internet { .. } | Target::Bucket { .. }) => {
-            Err("the tailnet can only reach workloads and databases".into())
-        }
-        _ => Ok((from, to, both)),
+    if both && !matches!(to, Target::Group { .. }) {
+        return Err("`<->` only joins workloads and databases; use `->`".into());
     }
+    Ok((from, to, both))
 }
 
 /// `s` without a leading keyword, if it starts with it as a whole word.
@@ -504,10 +470,7 @@ impl fmt::Display for Group {
 
 impl fmt::Display for Rule {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.from {
-            Source::Tailnet => f.write_str("tailnet")?,
-            Source::Group { group } => write!(f, "{group}")?,
-        }
+        write!(f, "{}", self.from)?;
         f.write_str(if self.both { " <-> " } else { " -> " })?;
         match &self.to {
             Target::Group { group, ports } => {
@@ -566,14 +529,13 @@ api -> cache:6379, 53/udp
 worker -> internet: api.stripe.com:443, *.docker.io:443, *:53/udp
 api -> bucket:uploads (read-write)
 report -> bucket:uploads
-tailnet -> api:443
 * -> metrics:9100
 ";
 
     #[test]
     fn parses_every_form() {
         let p = Policy::parse_strict(EXAMPLE).unwrap();
-        assert_eq!(p.rules.len(), 8);
+        assert_eq!(p.rules.len(), 7);
         assert_eq!(p.rules[0].line, 2);
         assert!(p.rules[2].both);
         let Target::Internet { targets } = &p.rules[3].to else {
@@ -587,11 +549,7 @@ tailnet -> api:443
                 ..
             }
         ));
-        assert_eq!(p.rules[6].from, Source::Tailnet);
-        assert!(matches!(
-            p.rules[7].from,
-            Source::Group { group: Group::All }
-        ));
+        assert_eq!(p.rules[6].from, Group::All);
     }
 
     #[test]
@@ -620,14 +578,12 @@ tailnet -> api:443
             "api <-> internet: *:443",
             "api -> internet",
             "api -> bucket:uploads (admin)",
-            "tailnet -> api",
-            "tailnet <-> api:80",
+            "tailnet -> api:80",
             "api -> tailnet",
             "api -> db:0",
             "{api, -> db",
             "Api -> db",
             "api -> {}",
-            "tailnet -> internet: *:443",
             "bucket:x -> api",
         ] {
             let (_, errs) = Policy::parse(bad);
@@ -681,7 +637,6 @@ tailnet -> api:443
         assert!(!e[&n("db")].flows.contains(&to("api", Some(5432))));
         assert_eq!(api.buckets[0].access, Access::ReadWrite);
         assert_eq!(e[&n("report")].buckets[0].access, Access::Read);
-        assert_eq!(api.tailnet[0].port, 443);
         assert_eq!(e[&n("worker")].egress.len(), 3);
         assert_eq!(api.egress, []);
     }

@@ -312,10 +312,6 @@ pub struct InstanceArgs {
     /// policy rule).
     #[arg(long = "egress")]
     pub egress: Vec<String>,
-    /// Expose a port to the tailnet: `PORT[/tcp|udp]` (repeatable; adds a
-    /// policy rule).
-    #[arg(long = "tailnet")]
-    pub tailnet: Vec<String>,
     /// Attach a volume: `VOLUME:/path[:ro]` (repeatable).
     #[arg(long = "volume")]
     pub volumes: Vec<String>,
@@ -591,8 +587,8 @@ mod tests {
         parses(&["policy", "deny", "3"]);
         parses(&["policy", "set", "-"]);
         parses(&["policy", "check", "policy.txt"]);
-        parses(&["run", "alpine", "--egress", "*:443", "--tailnet", "80"]);
-        parses(&["db", "create", "pg", "--client", "api", "--tailnet"]);
+        parses(&["run", "alpine", "--egress", "*:443"]);
+        parses(&["db", "create", "pg", "--client", "api"]);
         parses(&["tailnet", "status"]);
         parses(&["registry", "status"]);
         parses(&["registry", "rm", "team/app:v1"]);

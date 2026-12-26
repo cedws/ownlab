@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
 import { useEvents, useNow } from "../lib/live";
 import {
   useCurrentProject,
@@ -10,7 +9,6 @@ import {
   useWorkloads,
 } from "../lib/queries";
 import { age, time } from "../lib/format";
-import { signOut } from "../lib/passkey";
 import { Badge, Dot, cx, stateTone, Ticks } from "../ui/kit";
 import { Icon } from "../ui/icons";
 import { RestartBanner } from "../pages/Config";
@@ -67,7 +65,7 @@ function ProjectSwitcher({ project }: { project: string }) {
         <Icon.ChevronDown size={14} className="text-fg-3" />
       </button>
       {open && (
-        <div className="absolute inset-x-3 top-full z-40 mt-1 rounded-[4px] border border-line-strong bg-panel py-1 shadow-[0_12px_32px_#00000090]">
+        <div className="absolute inset-x-3 top-full z-40 mt-1 rounded-[4px] border border-line-strong bg-panel py-1 shadow-[0_12px_32px_var(--color-shade)]">
           <div className="max-h-72 overflow-y-auto">
             {list.map((p) => (
               <button
@@ -191,13 +189,12 @@ function Sidebar({ project, user }: { project: string; user: string | null }) {
   const workloads = useWorkloads(project);
   const databases = useDatabases(project);
   const info = useInfo();
-  const qc = useQueryClient();
   const p = `/p/${encodeURIComponent(project)}`;
   return (
     <aside className="flex w-[244px] shrink-0 flex-col border-r border-line bg-raise">
       <Link to="/" className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line px-4">
         <Icon.Logo />
-        <span className="text-[14px] font-semibold tracking-[-0.01em] text-white">ownlab</span>
+        <span className="text-[14px] font-semibold tracking-[-0.01em] text-fg">ownlab</span>
       </Link>
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
         <div className="px-2 pt-3">
@@ -227,23 +224,21 @@ function Sidebar({ project, user }: { project: string; user: string | null }) {
           <NavItem to="/settings" icon={<Icon.Settings />} label="Settings" />
         </div>
       </div>
-      <div className="flex h-12 shrink-0 items-center gap-2.5 border-t border-line px-4">
-        <div className="grid size-6 place-items-center rounded-full bg-panel font-mono text-[10px] uppercase text-fg-2">
+      <NavLink
+        to="/user"
+        title="User settings"
+        className={({ isActive }) =>
+          cx(
+            "flex h-12 shrink-0 items-center gap-2.5 border-t border-line px-4 transition-colors hover:bg-hover hover:text-fg",
+            isActive ? "text-fg" : "text-fg-2",
+          )
+        }
+      >
+        <span className="grid size-6 shrink-0 place-items-center rounded-full border border-line-strong bg-panel font-mono text-[10px] uppercase">
           {(user ?? "?").slice(0, 1)}
-        </div>
-        <div className="min-w-0 flex-1 truncate text-[12px] text-fg-2">{user ?? "signed in"}</div>
-        <button
-          className="btn-ghost btn-sm"
-          title="Sign out"
-          onClick={async () => {
-            await signOut().catch(() => {});
-            qc.clear();
-            location.href = "/";
-          }}
-        >
-          Sign out
-        </button>
-      </div>
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[12px]">{user ?? "signed in"}</span>
+      </NavLink>
     </aside>
   );
 }
@@ -316,7 +311,7 @@ function EventLog({ open, setOpen }: { open: boolean; setOpen: (b: boolean) => v
             <tbody>
               {events.slice(0, 200).map((e, i) => (
                 <tr key={i} className="border-b border-line/60 hover:bg-hover">
-                  <td className="w-40 truncate py-1 pl-4 pr-3 text-fg-4 tabular-nums" title={e.time}>
+                  <td className="w-48 truncate py-1 pl-4 pr-3 text-fg-4 tabular-nums" title={e.time}>
                     {time(e.time)} <span className="text-fg-4/70">{age(e.time, now)}</span>
                   </td>
                   <td className="w-28 truncate px-3 text-fg-3">{e.project}</td>

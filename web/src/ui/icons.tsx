@@ -231,10 +231,10 @@ export const Icon = {
   ),
   Logo: (p: P) => (
     <svg width={p.size ?? 18} height={p.size ?? 18} viewBox="0 0 18 18" aria-hidden {...p}>
-      <rect x="1" y="1" width="7" height="7" rx="1.25" fill="#3ddc97" />
-      <rect x="10" y="1" width="7" height="7" rx="1.25" fill="#3ddc97" opacity=".45" />
-      <rect x="1" y="10" width="7" height="7" rx="1.25" fill="#3ddc97" opacity=".45" />
-      <rect x="10" y="10" width="7" height="7" rx="1.25" fill="#3ddc97" opacity=".18" />
+      <rect x="1" y="1" width="7" height="7" rx="1.25" fill="var(--color-accent)" />
+      <rect x="10" y="1" width="7" height="7" rx="1.25" fill="var(--color-accent)" opacity=".45" />
+      <rect x="1" y="10" width="7" height="7" rx="1.25" fill="var(--color-accent)" opacity=".45" />
+      <rect x="10" y="10" width="7" height="7" rx="1.25" fill="var(--color-accent)" opacity=".18" />
     </svg>
   ),
 };

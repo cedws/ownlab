@@ -339,7 +339,7 @@ export function WorkloadForm({
                   <label key={s} className="flex items-center gap-1.5 font-mono text-[12px] text-fg-2">
                     <input
                       type="checkbox"
-                      className="accent-[#3ddc97]"
+                      className="accent-accent"
                       checked={f.secrets.includes(s)}
                       onChange={(e) => put("secrets", e.target.checked ? [...f.secrets, s] : f.secrets.filter((x) => x !== s))}
                     />

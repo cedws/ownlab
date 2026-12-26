@@ -974,7 +974,8 @@ them, unless you update it first.
    your tailnet policy decides which.
 3. **Signing in.** The first visitor registers a passkey, which signs them in;
    from then on, signing in takes a registered passkey. More can be added (and
-   removed) under Settings while signed in. Lost them all? `ownlab web reset`
+   removed) under User settings (your name, at the bottom of the sidebar)
+   while signed in. Lost them all? `ownlab web reset`
    on the host removes every passkey, so the next visitor registers one again.
 
 Sessions last 12 hours and end when the daemon restarts or their passkey is
@@ -1014,7 +1015,7 @@ it can give less:
 what belongs to the host. Except with admin access, a VM can't be made from a
 disk image that is a file on the host.
 
-Settings in the console lists the clients with access and ends it, as do
+User settings in the console lists the clients with access and ends it, as do
 `ownlab logout`, removing the passkey that approved it, and `ownlab web
 reset`. A client unused for 90 days has to sign in again. Its tokens are in
 `~/.config/ownlab/hosts.json`, readable only by its user.
@@ -1126,7 +1127,7 @@ it may do: read or write, in every project or only some. Without a browser,
 the address you end up at in return.
 
 The daemon enforces what you approved and only offers the tools that allows.
-Agents appear under Settings, where you can end their access. Their tokens work
+Agents appear under User settings, where you can end their access. Their tokens work
 for MCP only, not for the rest of the API.
 
 An agent's client has to speak MCP over HTTP and identify itself with a Client

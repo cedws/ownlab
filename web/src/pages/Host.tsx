@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { api, proj, request } from "../lib/api";
+import { api, proj } from "../lib/api";
 import { age, bytes, dateTime, time } from "../lib/format";
 import { useEvents, useNow } from "../lib/live";
-import { passkeysSupported, registerPasskey } from "../lib/passkey";
-import { useConfig, useInfo, useProjects, useRegistry, useRegistryTokens, useTailscale } from "../lib/queries";
-import type { GrantView, Passkey, RegistryTokenCreated, WorkloadView } from "../lib/types";
+import { useInfo, useProjects, useRegistry, useRegistryTokens, useTailscale } from "../lib/queries";
+import type { RegistryTokenCreated, WorkloadView } from "../lib/types";
 import { actionClass } from "../shell/Shell";
 import { Icon } from "../ui/icons";
 import {
@@ -297,7 +296,7 @@ function CreateToken({ close, created }: { close: () => void; created: (c: Regis
         {(id) => <input id={id} className="input-mono" value={f.expires} onChange={(e) => setF({ ...f, expires: e.target.value })} />}
       </Field>
       <label className="flex items-center gap-2 text-fg-2">
-        <input type="checkbox" checked={f.push} onChange={(e) => setF({ ...f, push: e.target.checked })} className="accent-[#3ddc97]" />
+        <input type="checkbox" checked={f.push} onChange={(e) => setF({ ...f, push: e.target.checked })} className="accent-accent" />
         Allow pushing
       </label>
       {error != null && (
@@ -515,7 +514,7 @@ export function EventsPage() {
           <table className="table">
             <thead>
               <tr>
-                <th className="w-40">Time</th>
+                <th className="w-48">Time</th>
                 <th className="w-28">Project</th>
                 <th className="w-24">Kind</th>
                 <th className="w-48">Resource</th>
@@ -556,73 +555,11 @@ export function EventsPage() {
 
 export function Settings() {
   const info = useInfo();
-  const qc = useQueryClient();
-  const act = useAction();
-  const confirm = useConfirm();
-  const now = useNow(30000);
-  const passkeys = useQuery({
-    queryKey: ["passkeys"],
-    queryFn: () => request<Passkey[]>("GET", "/auth/passkeys"),
-  });
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["passkeys"] });
-    qc.invalidateQueries({ queryKey: ["grants"] });
-  };
 
   return (
     <>
       <PageHeader icon={<Icon.Settings size={18} />} kicker="Host" title="Settings" />
       <Page>
-        <Section
-          title="Passkeys"
-          actions={
-            passkeysSupported() && (
-              <button
-                className="btn-secondary btn-sm"
-                onClick={() => act(() => registerPasskey().then(refresh), "Passkey added")}
-              >
-                <Icon.Plus size={12} /> Add passkey
-              </button>
-            )
-          }
-        >
-          {passkeys.isPending ? (
-            <Loading />
-          ) : passkeys.error ? (
-            <ErrorNote error={passkeys.error} />
-          ) : (
-            <div className="card divide-y divide-line">
-              {passkeys.data!.map((k) => (
-                <div key={k.id} className="flex items-center gap-4 px-4 py-3">
-                  <Icon.Key className="text-fg-3" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate">{k.label}</div>
-                    <div className="font-mono text-[11px] text-fg-4">
-                      {k.id.slice(0, 16)}… · added {k.created_at ? `${age(k.created_at, now)} ago` : "—"} · last used{" "}
-                      {k.last_used ? `${age(k.last_used, now)} ago` : "never"}
-                    </div>
-                  </div>
-                  <button
-                    className={cx("btn-ghost btn-sm text-err")}
-                    disabled={passkeys.data!.length < 2}
-                    title={passkeys.data!.length < 2 ? "Register another passkey before removing this one" : undefined}
-                    onClick={async () =>
-                      (await confirm({ title: "Remove this passkey?", body: "It can no longer sign in to this console, and clients it gave access lose it.", confirm: "Remove", danger: true })) &&
-                      act(() => request("DELETE", `/auth/passkeys/${k.id}`).then(refresh), "Passkey removed")
-                    }
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          <p className="mt-2 text-[12px] text-fg-4">
-            Lost access? <span className="font-mono">ownlab web reset</span> on the host removes every passkey; the next visitor
-            registers a new one.
-          </p>
-        </Section>
-        <Clients />
         <ConfigSections />
         <Section title="Daemon" actions={<RestartButton />}>
           <Properties
@@ -637,75 +574,5 @@ export function Settings() {
         </Section>
       </Page>
     </>
-  );
-}
-
-/** Other machines and agents that were given access (`ownlab login`). */
-function Clients() {
-  const qc = useQueryClient();
-  const act = useAction();
-  const confirm = useConfirm();
-  const now = useNow(30000);
-  const config = useConfig();
-  const mcp = !!(config.data?.settings as { mcp?: { enabled?: boolean } } | undefined)?.mcp?.enabled;
-  const grants = useQuery({ queryKey: ["grants"], queryFn: () => api.get<GrantView[]>("/grants") });
-
-  return (
-    <Section title="Clients with access">
-      {grants.isPending ? (
-        <Loading />
-      ) : grants.error ? (
-        <ErrorNote error={grants.error} />
-      ) : (
-        grants.data.length > 0 && (
-          <div className="card divide-y divide-line">
-            {grants.data.map((g) => (
-              <div key={g.id} className="flex items-center gap-4 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate">{g.client}</span>
-                    {g.mcp && <Badge tone="blue">MCP</Badge>}
-                    <Badge tone={g.level === "admin" ? "yellow" : "neutral"}>{g.level}</Badge>
-                    {g.projects?.map((p) => <Badge key={p}>{p}</Badge>)}
-                  </div>
-                  <div className="font-mono text-[11px] text-fg-4">
-                    given {age(g.created_at, now)} ago · last renewed {age(g.last_used, now)} ago
-                  </div>
-                </div>
-                <button
-                  className="btn-ghost btn-sm text-err"
-                  onClick={async () =>
-                    (await confirm({
-                      title: `End the access of ${g.client}?`,
-                      body: "It has to sign in again to use this ownlab.",
-                      confirm: "End access",
-                      danger: true,
-                    })) &&
-                    act(
-                      () => api.del(`/grants/${g.id}`).then(() => qc.invalidateQueries({ queryKey: ["grants"] })),
-                      "Access ended",
-                    )
-                  }
-                >
-                  End access
-                </button>
-              </div>
-            ))}
-          </div>
-        )
-      )}
-      <p className="mt-2 text-[12px] text-fg-4">
-        To use this ownlab from another machine, run{" "}
-        <span className="font-mono">ownlab login {window.location.host}</span> there.
-        {mcp ? (
-          <>
-            {" "}
-            For an AI agent, add the MCP server <span className="font-mono">{window.location.origin}/mcp</span>.
-          </>
-        ) : (
-          " AI agents can connect once the MCP server is turned on below."
-        )}
-      </p>
-    </Section>
   );
 }

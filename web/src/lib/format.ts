@@ -1,3 +1,5 @@
+import { prefs } from "./prefs";
+
 const UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
 
 export function bytes(n: number | null | undefined, digits = 1): string {
@@ -38,13 +40,13 @@ export function until(iso: string | null | undefined, now = Date.now()): string 
 export function time(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return d.toLocaleTimeString(undefined, { hour12: false });
+  return d.toLocaleTimeString(undefined, { hour12: prefs().clock === "12" });
 }
 
 export function dateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return `${d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "2-digit" })} ${d.toLocaleTimeString(undefined, { hour12: false })}`;
+  return `${d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "2-digit" })} ${d.toLocaleTimeString(undefined, { hour12: prefs().clock === "12" })}`;
 }
 
 export function pct(n: number): string {

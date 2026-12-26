@@ -258,7 +258,7 @@ function ringLayout(nodes: GraphNode[]): { pos: Pos; radius: number } {
   return { pos, radius };
 }
 
-const DATABASE = "#4cc9f0";
+const DATABASE = "var(--color-cyan)";
 
 const kindStyle: Record<NodeKind, { icon: (p: { size?: number }) => ReactNode; color: string }> = {
   workload: { icon: Icon.Container, color: "var(--color-accent)" },
@@ -624,7 +624,7 @@ function ConnectDialog({
         )}
         {peer && (
           <label className="mb-4 flex items-center gap-2 text-fg-2">
-            <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} className="accent-[#3ddc97]" />
+            <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} className="accent-accent" />
             Both ways ({to.label} may connect to {from.label} too)
           </label>
         )}
@@ -860,7 +860,7 @@ function highlight(line: string): ReactNode[] {
           ? "text-purple"
           : m[5]
             ? "text-fg-3"
-            : "text-[#e9c46a]";
+            : "text-number";
     out.push(
       <span key={m.index} className={cls}>
         {m[0]}
@@ -949,7 +949,7 @@ function PolicyEditor({
           {/* What is edited: the same text, transparent, over it. */}
           <textarea
             ref={area}
-            className="absolute inset-0 block resize-none overflow-auto whitespace-pre bg-transparent py-3 pl-[44px] pr-4 font-mono text-[12.5px] text-transparent caret-fg outline-none selection:bg-[#3ddc9740]"
+            className="absolute inset-0 block resize-none overflow-auto whitespace-pre bg-transparent py-3 pl-[44px] pr-4 font-mono text-[12.5px] text-transparent caret-fg outline-none selection:bg-accent-line"
             style={{ lineHeight: `${LINE_H}px` }}
             spellCheck={false}
             wrap="off"

@@ -43,7 +43,7 @@ export function AuthScreen({ state }: { state: AuthState }) {
         className="pointer-events-none absolute inset-0 opacity-[0.35]"
         style={{
           backgroundImage:
-            "linear-gradient(#1c2527 1px, transparent 1px), linear-gradient(90deg, #1c2527 1px, transparent 1px)",
+            "linear-gradient(var(--color-line) 1px, transparent 1px), linear-gradient(90deg, var(--color-line) 1px, transparent 1px)",
           backgroundSize: "48px 48px",
           maskImage: "radial-gradient(ellipse at center, black 20%, transparent 70%)",
         }}
@@ -76,7 +76,7 @@ export function AuthScreen({ state }: { state: AuthState }) {
               <ErrorNote error={new Error("This browser can't use passkeys here (it needs WebAuthn over HTTPS).")} />
             ) : (
               <button className="btn-primary h-10 w-full text-[11.5px]" onClick={go} disabled={busy}>
-                {busy ? <Spinner className="text-[#04140d]" /> : <Icon.Key size={14} />}
+                {busy ? <Spinner className="text-on-accent" /> : <Icon.Key size={14} />}
                 {first ? "Create passkey" : "Sign in with passkey"}
               </button>
             )}

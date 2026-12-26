@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, Route, Routes } from "react-router";
 import { request, setUnauthorizedHandler } from "./lib/api";
 import type { AuthState } from "./lib/types";
+import { usePrefs } from "./lib/prefs";
 import { EventsProvider } from "./lib/live";
 import { ConfirmProvider, Spinner, ToastProvider } from "./ui/kit";
 import { Shell } from "./shell/Shell";
@@ -15,6 +16,7 @@ import { Snapshots } from "./pages/Snapshots";
 import { Buckets, Secrets, Trash, Volumes } from "./pages/Resources";
 import { PolicyPage } from "./pages/Policy";
 import { EventsPage, Registry, Settings, Tailnet } from "./pages/Host";
+import { UserSettings } from "./pages/User";
 import { Apply } from "./pages/Apply";
 import { Drives } from "./pages/Drives";
 import { RestartProvider } from "./pages/Config";
@@ -22,6 +24,7 @@ import { DatabasePage, Databases } from "./pages/Databases";
 
 export function App() {
   const qc = useQueryClient();
+  usePrefs(); // draw everything again when one changes
   const auth = useQuery({
     queryKey: ["auth"],
     queryFn: () => request<AuthState>("GET", "/auth/state"),
@@ -87,6 +90,7 @@ export function App() {
                 <Route path="tailnet" element={<Tailnet />} />
                 <Route path="events" element={<EventsPage />} />
                 <Route path="settings" element={<Settings />} />
+                <Route path="user" element={<UserSettings user={auth.data.user} />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>

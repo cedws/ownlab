@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { readBytes, wl, wsUrl } from "../lib/api";
+import { activeTheme, onPrefs, prefs } from "../lib/prefs";
 import { Badge, cx } from "./kit";
 import { Icon } from "./icons";
 
-export const termTheme: ITheme = {
+const darkTheme: ITheme = {
   background: "#080c0d",
   foreground: "#d5dcda",
   cursor: "#3ddc97",
@@ -29,11 +30,38 @@ export const termTheme: ITheme = {
   brightWhite: "#f3f6f5",
 };
 
+// "White" stays readable on the light background, as programs use it for text.
+const lightTheme: ITheme = {
+  background: "#f6f8f7",
+  foreground: "#1f2827",
+  cursor: "#0a7a4e",
+  cursorAccent: "#f6f8f7",
+  selectionBackground: "#0a7a4e33",
+  black: "#141a19",
+  red: "#c42c3e",
+  green: "#0a7a4e",
+  yellow: "#8f5f00",
+  blue: "#3f5bd0",
+  magenta: "#7a45c9",
+  cyan: "#0b7480",
+  white: "#5b6765",
+  brightBlack: "#7a8684",
+  brightRed: "#a81f30",
+  brightGreen: "#08623f",
+  brightYellow: "#734c00",
+  brightBlue: "#2c45b0",
+  brightMagenta: "#6232ab",
+  brightCyan: "#075c66",
+  brightWhite: "#3f4a48",
+};
+
+const termTheme = () => (activeTheme() === "light" ? lightTheme : darkTheme);
+
 function makeTerminal(el: HTMLElement, opts: { readOnly?: boolean } = {}) {
   const term = new Terminal({
-    theme: termTheme,
+    theme: termTheme(),
     fontFamily: '"Geist Mono Variable", ui-monospace, Menlo, monospace',
-    fontSize: 12.5,
+    fontSize: Number(prefs().termSize),
     lineHeight: 1.25,
     cursorBlink: !opts.readOnly,
     cursorStyle: "bar",
@@ -54,10 +82,16 @@ function makeTerminal(el: HTMLElement, opts: { readOnly?: boolean } = {}) {
   });
   ro.observe(el);
   requestAnimationFrame(() => fit.fit());
+  const off = onPrefs(() => {
+    term.options.theme = termTheme();
+    term.options.fontSize = Number(prefs().termSize);
+    fit.fit();
+  });
   return {
     term,
     fit,
     dispose: () => {
+      off();
       ro.disconnect();
       term.dispose();
     },

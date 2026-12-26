@@ -135,14 +135,14 @@ function Consent({
           disabled={busy || (level !== "admin" && only && projects.length === 0)}
           onClick={() => answer({ level, projects: level !== "admin" && only ? projects : [] })}
         >
-          {busy && <Spinner className="text-[#04140d]" />}
+          {busy && <Spinner className="text-on-accent" />}
           Allow
         </button>
         <button className="btn-secondary h-9 flex-1" disabled={busy} onClick={() => answer(null)}>
           Refuse
         </button>
       </div>
-      <p className="text-[12px] text-fg-4">You can end this access at any time under Settings.</p>
+      <p className="text-[12px] text-fg-4">You can end this access at any time under User settings.</p>
     </>
   );
 }
@@ -318,7 +318,7 @@ export function DevicePage() {
         />
         {error != null && <ErrorNote error={error} />}
         <button className="btn-primary h-9 w-full" disabled={busy || typed.replace(/[^a-z]/gi, "").length !== 8}>
-          {busy && <Spinner className="text-[#04140d]" />}
+          {busy && <Spinner className="text-on-accent" />}
           Continue
         </button>
       </form>

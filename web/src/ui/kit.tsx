@@ -29,7 +29,7 @@ const toneClass: Record<Tone, string> = {
   red: "text-err bg-err-bg border-err-line",
   blue: "text-info bg-info-bg border-info-line",
   purple: "text-purple bg-purple-bg border-purple-line",
-  neutral: "text-fg-2 bg-[#ffffff08] border-line-strong",
+  neutral: "text-fg-2 bg-tint border-line-strong",
 };
 
 export function Badge({
@@ -190,7 +190,7 @@ export function Tabs({ tabs }: { tabs: { to: string; label: string; end?: boolea
         >
           {t.label}
           {t.count != null && (
-            <span className="rounded-[2px] bg-[#ffffff0d] px-1 text-[10px] text-fg-3">{t.count}</span>
+            <span className="rounded-[2px] bg-tint px-1 text-[10px] text-fg-3">{t.count}</span>
           )}
         </NavLink>
       ))}
@@ -383,7 +383,7 @@ export function Sparkline({
 export function Meter({ value, className }: { value: number; className?: string }) {
   const v = Math.max(0, Math.min(1, value));
   return (
-    <div className={cx("h-1 w-full overflow-hidden rounded-full bg-[#ffffff0d]", className)}>
+    <div className={cx("h-1 w-full overflow-hidden rounded-full bg-tint", className)}>
       <div
         className={cx("h-full rounded-full", v > 0.9 ? "bg-err" : v > 0.7 ? "bg-warn" : "bg-accent")}
         style={{ width: `${v * 100}%` }}
@@ -419,13 +419,13 @@ export function Modal({
   }, [open, onClose]);
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#000000a8] p-4 pt-[10vh] backdrop-blur-[1px]">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-backdrop p-4 pt-[10vh] backdrop-blur-[1px]">
       <div className="fixed inset-0" onClick={onClose} />
       <div
         role="dialog"
         aria-modal
         className={cx(
-          "relative w-full rounded-[5px] border border-line-strong bg-raise shadow-[0_24px_64px_#000000b0]",
+          "relative w-full rounded-[5px] border border-line-strong bg-raise shadow-[0_24px_64px_var(--color-shade)]",
           wide ? "max-w-3xl" : "max-w-lg",
         )}
       >
@@ -563,7 +563,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div
               key={t.id}
               className={cx(
-                "pointer-events-auto flex items-start gap-2.5 rounded-[4px] border bg-raise px-3.5 py-3 shadow-[0_12px_32px_#00000090]",
+                "pointer-events-auto flex items-start gap-2.5 rounded-[4px] border bg-raise px-3.5 py-3 shadow-[0_12px_32px_var(--color-shade)]",
                 t.tone === "ok" ? "border-accent-line" : "border-err-line",
               )}
             >
@@ -672,7 +672,7 @@ export function Menu({
             ref={list}
             role="menu"
             style={{ position: "fixed", top: pos.top, bottom: pos.bottom, right: pos.right }}
-            className="z-40 min-w-44 rounded-[4px] border border-line-strong bg-panel py-1 shadow-[0_12px_32px_#00000090]"
+            className="z-40 min-w-44 rounded-[4px] border border-line-strong bg-panel py-1 shadow-[0_12px_32px_var(--color-shade)]"
           >
             {shown.map((it) => (
               <button

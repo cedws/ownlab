@@ -3,7 +3,9 @@
 @import "@fontsource-variable/geist-mono";
 @import "@xterm/xterm/css/xterm.css";
 
-@theme {
+/* Static: every variable is there for the light theme to override, and for
+   inline styles. */
+@theme static {
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
@@ -14,6 +16,9 @@
   --color-hover: #172022;
   --color-line: #1c2527;
   --color-line-strong: #2a3436;
+  --color-tint: #ffffff0a;
+  --color-shade: #00000090;
+  --color-backdrop: #000000a8;
 
   /* Text. */
   --color-fg: #e6ebea;
@@ -24,6 +29,8 @@
   /* Accent and states. */
   --color-accent: #3ddc97;
   --color-accent-dim: #2bb37a;
+  --color-accent-hover: #5ce6aa;
+  --color-on-accent: #04140d;
   --color-accent-bg: #3ddc9714;
   --color-accent-line: #3ddc9740;
   --color-warn: #f2b94b;
@@ -38,12 +45,56 @@
   --color-purple: #c39bff;
   --color-purple-bg: #c39bff14;
   --color-purple-line: #c39bff40;
+  --color-cyan: #4cc9f0;
+  --color-number: #e9c46a;
 
   --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
   @keyframes pulse-dot {
     0%, 100% { opacity: 1; }
     50% { opacity: .35; }
   }
+}
+
+/* The light theme (lib/prefs.ts sets data-theme). */
+:root { color-scheme: dark; }
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --color-base: #f6f8f7;
+  --color-raise: #ffffff;
+  --color-panel: #f0f3f2;
+  --color-hover: #e8edeb;
+  --color-line: #dee4e2;
+  --color-line-strong: #c4cdca;
+  --color-tint: #0000000a;
+  --color-shade: #0f1c1a2e;
+  --color-backdrop: #0f1c1a66;
+
+  --color-fg: #141a19;
+  --color-fg-2: #3f4a48;
+  --color-fg-3: #5b6765;
+  --color-fg-4: #7a8684;
+
+  --color-accent: #0a7a4e;
+  --color-accent-dim: #2a9a6c;
+  --color-accent-hover: #08623f;
+  --color-on-accent: #ffffff;
+  --color-accent-bg: #0a7a4e14;
+  --color-accent-line: #0a7a4e40;
+  --color-warn: #8f5f00;
+  --color-warn-bg: #8f5f0014;
+  --color-warn-line: #8f5f0040;
+  --color-err: #c42c3e;
+  --color-err-bg: #c42c3e14;
+  --color-err-line: #c42c3e40;
+  --color-info: #3f5bd0;
+  --color-info-bg: #3f5bd014;
+  --color-info-line: #3f5bd040;
+  --color-purple: #7a45c9;
+  --color-purple-bg: #7a45c914;
+  --color-purple-line: #7a45c940;
+  --color-cyan: #0b7ea4;
+  --color-number: #9a5b13;
 }
 
 @layer base {
@@ -54,7 +105,7 @@
     line-height: 1.45;
     font-feature-settings: "ss01", "cv11";
   }
-  ::selection { background: #3ddc9740; }
+  ::selection { background: var(--color-accent-line); }
   * { scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
   :focus-visible { outline: 1px solid var(--color-accent); outline-offset: 1px; }
   input, textarea, select, button { font: inherit; color: inherit; }
@@ -79,7 +130,7 @@
     transition-colors disabled:pointer-events-none disabled:opacity-40;
 }
 @utility btn-primary {
-  @apply btn border-accent bg-accent text-[#04140d] hover:bg-[#5ce6aa] hover:border-[#5ce6aa];
+  @apply btn border-accent bg-accent text-on-accent hover:bg-accent-hover hover:border-accent-hover;
 }
 @utility btn-secondary {
   @apply btn border-line-strong bg-panel text-fg hover:bg-hover hover:border-fg-4;
@@ -88,7 +139,7 @@
   @apply btn border-transparent text-fg-2 hover:bg-hover hover:text-fg;
 }
 @utility btn-danger {
-  @apply btn border-err-line bg-err-bg text-err hover:bg-[#f6727f24];
+  @apply btn border-err-line bg-err-bg text-err hover:bg-err/15;
 }
 @utility btn-sm {
   @apply h-6 px-2 text-[10px];
@@ -111,7 +162,7 @@
       first:pl-4 last:pr-4;
   }
   & tbody tr {
-    @apply transition-colors hover:bg-[#ffffff04];
+    @apply transition-colors hover:bg-tint/50;
   }
   & tbody tr:last-child td {
     @apply border-b-0;

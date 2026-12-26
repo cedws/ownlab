@@ -103,7 +103,7 @@ export function Apply() {
         actions={
           <>
             <label className="mr-2 flex items-center gap-2 text-[12.5px] text-fg-2" title="Delete resources the manifest doesn't list">
-              <input type="checkbox" checked={prune} onChange={(e) => setPrune(e.target.checked)} className="accent-[#f6727f]" />
+              <input type="checkbox" checked={prune} onChange={(e) => setPrune(e.target.checked)} className="accent-err" />
               Prune
             </label>
             <button

@@ -99,7 +99,7 @@ export function Rows({
 export function Check({ label, checked, onChange }: { label: ReactNode; checked: boolean; onChange: (b: boolean) => void }) {
   return (
     <label className="mb-4 flex items-center gap-2 text-fg-2">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="accent-[#3ddc97]" />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="accent-accent" />
       {label}
     </label>
   );

@@ -642,11 +642,12 @@ impl DatabaseSpec {
         self.password_secret().into_iter().chain(self.url_secret())
     }
 
-    /// Equal apart from what only matters to the daemon (backups), so the
-    /// server keeps running.
+    /// Equal apart from what only matters to the daemon (backups) and what
+    /// can change under a running server (storage), so it keeps running.
     pub fn same_runtime(&self, other: &Self) -> bool {
         let strip = |s: &Self| Self {
             backup: None,
+            storage: default_db_storage(),
             ..s.clone()
         };
         strip(self) == strip(other)

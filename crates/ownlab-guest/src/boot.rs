@@ -240,12 +240,11 @@ fn mount_volumes(config: &GuestConfig, disks: &HashMap<String, PathBuf>) -> Resu
 /// than the filesystem once the volume's size was raised. Does nothing if it
 /// already fills it.
 fn grow_ext4(dev: &std::path::Path, mounted: &str) -> Result<()> {
-    use std::io::{Seek as _, SeekFrom};
     use std::os::fd::AsRawFd as _;
     /// `_IOW('f', 16, __u64)`: the new size in blocks.
     const EXT4_IOC_RESIZE_FS: libc::Ioctl = 0x4008_6610;
 
-    let bytes = std::fs::File::open(dev)?.seek(SeekFrom::End(0))?;
+    let bytes = disk_size(dev)?;
     let dir = std::fs::File::open(mounted)?;
     let blocks: u64 = bytes / rustix::fs::fstatvfs(&dir)?.f_frsize;
     // SAFETY: `dir` is open on an ext4 filesystem, and the request reads
@@ -255,6 +254,45 @@ fn grow_ext4(dev: &std::path::Path, mounted: &str) -> Result<()> {
         return Err(std::io::Error::last_os_error().into());
     }
     Ok(())
+}
+
+/// How long the kernel gets to notice that a disk has become larger.
+const GROW_WAIT: Duration = Duration::from_secs(10);
+
+/// Grow a volume that is in use, once its disk has `size` bytes.
+pub fn grow_volume(config: &GuestConfig, serial: &str, size: u64) -> Result<()> {
+    use std::os::unix::fs::MetadataExt as _;
+    /// ext4 refuses to resize while it is resizing.
+    static GROWING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    let _growing = GROWING.lock().expect("lock");
+    let mount = config
+        .mounts
+        .iter()
+        .find(|m| m.serial == serial)
+        .with_context(|| format!("no volume {serial}"))?;
+    let disks = wait_for_disks(&[serial])?;
+    let dev = &disks[serial];
+    let deadline = Instant::now() + GROW_WAIT;
+    while disk_size(dev)? < size {
+        if Instant::now() > deadline {
+            bail!("{} did not become larger", dev.display());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // The workload may have unmounted it, or mounted something over it.
+    if fs::metadata(&mount.path)?.dev() != fs::metadata(dev)?.rdev() {
+        bail!("the volume is no longer what is mounted on {}", mount.path);
+    }
+    grow_ext4(dev, &mount.path)?;
+    log!("grew the filesystem on {}", mount.path);
+    Ok(())
+}
+
+/// A block device's size in bytes.
+fn disk_size(dev: &Path) -> Result<u64> {
+    use std::io::{Seek as _, SeekFrom};
+    Ok(fs::File::open(dev)?.seek(SeekFrom::End(0))?)
 }
 
 fn mount_api_filesystems() -> Result<()> {

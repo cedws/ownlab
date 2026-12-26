@@ -207,6 +207,8 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
         }
     }
 
+    crate::grow::check(d, &projects);
+
     {
         // Said once, not every pass; `ownlab ls` shows them too.
         let mut rt = d.rt();

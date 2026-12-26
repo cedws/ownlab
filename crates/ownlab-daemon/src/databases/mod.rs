@@ -748,6 +748,8 @@ mod tests {
         let paths: Vec<_> = problems.iter().map(|e| e.path.as_str()).collect();
         assert_eq!(paths, ["database[a].storage", "database[a].user"]);
         // Storage grows, and the volume with it.
+        let mut a = a;
+        materialize(&"shop".parse().unwrap(), &mut a).unwrap();
         let mut p = a.clone();
         p.databases.values_mut().next().unwrap().spec.storage = ByteSize::gib(20);
         assert_eq!(change_problems(&a, &p), []);
@@ -756,6 +758,11 @@ mod tests {
             p.volumes.values().next().unwrap().spec.size,
             ByteSize::gib(20)
         );
+        // Live: the server isn't replaced.
+        let generation = |p: &Project| p.workloads.values().next().unwrap().generation;
+        assert_eq!(generation(&p), generation(&a));
+        let spec = |p: &Project| p.databases.values().next().unwrap().spec.clone();
+        assert!(spec(&a).same_runtime(&spec(&p)));
         assert_eq!(change_problems(&a, &a), []);
     }
 }

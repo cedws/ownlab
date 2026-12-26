@@ -115,6 +115,16 @@ pub enum AgentRequest {
         /// otherwise come up with the same random numbers.
         entropy: String,
     },
+    /// The disk of a volume was made larger while it is mounted: grow its
+    /// filesystem. Answered like `Adopt`; a guest resumed from an old
+    /// snapshot may not know this request and hang up instead.
+    Grow {
+        /// virtio-blk serial of the volume disk.
+        serial: String,
+        /// The disk's new size in bytes, which the guest's kernel may take a
+        /// moment to notice.
+        size: u64,
+    },
 }
 
 /// Framing for exec streams: `[kind: u8][len: u32 BE][payload]`.

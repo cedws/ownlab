@@ -849,26 +849,31 @@ async fn adopt(plan: &Plan, identity: &Identity) -> Result<()> {
     let mut entropy = [0; 64];
     getrandom::fill(&mut entropy).context("random numbers for the guest")?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
-    let request = serde_json::to_string(&AgentRequest::Adopt {
+    let request = AgentRequest::Adopt {
         identity: identity.clone(),
         time: u64::try_from(now.as_nanos())?,
         entropy: hex::encode(entropy),
-    })?;
-    let ask = async {
-        let vsock = plan.dir.join("vsock.sock");
-        let mut agent = ownlab_vmm::vsock_connect(&vsock, guest::AGENT_PORT).await?;
-        agent.write_all(format!("{request}\n").as_bytes()).await?;
-        let mut answer = String::new();
-        agent.read_to_string(&mut answer).await?;
-        match answer.trim() {
-            "ok" => Ok(()),
-            "" => bail!("the guest agent did not answer"),
-            e => bail!("the guest could not take its new identity: {e}"),
-        }
     };
-    tokio::time::timeout(ADOPT_TIMEOUT, ask)
+    tokio::time::timeout(ADOPT_TIMEOUT, ask_agent(&plan.dir, &request))
         .await
         .context("the guest did not answer in time")?
+        .context("the guest could not take its new identity")
+}
+
+/// Send the agent of the guest with this instance directory a request that
+/// is answered with `ok` or what went wrong.
+pub async fn ask_agent(instance_dir: &Path, request: &AgentRequest) -> Result<()> {
+    let request = serde_json::to_string(request)?;
+    let vsock = instance_dir.join("vsock.sock");
+    let mut agent = ownlab_vmm::vsock_connect(&vsock, guest::AGENT_PORT).await?;
+    agent.write_all(format!("{request}\n").as_bytes()).await?;
+    let mut answer = String::new();
+    agent.read_to_string(&mut answer).await?;
+    match answer.trim() {
+        "ok" => Ok(()),
+        "" => bail!("the guest agent did not answer"),
+        e => bail!("{e}"),
+    }
 }
 
 /// Where the instance's VMM may write a snapshot.
@@ -935,7 +940,7 @@ async fn attach_volumes(
         let (project, name) = (plan.project.as_str(), m.volume.as_str());
         let path = match from {
             // At its size in the snapshot, which is the one the guest
-            // knows; it grows, if it has to, at the next boot.
+            // knows; it grows, if it has to, once the guest runs.
             Some(from) => {
                 let saved = from.record.spec.mounts.get(i);
                 let saved = saved.context("the snapshot has other volumes")?;
@@ -951,6 +956,16 @@ async fn attach_volumes(
         };
         let serial = format!("ownlab-vol-{i}");
         let direct = !m.read_only && ownlab_vmm::direct_io_supported(&path);
+        if !m.read_only {
+            let disk = crate::grow::VolumeDisk {
+                serial: serial.clone(),
+                size: tokio::fs::metadata(&path).await?.len(),
+                path: path.clone(),
+            };
+            if let Some(i) = d.rt().instances.get_mut(&plan.name) {
+                i.volume_disks.insert(m.volume.clone(), disk);
+            }
+        }
         vm.disks.push(DiskSpec {
             path,
             readonly: m.read_only,

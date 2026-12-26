@@ -33,6 +33,7 @@ mod drives;
 #[path = "drives_none.rs"]
 mod drives;
 mod events;
+mod grow;
 mod housekeeping;
 mod inner;
 mod instance;

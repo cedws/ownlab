@@ -76,6 +76,8 @@ pub struct Instance {
     pub image_digest: Option<String>,
     /// Volumes in use (for exclusivity).
     pub volumes: Vec<Name>,
+    /// The disks of those it may write to, once attached.
+    pub volume_disks: BTreeMap<Name, crate::grow::VolumeDisk>,
     pub stop_requested: bool,
     /// Its workload was deleted: it is stopping and belongs to no workload,
     /// even one recreated under the same name.
@@ -451,6 +453,7 @@ impl Daemon {
                 cid,
                 image_digest: None,
                 volumes: spec.mounts.iter().map(|m| m.volume.clone()).collect(),
+                volume_disks: BTreeMap::new(),
                 stop_requested: false,
                 orphaned: false,
                 timed_out: false,

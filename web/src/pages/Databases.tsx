@@ -323,9 +323,10 @@ function DatabaseForm({ project, edit, close }: { project: string; edit?: Databa
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const sizeError = (s: string) => (parseSize(s) == null ? "a size, like 1GiB" : undefined);
   const untouched = !!edit && JSON.stringify(f) === JSON.stringify(before);
-  const onlyBackups =
-    JSON.stringify({ ...f, backups: 0, schedule: 0, timezone: 0, keep: 0 }) ===
-    JSON.stringify({ ...before, backups: 0, schedule: 0, timezone: 0, keep: 0 });
+  // Backups are the daemon's business, and storage grows live.
+  const keepsRunning =
+    JSON.stringify({ ...f, storage: 0, backups: 0, schedule: 0, timezone: 0, keep: 0 }) ===
+    JSON.stringify({ ...before, storage: 0, backups: 0, schedule: 0, timezone: 0, keep: 0 });
   const invalid = busy || untouched || !f.name || !!nameError(f.name) || !!sizeError(f.memory) || !!sizeError(f.storage);
 
   const go = async () => {
@@ -360,7 +361,7 @@ function DatabaseForm({ project, edit, close }: { project: string; edit?: Databa
         <>
           {edit && !untouched && (
             <span className="mr-auto text-[12px] text-fg-3">
-              {onlyBackups ? "The server keeps running." : "The server restarts, which cuts its connections."}
+              {keepsRunning ? "The server keeps running." : "The server restarts, which cuts its connections."}
             </span>
           )}
           <button className="btn-secondary" onClick={close}>

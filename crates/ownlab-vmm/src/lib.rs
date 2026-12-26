@@ -704,10 +704,26 @@ impl Api {
         self.put_json("vm.resize", serde_json::to_vec(&body)?).await
     }
 
+    /// Resize the raw disk with this serial, and the file it is, to `size`
+    /// bytes, a multiple of 512. The guest is told, but has to grow what is
+    /// on the disk itself. A smaller size cuts off the file's end: the caller
+    /// must see to it that this only grows it.
+    pub async fn resize_disk(&self, serial: &str, size: u64) -> Result<()> {
+        let info = self.info().await?;
+        let id = disk_id(&info, serial).with_context(|| format!("no disk {serial}"))?;
+        let body = serde_json::json!({ "id": id, "desired_size": size });
+        self.put_json("vm.resize-disk", serde_json::to_vec(&body)?)
+            .await
+    }
+
+    async fn info(&self) -> Result<serde_json::Value> {
+        let body = self.request(Method::GET, "vm.info", None).await?;
+        Ok(serde_json::from_slice(&body)?)
+    }
+
     /// The memory the VM has, in bytes.
     pub async fn memory(&self) -> Result<u64> {
-        let body = self.request(Method::GET, "vm.info", None).await?;
-        let info: serde_json::Value = serde_json::from_slice(&body)?;
+        let info = self.info().await?;
         info["memory_actual_size"]
             .as_u64()
             .context("vm.info has no memory size")
@@ -739,6 +755,15 @@ impl Api {
     pub async fn shutdown_vmm(&self) -> Result<()> {
         self.put("vmm.shutdown").await
     }
+}
+
+/// The id cloud-hypervisor gave the disk with this serial.
+fn disk_id<'a>(info: &'a serde_json::Value, serial: &str) -> Option<&'a str> {
+    info["config"]["disks"]
+        .as_array()?
+        .iter()
+        .find(|d| d["serial"] == serial)?["id"]
+        .as_str()
 }
 
 /// One event from cloud-hypervisor's event monitor, e.g. source `vm`,
@@ -869,6 +894,18 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    #[test]
+    fn finds_disks_by_serial() {
+        let info = json!({"config": {"disks": [
+            {"id": "_disk0", "serial": "ownlab-root"},
+            {"id": "_disk1", "serial": null},
+            {"id": "_disk2", "serial": "ownlab-vol-0"},
+        ]}});
+        assert_eq!(disk_id(&info, "ownlab-vol-0"), Some("_disk2"));
+        assert_eq!(disk_id(&info, "ownlab-vol-1"), None);
+        assert_eq!(disk_id(&json!({"config": {}}), "ownlab-vol-0"), None);
+    }
 
     fn spec() -> VmSpec {
         VmSpec {

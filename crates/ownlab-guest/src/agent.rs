@@ -61,16 +61,25 @@ fn handle(guest: &Arc<Guest>, stream: VsockStream) -> Result<()> {
             time,
             entropy,
         } => {
-            let answer = match crate::adopt::adopt(guest, identity, time, &entropy) {
-                Ok(()) => "ok".to_owned(),
-                Err(e) => format!("{e:#}").replace('\n', " "),
-            };
-            let mut s = stream;
-            s.write_all(format!("{answer}\n").as_bytes())?;
-            Ok(())
+            let done = crate::adopt::adopt(guest, identity, time, &entropy);
+            answer(stream, done)
+        }
+        AgentRequest::Grow { serial, size } => {
+            let done = crate::boot::grow_volume(&guest.config, &serial, size);
+            answer(stream, done)
         }
         AgentRequest::Forward { path } => forward(reader, stream, &path),
     }
+}
+
+/// Say `ok`, or in one line what went wrong.
+fn answer(mut stream: VsockStream, done: Result<()>) -> Result<()> {
+    let answer = match done {
+        Ok(()) => "ok".to_owned(),
+        Err(e) => format!("{e:#}").replace('\n', " "),
+    };
+    stream.write_all(format!("{answer}\n").as_bytes())?;
+    Ok(())
 }
 
 /// How long a forwarded connection waits for its guest socket to appear

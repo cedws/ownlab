@@ -288,7 +288,7 @@ export function Volumes() {
       <EditSize
         title={`Resize ${editing.spec.name}`}
         label="Size"
-        hint="It can only grow, when an instance next attaches it: restart the workload that uses it. In a VM, then run `resize2fs` on its device."
+        hint="It can only grow, which needs no restart. In a VM, then run `resize2fs` on its device."
         value={editing.spec.size}
         required
         close={() => setEditing(null)}

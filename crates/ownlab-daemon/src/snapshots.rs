@@ -37,8 +37,9 @@ use crate::daemon::{Attachment, Daemon};
 use crate::store::{Project, Resume, SnapshotRecord, VolumeRecord, WorkloadRecord};
 
 /// Held while a snapshot is taken (one at a time: each writes a guest's
-/// memory to disk), and while leftovers are removed.
-static TAKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// memory to disk), while leftovers are removed, and while the disk of a
+/// volume is made larger ([`crate::grow`]).
+pub static TAKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 const SCRATCH: &str = "scratch.ext4";
 const VM_DISK: &str = "disk.qcow2";

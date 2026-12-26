@@ -170,8 +170,8 @@ pub(super) async fn create_volume(
     Ok(StatusCode::CREATED)
 }
 
-/// Change a volume's size. It can only grow, and does so when an instance
-/// next attaches it.
+/// Change a volume's size. It can only grow. Running instances that have it
+/// attached get the space without a restart ([`crate::grow`]).
 pub(super) async fn update_volume(
     State(d): D,
     Path((project, n)): Path<(String, String)>,

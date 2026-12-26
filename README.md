@@ -463,10 +463,12 @@ support hotplug, it is replaced instead.
 ### Growing storage
 
 A volume's `size`, a VM's `disk`, and a database's `storage` can be raised,
-never lowered. A volume grows when an instance next attaches it, so restart
-the workload that mounts it; changing a VM's `disk` or a database's `storage`
-restarts it. File systems grow along, except on a volume mounted in a full
-VM: run `resize2fs` on its device there.
+never lowered. Volumes and databases grow while they are in use, without a
+restart, and so do the file systems on them, except on a volume mounted in a full
+VM: run `resize2fs` on its device there. Changing a VM's `disk` restarts the VM.
+`ownlab events` says when a volume has `grown`. If that fails (`grow-failed`), it
+grows when its workload next starts. A volume that is only mounted read-only
+grows once something mounts it writable.
 
 ### Drives
 

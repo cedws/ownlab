@@ -1206,7 +1206,7 @@ fn database_spec() -> Value {
                 "image": { "type": "string", "description": "Default cgr.dev/chainguard/postgres:latest, or docker.io/timescale/timescaledb:latest-pg18 for timescaledb." },
                 "cpus": { "type": "integer" },
                 "memory": { "type": "string", "description": "e.g. \"2GiB\" (default 1GiB)." },
-                "storage": { "type": "string", "description": "Data volume size, fixed once created (default 10GiB)." },
+                "storage": { "type": "string", "description": "Data volume size (default 10GiB). It can be raised later, without a restart, but not lowered." },
                 "user": { "type": "string", "description": "Superuser (default postgres)." },
                 "database": { "type": "string", "description": "Initial database (default: the name with _ for -)." },
                 "config": { "type": "object", "description": "Server settings, e.g. {\"max_connections\": 200}." },

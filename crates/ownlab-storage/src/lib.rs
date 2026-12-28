@@ -92,10 +92,13 @@ pub async fn write_config_disk(path: &Path, config: &GuestConfig) -> Result<()> 
 /// can, and otherwise copying only what isn't a hole. The copy may not be on
 /// disk yet when this returns.
 pub fn copy_image(from: &Path, to: &Path) -> std::io::Result<()> {
+    copy_into(from, &std::fs::File::create(to)?)
+}
+
+fn copy_into(from: &Path, dst: &std::fs::File) -> std::io::Result<()> {
     use std::io::{Read as _, Seek as _, SeekFrom};
     let src = std::fs::File::open(from)?;
-    let dst = std::fs::File::create(to)?;
-    if rustix::fs::ioctl_ficlone(&dst, &src).is_ok() {
+    if rustix::fs::ioctl_ficlone(dst, &src).is_ok() {
         return Ok(());
     }
     let size = src.metadata()?.len();
@@ -110,8 +113,8 @@ pub fn copy_image(from: &Path, to: &Path) -> std::io::Result<()> {
         };
         let end = rustix::fs::seek(&src, rustix::fs::SeekFrom::Hole(start))?;
         (&src).seek(SeekFrom::Start(start))?;
-        (&dst).seek(SeekFrom::Start(start))?;
-        let copied = std::io::copy(&mut (&src).take(end - start), &mut &dst)?;
+        (&*dst).seek(SeekFrom::Start(start))?;
+        let copied = std::io::copy(&mut (&src).take(end - start), &mut &*dst)?;
         if copied != end - start {
             return Err(std::io::ErrorKind::UnexpectedEof.into());
         }
@@ -121,22 +124,57 @@ pub fn copy_image(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// Put a copy of the image `from` at `to`, whole or not at all.
+///
+/// Whoever stops waiting for it, such as an instance that is stopped, gives up
+/// on it: nothing changes at `to` from then on, although the copying goes on in
+/// the background. Another copy to `to` can be made meanwhile.
 pub async fn place_copy(from: &Path, to: &Path) -> Result<()> {
-    let (from, to) = (from.to_owned(), to.to_owned());
-    tokio::task::spawn_blocking(move || {
-        if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent)?;
+    let copy = tokio::task::spawn_blocking({
+        let (from, to) = (from.to_owned(), to.to_owned());
+        move || {
+            if let Some(parent) = to.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            let partial = Partial::create(to.with_extension("partial"))?;
+            copy_into(&from, &partial.file)?;
+            partial.file.sync_all()?;
+            std::io::Result::Ok(partial)
         }
-        let partial = to.with_extension("partial");
-        let copied = copy_image(&from, &partial)
-            .and_then(|()| std::fs::File::open(&partial)?.sync_all())
-            .and_then(|()| std::fs::rename(&partial, &to));
-        if copied.is_err() {
-            let _ = std::fs::remove_file(&partial);
+    });
+    let place = |copy: std::io::Result<Partial>| std::fs::rename(&copy?.path, to);
+    place(copy.await?).with_context(|| format!("copying {} to {}", from.display(), to.display()))
+}
+
+/// A file that isn't complete; removed on drop, if it is still at its path.
+struct Partial {
+    path: PathBuf,
+    file: std::fs::File,
+}
+
+impl Partial {
+    /// A new file, whoever may still be writing to one that was there.
+    fn create(path: PathBuf) -> std::io::Result<Self> {
+        match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
         }
-        copied.with_context(|| format!("copying {} to {}", from.display(), to.display()))
-    })
-    .await?
+        let file = std::fs::File::create_new(&path)?;
+        Ok(Self { path, file })
+    }
+}
+
+impl Drop for Partial {
+    fn drop(&mut self) {
+        use std::os::unix::fs::MetadataExt as _;
+        let there = std::fs::symlink_metadata(&self.path).map(|m| m.ino());
+        if self
+            .file
+            .metadata()
+            .is_ok_and(|m| there.is_ok_and(|i| i == m.ino()))
+        {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
 }
 
 /// Give back the space a file's zeros take, and write the rest to disk.
@@ -334,6 +372,29 @@ mod tests {
             copy_image(&a, &b).unwrap();
             assert_eq!(std::fs::metadata(&b).unwrap().len(), size);
         }
+    }
+
+    /// An instance that is stopped while it waits for a copy gives up on it;
+    /// the next one makes its own.
+    #[tokio::test]
+    async fn a_copy_given_up_on_changes_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = |name: &str| tmp.path().join(name);
+        let size = 128 << 20;
+        std::fs::write(path("old"), vec![1; size]).unwrap();
+        std::fs::write(path("new"), vec![2; 1 << 20]).unwrap();
+        let to = path("disk.qcow2");
+        let old = path("old");
+        let given_up = place_copy(&old, &to);
+        let wait = std::time::Duration::from_millis(5);
+        assert!(tokio::time::timeout(wait, given_up).await.is_err());
+        place_copy(&path("new"), &to).await.unwrap();
+        for _ in 0..2 {
+            let now = std::fs::read(&to).unwrap();
+            assert!(now.len() == 1 << 20 && now.iter().all(|b| *b == 2));
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 3);
     }
 
     #[tokio::test]

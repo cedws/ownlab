@@ -248,6 +248,11 @@ impl ImageStore {
             format: crate::IMAGE_FORMAT,
         };
         tokio::fs::write(work.join("image.json"), serde_json::to_vec_pretty(&image)?).await?;
+        // An image that is there is taken to be whole, also after the host
+        // lost power.
+        for path in [&rootfs, &work.join("image.json"), work] {
+            tokio::fs::File::open(path).await?.sync_all().await?;
+        }
         let _ = tokio::fs::remove_dir_all(&image_dir).await;
         tokio::fs::rename(work, &image_dir).await?;
         image.rootfs = image_dir.join("rootfs.erofs");

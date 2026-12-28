@@ -26,6 +26,7 @@ import Ownlab.Storage
 import Ownlab.Store
 import Ownlab.Reconcile
 import Ownlab.Registry
+import Ownlab.Renewal
 import Ownlab.Small
 import Ownlab.Snapshots
 import Ownlab.Tailnet
@@ -1945,6 +1946,37 @@ def storeCases : Gen String := do
       out := out ++ [s!"> {commas (there.map fun (k, r) => s!"{k}={recordText r}")}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## Renewing access -/
+
+/-- What three processes that share a sign-in ask for, whether they get it, and how often
+the daemon has made new tokens by then. -/
+def renewalCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 25 do
+    out := out ++ ["new"]
+    let (s, tokens) := SignIn.issue { passkeys := ["k"] } ⟨SignIn.cli, ⟨.write, []⟩, "k"⟩
+    let some (access, .refresh grant refresh) := tokens | continue
+    let first := s.next
+    let mut w : Renewal.World :=
+      ⟨s, grant, refresh, access, s.now + SignIn.accessTtl, fun _ => some access⟩
+    for _ in List.range 20 do
+      match ← below 10 with
+      | 0 | 1 | 2 =>
+        w := Renewal.restart w
+        out := out ++ ["restart"]
+      | 3 =>
+        w := { w with expires := 0 }
+        out := out ++ ["old"]
+      | _ =>
+        let i ← below 3
+        let lost ← chance 25
+        let (v, ok) := Renewal.request w i lost
+        let held := (List.range 3).map v.held
+        w := { v with held := fun j => (held[j]?).join }
+        out := out ++ [s!"request {i} {if lost then "lost" else "heard"} " ++
+          s!"{if ok then "ok" else "failed"} {(w.daemon.next - first) / 2}"]
+  return "\n".intercalate out ++ "\n"
+
 /-! ## Applying manifests -/
 
 /-- Lines of what there is, what is applied, and what that does: the plan, and then
@@ -2064,6 +2096,7 @@ def main : IO Unit := do
   write "ownlab-image" "images" 41 imageCases
   write "ownlab-daemon" "cloudinit" 42 cloudInitCases
   write "ownlab-daemon" "store" 43 storeCases
+  write "ownlab-client" "renewal" 44 renewalCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

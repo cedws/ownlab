@@ -1,0 +1,527 @@
+# Test vectors: renewal
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+new
+restart
+request 0 heard ok 1
+request 0 heard ok 1
+old
+request 1 heard ok 2
+restart
+request 1 heard ok 3
+restart
+request 1 lost failed 4
+request 2 heard ok 5
+restart
+restart
+restart
+request 2 lost failed 6
+request 1 heard ok 7
+restart
+restart
+restart
+request 2 heard ok 8
+request 1 lost ok 8
+new
+request 2 heard ok 0
+request 1 lost ok 0
+request 1 heard ok 0
+old
+request 0 heard ok 0
+request 2 heard ok 0
+request 0 heard ok 0
+request 2 lost ok 0
+restart
+restart
+request 0 heard ok 1
+request 0 heard ok 1
+request 2 heard ok 1
+request 2 lost ok 1
+restart
+old
+request 2 heard ok 2
+request 0 heard ok 2
+restart
+request 1 heard ok 3
+new
+restart
+request 1 heard ok 1
+request 0 heard ok 1
+restart
+request 1 heard ok 2
+restart
+request 2 heard ok 3
+request 0 heard ok 3
+request 1 heard ok 3
+request 2 heard ok 3
+request 0 lost ok 3
+request 2 lost ok 3
+restart
+restart
+restart
+request 0 heard ok 4
+restart
+restart
+restart
+request 1 heard ok 5
+new
+request 1 lost ok 0
+request 2 heard ok 0
+old
+restart
+old
+request 0 heard ok 1
+request 0 lost ok 1
+old
+request 0 lost ok 1
+request 2 heard ok 2
+request 0 lost ok 2
+restart
+restart
+old
+old
+request 2 heard ok 3
+restart
+old
+request 0 lost failed 4
+restart
+new
+request 0 lost ok 0
+request 1 heard ok 0
+request 2 lost ok 0
+request 0 heard ok 0
+old
+old
+request 0 heard ok 0
+request 0 heard ok 0
+request 2 heard ok 0
+restart
+request 1 heard ok 1
+old
+request 2 heard ok 2
+request 0 heard ok 2
+request 1 heard ok 2
+request 0 heard ok 2
+request 0 heard ok 2
+restart
+old
+restart
+new
+request 2 heard ok 0
+request 0 heard ok 0
+restart
+request 1 heard ok 1
+request 1 heard ok 1
+restart
+request 1 lost failed 2
+request 0 heard ok 3
+restart
+request 0 lost failed 4
+request 2 heard ok 5
+request 0 heard ok 5
+restart
+request 2 heard ok 6
+request 0 heard ok 6
+request 0 heard ok 6
+request 0 heard ok 6
+restart
+request 0 heard ok 7
+request 0 heard ok 7
+new
+request 1 heard ok 0
+request 1 heard ok 0
+old
+request 1 heard ok 0
+old
+restart
+request 1 heard ok 1
+request 2 lost ok 1
+request 2 heard ok 1
+request 2 heard ok 1
+request 2 heard ok 1
+restart
+request 1 heard ok 2
+request 2 heard ok 2
+restart
+restart
+request 0 heard ok 3
+request 2 lost ok 3
+request 2 heard ok 3
+request 0 heard ok 3
+new
+restart
+restart
+request 1 heard ok 1
+request 2 heard ok 1
+request 2 lost ok 1
+request 0 heard ok 1
+old
+request 0 heard ok 1
+restart
+request 2 heard ok 2
+request 0 lost ok 2
+restart
+request 0 heard ok 3
+restart
+restart
+restart
+restart
+request 2 heard ok 4
+request 1 heard ok 4
+request 0 heard ok 4
+new
+restart
+old
+request 2 heard ok 1
+restart
+restart
+request 1 heard ok 2
+old
+request 1 heard ok 2
+restart
+restart
+request 1 heard ok 3
+request 1 heard ok 3
+request 1 heard ok 3
+old
+request 2 heard ok 4
+request 1 heard ok 4
+request 1 heard ok 4
+request 2 heard ok 4
+request 1 heard ok 4
+request 2 heard ok 4
+new
+request 0 lost ok 0
+request 0 heard ok 0
+restart
+old
+request 1 heard ok 1
+request 1 heard ok 1
+restart
+request 0 heard ok 2
+restart
+restart
+request 1 heard ok 3
+request 0 heard ok 3
+restart
+restart
+restart
+request 0 heard ok 4
+request 1 heard ok 4
+request 1 heard ok 4
+request 1 lost ok 4
+request 1 heard ok 4
+new
+request 0 heard ok 0
+old
+restart
+request 1 lost failed 1
+request 0 heard ok 2
+request 0 heard ok 2
+restart
+restart
+request 0 heard ok 3
+request 2 lost ok 3
+restart
+request 2 lost failed 4
+old
+request 0 heard ok 5
+old
+request 1 heard ok 6
+request 0 heard ok 6
+restart
+old
+request 1 heard ok 7
+new
+restart
+request 1 heard ok 1
+request 2 heard ok 1
+request 0 heard ok 1
+restart
+request 1 heard ok 2
+request 2 lost ok 2
+request 0 heard ok 2
+restart
+request 2 lost failed 3
+restart
+request 2 heard ok 4
+restart
+restart
+request 0 heard ok 5
+request 0 lost ok 5
+request 1 lost ok 5
+request 0 heard ok 5
+request 1 heard ok 5
+request 1 lost ok 5
+new
+restart
+request 0 heard ok 1
+request 1 lost ok 1
+request 2 heard ok 1
+request 1 heard ok 1
+request 0 heard ok 1
+request 0 heard ok 1
+request 2 heard ok 1
+request 0 heard ok 1
+request 1 heard ok 1
+request 0 heard ok 1
+old
+request 2 heard ok 1
+restart
+request 2 heard ok 2
+request 0 heard ok 2
+restart
+restart
+request 1 heard ok 3
+request 2 heard ok 3
+new
+restart
+request 0 heard ok 1
+request 1 heard ok 1
+restart
+request 0 lost failed 2
+restart
+request 1 lost failed 3
+request 2 heard ok 4
+request 0 heard ok 4
+request 1 lost ok 4
+request 2 heard ok 4
+restart
+restart
+request 0 heard ok 5
+request 2 heard ok 5
+request 1 heard ok 5
+request 1 lost ok 5
+restart
+restart
+request 2 heard ok 6
+new
+request 1 heard ok 0
+restart
+request 2 heard ok 1
+restart
+restart
+request 1 lost failed 2
+request 2 heard ok 3
+restart
+restart
+request 1 lost failed 4
+request 1 heard ok 5
+request 0 lost ok 5
+restart
+restart
+request 0 heard ok 6
+request 1 heard ok 6
+request 1 lost ok 6
+request 0 heard ok 6
+request 2 lost ok 6
+old
+new
+request 0 heard ok 0
+request 0 heard ok 0
+request 2 lost ok 0
+request 2 heard ok 0
+request 0 heard ok 0
+request 2 heard ok 0
+request 1 heard ok 0
+restart
+request 2 heard ok 1
+request 1 heard ok 1
+request 2 lost ok 1
+request 1 heard ok 1
+request 0 heard ok 1
+request 1 heard ok 1
+request 1 heard ok 1
+request 2 heard ok 1
+request 1 heard ok 1
+request 1 lost ok 1
+request 2 lost ok 1
+restart
+new
+restart
+restart
+old
+request 2 heard ok 1
+request 0 heard ok 1
+request 2 lost ok 1
+request 1 lost ok 1
+request 0 heard ok 1
+request 2 heard ok 1
+request 0 heard ok 1
+request 0 heard ok 1
+request 0 heard ok 1
+request 0 lost ok 1
+restart
+request 2 lost failed 2
+restart
+old
+request 2 heard ok 3
+restart
+restart
+new
+restart
+restart
+request 1 lost failed 1
+request 2 lost failed 2
+request 0 heard ok 3
+old
+old
+request 1 heard ok 4
+restart
+old
+request 0 heard ok 5
+old
+request 1 heard ok 6
+restart
+request 0 heard ok 7
+restart
+request 0 heard ok 8
+request 1 heard ok 8
+request 0 heard ok 8
+old
+new
+old
+request 2 heard ok 0
+request 1 heard ok 0
+restart
+request 1 heard ok 1
+request 0 heard ok 1
+request 0 heard ok 1
+old
+request 1 lost ok 1
+request 0 heard ok 1
+request 1 lost ok 1
+request 0 lost ok 1
+request 0 heard ok 1
+request 2 heard ok 2
+restart
+restart
+request 0 heard ok 3
+request 2 heard ok 3
+request 0 lost ok 3
+request 2 heard ok 3
+new
+request 2 lost ok 0
+request 1 heard ok 0
+restart
+old
+request 1 lost failed 1
+restart
+restart
+old
+old
+restart
+old
+request 0 heard ok 2
+restart
+request 1 heard ok 3
+request 1 heard ok 3
+request 2 lost ok 3
+request 1 heard ok 3
+old
+request 2 heard ok 3
+request 2 heard ok 3
+new
+restart
+request 1 heard ok 1
+request 1 heard ok 1
+request 0 heard ok 1
+restart
+old
+request 2 heard ok 2
+request 2 heard ok 2
+request 0 heard ok 2
+request 2 heard ok 2
+request 2 lost ok 2
+restart
+restart
+restart
+request 0 heard ok 3
+restart
+restart
+request 2 heard ok 4
+request 2 lost ok 4
+restart
+new
+request 0 heard ok 0
+request 2 heard ok 0
+request 0 heard ok 0
+restart
+request 1 lost failed 1
+request 1 lost failed 2
+restart
+request 2 heard ok 3
+old
+request 0 lost failed 4
+request 0 heard ok 5
+restart
+old
+restart
+restart
+request 1 lost failed 6
+restart
+request 1 lost failed 7
+request 0 lost failed 8
+request 1 heard ok 9
+new
+request 2 lost ok 0
+request 2 heard ok 0
+restart
+restart
+restart
+request 1 heard ok 1
+request 2 heard ok 1
+request 0 heard ok 1
+request 0 lost ok 1
+restart
+request 2 heard ok 2
+request 0 lost ok 2
+restart
+request 1 heard ok 3
+request 1 lost ok 3
+restart
+old
+restart
+request 0 heard ok 4
+request 1 heard ok 4
+new
+request 0 lost ok 0
+restart
+request 2 heard ok 1
+request 0 heard ok 1
+restart
+request 2 lost failed 2
+request 1 heard ok 3
+request 2 heard ok 3
+request 1 lost ok 3
+restart
+request 2 heard ok 4
+restart
+request 1 lost failed 5
+request 0 heard ok 6
+old
+old
+request 1 heard ok 7
+restart
+request 1 heard ok 8
+restart
+new
+old
+restart
+request 2 heard ok 1
+restart
+restart
+request 1 lost failed 2
+request 0 lost failed 3
+restart
+restart
+restart
+request 0 heard ok 4
+restart
+restart
+request 0 heard ok 5
+restart
+restart
+restart
+restart
+request 2 heard ok 6
+request 2 heard ok 6

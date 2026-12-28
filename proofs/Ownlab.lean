@@ -30,6 +30,7 @@ import Ownlab.Reconcile
 import Ownlab.Registry
 import Ownlab.SignIn
 import Ownlab.Sigv4
+import Ownlab.Renewal
 import Ownlab.Small
 import Ownlab.Snapshots
 import Ownlab.Storage

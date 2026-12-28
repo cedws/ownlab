@@ -102,6 +102,7 @@ commit the new vectors. `cargo test` needs no Lean.
 | `SignIn.renews` | A client that didn't get an answer can ask again |
 | `SignIn.code_once` | A code works once, for the client, address, and verifier it was made for |
 | `SignIn.removed_ends` | Removing a passkey ends its sessions, and all access that was approved with it |
+| `Renewal.request_works`, `Renewal.request_good` | However many processes share a sign-in, each request gets through while it lasts, whatever became of the tokens they have. It isn't lost if one is stopped, or an answer is, while renewing it |
 | `Web.session_same_origin`, `Web.answered_host` | Other sites can't change anything through a signed-in browser |
 | `Cidr.publicPart_*` | `public_part` keeps exactly a range's public addresses, in ranges that don't overlap, and leaves a range inside a non-public one whole |
 | `Ranges.lookup_elements` | The markers `ranges` makes describe the same addresses as the ranges it was given |
@@ -330,3 +331,8 @@ cloud-init 26.2 itself; `CloudInit` has a reader of its own.
 stopped in between, or a run ended or began at that moment, they stayed, and a job made
 later under that name had them in its history. They now go in one transaction
 (`Store.save_owned`).
+
+**A request could fail after the daemon had restarted.** The CLI and the MCP servers that
+agents run share a sign-in. One whose token didn't work took the one another had got since
+from the file. If the daemon had restarted after that, too, it didn't work either, and the
+request failed instead of asking for a new one (`Renewal.request_works`).

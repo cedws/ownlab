@@ -24,6 +24,7 @@ import Ownlab.Reconcile
 import Ownlab.Registry
 import Ownlab.SignIn
 import Ownlab.Sigv4
+import Ownlab.Renewal
 import Ownlab.Small
 import Ownlab.Snapshots
 import Ownlab.Storage
@@ -115,3 +116,4 @@ open Ownlab
   Images.running_stays Images.named_stays Images.no_dangling Images.base_stays Images.unreadable_stays Images.recent_stays Images.images_iff
   CloudInit.parts_combine CloudInit.both_kept CloudInit.mime_nested
   Store.load_save Store.others_kept Store.save_elsewhere Store.save_owned Store.replaced_forgotten Store.addRun_owned Store.updateRun_owned Store.updateWorkload_owned Store.emptied Store.scan_spec Store.range_spec
+  Renewal.request_works Renewal.request_good Renewal.restart_good Renewal.later_good Renewal.issued_good

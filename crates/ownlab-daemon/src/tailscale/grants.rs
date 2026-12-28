@@ -331,7 +331,7 @@ fn workload_at(d: &Daemon, ip: Ipv6Addr) -> Result<Workload> {
     d.rt()
         .instances
         .values()
-        .find(|i| i.live() && i.nets.iter().any(|a| a.ip6 == Some(ip)))
+        .find(|i| i.live() && !i.orphaned && i.nets.iter().any(|a| a.ip6 == Some(ip)))
         .map(|i| (i.status.project.clone(), i.status.workload.clone()))
         .context("no workload has the address")
 }

@@ -1,4 +1,5 @@
 import Ownlab.FirewallProofs
+import Ownlab.Learned
 import Ownlab.Policy
 
 /-!
@@ -8,8 +9,8 @@ import Ownlab.Policy
 firewall's policy. The theorems at the end are about the whole way: from the text
 of a project's policy to whether the kernel forwards a packet.
 
-Unlike the rest of the model, `compute` isn't checked by test vectors: the Rust
-function needs a running daemon. It has to be compared by eye.
+`plan` in the Rust code is checked against `World.compute`, but for the ports it
+publishes on the host, which aren't modelled.
 -/
 
 namespace Ownlab.Daemon
@@ -31,6 +32,9 @@ structure Instance where
   project : Name
   workload : Name
   nets : List Attachment
+  /-- Its workload was deleted: it is stopping, and belongs to no workload, even
+  one made since under the same name. -/
+  orphaned : Bool := false
   deriving DecidableEq, Repr
 
 inductive EgressTarget
@@ -50,6 +54,7 @@ structure Project where
   rules : List Policy.Rule
   /-- Its workloads and databases. -/
   workloads : List Name
+  buckets : List Name := []
 
 structure World where
   /-- The live instances. -/
@@ -60,10 +65,17 @@ structure World where
   /-- What an egress rule's text says. -/
   egress : Policy.EgressText → EgressRule
 
-/-- What an instance's workload may do; nothing once it is gone. -/
+/-- It is an instance of one of the project's workloads. -/
+def Instance.Of (i : Instance) (p : Project) : Prop := i.orphaned = false ∧ i.workload ∈ p.workloads
+
+instance : Decidable (Instance.Of i p) := inferInstanceAs (Decidable (_ ∧ _))
+
+/-- What an instance's workload may do (`derive`); nothing once it is gone. -/
 def World.effective (W : World) (i : Instance) : Option Policy.Effective :=
   match W.projects i.project with
-  | some p => if i.workload ∈ p.workloads then some (Policy.effective p.rules p.workloads i.workload)
+  | some p => if i.Of p then
+      let e := Policy.effective p.rules p.workloads i.workload
+      some { e with buckets := e.buckets.filter (p.buckets.contains ·.bucket) }
     else none
   | none => none
 
@@ -81,7 +93,7 @@ def World.flows (W : World) (i : Instance) : List (Nat × Nat × Option Policy.P
   | none => []
   | some e => e.flows.flatMap fun f =>
     (W.live.filter fun o =>
-      o.project == i.project && o.workload == f.to && !W.restoring o).flatMap fun o =>
+      !o.orphaned && o.project == i.project && o.workload == f.to && !W.restoring o).flatMap fun o =>
         (between i o).map fun (src, dst) => (src, dst, f.port)
 
 def World.ranges4 (W : World) (i : Instance) : List Firewall.Range :=
@@ -163,29 +175,29 @@ def IsPort (p : Packet) : Option Policy.Port → Prop
 /-- A line of the project's policy lets `a` make the packet's connection to `b`. -/
 def World.Permits (W : World) (a b : Instance) (p : Packet) : Prop :=
   a.project = b.project ∧ W.restoring b = false ∧
-    ∃ P, W.projects a.project = some P ∧ a.workload ∈ P.workloads ∧ b.workload ∈ P.workloads ∧
+    ∃ P, W.projects a.project = some P ∧ a.Of P ∧ b.Of P ∧
       ∃ r ∈ P.rules, ∃ port, r.Permits P.workloads a.workload b.workload port ∧ IsPort p port
 
 theorem mem_flows {W : World} {i : Instance} {src dst : Nat} {port : Option Policy.Port} :
     (src, dst, port) ∈ W.flows i ↔
-      ∃ P, W.projects i.project = some P ∧ i.workload ∈ P.workloads ∧
+      ∃ P, W.projects i.project = some P ∧ i.Of P ∧
         ∃ o ∈ W.live, o.project = i.project ∧ W.restoring o = false ∧ (src, dst) ∈ between i o ∧
-          o.workload ∈ P.workloads ∧
+          o.Of P ∧
           ∃ r ∈ P.rules, r.Permits P.workloads i.workload o.workload port := by
   unfold World.flows World.effective
   cases hP : W.projects i.project with
   | none => simp
   | some P =>
     simp only [Option.some.injEq, exists_eq_left']
-    by_cases hw : i.workload ∈ P.workloads
+    by_cases hw : i.Of P
     · simp only [hw, ↓reduceIte, List.mem_flatMap, List.mem_filter, List.mem_map, Prod.exists,
         Prod.mk.injEq, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', true_and]
       constructor
-      · rintro ⟨f, hf, o, ⟨ho, ⟨hp, hto⟩, hr⟩, s, d, hb, rfl, rfl, rfl⟩
+      · rintro ⟨f, hf, o, ⟨ho, ⟨⟨hn, hp⟩, hto⟩, hr⟩, s, d, hb, rfl, rfl, rfl⟩
         obtain ⟨h1, h2⟩ := Policy.effective_flows.mp hf
-        exact ⟨o, ho, hp, hr, hb, hto ▸ h1, hto ▸ h2⟩
-      · rintro ⟨o, ho, hp, hr, hb, hin, hex⟩
-        exact ⟨⟨o.workload, port⟩, Policy.effective_flows.mpr ⟨hin, hex⟩, o, ⟨ho, ⟨hp, rfl⟩, hr⟩,
+        exact ⟨o, ho, hp, hr, hb, ⟨hn, hto ▸ h1⟩, hto ▸ h2⟩
+      · rintro ⟨o, ho, hp, hr, hb, ⟨hn, hin⟩, hex⟩
+        exact ⟨⟨o.workload, port⟩, Policy.effective_flows.mpr ⟨hin, hex⟩, o, ⟨ho, ⟨⟨hn, hp⟩, rfl⟩, hr⟩,
           src, dst, hb, rfl, rfl, rfl⟩
     · simp [hw]
 
@@ -277,17 +289,20 @@ names a range inside a non-public one, and the destination is in it. (IPv4;
 IPv6 is the same with `ranges6`.) -/
 theorem lan_unreachable (hwf : WellFormed W.compute p) (hct : p.ct = .new)
     (ho : p.oif = uplinkIf) (hf : p.family = .v4) (hp : ¬ Firewall.Public .v4 p.dst)
-    (hlearned : ∀ a ∈ D.answers, Firewall.Public a.family a.dst)
+    (hlearned : ∃ limit log known kernel now, Learned.Reachable limit log known kernel ∧
+      D.answers = kernel.map (Learned.Entry.answer now))
     (hranges : ∀ t net, (W.egress t).target = .range4 net → net.length ≤ 32)
     (hacc : runForward W.compute D p = .accept) :
-    ∃ i ∈ W.live, ∃ P, W.projects i.project = some P ∧ i.workload ∈ P.workloads ∧
+    ∃ i ∈ W.live, ∃ P, W.projects i.project = some P ∧ i.Of P ∧
       (∃ n ∈ i.nets, n.ip = p.src) ∧
       ∃ r ∈ P.rules, r.src.Has P.workloads i.workload ∧
         ∃ ts, r.dst = .internet ts ∧ ∃ t ∈ ts, ∃ net, (W.egress t).target = .range4 net ∧
           net <+: Bits.ofNat 32 p.dst ∧ (∃ n ∈ nonPublic, n <+: net) ∧
           p.l4 = (W.egress t).proto.number ∧ p.dport = (W.egress t).port := by
   obtain ⟨rg, hrg, hsrc, hnet, hproto, hport⟩ :=
-    Firewall.forward_not_public hwf hct ho (by rw [hf]; exact hp) hlearned hacc
+    Firewall.forward_not_public hwf hct ho (by rw [hf]; exact hp) (by
+      obtain ⟨_, _, _, _, _, h, he⟩ := hlearned
+      exact fun a ha => (Learned.opened h (he ▸ ha)).1) hacc
   rw [hf] at hrg hnet
   simp only [Firewall.Policy.ranges, World.compute, List.mem_flatMap] at hrg
   obtain ⟨i, hi, hrg⟩ := hrg
@@ -296,7 +311,7 @@ theorem lan_unreachable (hwf : WellFormed W.compute p) (hct : p.ct = .new)
   | none => simp [hP] at hrg
   | some P =>
     simp only [hP] at hrg
-    by_cases hw : i.workload ∈ P.workloads
+    by_cases hw : i.Of P
     · simp only [hw, ↓reduceIte, List.mem_flatMap] at hrg
       obtain ⟨t, ht, n, hn, hrg⟩ := hrg
       split at hrg

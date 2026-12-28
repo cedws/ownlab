@@ -30,6 +30,8 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Daemon.projects_isolated` | Instances of different projects can't open connections to each other |
 | `Daemon.permitted` | A connection the policy permits is forwarded |
 | `Daemon.lan_unreachable` | An instance reaches a non-public IPv4 address through the uplink only if a line of its policy names a range inside a non-public one |
+| `Daemon.addresses_unique` | No two live instances ever have an address in common, whatever happens to projects and subnets |
+| `Learned.opened` | A hostname rule only opens public addresses that the instance itself was told for that name, and for no longer than the answer says (but at least a minute, and 30 seconds of grace) |
 | `Firewall.forward_accept_iff` | Exactly which routed packets are accepted; `prerouting_accept_iff` and `input_accept_iff` likewise for packets arriving, and for those to the daemon |
 | `Firewall.forward_empty` | An empty policy forwards nothing new |
 | `Firewall.forward_established` | What must still hold for an open connection's packets |
@@ -50,20 +52,17 @@ there depends on anything but Lean's standard axioms.
   is taken at its word: a packet's state is an input.
 - **The ruleset is loaded.** What is known to have kept it from loading is
   covered by `Firewall.ruleset_loads`.
-- **`Daemon.compute`** is what `ownlab-daemon/src/network.rs` does. This is the
-  one part of the model without vectors, since the Rust function needs a running
-  daemon. It was compared by reading.
-- **No two live instances have the same IPv6 address** (`World.Unique`). `Ipam`
-  shows that the allocator doesn't give one out twice, but not that the daemon
-  always tells it of every address in use.
-- **Learned addresses are public.** `public_addresses` filters them before they
-  are kept; that function isn't modelled.
+- **Live instances come and go as `Daemon.Reachable` says**: they only get
+  addresses from `new_instance`, and keep them until they finish. Then no two
+  have the same one (`World.Unique`, which `isolation` asks for).
+- **Rules are loaded when something changes.** The theorems are about the rules
+  for the state at hand, not about the moments until `refresh` has loaded them.
 - **No instance has a link-local address** (`World.Routable`): they are all from
   the host's `ipv6_prefix`.
 
 ## What is not covered
 
-Reading policies from text, S3 (signatures, chunked bodies), the DNS server, who
+Reading policies from text, publishing ports on the host, S3 (signatures, chunked bodies), the DNS server, who
 on the tailnet may connect to what, the relay's own checks, storage and
 databases, the daemon's reconciling, the web console and its sign-in, and the
 virtual machine monitor.
@@ -88,3 +87,14 @@ policy let `a` reach `b` on any port, any instance that knew their addresses, of
 any project, could send `b` such packets as if from `a`. They must come from the
 instance's own address now, or a link-local one or none
 (`Firewall.prerouting_accept_iff`), which policies are never about.
+
+**Instances of a deleted workload got what a new one of its name may do.** They
+take up to a minute to stop. If the workload was made anew in that time, they had
+the new one's connections, and could read its secrets, use its buckets, and get
+identity tokens as it. `Daemon.World.effective` gives them nothing.
+
+**An address could be given out while an instance still had it.** Only instances
+on an equal IPv4 subnet were looked at. A deleted project's IPv6 subnet can go to
+a new project with another IPv4 subnet, though, where some project has one that
+was chosen by hand. A new instance could then get the IPv6 address of one that
+was still stopping, which passed for it (`Daemon.addresses_unique`).

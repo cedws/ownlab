@@ -200,4 +200,33 @@ theorem address6_inside {k base ip : Nat} (hip : ip < 2 ^ 32) :
   rw [← Nat.two_pow_add_eq_or_of_lt (by omega)]
   omega
 
+/-- `used`: what isn't free on a network, given the live instances' addresses. -/
+def used (base : Nat) (net6 : Option Nat) (live : List (Nat × Option Nat)) : List Nat :=
+  live.flatMap fun (ip, ip6) => ip :: match net6, ip6 with
+    | some n, some a =>
+      if n ≤ a ∧ a < n + 2 ^ 64 ∧ base + (a - n) < 2 ^ 32 then [base + (a - n)] else []
+    | _, _ => []
+
+/-- **What `used` leaves free is nobody's**: neither the IPv4 address, nor the
+IPv6 address it makes for. -/
+theorem used_free {base k a : Nat} {net6 : Option Nat} {live : List (Nat × Option Nat)}
+    (hk : ∀ n, net6 = some n → n = 2 ^ 64 * k) (hb : base ≤ a) (ha : a < 2 ^ 32)
+    (h : a ∉ used base net6 live) :
+    ∀ x ∈ live, x.1 ≠ a ∧ ∀ n, net6 = some n → x.2 ≠ some (address6 n base a) := by
+  rintro ⟨ip, ip6⟩ hx
+  simp only [used, List.mem_flatMap, Prod.exists, not_exists, not_and, List.mem_cons, not_or] at h
+  obtain ⟨h1, h2⟩ := h ip ip6 hx
+  refine ⟨fun e => h1 e.symm, ?_⟩
+  rintro n rfl rfl
+  obtain rfl := hk n rfl
+  have hin := address6_inside (k := k) (base := base) ha
+  have heq : address6 (2 ^ 64 * k) base a = 2 ^ 64 * k + (a - base) := by
+    unfold address6
+    rw [← Nat.two_pow_add_eq_or_of_lt (by omega)]
+  rw [heq] at h2 hin
+  simp only at h2
+  rw [ite_eq_left (by omega)] at h2
+  simp only [List.mem_singleton] at h2
+  omega
+
 end Ownlab.Ipam

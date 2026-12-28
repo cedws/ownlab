@@ -1,7 +1,9 @@
 import Lean.Elab.Command
 import Lean.Util.CollectAxioms
 import Ownlab.Daemon
+import Ownlab.Instances
 import Ownlab.Ipam
+import Ownlab.Learned
 import Ownlab.Limiter
 import Ownlab.Loads
 import Ownlab.Small
@@ -27,12 +29,14 @@ open Ownlab
 #standard_axioms
   -- End to end
   Daemon.isolation Daemon.projects_isolated Daemon.permitted Daemon.lan_unreachable
+  Daemon.addresses_unique Daemon.Reachable.unique
   -- The firewall
   Firewall.forward_accept_iff Firewall.forward_empty Firewall.forward_east_west
   Firewall.forward_not_public Firewall.forward_established Firewall.prerouting_accept_iff
   Firewall.prerouting_source Firewall.input_accept_iff
   Firewall.nested_ranges_fail Firewall.ruleset_loads
   Firewall.outermost_loads Firewall.outermost_same
+  Learned.opened Learned.bounded
   -- Policies
   Policy.effective_flows Policy.effective_egress Policy.effective_buckets
   Policy.effective_buckets_once
@@ -41,6 +45,7 @@ open Ownlab
   Cidr.publicPart_disjoint Ranges.lookup_elements
   Ipam.allocate_sound Ipam.allocate_none Ipam.capacity_correct Ipam.allocateSubnet_sound
   Ipam.allocateSubnet_none Ipam.allocateSubnet6_sound Ipam.address6_inj Ipam.address6_inside
+  Ipam.used_free
   -- The rest
   Limiter.limits_hold Limiter.refused_iff Limiter.no_underflow Limiter.no_leak
   backoff_bounds exact_value exact_unit path_unique dns_unique

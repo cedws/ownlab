@@ -1,4 +1,6 @@
+import Ownlab.Daemon
 import Ownlab.Ipam
+import Ownlab.Learned
 import Ownlab.Limiter
 import Ownlab.Policy
 import Ownlab.Small
@@ -125,6 +127,23 @@ def answer : Gen Answer := do
     | .v6 => pick [ip6 0x2606 0x4700 0 0 0 0 0 0x1111, ip6 0x2a00 1 2 3 4 5 6 7]
   return ⟨← pick src4s, family, dst, (← pick names).toList, (← pick [0, 1, 1000, 330000])⟩
 
+def policyLines (P : Firewall.Policy) : List String :=
+  let flow (ip : Nat → String) (f : Flow) :=
+    s!"{ip f.src} {ip f.dst} {protoText f.proto} {f.port}"
+  let service (ip : Nat → String) (s : Service) := s!"{ip s.src} {protoText s.proto} {s.port}"
+  let range (w : Nat) (ip : Nat → String) (r : Range) :=
+    s!"{ip r.src} {netText w r.net} {protoText r.proto} {r.port}"
+  P.endpoints.map (fun e => s!"endpoint {chars e.tap} {ip4Text e.ip} {(e.ip6.map ip6Text).getD "-"}") ++
+    P.allow.map (s!"allow {flow ip6Text ·}") ++
+    P.allowAny.map (fun (a, b) => s!"allow_any {ip6Text a} {ip6Text b}") ++
+    P.egress.map (s!"egress {range 32 ip4Text ·}") ++
+    P.egressAny.map (s!"egress_any {service ip4Text ·}") ++
+    P.egress6.map (s!"egress6 {range 128 ip6Text ·}") ++
+    P.egressAny6.map (s!"egress_any6 {service ip6Text ·}") ++
+    P.hosts.map (fun h => s!"host {ip4Text h.src} {chars h.pattern} {protoText h.proto} {h.port}") ++
+    P.s3Clients.map (s!"s3_client {ip4Text ·}") ++
+    P.tailnet.map (s!"tailnet {ip6Text ·}")
+
 def firewallCase (i : Nat) : Gen String := do
   let mut P ← if i == 0 then pure {} else policy
   -- Answers are in a map: one for an instance, address, and name.
@@ -138,22 +157,7 @@ def firewallCase (i : Nat) : Gen String := do
   answers := answers.foldl (init := []) fun as a =>
     if as.any fun b => (b.src, b.family, b.dst, b.name) == (a.src, a.family, a.dst, a.name)
     then as else as ++ [a]
-  let flow (ip : Nat → String) (f : Flow) :=
-    s!"{ip f.src} {ip f.dst} {protoText f.proto} {f.port}"
-  let service (ip : Nat → String) (s : Service) := s!"{ip s.src} {protoText s.proto} {s.port}"
-  let range (w : Nat) (ip : Nat → String) (r : Range) :=
-    s!"{ip r.src} {netText w r.net} {protoText r.proto} {r.port}"
-  let lines := [s!"case {i}"] ++
-    P.endpoints.map (fun e => s!"endpoint {chars e.tap} {ip4Text e.ip} {(e.ip6.map ip6Text).getD "-"}") ++
-    P.allow.map (s!"allow {flow ip6Text ·}") ++
-    P.allowAny.map (fun (a, b) => s!"allow_any {ip6Text a} {ip6Text b}") ++
-    P.egress.map (s!"egress {range 32 ip4Text ·}") ++
-    P.egressAny.map (s!"egress_any {service ip4Text ·}") ++
-    P.egress6.map (s!"egress6 {range 128 ip6Text ·}") ++
-    P.egressAny6.map (s!"egress_any6 {service ip6Text ·}") ++
-    P.hosts.map (fun h => s!"host {ip4Text h.src} {chars h.pattern} {protoText h.proto} {h.port}") ++
-    P.s3Clients.map (s!"s3_client {ip4Text ·}") ++
-    P.tailnet.map (s!"tailnet {ip6Text ·}") ++
+  let lines := [s!"case {i}"] ++ policyLines P ++
     answers.map (fun a =>
       let dst := match a.family with | .v4 => ip4Text a.dst | .v6 => ip6Text a.dst
       s!"learned {ip4Text a.src} {dst} {chars a.name} {a.left}") ++
@@ -212,6 +216,69 @@ def netCases : Gen String := do
     let ip := base + (← below (Ipam.size len))
     let net6 := ip6 0xfd12 0x3456 0x789a (← below 65536) 0 0 0 0
     out := out ++ [s!"address6 {netText 128 (Cidr.ofNat 128 net6 64)} {netText 32 (Cidr.ofNat 32 base len)} {ip4Text ip} = {ip6Text (Ipam.address6 net6 base ip)}"]
+  for i in List.range 60 do
+    let ip4 ← range4
+    let ip6 ← range6
+    -- Also the ends of the non-public ranges, and just outside them.
+    let edge (w : Nat) (nets : List Cidr) : Nat :=
+      let n := nets[i % nets.length]!
+      let ends := [n.lo w, n.hi w, n.lo w - 1, (n.hi w + 1) % 2 ^ w]
+      ends[i / nets.length % 4]!
+    for a in [ip4.lo 32, edge 32 nonPublic] do
+      out := out ++ [s!"is_public {ip4Text a} = {decide (Public .v4 a)}"]
+    for a in [ip6.lo 128, edge 128 nonPublic6] do
+      out := out ++ [s!"is_public {ip6Text a} = {decide (Public .v6 a)}"]
+  for _ in List.range 40 do
+    let base := ip4 10 80 (← below 3) 0
+    let net (k : Nat) := ip6 0xfd12 0x3456 0x789a k 0 0 0 0
+    let net6 ← pick [none, some (net 1), some (net 1), some (net 2)]
+    let live ← upTo 5 do
+      let ip := ip4 10 80 (← below 3) (2 + (← below 4))
+      let ip6 ← pick [none, some (net 1 + 2 + (← below 6)), some (net 2 + 2 + (← below 6)),
+        some (net 1 + 2 ^ 32 + 5), some (net 1 + 2 ^ 32 - 5)]
+      return (ip, ip6)
+    let live' := live.map fun (a, b) => s!"{ip4Text a}/{opt ip6Text b}"
+    let net6' := opt (fun a => netText 128 (Cidr.ofNat 128 a 64)) net6
+    out := out ++ [s!"used {netText 32 (Cidr.ofNat 32 base 24)} {net6'} {list id live'} = {list ip4Text (Ipam.used base net6 live)}"]
+  return "\n".intercalate out ++ "\n"
+
+/-- What is remembered of answers as time goes by. -/
+def learnedCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 15 do
+    let limit := 2 + (← below 6)
+    out := out ++ [s!"limit {limit} ="]
+    let mut known : List Learned.Entry := []
+    let mut now := 0
+    for _ in List.range 15 do
+      now := now + (← pick [1, 500, 20000, 95000, 3600000]) + (← below 1000)
+      let mut op := ""
+      if ← chance 75 then
+        let records ← upTo 4 do
+          let family ← pick [Family.v4, .v6]
+          let dst ← match family with
+            | .v4 => pick [ip4 1 1 1 1, ip4 8 8 8 8, ip4 93 184 216 34, ip4 10 1 2 3, ip4 100 100 1 1]
+            | .v6 => pick [ip6 0x2606 0x4700 0 0 0 0 0 0x1111, ip6 0xfd7a 0 0 0 0 0 0 1,
+                ip6 0 0 0 0 0 0xffff 0x0a00 1]
+          return (⟨family, dst, 61 + (← below 5000)⟩ : Learned.Record)
+        -- Lifetimes that are too short or too long: one at most, so no two
+        -- answers expire at once.
+        let records ← if ← chance 30 then do
+            let ttl ← pick [0, 59, 60, 86400, 86401, 2 ^ 32 - 1]
+            pure <| match records with
+              | r :: rs => { r with ttl } :: rs
+              | [] => []
+          else pure records
+        let v : Learned.Event := ⟨now, ← pick (src4s.take 2), (← pick (names.take 3)).toList, records⟩
+        known := Learned.learn limit v known
+        op := s!"learn {now} {ip4Text v.src} {chars v.name} " ++ list (fun r : Learned.Record =>
+          s!"{if r.family == .v4 then ip4Text r.dst else ip6Text r.dst},{r.ttl}") records
+      else
+        let srcs := src4s.take (← below 3)
+        known := Learned.forget now srcs known
+        op := s!"forget {now} {list ip4Text srcs}"
+      out := out ++ [s!"{op} = " ++ list (fun e : Learned.Entry =>
+        s!"{ip4Text e.src},{if e.family == .v4 then ip4Text e.dst else ip6Text e.dst},{chars e.name},{e.expires}") known]
   return "\n".intercalate out ++ "\n"
 
 /-- Slots taken and dropped, with the number of clients that have any after. -/
@@ -257,41 +324,95 @@ def targets : List String :=
   ["api.stripe.com:443/tcp", "*.docker.io:443/tcp", "10.0.0.0/8:5432/tcp", "*:53/udp",
    "[2606:4700::/32]:443/tcp"]
 
-def policyCase (i : Nat) : Gen String := do
+def policyRules (targets : List String) : Gen (List Policy.Rule) := do
   let name := pick ("ghost" :: workloads)
   let group : Gen Policy.Group := do
     if ← chance 20 then return .all
     let ns ← times (1 + (← below 3)) name
     return .names ns.eraseDups
-  let rule : Gen Policy.Rule := do
+  upTo 7 do
     let src ← group
     match ← below 5 with
     | 0 => return ⟨src, .internet (← times (1 + (← below 3)) (pick targets)), false⟩
     | 1 => return ⟨src, .bucket (← pick ["uploads", "backups"]) (← pick [.read, .write, .readWrite]), false⟩
     | _ => return ⟨src, .group (← group) (← upTo 2 (return ⟨← pick ports, ← proto⟩)), ← chance 30⟩
-  let rules ← upTo 7 rule
-  let eps := workloads.take (1 + (← below 5))
-  let access : Policy.Access → String
-    | .read => "read"
-    | .write => "write"
-    | .readWrite => "read-write"
+
+def accessText : Policy.Access → String
+  | .read => "read"
+  | .write => "write"
+  | .readWrite => "read-write"
+
+def portText (p : Policy.Port) : String := s!"{p.port}/{protoText p.proto}"
+
+def ruleText (r : Policy.Rule) : String :=
   let groupText : Policy.Group → String
     | .all => "*"
     | .names ns => "{" ++ ", ".intercalate ns ++ "}"
-  let port (p : Policy.Port) := s!"{p.port}/{protoText p.proto}"
-  let ruleText (r : Policy.Rule) : String :=
-    let dst := match r.dst with
-      | .group g ps => groupText g ++ if ps.isEmpty then "" else ":" ++ ", ".intercalate (ps.map port)
-      | .internet ts => "internet: " ++ ", ".intercalate ts
-      | .bucket b a => s!"bucket:{b} ({access a})"
-    s!"rule {groupText r.src} {if r.both then "<->" else "->"} {dst}"
+  let dst := match r.dst with
+    | .group g ps => groupText g ++ if ps.isEmpty then "" else ":" ++ ", ".intercalate (ps.map portText)
+    | .internet ts => "internet: " ++ ", ".intercalate ts
+    | .bucket b a => s!"bucket:{b} ({accessText a})"
+  s!"{groupText r.src} {if r.both then "<->" else "->"} {dst}"
+
+def policyCase (i : Nat) : Gen String := do
+  let rules ← policyRules targets
+  let eps := workloads.take (1 + (← below 5))
   let expected := eps.flatMap fun a =>
     let e := Policy.effective rules eps a
-    e.flows.map (fun f => s!"flow {a} {f.to} {(f.port.map port).getD "any"}") ++
+    e.flows.map (fun f => s!"flow {a} {f.to} {(f.port.map portText).getD "any"}") ++
     e.egress.map (s!"egress {a} {·}") ++
-    e.buckets.map fun g => s!"bucket {a} {g.bucket} {access g.access}"
+    e.buckets.map fun g => s!"bucket {a} {g.bucket} {accessText g.access}"
   return "\n".intercalate ([s!"case {i}", s!"endpoints {" ".intercalate eps}"] ++
-    rules.map ruleText ++ expected) ++ "\n"
+    rules.map (s!"rule {ruleText ·}") ++ expected) ++ "\n"
+
+/-! ## Projects and their instances -/
+
+/-- Internet targets, and what they say. -/
+def egressRules : List (String × Daemon.EgressRule) := [
+  ("api.stripe.com:443/tcp", ⟨.host "api.stripe.com".toList, .tcp, 443⟩),
+  ("*.docker.io:443/tcp", ⟨.host "*.docker.io".toList, .tcp, 443⟩),
+  ("1.0.0.0/8:443/tcp", ⟨.range4 (Cidr.ofNat 32 (ip4 1 0 0 0) 8), .tcp, 443⟩),
+  ("10.1.0.0/16:5432/tcp", ⟨.range4 (Cidr.ofNat 32 (ip4 10 1 0 0) 16), .tcp, 5432⟩),
+  ("100.0.0.0/8:53/udp", ⟨.range4 (Cidr.ofNat 32 (ip4 100 0 0 0) 8), .udp, 53⟩),
+  ("*:53/udp", ⟨.any, .udp, 53⟩),
+  ("[2606:4700::/32]:443/tcp", ⟨.range6 (Cidr.ofNat 128 (ip6 0x2606 0x4700 0 0 0 0 0 0) 32), .tcp, 443⟩),
+  ("[2001::/16]:80/tcp", ⟨.range6 (Cidr.ofNat 128 (ip6 0x2001 0 0 0 0 0 0 0) 16), .tcp, 80⟩)]
+
+def networkCase (i : Nat) : Gen String := do
+  let mut lines := [s!"case {i}"]
+  let mut projects : List (String × Daemon.Project) := []
+  let mut restoring : List (String × String) := []
+  for name in ["blog", "shop"] do
+    let ws := workloads.take (1 + (← below 5))
+    let buckets := ["uploads", "backups"].take (← below 3)
+    for w in ws do
+      let db ← pick ["-", "-", "database", "restoring"]
+      if db == "restoring" then restoring := (name, w) :: restoring
+      lines := lines ++ [s!"workload {name} {w} {db}"]
+    lines := lines ++ buckets.map (s!"bucket {name} {·}")
+    let rules ← policyRules (egressRules.map (·.1))
+    lines := lines ++ rules.map (s!"rule {name} {ruleText ·}")
+    projects := (name, ⟨rules, ws, buckets⟩) :: projects
+  let mut live : List Daemon.Instance := []
+  for k in List.range (← below 9) do
+    -- Some whose project or workload is gone.
+    let inst : Daemon.Instance := {
+      project := ← pick ["blog", "shop", "shop", "shop", "gone"]
+      workload := ← pick workloads
+      orphaned := ← chance 20
+      nets := ← (List.range (← pick [1, 1, 1, 2, 0])).mapM fun n => do
+        let ip6 := ip6 0xfd12 0x3456 0x789a (1 + n) 0 0 0 (2 + k)
+        return ⟨if n == 0 then "default" else "other", tapPrefix ++ (toString (10 * k + n)).toList,
+          ip4 10 80 n (2 + k), if ← chance 90 then some ip6 else none⟩ }
+    live := live ++ [inst]
+    lines := lines ++ [s!"instance i{k} {inst.project} {inst.workload} {if inst.orphaned then "orphaned" else "-"}"] ++
+      inst.nets.map fun a =>
+        s!"net {a.network} {chars a.tap} {ip4Text a.ip} {(a.ip6.map ip6Text).getD "-"}"
+  let W : Daemon.World := {
+    live, projects := (projects.lookup ·)
+    restoring := fun i => restoring.contains (i.project, i.workload)
+    egress := fun t => (egressRules.lookup t).getD ⟨.any, .tcp, 0⟩ }
+  return "\n".intercalate (lines ++ policyLines W.compute) ++ "\n"
 
 def sizeCases : Gen String := do
   let some' ← times 60 do
@@ -316,11 +437,13 @@ def main : IO Unit := do
     return String.join (← (List.range n).mapM g)
   write "ownlab-net" "firewall" 1 (cases 40 firewallCase)
   write "ownlab-net" "net" 2 netCases
+  write "ownlab-net" "learned" 10 learnedCases
   write "ownlab-net" "limiter" 3 limiterCases
   write "ownlab-nft" "ranges" 4 rangesCases
   write "ownlab-api" "policy" 5 (cases 60 policyCase)
   write "ownlab-api" "size" 6 sizeCases
   write "ownlab-api" "name" 7 nameCases
+  write "ownlab-daemon" "network" 9 (cases 80 networkCase)
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

@@ -132,6 +132,7 @@ impl Services {
                 .values()
                 .filter(|i| {
                     i.live()
+                        && !i.orphaned
                         && i.status.project == project
                         && i.status.workload.as_str() == target
                         && instance.is_none_or(|n| n == i.status.name)
@@ -307,7 +308,10 @@ impl ownlab_s3::Backend for Services {
             if s.expires <= time::OffsetDateTime::now_utc() {
                 return None;
             }
-            let inst = rt.instances.get(&s.instance).filter(|i| i.live())?;
+            let inst = rt
+                .instances
+                .get(&s.instance)
+                .filter(|i| i.live() && !i.orphaned)?;
             (
                 s,
                 inst.status.project.clone(),

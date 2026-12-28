@@ -1,0 +1,2325 @@
+# Test vectors: network
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+case 0
+workload blog api -
+workload blog cache -
+workload blog db restoring
+workload blog web restoring
+rule blog {api} -> internet: 100.0.0.0/8:53/udp, [2606:4700::/32]:443/tcp, *.docker.io:443/tcp
+rule blog {worker, cache} -> {ghost, api}
+rule blog {worker} -> *
+rule blog {ghost} -> {web}:5432/udp
+workload shop api -
+workload shop cache database
+workload shop db restoring
+workload shop web -
+bucket shop uploads
+rule shop {api, cache} -> {db, ghost}
+rule shop * -> {cache, ghost, worker}:5432/tcp
+rule shop {cache} -> internet: 10.1.0.0/16:5432/tcp, [2606:4700::/32]:443/tcp, api.stripe.com:443/tcp
+instance i0 shop db orphaned
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+instance i1 shop cache -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 shop api -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 shop worker -
+net default ti30 10.80.0.5 -
+instance i4 gone cache -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+instance i5 shop api -
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+net other ti51 10.80.1.7 -
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 -
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti51 10.80.1.7 -
+allow fd12:3456:789a:1:0:0:0:3 fd12:3456:789a:1:0:0:0:3 tcp 5432
+allow fd12:3456:789a:1:0:0:0:4 fd12:3456:789a:1:0:0:0:3 tcp 5432
+allow fd12:3456:789a:1:0:0:0:7 fd12:3456:789a:1:0:0:0:3 tcp 5432
+egress 10.80.0.3 10.1.0.0/16 tcp 5432
+egress6 fd12:3456:789a:1:0:0:0:3 2606:4700:0:0:0:0:0:0/32 tcp 443
+host 10.80.0.3 api.stripe.com tcp 443
+tailnet fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:4
+tailnet fd12:3456:789a:1:0:0:0:7
+case 1
+workload blog api -
+workload blog cache restoring
+workload blog db -
+workload blog web -
+workload blog worker -
+bucket blog uploads
+rule blog {cache} -> {api}:53/tcp, 5432/tcp
+rule blog {api, worker} -> internet: *.docker.io:443/tcp, *:53/udp, api.stripe.com:443/tcp
+workload shop api database
+workload shop cache database
+workload shop db -
+workload shop web -
+rule shop {api, cache} -> internet: *:53/udp
+rule shop * -> bucket:backups (read-write)
+rule shop {ghost} -> {web, db, api}
+rule shop * -> internet: [2001::/16]:80/tcp, [2606:4700::/32]:443/tcp
+case 2
+workload blog api database
+rule blog {worker, ghost} -> internet: *.docker.io:443/tcp, 1.0.0.0/8:443/tcp
+rule blog {ghost, db, cache} <-> {web, db}
+workload shop api restoring
+bucket shop uploads
+bucket shop backups
+rule shop {db, api} -> bucket:backups (write)
+rule shop {ghost} -> {db, ghost}:5432/udp, 65535/udp
+instance i0 shop worker -
+net default ti0 10.80.0.2 -
+instance i1 shop cache -
+instance i2 gone db -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 shop cache -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 shop worker -
+instance i5 shop cache orphaned
+instance i6 shop worker -
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+net other ti61 10.80.1.8 fd12:3456:789a:2:0:0:0:8
+endpoint ti0 10.80.0.2 -
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti61 10.80.1.8 fd12:3456:789a:2:0:0:0:8
+case 3
+workload blog api -
+workload blog cache restoring
+workload blog db -
+workload blog web -
+workload blog worker database
+bucket blog uploads
+bucket blog backups
+workload shop api -
+bucket shop uploads
+rule shop {ghost, cache, worker} -> bucket:uploads (read)
+rule shop {ghost} -> {db, web}
+rule shop {ghost} -> {api}:65535/udp
+rule shop {cache, worker} -> bucket:backups (read)
+rule shop * -> bucket:uploads (read-write)
+instance i0 gone cache orphaned
+instance i1 blog cache -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+case 4
+workload blog api restoring
+bucket blog uploads
+rule blog * -> {cache, web}:53/tcp
+rule blog * -> {web, db, api}:443/udp, 53/udp
+workload shop api restoring
+case 5
+workload blog api restoring
+workload blog cache -
+bucket blog uploads
+rule blog {ghost, cache, db} <-> {cache, db}
+rule blog {ghost} -> {web, db, cache}:65535/tcp
+rule blog {api} -> {api, db, ghost}:443/tcp
+workload shop api database
+workload shop cache database
+workload shop db database
+workload shop web -
+bucket shop uploads
+rule shop {db} -> internet: *:53/udp, 10.1.0.0/16:5432/tcp, 100.0.0.0/8:53/udp
+rule shop {worker} -> {web}:53/udp
+instance i0 gone worker -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+instance i1 blog cache -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 shop cache -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 shop cache -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 shop worker -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+net other ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+allow_any fd12:3456:789a:1:0:0:0:3 fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:4
+tailnet fd12:3456:789a:1:0:0:0:5
+case 6
+workload blog api database
+workload blog cache -
+workload blog db restoring
+workload blog web restoring
+workload shop api -
+workload shop cache restoring
+workload shop db restoring
+bucket shop uploads
+rule shop {db} <-> {ghost, worker}:80/udp
+rule shop {ghost} -> {cache, worker}:65535/udp
+rule shop {ghost, db, worker} -> internet: 1.0.0.0/8:443/tcp, [2001::/16]:80/tcp
+case 7
+workload blog api database
+workload blog cache -
+workload blog db -
+workload blog web database
+workload blog worker restoring
+bucket blog uploads
+rule blog {api, web} -> bucket:backups (write)
+rule blog {web} -> bucket:backups (read)
+rule blog * <-> {cache, api}:65535/udp, 53/tcp
+rule blog {web, db} -> *:65535/udp
+rule blog * -> internet: [2001::/16]:80/tcp
+rule blog * -> *
+rule blog {web} -> {worker, api}:65535/tcp
+workload shop api -
+workload shop cache -
+rule shop {cache} -> *:80/udp, 443/tcp
+rule shop {cache, worker, web} -> {api, ghost}:5432/tcp, 53/udp
+instance i0 shop cache -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop worker -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 shop worker orphaned
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+net other ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+instance i3 shop web orphaned
+instance i4 shop db -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+instance i5 shop db -
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+instance i6 shop db orphaned
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+allow fd12:3456:789a:1:0:0:0:2 fd12:3456:789a:1:0:0:0:2 udp 80
+allow fd12:3456:789a:1:0:0:0:2 fd12:3456:789a:1:0:0:0:2 tcp 443
+tailnet fd12:3456:789a:1:0:0:0:2
+case 8
+workload blog api -
+workload blog cache -
+workload blog db -
+workload blog web -
+workload blog worker database
+bucket blog uploads
+bucket blog backups
+rule blog {api} -> {worker, db, web}:53/udp
+workload shop api -
+workload shop cache database
+workload shop db -
+workload shop web -
+workload shop worker database
+rule shop {cache, db, ghost} -> internet: *:53/udp, *.docker.io:443/tcp
+rule shop * -> {ghost}:80/tcp
+rule shop * <-> {cache}:80/udp, 80/tcp
+rule shop {worker, db} -> internet: 100.0.0.0/8:53/udp
+rule shop {api} -> {ghost}:53/tcp
+rule shop {web} -> {ghost, cache}:443/udp, 65535/udp
+rule shop {cache, db} -> internet: 10.1.0.0/16:5432/tcp
+instance i0 gone cache orphaned
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop cache -
+instance i2 blog db orphaned
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 shop db -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+net other ti31 10.80.1.5 fd12:3456:789a:2:0:0:0:5
+instance i4 gone cache orphaned
+instance i5 gone worker -
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti31 10.80.1.5 fd12:3456:789a:2:0:0:0:5
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+egress 10.80.0.5 100.0.0.0/10 udp 53
+egress 10.80.0.5 100.128.0.0/9 udp 53
+egress 10.80.1.5 100.0.0.0/10 udp 53
+egress 10.80.1.5 100.128.0.0/9 udp 53
+egress 10.80.0.5 10.1.0.0/16 tcp 5432
+egress 10.80.1.5 10.1.0.0/16 tcp 5432
+egress_any 10.80.0.5 udp 53
+egress_any 10.80.1.5 udp 53
+egress_any6 fd12:3456:789a:1:0:0:0:5 udp 53
+egress_any6 fd12:3456:789a:2:0:0:0:5 udp 53
+host 10.80.0.5 *.docker.io tcp 443
+host 10.80.1.5 *.docker.io tcp 443
+tailnet fd12:3456:789a:1:0:0:0:5
+tailnet fd12:3456:789a:2:0:0:0:5
+case 9
+workload blog api database
+workload blog cache database
+workload blog db restoring
+workload blog web restoring
+workload blog worker -
+bucket blog uploads
+bucket blog backups
+rule blog {web, db, worker} <-> {db, ghost}:5432/udp, 65535/udp
+workload shop api -
+workload shop cache -
+bucket shop uploads
+rule shop {worker} -> bucket:backups (read-write)
+case 10
+workload blog api -
+workload blog cache restoring
+workload blog db database
+workload blog web database
+workload blog worker database
+bucket blog uploads
+bucket blog backups
+rule blog * -> internet: 1.0.0.0/8:443/tcp, [2606:4700::/32]:443/tcp
+workload shop api database
+case 11
+workload blog api -
+workload blog cache -
+workload blog db database
+bucket blog uploads
+rule blog {worker, api, web} -> {db}
+workload shop api -
+bucket shop uploads
+bucket shop backups
+rule shop {cache, ghost, worker} <-> {api, cache}:443/udp
+rule shop {ghost, api, worker} -> *
+rule shop {db} -> bucket:uploads (read)
+instance i0 shop db -
+net default ti0 10.80.0.2 -
+instance i1 blog db -
+net default ti10 10.80.0.3 -
+instance i2 shop db -
+net default ti20 10.80.0.4 -
+net other ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+instance i3 blog cache orphaned
+instance i4 gone db orphaned
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti0 10.80.0.2 -
+endpoint ti10 10.80.0.3 -
+endpoint ti20 10.80.0.4 -
+endpoint ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+case 12
+workload blog api -
+bucket blog uploads
+rule blog {cache, api} -> bucket:uploads (write)
+rule blog {db, worker} -> internet: api.stripe.com:443/tcp, 1.0.0.0/8:443/tcp
+rule blog * -> {db, worker}:5432/tcp
+rule blog {cache, db} -> *
+rule blog {api, worker} -> bucket:backups (read-write)
+workload shop api database
+workload shop cache -
+workload shop db database
+workload shop web restoring
+bucket shop uploads
+bucket shop backups
+rule shop {cache, web} <-> {ghost}:443/udp, 5432/tcp
+rule shop {worker, api} <-> {api, cache}:5432/udp, 65535/tcp
+rule shop {api} -> {web, api}
+rule shop {ghost, worker} -> bucket:uploads (read)
+rule shop {db} -> {cache, worker, ghost}
+instance i0 shop cache -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop db -
+instance i2 shop db -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 shop web orphaned
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 shop worker orphaned
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+instance i5 shop worker -
+instance i6 blog worker orphaned
+instance i7 blog worker -
+net default ti70 10.80.0.9 fd12:3456:789a:1:0:0:0:9
+net other ti71 10.80.1.9 fd12:3456:789a:2:0:0:0:9
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti70 10.80.0.9 fd12:3456:789a:1:0:0:0:9
+endpoint ti71 10.80.1.9 fd12:3456:789a:2:0:0:0:9
+allow_any fd12:3456:789a:1:0:0:0:4 fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:4
+case 13
+workload blog api -
+workload blog cache database
+workload blog db -
+bucket blog uploads
+bucket blog backups
+rule blog * -> {web}
+workload shop api -
+bucket shop uploads
+rule shop {worker} -> internet: [2001::/16]:80/tcp
+rule shop {cache, ghost, db} -> {web, worker}
+rule shop {ghost, db, cache} -> {web}
+instance i0 shop api orphaned
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop db -
+instance i2 shop web -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 gone worker -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 blog api -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+net other ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+instance i5 shop web -
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+tailnet fd12:3456:789a:1:0:0:0:6
+tailnet fd12:3456:789a:2:0:0:0:6
+case 14
+workload blog api restoring
+workload blog cache -
+workload blog db database
+rule blog {web, api, worker} -> {ghost, web}:53/tcp
+workload shop api restoring
+workload shop cache -
+workload shop db database
+bucket shop uploads
+bucket shop backups
+rule shop {api} -> {cache}
+rule shop {worker, web} <-> *:53/udp, 80/udp
+rule shop * -> {web}:5432/tcp
+rule shop {db} <-> {cache}
+rule shop {web} -> {db, web, cache}
+rule shop {cache} -> *:65535/tcp
+rule shop {worker, db, ghost} <-> {cache, web}
+instance i0 gone api orphaned
+instance i1 shop cache -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+net other ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+instance i2 blog worker -
+instance i3 shop worker orphaned
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 shop db -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+instance i5 shop web -
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+instance i6 shop db orphaned
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+instance i7 shop web orphaned
+net default ti70 10.80.0.9 fd12:3456:789a:1:0:0:0:9
+net other ti71 10.80.1.9 fd12:3456:789a:2:0:0:0:9
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti70 10.80.0.9 fd12:3456:789a:1:0:0:0:9
+endpoint ti71 10.80.1.9 fd12:3456:789a:2:0:0:0:9
+allow fd12:3456:789a:1:0:0:0:3 fd12:3456:789a:1:0:0:0:3 tcp 65535
+allow fd12:3456:789a:2:0:0:0:3 fd12:3456:789a:2:0:0:0:3 tcp 65535
+allow fd12:3456:789a:1:0:0:0:3 fd12:3456:789a:1:0:0:0:6 tcp 65535
+allow_any fd12:3456:789a:1:0:0:0:3 fd12:3456:789a:1:0:0:0:6
+allow_any fd12:3456:789a:1:0:0:0:6 fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:2:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:6
+case 15
+workload blog api -
+workload blog cache -
+workload blog db database
+bucket blog uploads
+rule blog {worker, ghost} -> internet: 10.1.0.0/16:5432/tcp, [2606:4700::/32]:443/tcp
+rule blog {ghost} -> {cache, web}:53/tcp
+rule blog * -> {api, db, worker}
+rule blog * -> {worker, web}:53/udp, 443/udp
+workload shop api -
+workload shop cache -
+workload shop db restoring
+rule shop {ghost} -> {worker, db}:53/tcp, 53/tcp
+instance i0 gone web -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+case 16
+workload blog api -
+workload blog cache restoring
+bucket blog uploads
+workload shop api database
+workload shop cache database
+workload shop db -
+rule shop {cache, worker, api} -> internet: *:53/udp, 1.0.0.0/8:443/tcp
+rule shop {db, ghost} -> {worker, web}
+rule shop {api} -> internet: 100.0.0.0/8:53/udp
+rule shop {db, api, ghost} -> internet: api.stripe.com:443/tcp, [2001::/16]:80/tcp, [2001::/16]:80/tcp
+instance i0 gone api -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 blog cache orphaned
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 shop worker -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+net other ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+case 17
+workload blog api -
+workload blog cache restoring
+workload blog db -
+workload blog web -
+workload blog worker restoring
+rule blog {ghost} -> {web, worker, db}
+rule blog * -> bucket:backups (read-write)
+workload shop api -
+workload shop cache database
+workload shop db restoring
+workload shop web database
+bucket shop uploads
+bucket shop backups
+rule shop {ghost, web} -> internet: [2606:4700::/32]:443/tcp, *:53/udp
+rule shop * <-> {db, cache}:5432/udp, 5432/udp
+rule shop {ghost} -> bucket:uploads (read)
+instance i0 shop web -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop worker -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 shop api -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+egress_any 10.80.0.2 udp 53
+egress6 fd12:3456:789a:1:0:0:0:2 2606:4700:0:0:0:0:0:0/32 tcp 443
+egress_any6 fd12:3456:789a:1:0:0:0:2 udp 53
+tailnet fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:4
+case 18
+workload blog api -
+workload blog cache database
+bucket blog uploads
+bucket blog backups
+workload shop api -
+workload shop cache -
+workload shop db -
+workload shop web database
+bucket shop uploads
+rule shop * -> internet: api.stripe.com:443/tcp, 1.0.0.0/8:443/tcp
+rule shop {worker} -> {db, web, cache}:5432/udp
+rule shop {web, cache} -> internet: 1.0.0.0/8:443/tcp
+rule shop * -> internet: api.stripe.com:443/tcp, [2001::/16]:80/tcp
+rule shop {db, web, worker} -> {cache, web}:53/udp, 65535/tcp
+rule shop {cache} <-> {db, web}:80/udp
+case 19
+workload blog api -
+bucket blog uploads
+bucket blog backups
+rule blog {cache, web} -> internet: *:53/udp, *.docker.io:443/tcp
+rule blog {db} -> internet: [2606:4700::/32]:443/tcp
+rule blog * -> {worker, api}:443/tcp
+rule blog {db} -> {api}:80/udp, 65535/udp
+rule blog * -> *
+rule blog {web} -> bucket:uploads (read)
+rule blog * <-> {ghost, api}
+workload shop api restoring
+bucket shop uploads
+rule shop {web} -> {worker, ghost}:443/tcp
+rule shop {api} -> bucket:uploads (read-write)
+rule shop {api, db} -> bucket:backups (read)
+rule shop {api, cache} -> bucket:backups (write)
+rule shop {worker, api} -> bucket:backups (write)
+instance i0 shop cache -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+case 20
+workload blog api -
+workload blog cache database
+workload blog db database
+workload shop api -
+workload shop cache -
+bucket shop uploads
+bucket shop backups
+rule shop {ghost} <-> *:5432/udp, 443/udp
+instance i0 shop cache -
+net default ti0 10.80.0.2 -
+endpoint ti0 10.80.0.2 -
+case 21
+workload blog api database
+workload blog cache -
+workload blog db database
+workload blog web -
+workload blog worker -
+bucket blog uploads
+bucket blog backups
+rule blog {web} -> {web}
+rule blog {db} -> bucket:backups (write)
+rule blog {cache} -> internet: [2001::/16]:80/tcp
+rule blog {api} -> *:5432/udp
+rule blog * -> {db, worker, cache}:80/tcp
+workload shop api restoring
+workload shop cache -
+bucket shop uploads
+bucket shop backups
+rule shop {api} -> {web, db}:80/udp, 5432/tcp
+rule shop {cache, db} -> *:443/tcp
+rule shop * -> {db, ghost, web}:65535/tcp
+instance i0 blog worker -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 blog db -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 shop api -
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+allow fd12:3456:789a:1:0:0:0:2 fd12:3456:789a:1:0:0:0:3 tcp 80
+allow fd12:3456:789a:1:0:0:0:2 fd12:3456:789a:1:0:0:0:2 tcp 80
+allow fd12:3456:789a:1:0:0:0:3 fd12:3456:789a:1:0:0:0:3 tcp 80
+allow fd12:3456:789a:1:0:0:0:3 fd12:3456:789a:1:0:0:0:2 tcp 80
+s3_client 10.80.0.3
+tailnet fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:3
+case 22
+workload blog api -
+workload blog cache -
+workload blog db -
+bucket blog uploads
+rule blog * -> internet: 1.0.0.0/8:443/tcp, [2001::/16]:80/tcp
+rule blog {db, api} -> internet: 1.0.0.0/8:443/tcp, 1.0.0.0/8:443/tcp, 1.0.0.0/8:443/tcp
+rule blog {web} <-> {cache, worker, ghost}
+rule blog * <-> {db, web}:65535/udp, 65535/udp
+rule blog {ghost, api} -> {ghost}:53/udp, 65535/udp
+rule blog * <-> {ghost, worker}:80/udp
+workload shop api -
+workload shop cache database
+workload shop db -
+workload shop web database
+workload shop worker -
+bucket shop uploads
+bucket shop backups
+instance i0 shop worker -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+instance i1 shop cache -
+net default ti10 10.80.0.3 -
+net other ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+instance i2 gone api -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+net other ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+instance i3 shop db orphaned
+net default ti30 10.80.0.5 -
+instance i4 shop cache -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+net other ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+instance i5 shop worker orphaned
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+instance i6 shop db -
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+endpoint ti10 10.80.0.3 -
+endpoint ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+endpoint ti30 10.80.0.5 -
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+tailnet fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:2:0:0:0:2
+tailnet fd12:3456:789a:2:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:6
+tailnet fd12:3456:789a:2:0:0:0:6
+tailnet fd12:3456:789a:1:0:0:0:8
+case 23
+workload blog api database
+workload blog cache database
+bucket blog uploads
+bucket blog backups
+workload shop api database
+workload shop cache -
+workload shop db -
+workload shop web database
+workload shop worker restoring
+bucket shop uploads
+rule shop * <-> {cache, api}
+rule shop {db} -> {cache, ghost}:80/tcp, 443/tcp
+rule shop * -> {api, worker}
+instance i0 shop api -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+instance i1 gone worker -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 gone api -
+net default ti20 10.80.0.4 -
+net other ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+instance i3 gone web -
+instance i4 shop db -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+net other ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+instance i5 blog cache orphaned
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+instance i6 shop worker -
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 -
+endpoint ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+allow_any fd12:3456:789a:1:0:0:0:2 fd12:3456:789a:1:0:0:0:2
+allow_any fd12:3456:789a:2:0:0:0:2 fd12:3456:789a:2:0:0:0:2
+allow_any fd12:3456:789a:1:0:0:0:2 fd12:3456:789a:1:0:0:0:6
+allow_any fd12:3456:789a:2:0:0:0:2 fd12:3456:789a:2:0:0:0:6
+allow_any fd12:3456:789a:1:0:0:0:6 fd12:3456:789a:1:0:0:0:2
+allow_any fd12:3456:789a:2:0:0:0:6 fd12:3456:789a:2:0:0:0:2
+allow_any fd12:3456:789a:1:0:0:0:8 fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:2:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:6
+tailnet fd12:3456:789a:2:0:0:0:6
+case 24
+workload blog api -
+workload blog cache restoring
+bucket blog uploads
+rule blog {db} -> *:53/udp
+rule blog {ghost, api} <-> *:5432/udp, 53/udp
+rule blog {api, worker} -> bucket:uploads (read)
+rule blog {cache, ghost, worker} -> internet: 10.1.0.0/16:5432/tcp, *.docker.io:443/tcp
+rule blog {db} -> {worker}:53/udp, 443/tcp
+rule blog {cache, ghost} <-> {worker, db, cache}
+workload shop api restoring
+workload shop cache -
+bucket shop uploads
+rule shop {ghost, web} -> bucket:uploads (read-write)
+rule shop {api, ghost} -> internet: *:53/udp, api.stripe.com:443/tcp, 10.1.0.0/16:5432/tcp
+rule shop {ghost, cache} -> bucket:backups (read-write)
+rule shop {ghost, api} -> bucket:uploads (write)
+rule shop {worker} -> internet: api.stripe.com:443/tcp, [2606:4700::/32]:443/tcp
+instance i0 shop web -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 gone cache -
+instance i2 gone db -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 gone web -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 shop cache -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+instance i5 shop worker -
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+instance i6 blog web -
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+tailnet fd12:3456:789a:1:0:0:0:6
+case 25
+workload blog api restoring
+workload blog cache database
+workload blog db -
+workload blog web restoring
+workload blog worker restoring
+rule blog {worker, api} -> {db}:80/tcp
+rule blog * -> *
+rule blog {web, db, cache} -> {cache, api, ghost}:5432/tcp, 80/udp
+rule blog {web, db} <-> *:53/udp
+rule blog {ghost} <-> {api}
+workload shop api -
+workload shop cache -
+bucket shop uploads
+bucket shop backups
+rule shop {cache, worker, api} -> {web, ghost, db}
+rule shop * -> {cache, api}:443/tcp, 5432/tcp
+case 26
+workload blog api -
+rule blog * <-> {web}:65535/tcp
+rule blog {web} -> internet: api.stripe.com:443/tcp, *:53/udp
+rule blog {api, db} -> internet: *:53/udp, [2001::/16]:80/tcp
+rule blog {cache, api, db} -> {worker, ghost}
+rule blog {worker, api, cache} -> {ghost, worker}:80/udp, 5432/udp
+workload shop api -
+workload shop cache restoring
+workload shop db -
+workload shop web -
+workload shop worker restoring
+bucket shop uploads
+bucket shop backups
+rule shop {worker, ghost} <-> *:53/tcp
+rule shop {web, worker} -> {cache, web}:5432/udp, 5432/udp
+instance i0 gone cache -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop worker -
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+case 27
+workload blog api restoring
+bucket blog uploads
+bucket blog backups
+rule blog {db, web, cache} -> {worker}:65535/udp
+rule blog {cache, api, db} -> internet: api.stripe.com:443/tcp, 100.0.0.0/8:53/udp, api.stripe.com:443/tcp
+rule blog {cache} -> {db}:53/udp, 53/tcp
+rule blog {db, ghost} -> {db, ghost}:443/udp, 80/tcp
+rule blog {cache} -> {worker, cache}:53/tcp, 5432/udp
+workload shop api database
+workload shop cache database
+workload shop db database
+workload shop web restoring
+rule shop {api, ghost, db} <-> {cache, web}
+rule shop {api} -> {api, worker, ghost}
+rule shop {db} -> *:443/tcp
+rule shop {web} -> {api, ghost, db}:53/udp
+rule shop {ghost} -> {web}:80/udp
+instance i0 shop worker -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 -
+instance i1 shop api -
+net default ti10 10.80.0.3 -
+instance i2 shop cache -
+instance i3 shop db -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 shop cache -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+net other ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+instance i5 blog api orphaned
+instance i6 shop cache orphaned
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 -
+endpoint ti10 10.80.0.3 -
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+allow fd12:3456:789a:1:0:0:0:5 fd12:3456:789a:1:0:0:0:6 tcp 443
+allow fd12:3456:789a:1:0:0:0:5 fd12:3456:789a:1:0:0:0:5 tcp 443
+allow_any fd12:3456:789a:1:0:0:0:5 fd12:3456:789a:1:0:0:0:6
+allow_any fd12:3456:789a:1:0:0:0:6 fd12:3456:789a:1:0:0:0:5
+tailnet fd12:3456:789a:1:0:0:0:5
+tailnet fd12:3456:789a:1:0:0:0:6
+tailnet fd12:3456:789a:2:0:0:0:6
+case 28
+workload blog api database
+workload blog cache -
+bucket blog uploads
+rule blog {web} <-> {worker}:5432/tcp, 80/udp
+rule blog {web} -> {db}:80/tcp, 443/udp
+rule blog {ghost} <-> {api, db}
+rule blog {api} -> internet: [2606:4700::/32]:443/tcp, 100.0.0.0/8:53/udp
+rule blog {api, ghost} -> *
+rule blog {web, db, worker} <-> {web, cache, db}:80/udp, 65535/tcp
+rule blog {web} -> internet: *.docker.io:443/tcp, 10.1.0.0/16:5432/tcp
+workload shop api restoring
+workload shop cache -
+workload shop db database
+workload shop web -
+bucket shop uploads
+instance i0 shop web -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop api orphaned
+instance i2 shop api -
+net default ti20 10.80.0.4 -
+instance i3 shop cache -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+net other ti31 10.80.1.5 fd12:3456:789a:2:0:0:0:5
+instance i4 blog cache orphaned
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti20 10.80.0.4 -
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti31 10.80.1.5 fd12:3456:789a:2:0:0:0:5
+tailnet fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:5
+tailnet fd12:3456:789a:2:0:0:0:5
+case 29
+workload blog api restoring
+rule blog {worker, db} -> *
+rule blog {db, cache, worker} -> bucket:uploads (write)
+rule blog {ghost} -> {api}
+rule blog {cache, api} -> {web, db, ghost}
+workload shop api restoring
+bucket shop uploads
+rule shop {db, ghost, web} -> {db}
+rule shop * <-> {worker, ghost}:5432/udp, 65535/udp
+rule shop {api, web} -> internet: 1.0.0.0/8:443/tcp, 100.0.0.0/8:53/udp, 1.0.0.0/8:443/tcp
+rule shop * -> bucket:uploads (read-write)
+rule shop * <-> *:65535/udp, 65535/tcp
+rule shop * -> *:5432/tcp, 53/udp
+case 30
+workload blog api -
+bucket blog uploads
+rule blog {api, ghost} -> internet: [2606:4700::/32]:443/tcp
+rule blog {api, db} <-> {api, db}
+rule blog {ghost} -> bucket:backups (read-write)
+workload shop api -
+workload shop cache database
+workload shop db -
+bucket shop uploads
+bucket shop backups
+rule shop {api} -> bucket:uploads (write)
+rule shop {api} -> {web, worker}
+rule shop {db} -> {ghost}
+rule shop {ghost} -> {worker, api, ghost}:53/tcp
+rule shop {ghost} -> internet: 1.0.0.0/8:443/tcp, 100.0.0.0/8:53/udp
+rule shop {worker, api} <-> {ghost, worker}:443/tcp
+rule shop {api, ghost} -> {worker, db}:53/tcp
+instance i0 shop web -
+net default ti0 10.80.0.2 -
+endpoint ti0 10.80.0.2 -
+case 31
+workload blog api -
+workload blog cache -
+workload blog db database
+bucket blog uploads
+bucket blog backups
+rule blog {api, worker} -> bucket:uploads (read)
+rule blog {ghost, worker} -> {worker, ghost, api}:65535/tcp
+rule blog {api, cache} -> {api, web}:65535/tcp
+rule blog {api, db, ghost} -> {db, cache}:53/tcp, 53/tcp
+workload shop api restoring
+workload shop cache database
+workload shop db restoring
+rule shop {cache} <-> *
+rule shop {api} -> bucket:uploads (write)
+rule shop {api, ghost} -> internet: 10.1.0.0/16:5432/tcp, *.docker.io:443/tcp, *:53/udp
+instance i0 gone cache orphaned
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+instance i1 blog web -
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+case 32
+workload blog api -
+workload blog cache restoring
+workload blog db -
+workload blog web -
+rule blog {db} <-> {ghost}:53/tcp
+rule blog {db} -> {api, ghost}:80/udp, 5432/udp
+workload shop api -
+workload shop cache -
+workload shop db restoring
+workload shop web -
+bucket shop uploads
+rule shop {cache} -> {worker, db, web}
+rule shop {db, api, ghost} -> bucket:backups (write)
+rule shop {api, cache} -> bucket:backups (read-write)
+rule shop {api, web, ghost} -> *:53/tcp
+instance i0 shop worker -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+instance i1 shop web -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+net other ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+instance i2 gone db -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 shop worker -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 shop db orphaned
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+net other ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+instance i5 shop db orphaned
+instance i6 shop worker -
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+instance i7 shop worker -
+net default ti70 10.80.0.9 fd12:3456:789a:1:0:0:0:9
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti70 10.80.0.9 fd12:3456:789a:1:0:0:0:9
+allow fd12:3456:789a:1:0:0:0:3 fd12:3456:789a:1:0:0:0:3 tcp 53
+allow fd12:3456:789a:2:0:0:0:3 fd12:3456:789a:2:0:0:0:3 tcp 53
+tailnet fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:2:0:0:0:3
+case 33
+workload blog api database
+workload blog cache -
+workload blog db -
+rule blog {cache, ghost, worker} -> *:53/tcp, 65535/tcp
+rule blog * -> bucket:backups (write)
+workload shop api database
+workload shop cache -
+workload shop db restoring
+workload shop web database
+workload shop worker -
+bucket shop uploads
+instance i0 blog api -
+instance i1 gone db -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 shop worker -
+instance i3 shop api -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 shop cache -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+instance i5 shop web orphaned
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+tailnet fd12:3456:789a:1:0:0:0:5
+tailnet fd12:3456:789a:1:0:0:0:6
+case 34
+workload blog api database
+workload blog cache -
+workload blog db database
+workload blog web -
+workload blog worker -
+rule blog {db, api} -> internet: [2606:4700::/32]:443/tcp, [2606:4700::/32]:443/tcp, *.docker.io:443/tcp
+rule blog {db, cache, worker} -> {db}:65535/tcp, 53/udp
+rule blog {cache, db} -> internet: *.docker.io:443/tcp, *.docker.io:443/tcp
+workload shop api database
+workload shop cache restoring
+rule shop {db, api} -> internet: [2001::/16]:80/tcp, *.docker.io:443/tcp, 1.0.0.0/8:443/tcp
+rule shop {ghost, worker, web} -> {web, cache}:53/tcp, 80/tcp
+rule shop * <-> {web, ghost}:53/tcp, 443/tcp
+instance i0 blog worker -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop db -
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:2
+case 35
+workload blog api -
+workload blog cache -
+bucket blog uploads
+bucket blog backups
+rule blog {db, api, worker} -> internet: 100.0.0.0/8:53/udp
+rule blog {api} -> *
+rule blog {db, api, ghost} -> bucket:backups (read-write)
+rule blog {ghost, worker, db} -> internet: [2606:4700::/32]:443/tcp, *:53/udp
+rule blog * -> {ghost}:443/tcp
+workload shop api -
+workload shop cache database
+workload shop db restoring
+workload shop web -
+workload shop worker -
+bucket shop uploads
+bucket shop backups
+rule shop * <-> *
+rule shop * -> bucket:uploads (write)
+rule shop {cache, api} <-> *
+rule shop {api} -> {api}:5432/udp, 80/tcp
+rule shop {web, ghost, api} -> bucket:uploads (write)
+instance i0 shop web -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+instance i1 shop api -
+instance i2 blog cache -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 shop db -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 gone db -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+instance i5 shop cache -
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+instance i6 shop worker -
+instance i7 shop api -
+net default ti70 10.80.0.9 fd12:3456:789a:1:0:0:0:9
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti70 10.80.0.9 fd12:3456:789a:1:0:0:0:9
+allow fd12:3456:789a:1:0:0:0:9 fd12:3456:789a:1:0:0:0:9 tcp 80
+allow fd12:3456:789a:1:0:0:0:9 fd12:3456:789a:1:0:0:0:9 udp 5432
+allow_any fd12:3456:789a:1:0:0:0:2 fd12:3456:789a:1:0:0:0:9
+allow_any fd12:3456:789a:1:0:0:0:2 fd12:3456:789a:1:0:0:0:7
+allow_any fd12:3456:789a:1:0:0:0:2 fd12:3456:789a:1:0:0:0:2
+allow_any fd12:3456:789a:2:0:0:0:2 fd12:3456:789a:2:0:0:0:2
+allow_any fd12:3456:789a:1:0:0:0:5 fd12:3456:789a:1:0:0:0:9
+allow_any fd12:3456:789a:1:0:0:0:5 fd12:3456:789a:1:0:0:0:7
+allow_any fd12:3456:789a:1:0:0:0:5 fd12:3456:789a:1:0:0:0:2
+allow_any fd12:3456:789a:1:0:0:0:7 fd12:3456:789a:1:0:0:0:9
+allow_any fd12:3456:789a:1:0:0:0:7 fd12:3456:789a:1:0:0:0:7
+allow_any fd12:3456:789a:1:0:0:0:7 fd12:3456:789a:1:0:0:0:2
+allow_any fd12:3456:789a:1:0:0:0:9 fd12:3456:789a:1:0:0:0:9
+allow_any fd12:3456:789a:1:0:0:0:9 fd12:3456:789a:1:0:0:0:7
+allow_any fd12:3456:789a:1:0:0:0:9 fd12:3456:789a:1:0:0:0:2
+s3_client 10.80.0.2
+s3_client 10.80.1.2
+s3_client 10.80.0.5
+s3_client 10.80.0.7
+s3_client 10.80.0.9
+tailnet fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:2:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:4
+tailnet fd12:3456:789a:1:0:0:0:7
+tailnet fd12:3456:789a:1:0:0:0:9
+case 36
+workload blog api -
+bucket blog uploads
+bucket blog backups
+rule blog {cache, ghost, db} <-> {api}
+rule blog {ghost, cache} -> {cache, api, db}:65535/udp
+rule blog {worker, ghost} <-> {worker}
+workload shop api -
+workload shop cache -
+bucket shop uploads
+rule shop {db} -> internet: *:53/udp, [2606:4700::/32]:443/tcp
+rule shop {web, api} -> bucket:backups (write)
+rule shop {ghost, web, cache} <-> {db, cache}:5432/udp, 53/udp
+rule shop {web, db} -> internet: api.stripe.com:443/tcp, [2606:4700::/32]:443/tcp
+rule shop {cache, ghost} -> bucket:uploads (read)
+case 37
+workload blog api -
+workload blog cache restoring
+workload blog db -
+workload blog web restoring
+workload blog worker -
+bucket blog uploads
+bucket blog backups
+rule blog {db, ghost, worker} -> {cache}:443/udp, 65535/tcp
+rule blog {ghost} -> {db, worker}
+rule blog {db, api} -> internet: [2606:4700::/32]:443/tcp
+rule blog {api} <-> *:65535/udp, 65535/tcp
+workload shop api -
+bucket shop uploads
+rule shop {web} <-> {web, api}
+rule shop {ghost} <-> *
+instance i0 shop db -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 gone db -
+instance i2 gone cache -
+instance i3 shop web -
+instance i4 gone db -
+net default ti40 10.80.0.6 -
+instance i5 shop web -
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+instance i6 shop web -
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+instance i7 shop web -
+net default ti70 10.80.0.9 fd12:3456:789a:1:0:0:0:9
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti40 10.80.0.6 -
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti70 10.80.0.9 fd12:3456:789a:1:0:0:0:9
+case 38
+workload blog api -
+workload blog cache -
+workload blog db -
+workload blog web database
+bucket blog uploads
+rule blog {worker, ghost} -> {web, api}:80/tcp
+rule blog {ghost} <-> {ghost}:65535/udp, 65535/udp
+rule blog {web, api, worker} -> {cache}:5432/udp, 5432/tcp
+rule blog * -> bucket:backups (read-write)
+rule blog {web} -> bucket:backups (read-write)
+rule blog {cache, api} <-> *
+workload shop api restoring
+rule shop {cache} -> internet: 100.0.0.0/8:53/udp
+rule shop {api} -> *
+rule shop {worker, web} -> {cache, db}:443/tcp, 80/tcp
+rule shop {worker, db, web} -> internet: 100.0.0.0/8:53/udp
+rule shop {worker} -> internet: api.stripe.com:443/tcp, 10.1.0.0/16:5432/tcp
+rule shop {ghost, web} -> {cache, api, ghost}:443/tcp
+instance i0 gone api -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop web -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+net other ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+instance i2 shop db -
+net default ti20 10.80.0.4 -
+net other ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+instance i3 blog worker -
+net default ti30 10.80.0.5 -
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+endpoint ti20 10.80.0.4 -
+endpoint ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+endpoint ti30 10.80.0.5 -
+case 39
+workload blog api database
+workload blog cache database
+workload blog db restoring
+workload blog web restoring
+workload blog worker restoring
+bucket blog uploads
+rule blog {worker} -> {ghost, db}:5432/tcp
+rule blog {worker} <-> *
+workload shop api restoring
+workload shop cache -
+bucket shop uploads
+bucket shop backups
+rule shop * -> {web, cache, ghost}
+instance i0 shop web -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 gone worker -
+net default ti10 10.80.0.3 -
+instance i2 gone cache -
+instance i3 shop web -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 gone api -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+instance i5 blog web -
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 -
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+case 40
+workload blog api -
+bucket blog uploads
+bucket blog backups
+rule blog {cache} -> {api, db, worker}
+rule blog {ghost} -> internet: *:53/udp, 100.0.0.0/8:53/udp
+rule blog {cache, ghost, db} <-> {web, cache, api}
+rule blog {db, web} <-> {cache}:53/tcp, 443/udp
+rule blog {cache} -> bucket:backups (write)
+rule blog {worker, web, cache} -> bucket:uploads (read-write)
+workload shop api restoring
+workload shop cache -
+workload shop db database
+workload shop web -
+workload shop worker -
+bucket shop uploads
+bucket shop backups
+rule shop {web, ghost, db} -> bucket:uploads (write)
+rule shop * -> {web}:443/tcp
+instance i0 shop api -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop worker -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 gone worker -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 shop worker orphaned
+instance i4 gone worker -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+net other ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+instance i5 gone cache orphaned
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+tailnet fd12:3456:789a:1:0:0:0:3
+case 41
+workload blog api -
+workload blog cache database
+workload blog db restoring
+bucket blog uploads
+bucket blog backups
+rule blog {db, cache, web} -> {cache, db}:80/tcp, 65535/udp
+rule blog {db} -> {worker, ghost, web}
+rule blog {worker, web, db} -> {db}:65535/udp
+workload shop api restoring
+workload shop cache database
+workload shop db database
+workload shop web database
+instance i0 gone web -
+instance i1 shop worker -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+case 42
+workload blog api -
+workload blog cache restoring
+workload blog db database
+workload blog web -
+workload blog worker -
+bucket blog uploads
+bucket blog backups
+rule blog {ghost, api} -> bucket:uploads (read)
+workload shop api restoring
+workload shop cache -
+bucket shop uploads
+bucket shop backups
+rule shop {api, worker} <-> *
+rule shop * -> *:5432/udp, 80/udp
+rule shop {db, worker} -> {api, worker, db}:53/udp
+rule shop * -> internet: api.stripe.com:443/tcp
+rule shop {api, worker} <-> {web, cache}:443/tcp
+rule shop {ghost, web} -> bucket:uploads (read-write)
+rule shop {worker, web} -> {db, worker}:65535/udp, 65535/tcp
+instance i0 shop cache orphaned
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop web -
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+case 43
+workload blog api restoring
+workload blog cache database
+bucket blog uploads
+bucket blog backups
+rule blog {worker, db} -> internet: *.docker.io:443/tcp
+rule blog {cache, web} -> internet: api.stripe.com:443/tcp, api.stripe.com:443/tcp, *.docker.io:443/tcp
+rule blog {worker, web} -> bucket:backups (read-write)
+workload shop api restoring
+rule shop {ghost, cache} -> {api, cache, web}:65535/udp, 5432/udp
+rule shop * -> bucket:backups (read-write)
+instance i0 shop api orphaned
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 blog cache orphaned
+net default ti10 10.80.0.3 -
+instance i2 shop cache orphaned
+net default ti20 10.80.0.4 -
+net other ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+instance i3 shop db orphaned
+instance i4 shop api -
+instance i5 shop api -
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+instance i6 shop api -
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 -
+endpoint ti20 10.80.0.4 -
+endpoint ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+case 44
+workload blog api -
+workload blog cache -
+bucket blog uploads
+rule blog {cache, ghost, web} -> {db}
+rule blog {worker} -> {web}:443/tcp, 5432/udp
+rule blog {web, db} -> *:53/udp, 65535/tcp
+rule blog * <-> {ghost}:53/tcp, 80/udp
+rule blog {ghost, api} -> *:80/udp
+rule blog {web, api} -> {cache, web}
+rule blog * -> {cache, web}:443/tcp
+workload shop api -
+bucket shop uploads
+bucket shop backups
+rule shop * -> {ghost}
+rule shop {web} -> internet: 10.1.0.0/16:5432/tcp, [2606:4700::/32]:443/tcp, api.stripe.com:443/tcp
+rule shop {db, web} -> {api, web}:65535/tcp
+rule shop * -> *
+rule shop * -> {ghost}:65535/tcp
+rule shop {ghost, web} -> bucket:uploads (read-write)
+rule shop {web, db} <-> {cache, api, ghost}:443/udp, 443/udp
+instance i0 gone web -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+case 45
+workload blog api -
+workload blog cache database
+workload blog db restoring
+workload blog web database
+workload blog worker database
+bucket blog uploads
+workload shop api -
+workload shop cache -
+bucket shop uploads
+bucket shop backups
+rule shop {web, ghost} <-> *:5432/tcp
+rule shop * -> *
+rule shop {web, db} -> *:65535/udp, 80/tcp
+rule shop {db, api} <-> {web, worker}:443/tcp, 65535/udp
+rule shop {db, web} -> {cache, web}
+case 46
+workload blog api restoring
+rule blog {api, db} -> {web, api}:80/tcp, 65535/udp
+rule blog {web} -> bucket:backups (read)
+rule blog * -> {ghost, db, worker}:443/tcp
+rule blog {web} -> internet: 100.0.0.0/8:53/udp, 1.0.0.0/8:443/tcp
+rule blog * -> internet: 10.1.0.0/16:5432/tcp, 10.1.0.0/16:5432/tcp
+workload shop api restoring
+workload shop cache -
+workload shop db database
+workload shop web -
+workload shop worker restoring
+bucket shop uploads
+bucket shop backups
+rule shop {worker, api, db} -> {ghost, api}
+instance i0 shop db orphaned
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+instance i1 shop web -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:3
+case 47
+workload blog api -
+workload blog cache -
+workload blog db restoring
+workload blog web restoring
+workload blog worker restoring
+rule blog {db, worker, web} -> {cache, ghost}:65535/tcp, 443/udp
+rule blog {ghost, db, web} <-> {web, db, ghost}:80/udp, 65535/tcp
+rule blog {worker, db} <-> {web, ghost, worker}:53/tcp, 5432/tcp
+rule blog {db, worker} -> bucket:uploads (write)
+rule blog {api, db} <-> {cache, ghost}:443/udp
+workload shop api restoring
+workload shop cache -
+workload shop db -
+workload shop web restoring
+bucket shop uploads
+rule shop * -> {ghost, api}:443/udp, 65535/udp
+rule shop * <-> {api, web}
+rule shop {worker, cache, ghost} -> internet: *:53/udp, 100.0.0.0/8:53/udp
+rule shop * -> internet: [2606:4700::/32]:443/tcp, api.stripe.com:443/tcp, *.docker.io:443/tcp
+case 48
+workload blog api -
+workload blog cache -
+workload blog db restoring
+workload blog web -
+rule blog {ghost, web} -> bucket:backups (write)
+rule blog {web, api} -> bucket:backups (read-write)
+rule blog {web} -> {web, cache}:53/tcp, 65535/tcp
+rule blog * -> bucket:backups (read)
+rule blog {db, cache} -> {cache, worker}:53/tcp, 65535/tcp
+workload shop api restoring
+workload shop cache -
+workload shop db -
+instance i0 gone db -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 gone db orphaned
+instance i2 shop api -
+net default ti20 10.80.0.4 -
+instance i3 shop api -
+instance i4 shop db -
+net default ti40 10.80.0.6 -
+net other ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+instance i5 gone api -
+net default ti50 10.80.0.7 -
+instance i6 shop web orphaned
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+net other ti61 10.80.1.8 fd12:3456:789a:2:0:0:0:8
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti20 10.80.0.4 -
+endpoint ti40 10.80.0.6 -
+endpoint ti41 10.80.1.6 fd12:3456:789a:2:0:0:0:6
+endpoint ti50 10.80.0.7 -
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti61 10.80.1.8 fd12:3456:789a:2:0:0:0:8
+tailnet fd12:3456:789a:2:0:0:0:6
+case 49
+workload blog api -
+workload blog cache -
+workload blog db database
+workload blog web database
+workload blog worker database
+rule blog {web} -> *
+rule blog {db, web} -> *:65535/udp, 443/udp
+rule blog {api} -> bucket:backups (write)
+rule blog {db} -> internet: 10.1.0.0/16:5432/tcp
+workload shop api database
+workload shop cache restoring
+workload shop db restoring
+workload shop web restoring
+workload shop worker -
+rule shop {api} -> bucket:backups (read-write)
+rule shop {web} -> bucket:uploads (read)
+rule shop * <-> {api, cache}:53/udp, 443/udp
+rule shop {cache} -> {cache}:65535/udp
+rule shop {worker} -> {ghost}
+instance i0 gone cache -
+instance i1 shop cache -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 shop web -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+case 50
+workload blog api -
+workload blog cache -
+workload blog db database
+bucket blog uploads
+rule blog {api, db} -> {ghost, db}:5432/tcp, 65535/tcp
+rule blog {web, api} -> {cache, ghost, db}:443/tcp, 443/tcp
+rule blog {db} -> {cache, db}:5432/tcp
+workload shop api -
+workload shop cache database
+workload shop db restoring
+workload shop web restoring
+workload shop worker -
+rule shop {ghost, worker} -> {ghost, api}:5432/udp
+rule shop {worker} -> bucket:backups (read-write)
+rule shop * -> {ghost}:5432/tcp, 443/udp
+rule shop {api} <-> *:65535/tcp
+rule shop {api} <-> {web, ghost}:443/tcp, 65535/tcp
+instance i0 gone cache -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+case 51
+workload blog api database
+workload blog cache database
+workload blog db restoring
+workload blog web database
+bucket blog uploads
+rule blog {api, db} -> bucket:backups (read)
+rule blog {worker, ghost, cache} <-> {cache, api}
+workload shop api -
+workload shop cache database
+rule shop * -> {web, api, cache}:65535/tcp
+rule shop {db, cache, web} -> {cache}
+rule shop {web, db} <-> {ghost, api}
+rule shop * -> internet: 10.1.0.0/16:5432/tcp
+rule shop {cache, api} -> {ghost, db, worker}
+case 52
+workload blog api -
+workload blog cache restoring
+rule blog {api} -> bucket:backups (read-write)
+rule blog {cache} -> {web, db}:443/tcp
+rule blog {db, web} -> {db, web, worker}
+workload shop api restoring
+workload shop cache database
+workload shop db restoring
+workload shop web -
+bucket shop uploads
+rule shop {api, cache} -> bucket:uploads (read-write)
+rule shop * -> bucket:backups (read-write)
+rule shop * -> {ghost}:65535/udp, 53/tcp
+instance i0 blog web -
+instance i1 blog api -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 blog api -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+net other ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+instance i3 gone db -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 shop web -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+instance i5 shop cache -
+instance i6 gone api orphaned
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+tailnet fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:4
+tailnet fd12:3456:789a:2:0:0:0:4
+tailnet fd12:3456:789a:1:0:0:0:6
+case 53
+workload blog api -
+workload blog cache -
+bucket blog uploads
+rule blog {web} -> bucket:backups (write)
+rule blog * -> internet: 100.0.0.0/8:53/udp, *:53/udp, [2001::/16]:80/tcp
+workload shop api -
+workload shop cache -
+workload shop db -
+workload shop web -
+workload shop worker database
+rule shop {web, ghost, api} -> bucket:backups (read-write)
+rule shop {cache, db} -> internet: 1.0.0.0/8:443/tcp
+rule shop * -> {ghost, cache}
+case 54
+workload blog api restoring
+workload blog cache -
+workload blog db database
+bucket blog uploads
+workload shop api -
+workload shop cache restoring
+workload shop db -
+workload shop web restoring
+workload shop worker restoring
+rule shop {ghost, web} <-> {worker}
+rule shop {api} -> {cache}:80/tcp
+instance i0 shop api -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop web orphaned
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 gone api -
+instance i3 blog cache -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+net other ti31 10.80.1.5 fd12:3456:789a:2:0:0:0:5
+instance i4 blog db -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+instance i5 shop api -
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+instance i6 shop worker orphaned
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+net other ti61 10.80.1.8 fd12:3456:789a:2:0:0:0:8
+instance i7 gone cache -
+net default ti70 10.80.0.9 fd12:3456:789a:1:0:0:0:9
+net other ti71 10.80.1.9 fd12:3456:789a:2:0:0:0:9
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti31 10.80.1.5 fd12:3456:789a:2:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti61 10.80.1.8 fd12:3456:789a:2:0:0:0:8
+endpoint ti70 10.80.0.9 fd12:3456:789a:1:0:0:0:9
+endpoint ti71 10.80.1.9 fd12:3456:789a:2:0:0:0:9
+tailnet fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:5
+tailnet fd12:3456:789a:2:0:0:0:5
+tailnet fd12:3456:789a:1:0:0:0:6
+tailnet fd12:3456:789a:1:0:0:0:7
+case 55
+workload blog api -
+workload blog cache -
+bucket blog uploads
+bucket blog backups
+rule blog {db} -> bucket:uploads (read)
+rule blog {worker} -> {web}:80/tcp
+rule blog {ghost, cache} -> *:65535/tcp, 5432/tcp
+rule blog {worker, web} <-> {worker}:53/tcp
+rule blog * -> {ghost, web}:5432/udp
+rule blog * -> {ghost}
+workload shop api database
+bucket shop uploads
+rule shop {cache} -> {api, db}:53/udp
+rule shop {cache} -> {web}:53/udp, 80/tcp
+rule shop {ghost} -> internet: 1.0.0.0/8:443/tcp, api.stripe.com:443/tcp, [2001::/16]:80/tcp
+instance i0 shop web -
+case 56
+workload blog api -
+bucket blog uploads
+bucket blog backups
+rule blog * -> internet: *:53/udp
+rule blog * -> internet: 10.1.0.0/16:5432/tcp
+rule blog {ghost} -> internet: api.stripe.com:443/tcp, 100.0.0.0/8:53/udp, 1.0.0.0/8:443/tcp
+workload shop api -
+rule shop * -> bucket:backups (write)
+instance i0 gone worker -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+instance i1 blog api orphaned
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 gone cache -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+net other ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+instance i3 shop cache -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+case 57
+workload blog api -
+bucket blog uploads
+rule blog {ghost, api} -> internet: 100.0.0.0/8:53/udp
+rule blog {cache, web} <-> {web, cache, worker}
+rule blog * -> {db, web, ghost}
+rule blog {web} -> *:65535/tcp, 80/tcp
+rule blog {worker, api} -> bucket:backups (write)
+workload shop api -
+workload shop cache database
+workload shop db database
+workload shop web -
+workload shop worker -
+rule shop {web} -> bucket:backups (write)
+rule shop {api, web} -> *:443/udp
+rule shop {worker} <-> *
+rule shop {cache, web} -> bucket:uploads (write)
+instance i0 shop worker -
+net default ti0 10.80.0.2 -
+instance i1 shop api orphaned
+instance i2 shop worker -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 blog db orphaned
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 blog db -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+net other ti41 10.80.1.6 -
+endpoint ti0 10.80.0.2 -
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti41 10.80.1.6 -
+allow_any fd12:3456:789a:1:0:0:0:4 fd12:3456:789a:1:0:0:0:4
+tailnet fd12:3456:789a:1:0:0:0:4
+case 58
+workload blog api database
+workload blog cache restoring
+workload blog db database
+rule blog {web} -> internet: *.docker.io:443/tcp
+rule blog * -> bucket:uploads (read)
+rule blog * -> bucket:uploads (write)
+rule blog {web, worker} -> bucket:uploads (write)
+workload shop api database
+workload shop cache database
+bucket shop uploads
+bucket shop backups
+rule shop {ghost, web, db} -> bucket:backups (write)
+rule shop {cache, web} -> {cache, db}:5432/udp, 5432/udp
+rule shop {api, ghost} -> {api, worker}
+rule shop {db, web} <-> {api, cache}:65535/tcp, 5432/udp
+case 59
+workload blog api restoring
+workload blog cache restoring
+bucket blog uploads
+workload shop api database
+workload shop cache -
+workload shop db -
+workload shop web -
+workload shop worker -
+bucket shop uploads
+bucket shop backups
+rule shop {worker} -> {cache, ghost, api}
+rule shop * -> *:53/tcp
+rule shop {cache, db, worker} -> bucket:uploads (write)
+rule shop {worker} -> *:5432/tcp, 80/udp
+rule shop {api, ghost} -> *:65535/udp, 80/udp
+rule shop {ghost} -> {db}:5432/tcp, 443/tcp
+rule shop {cache, web} -> {api, web}:80/tcp
+instance i0 shop web -
+instance i1 shop db -
+net default ti10 10.80.0.3 -
+instance i2 blog web -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 shop db -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 shop cache -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+instance i5 shop web -
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+instance i6 shop api -
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+net other ti61 10.80.1.8 fd12:3456:789a:2:0:0:0:8
+endpoint ti10 10.80.0.3 -
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti61 10.80.1.8 fd12:3456:789a:2:0:0:0:8
+allow fd12:3456:789a:1:0:0:0:5 fd12:3456:789a:1:0:0:0:8 tcp 53
+allow fd12:3456:789a:1:0:0:0:5 fd12:3456:789a:1:0:0:0:6 tcp 53
+allow fd12:3456:789a:1:0:0:0:5 fd12:3456:789a:1:0:0:0:5 tcp 53
+allow fd12:3456:789a:1:0:0:0:5 fd12:3456:789a:1:0:0:0:7 tcp 53
+allow fd12:3456:789a:1:0:0:0:6 fd12:3456:789a:1:0:0:0:8 tcp 53
+allow fd12:3456:789a:1:0:0:0:6 fd12:3456:789a:1:0:0:0:8 tcp 80
+allow fd12:3456:789a:1:0:0:0:6 fd12:3456:789a:1:0:0:0:6 tcp 53
+allow fd12:3456:789a:1:0:0:0:6 fd12:3456:789a:1:0:0:0:5 tcp 53
+allow fd12:3456:789a:1:0:0:0:6 fd12:3456:789a:1:0:0:0:7 tcp 53
+allow fd12:3456:789a:1:0:0:0:6 fd12:3456:789a:1:0:0:0:7 tcp 80
+allow fd12:3456:789a:1:0:0:0:7 fd12:3456:789a:1:0:0:0:8 tcp 53
+allow fd12:3456:789a:1:0:0:0:7 fd12:3456:789a:1:0:0:0:8 tcp 80
+allow fd12:3456:789a:1:0:0:0:7 fd12:3456:789a:1:0:0:0:6 tcp 53
+allow fd12:3456:789a:1:0:0:0:7 fd12:3456:789a:1:0:0:0:5 tcp 53
+allow fd12:3456:789a:1:0:0:0:7 fd12:3456:789a:1:0:0:0:7 tcp 53
+allow fd12:3456:789a:1:0:0:0:7 fd12:3456:789a:1:0:0:0:7 tcp 80
+allow fd12:3456:789a:1:0:0:0:8 fd12:3456:789a:1:0:0:0:8 tcp 53
+allow fd12:3456:789a:2:0:0:0:8 fd12:3456:789a:2:0:0:0:8 tcp 53
+allow fd12:3456:789a:1:0:0:0:8 fd12:3456:789a:1:0:0:0:8 udp 80
+allow fd12:3456:789a:2:0:0:0:8 fd12:3456:789a:2:0:0:0:8 udp 80
+allow fd12:3456:789a:1:0:0:0:8 fd12:3456:789a:1:0:0:0:8 udp 65535
+allow fd12:3456:789a:2:0:0:0:8 fd12:3456:789a:2:0:0:0:8 udp 65535
+allow fd12:3456:789a:1:0:0:0:8 fd12:3456:789a:1:0:0:0:6 tcp 53
+allow fd12:3456:789a:1:0:0:0:8 fd12:3456:789a:1:0:0:0:6 udp 80
+allow fd12:3456:789a:1:0:0:0:8 fd12:3456:789a:1:0:0:0:6 udp 65535
+allow fd12:3456:789a:1:0:0:0:8 fd12:3456:789a:1:0:0:0:5 tcp 53
+allow fd12:3456:789a:1:0:0:0:8 fd12:3456:789a:1:0:0:0:5 udp 80
+allow fd12:3456:789a:1:0:0:0:8 fd12:3456:789a:1:0:0:0:5 udp 65535
+allow fd12:3456:789a:1:0:0:0:8 fd12:3456:789a:1:0:0:0:7 tcp 53
+allow fd12:3456:789a:1:0:0:0:8 fd12:3456:789a:1:0:0:0:7 udp 80
+allow fd12:3456:789a:1:0:0:0:8 fd12:3456:789a:1:0:0:0:7 udp 65535
+s3_client 10.80.0.3
+s3_client 10.80.0.5
+s3_client 10.80.0.6
+tailnet fd12:3456:789a:1:0:0:0:5
+tailnet fd12:3456:789a:1:0:0:0:6
+tailnet fd12:3456:789a:1:0:0:0:7
+tailnet fd12:3456:789a:1:0:0:0:8
+tailnet fd12:3456:789a:2:0:0:0:8
+case 60
+workload blog api -
+workload blog cache restoring
+workload blog db database
+workload blog web database
+workload blog worker -
+bucket blog uploads
+bucket blog backups
+rule blog {cache, db} -> internet: 100.0.0.0/8:53/udp, [2606:4700::/32]:443/tcp
+rule blog {worker, web} -> {worker}:53/udp, 443/tcp
+rule blog {ghost, cache, db} -> {api, worker}:5432/tcp
+workload shop api restoring
+workload shop cache -
+bucket shop uploads
+bucket shop backups
+rule shop * -> internet: 10.1.0.0/16:5432/tcp, *.docker.io:443/tcp
+rule shop {api} <-> {worker}
+rule shop {db} <-> {api}:80/tcp, 443/udp
+rule shop {web, api, db} -> internet: [2001::/16]:80/tcp, [2001::/16]:80/tcp, [2001::/16]:80/tcp
+rule shop {api, ghost} -> {db, cache}:65535/tcp, 5432/udp
+rule shop {db, cache} -> *:5432/tcp, 80/udp
+rule shop * -> {db, api}
+instance i0 shop worker orphaned
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+case 61
+workload blog api restoring
+workload blog cache -
+bucket blog uploads
+rule blog * -> internet: 10.1.0.0/16:5432/tcp, 100.0.0.0/8:53/udp, *.docker.io:443/tcp
+rule blog {web, ghost} -> *
+rule blog * -> internet: *.docker.io:443/tcp
+rule blog * -> internet: [2606:4700::/32]:443/tcp
+rule blog * -> bucket:uploads (write)
+workload shop api database
+workload shop cache restoring
+bucket shop uploads
+bucket shop backups
+case 62
+workload blog api database
+workload blog cache database
+workload blog db -
+workload blog web -
+workload shop api database
+bucket shop uploads
+bucket shop backups
+rule shop {ghost, api} -> internet: 1.0.0.0/8:443/tcp, 10.1.0.0/16:5432/tcp, [2606:4700::/32]:443/tcp
+rule shop {web, cache} -> {api, worker}:53/tcp
+rule shop {web, db} -> *:443/tcp
+instance i0 gone web -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 gone cache -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+net other ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+instance i2 blog cache -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 shop worker orphaned
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 shop web -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+instance i5 gone cache -
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+tailnet fd12:3456:789a:1:0:0:0:4
+case 63
+workload blog api database
+workload blog cache restoring
+bucket blog uploads
+bucket blog backups
+rule blog * -> bucket:uploads (read)
+rule blog * -> internet: 1.0.0.0/8:443/tcp
+rule blog {worker} <-> *:5432/tcp
+rule blog * -> {worker, cache, web}
+rule blog * -> *:5432/tcp, 53/udp
+workload shop api database
+workload shop cache -
+workload shop db -
+workload shop web -
+workload shop worker restoring
+bucket shop uploads
+rule shop {api, db} -> {web, db, api}
+rule shop {db} -> {worker, cache, api}:53/tcp
+case 64
+workload blog api database
+workload blog cache -
+workload blog db -
+workload blog web database
+workload blog worker -
+bucket blog uploads
+rule blog * <-> *:65535/tcp
+rule blog {db, ghost, worker} -> bucket:uploads (read)
+rule blog {worker} -> bucket:uploads (read-write)
+rule blog {cache} -> bucket:backups (write)
+workload shop api restoring
+workload shop cache restoring
+bucket shop uploads
+bucket shop backups
+rule shop {worker, ghost} -> *
+rule shop * -> internet: *:53/udp, 1.0.0.0/8:443/tcp, [2606:4700::/32]:443/tcp
+instance i0 shop worker -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+case 65
+workload blog api -
+rule blog {db, web, cache} -> {web, ghost}
+rule blog * -> bucket:uploads (read-write)
+rule blog {worker, api} -> {web, worker, db}
+rule blog * -> {cache, web}:443/tcp, 80/udp
+rule blog {worker} -> {db}
+workload shop api -
+workload shop cache -
+workload shop db database
+workload shop web -
+workload shop worker database
+bucket shop uploads
+bucket shop backups
+rule shop * -> {web}
+rule shop {ghost} <-> {worker}:65535/udp, 443/udp
+rule shop {worker} -> internet: *.docker.io:443/tcp, 100.0.0.0/8:53/udp, *:53/udp
+rule shop {api, worker, web} <-> *
+rule shop * -> {ghost, api}
+rule shop {worker} -> internet: [2606:4700::/32]:443/tcp, 1.0.0.0/8:443/tcp
+instance i0 gone cache -
+instance i1 shop cache -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 shop worker orphaned
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+net other ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+instance i3 shop cache -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 gone worker -
+instance i5 shop worker -
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+instance i6 gone web -
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+allow_any fd12:3456:789a:1:0:0:0:3 fd12:3456:789a:1:0:0:0:7
+allow_any fd12:3456:789a:1:0:0:0:5 fd12:3456:789a:1:0:0:0:7
+allow_any fd12:3456:789a:1:0:0:0:7 fd12:3456:789a:1:0:0:0:3
+allow_any fd12:3456:789a:1:0:0:0:7 fd12:3456:789a:1:0:0:0:5
+allow_any fd12:3456:789a:1:0:0:0:7 fd12:3456:789a:1:0:0:0:7
+egress 10.80.0.7 100.0.0.0/10 udp 53
+egress 10.80.0.7 100.128.0.0/9 udp 53
+egress 10.80.0.7 1.0.0.0/8 tcp 443
+egress_any 10.80.0.7 udp 53
+egress6 fd12:3456:789a:1:0:0:0:7 2606:4700:0:0:0:0:0:0/32 tcp 443
+egress_any6 fd12:3456:789a:1:0:0:0:7 udp 53
+host 10.80.0.7 *.docker.io tcp 443
+tailnet fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:5
+tailnet fd12:3456:789a:1:0:0:0:7
+case 66
+workload blog api restoring
+workload blog cache -
+workload blog db database
+bucket blog uploads
+bucket blog backups
+rule blog * -> {api}:65535/udp, 5432/udp
+rule blog {web, api, db} -> bucket:uploads (write)
+rule blog {worker, web} <-> *:80/tcp
+rule blog {ghost, cache} -> {ghost, web}:65535/tcp, 53/udp
+workload shop api -
+workload shop cache restoring
+workload shop db -
+workload shop web -
+workload shop worker -
+instance i0 shop web -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop worker -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 gone api -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 gone api orphaned
+net default ti30 10.80.0.5 -
+net other ti31 10.80.1.5 fd12:3456:789a:2:0:0:0:5
+instance i4 shop web -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+instance i5 shop worker orphaned
+net default ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+instance i6 gone cache -
+net default ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+instance i7 gone api orphaned
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 -
+endpoint ti31 10.80.1.5 fd12:3456:789a:2:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti50 10.80.0.7 fd12:3456:789a:1:0:0:0:7
+endpoint ti60 10.80.0.8 fd12:3456:789a:1:0:0:0:8
+tailnet fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:6
+case 67
+workload blog api database
+workload blog cache database
+workload blog db database
+workload blog web -
+bucket blog uploads
+rule blog {web, api} -> internet: [2001::/16]:80/tcp
+rule blog {db} -> internet: [2606:4700::/32]:443/tcp, 100.0.0.0/8:53/udp, *:53/udp
+rule blog * -> bucket:uploads (read-write)
+workload shop api -
+bucket shop uploads
+bucket shop backups
+rule shop {db} -> {web}:443/tcp
+rule shop * -> {api}
+rule shop {worker} -> {web, worker, db}
+rule shop {ghost} -> bucket:uploads (write)
+rule shop {cache, api} -> {worker}
+rule shop {web, cache} -> {web, cache}:65535/tcp
+rule shop {web} <-> {db, web}:5432/tcp, 443/tcp
+instance i0 shop api -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+allow_any fd12:3456:789a:1:0:0:0:2 fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:2
+case 68
+workload blog api -
+workload blog cache -
+workload blog db -
+bucket blog uploads
+rule blog {worker, db, ghost} -> bucket:backups (read)
+rule blog * <-> {cache, web}:65535/udp
+rule blog * -> bucket:uploads (read-write)
+rule blog {ghost, cache} <-> {ghost}
+rule blog {cache} -> {web, worker}:53/tcp, 80/udp
+workload shop api -
+workload shop cache -
+workload shop db database
+case 69
+workload blog api -
+workload blog cache restoring
+workload blog db -
+workload blog web restoring
+workload blog worker restoring
+bucket blog uploads
+bucket blog backups
+rule blog {ghost, cache} -> bucket:backups (read-write)
+rule blog {web, db, cache} -> {worker}:80/tcp
+rule blog {cache} -> internet: 100.0.0.0/8:53/udp, 1.0.0.0/8:443/tcp, [2001::/16]:80/tcp
+rule blog {worker, web, db} -> internet: 1.0.0.0/8:443/tcp, *:53/udp
+workload shop api -
+workload shop cache -
+workload shop db restoring
+workload shop web -
+bucket shop uploads
+bucket shop backups
+rule shop {cache} -> *:443/udp, 443/tcp
+rule shop {db, api} <-> {db}:5432/tcp, 65535/tcp
+rule shop {worker, web} -> bucket:backups (read-write)
+rule shop {api, worker} <-> {ghost, web}:53/udp, 80/udp
+instance i0 shop worker -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop cache -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 shop db orphaned
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 shop db -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+net other ti31 10.80.1.5 fd12:3456:789a:2:0:0:0:5
+instance i4 shop worker -
+net default ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti31 10.80.1.5 fd12:3456:789a:2:0:0:0:5
+endpoint ti40 10.80.0.6 fd12:3456:789a:1:0:0:0:6
+allow fd12:3456:789a:1:0:0:0:3 fd12:3456:789a:1:0:0:0:3 tcp 443
+allow fd12:3456:789a:1:0:0:0:3 fd12:3456:789a:1:0:0:0:3 udp 443
+tailnet fd12:3456:789a:1:0:0:0:3
+case 70
+workload blog api database
+bucket blog uploads
+bucket blog backups
+rule blog * <-> {api}:443/udp, 443/udp
+rule blog * -> {web, db, ghost}:80/udp
+rule blog {db, web} <-> *:5432/udp, 53/tcp
+rule blog {web} <-> {ghost}:443/tcp, 65535/tcp
+workload shop api -
+workload shop cache -
+workload shop db -
+workload shop web -
+workload shop worker database
+rule shop {worker, web, api} -> bucket:backups (write)
+rule shop {ghost} <-> {api, ghost}:65535/udp, 65535/tcp
+rule shop * -> bucket:backups (read)
+rule shop {api, cache} -> {web, cache, worker}:5432/tcp
+rule shop {worker} -> {cache, db}:5432/udp, 65535/tcp
+instance i0 shop worker -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:2:0:0:0:2
+case 71
+workload blog api restoring
+bucket blog uploads
+bucket blog backups
+rule blog {cache, web} -> {worker, db}:80/tcp
+workload shop api -
+workload shop cache -
+workload shop db database
+bucket shop uploads
+rule shop {db, ghost, worker} -> internet: 1.0.0.0/8:443/tcp, 100.0.0.0/8:53/udp, [2606:4700::/32]:443/tcp
+rule shop {worker, ghost} -> *:65535/tcp
+rule shop {worker} -> bucket:backups (write)
+rule shop {worker, ghost, api} -> {db}
+rule shop {web, cache, db} -> *
+instance i0 shop db -
+instance i1 shop cache -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 shop web -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+allow_any fd12:3456:789a:1:0:0:0:3 fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:3
+case 72
+workload blog api -
+workload blog cache -
+workload blog db -
+bucket blog uploads
+bucket blog backups
+rule blog {db, api, cache} -> internet: api.stripe.com:443/tcp
+workload shop api -
+workload shop cache -
+rule shop * -> internet: 100.0.0.0/8:53/udp
+rule shop {api, db} -> internet: [2001::/16]:80/tcp, [2606:4700::/32]:443/tcp, [2001::/16]:80/tcp
+rule shop {web, cache} -> bucket:backups (read)
+rule shop {db} -> {api}:443/tcp
+rule shop * <-> {api}
+instance i0 blog db -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop worker -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 shop cache -
+net default ti20 10.80.0.4 -
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 -
+egress 10.80.0.4 100.0.0.0/10 udp 53
+egress 10.80.0.4 100.128.0.0/9 udp 53
+host 10.80.0.2 api.stripe.com tcp 443
+tailnet fd12:3456:789a:1:0:0:0:2
+case 73
+workload blog api -
+workload blog cache -
+workload blog db database
+workload blog web -
+workload blog worker restoring
+bucket blog uploads
+bucket blog backups
+rule blog * -> {web}:65535/udp, 443/tcp
+rule blog {web, ghost} -> bucket:backups (read)
+rule blog {ghost, web} -> internet: 10.1.0.0/16:5432/tcp
+rule blog {worker} <-> {worker}:53/udp, 65535/udp
+rule blog {api, worker} <-> {db}
+rule blog {db, api} -> internet: *.docker.io:443/tcp, api.stripe.com:443/tcp
+workload shop api restoring
+workload shop cache -
+workload shop db -
+workload shop web -
+workload shop worker restoring
+rule shop {api} -> {ghost}
+instance i0 shop api -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 shop db orphaned
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+net other ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+case 74
+workload blog api restoring
+workload blog cache database
+workload blog db database
+workload blog web restoring
+workload shop api -
+workload shop cache database
+workload shop db -
+workload shop web -
+workload shop worker database
+rule shop {web, db} -> *
+rule shop {web, worker} -> internet: 10.1.0.0/16:5432/tcp
+rule shop * -> internet: api.stripe.com:443/tcp, 1.0.0.0/8:443/tcp, *:53/udp
+rule shop {web, ghost} -> bucket:uploads (write)
+rule shop {api, worker} -> {db}:5432/udp, 443/udp
+rule shop {db, cache} -> {api, cache, web}:443/udp, 80/tcp
+instance i0 shop worker -
+net default ti0 10.80.0.2 -
+net other ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+instance i1 shop web -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti0 10.80.0.2 -
+endpoint ti1 10.80.1.2 fd12:3456:789a:2:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+allow_any fd12:3456:789a:1:0:0:0:3 fd12:3456:789a:1:0:0:0:3
+egress 10.80.0.2 10.1.0.0/16 tcp 5432
+egress 10.80.1.2 10.1.0.0/16 tcp 5432
+egress 10.80.0.2 1.0.0.0/8 tcp 443
+egress 10.80.1.2 1.0.0.0/8 tcp 443
+egress 10.80.0.3 10.1.0.0/16 tcp 5432
+egress 10.80.0.3 1.0.0.0/8 tcp 443
+egress_any 10.80.0.2 udp 53
+egress_any 10.80.1.2 udp 53
+egress_any 10.80.0.3 udp 53
+egress_any6 fd12:3456:789a:2:0:0:0:2 udp 53
+egress_any6 fd12:3456:789a:1:0:0:0:3 udp 53
+host 10.80.0.2 api.stripe.com tcp 443
+host 10.80.1.2 api.stripe.com tcp 443
+host 10.80.0.3 api.stripe.com tcp 443
+tailnet fd12:3456:789a:2:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:3
+case 75
+workload blog api -
+bucket blog uploads
+rule blog {worker, api, ghost} -> {web, cache}
+rule blog {ghost, db, worker} -> bucket:uploads (read-write)
+rule blog {cache} -> internet: [2001::/16]:80/tcp, 10.1.0.0/16:5432/tcp, 100.0.0.0/8:53/udp
+rule blog {db, api, ghost} <-> *:80/udp, 53/tcp
+rule blog {cache} -> internet: 100.0.0.0/8:53/udp
+workload shop api database
+workload shop cache -
+bucket shop uploads
+bucket shop backups
+rule shop {worker, api} -> {web, cache}:443/udp
+rule shop {web, ghost, cache} -> {cache, web}:53/tcp, 65535/udp
+rule shop {worker, ghost, web} -> bucket:uploads (read-write)
+case 76
+workload blog api -
+workload blog cache -
+workload blog db -
+workload blog web -
+workload blog worker restoring
+bucket blog uploads
+bucket blog backups
+rule blog {db} <-> *:65535/udp, 65535/tcp
+workload shop api -
+workload shop cache -
+workload shop db -
+workload shop web -
+bucket shop uploads
+bucket shop backups
+rule shop * -> {worker, cache}:443/tcp, 5432/tcp
+rule shop {db, ghost} -> {worker, cache}:65535/udp
+rule shop {api, worker} -> *:80/tcp
+rule shop {db, worker} -> {web, worker}
+rule shop * -> internet: 10.1.0.0/16:5432/tcp, *:53/udp, 10.1.0.0/16:5432/tcp
+instance i0 gone cache -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 blog web -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+instance i2 shop cache -
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+net other ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti21 10.80.1.4 fd12:3456:789a:2:0:0:0:4
+allow fd12:3456:789a:1:0:0:0:4 fd12:3456:789a:1:0:0:0:4 tcp 443
+allow fd12:3456:789a:2:0:0:0:4 fd12:3456:789a:2:0:0:0:4 tcp 443
+allow fd12:3456:789a:1:0:0:0:4 fd12:3456:789a:1:0:0:0:4 tcp 5432
+allow fd12:3456:789a:2:0:0:0:4 fd12:3456:789a:2:0:0:0:4 tcp 5432
+egress 10.80.0.4 10.1.0.0/16 tcp 5432
+egress 10.80.1.4 10.1.0.0/16 tcp 5432
+egress_any 10.80.0.4 udp 53
+egress_any 10.80.1.4 udp 53
+egress_any6 fd12:3456:789a:1:0:0:0:4 udp 53
+egress_any6 fd12:3456:789a:2:0:0:0:4 udp 53
+tailnet fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:4
+tailnet fd12:3456:789a:2:0:0:0:4
+case 77
+workload blog api -
+workload blog cache -
+workload blog db -
+workload shop api -
+workload shop cache -
+bucket shop uploads
+rule shop {cache} -> internet: 10.1.0.0/16:5432/tcp
+rule shop * -> bucket:backups (read-write)
+rule shop * -> internet: *.docker.io:443/tcp
+rule shop {ghost, worker} -> *:5432/tcp, 65535/udp
+rule shop {db} <-> *
+rule shop {api, web} -> *:5432/tcp, 443/udp
+rule shop {db, api, cache} <-> {cache}
+instance i0 shop db -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+case 78
+workload blog api restoring
+bucket blog uploads
+rule blog {ghost, api} -> bucket:backups (read-write)
+rule blog {api} -> internet: 10.1.0.0/16:5432/tcp
+rule blog {ghost, api, db} -> internet: 10.1.0.0/16:5432/tcp, 1.0.0.0/8:443/tcp
+rule blog {worker, db} <-> {web}:80/udp, 80/udp
+rule blog {db} -> bucket:uploads (read)
+rule blog {db, api} -> bucket:uploads (read-write)
+workload shop api -
+workload shop cache -
+workload shop db -
+workload shop web database
+workload shop worker -
+bucket shop uploads
+bucket shop backups
+rule shop * -> internet: *:53/udp, 1.0.0.0/8:443/tcp
+rule shop * -> {cache}:5432/udp, 80/udp
+rule shop {db} -> bucket:backups (read)
+rule shop {worker, cache} <-> {api}:80/udp
+rule shop {ghost, worker, cache} -> {cache, ghost}:443/tcp, 65535/tcp
+instance i0 shop web -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+net other ti1 10.80.1.2 -
+instance i1 shop web -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+net other ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+instance i2 shop db orphaned
+net default ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+instance i3 shop web -
+net default ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+instance i4 shop worker -
+net default ti40 10.80.0.6 -
+instance i5 gone web -
+net default ti50 10.80.0.7 -
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti1 10.80.1.2 -
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti11 10.80.1.3 fd12:3456:789a:2:0:0:0:3
+endpoint ti20 10.80.0.4 fd12:3456:789a:1:0:0:0:4
+endpoint ti30 10.80.0.5 fd12:3456:789a:1:0:0:0:5
+endpoint ti40 10.80.0.6 -
+endpoint ti50 10.80.0.7 -
+egress 10.80.0.2 1.0.0.0/8 tcp 443
+egress 10.80.1.2 1.0.0.0/8 tcp 443
+egress 10.80.0.3 1.0.0.0/8 tcp 443
+egress 10.80.1.3 1.0.0.0/8 tcp 443
+egress 10.80.0.5 1.0.0.0/8 tcp 443
+egress 10.80.0.6 1.0.0.0/8 tcp 443
+egress_any 10.80.0.2 udp 53
+egress_any 10.80.1.2 udp 53
+egress_any 10.80.0.3 udp 53
+egress_any 10.80.1.3 udp 53
+egress_any 10.80.0.5 udp 53
+egress_any 10.80.0.6 udp 53
+egress_any6 fd12:3456:789a:1:0:0:0:2 udp 53
+egress_any6 fd12:3456:789a:1:0:0:0:3 udp 53
+egress_any6 fd12:3456:789a:2:0:0:0:3 udp 53
+egress_any6 fd12:3456:789a:1:0:0:0:5 udp 53
+tailnet fd12:3456:789a:1:0:0:0:2
+tailnet fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:2:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:5
+case 79
+workload blog api database
+bucket blog uploads
+bucket blog backups
+rule blog {cache, db} -> bucket:uploads (read)
+rule blog {ghost, worker} -> internet: 10.1.0.0/16:5432/tcp, 10.1.0.0/16:5432/tcp
+rule blog * -> {web, cache}
+rule blog {web, ghost} -> *
+rule blog {db, web} -> {ghost}
+rule blog {api, worker} <-> {web, worker}:443/tcp, 65535/udp
+workload shop api restoring
+workload shop cache restoring
+workload shop db database
+workload shop web -
+workload shop worker -
+bucket shop uploads
+bucket shop backups
+instance i0 shop db -
+net default ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+instance i1 gone cache -
+net default ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+endpoint ti0 10.80.0.2 fd12:3456:789a:1:0:0:0:2
+endpoint ti10 10.80.0.3 fd12:3456:789a:1:0:0:0:3
+tailnet fd12:3456:789a:1:0:0:0:2

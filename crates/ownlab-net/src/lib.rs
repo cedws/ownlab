@@ -361,6 +361,18 @@ mod tests {
                     let got = ipam::allocate_subnet6(prefix.parse().unwrap(), &all(taken));
                     assert_eq!(got.ok(), one(expected[0]), "{line}");
                 }
+                ("is_public", [ip]) => {
+                    let got = is_public(ip.parse().unwrap());
+                    assert_eq!(got.to_string(), expected[0], "{line}");
+                }
+                ("used", [net, net6, live @ ..]) => {
+                    let live = live.iter().map(|a| {
+                        let (ip, ip6) = a.split_once('/').unwrap();
+                        (ip.parse().unwrap(), one(ip6))
+                    });
+                    let got = ipam::used(n(net), one(net6), live);
+                    assert_eq!(got, all(&expected).into_iter().collect(), "{line}");
+                }
                 ("address6", [net6, net, ip]) => {
                     let got = ipam::address6(net6.parse().unwrap(), n(net), ip.parse().unwrap());
                     assert_eq!(Some(got), one(expected[0]), "{line}");

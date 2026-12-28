@@ -46,6 +46,28 @@ pub fn allocate(subnet: Ipv4Net, used: &BTreeSet<Ipv4Addr>) -> Result<Ipv4Addr> 
     bail!("network {subnet} has no free addresses")
 }
 
+/// The addresses that aren't free in `subnet`: those of `live` instances,
+/// and those that would make for the IPv6 address of one. The IPv6 subnet
+/// may have been another network's, whose instances are still stopping.
+pub fn used(
+    subnet: Ipv4Net,
+    subnet6: Option<Ipv6Net>,
+    live: impl IntoIterator<Item = (Ipv4Addr, Option<Ipv6Addr>)>,
+) -> BTreeSet<Ipv4Addr> {
+    let mut out = BTreeSet::new();
+    for (ip, ip6) in live {
+        out.insert(ip);
+        if let (Some(net), Some(ip6)) = (subnet6, ip6)
+            && net.contains(&ip6)
+            && let Ok(host) = u32::try_from(u128::from(ip6) - u128::from(net.network()))
+            && let Some(ip) = u32::from(subnet.network()).checked_add(host)
+        {
+            out.insert(ip.into());
+        }
+    }
+    out
+}
+
 /// Pick a free /24 from [`DEFAULT_POOL`] that doesn't overlap `taken`.
 pub fn allocate_subnet(taken: &[Ipv4Net]) -> Result<Ipv4Net> {
     let pool: Ipv4Net = DEFAULT_POOL.parse().expect("valid pool");

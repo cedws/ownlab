@@ -652,6 +652,40 @@ fn learned_ttl(ttl: u32) -> Duration {
     Duration::from_secs(u64::from(ttl.clamp(60, 86_400) + 30))
 }
 
+/// Take in an answer: `src` resolved `name` to `addrs` (with their TTLs).
+/// Returns those that may be reached. At most `max` answers are kept, those
+/// that last the longest.
+fn learn(
+    learned: &mut Learned,
+    (src, name): (Ipv4Addr, &str),
+    addrs: &[(IpAddr, u32)],
+    now: Instant,
+    max: usize,
+) -> Vec<(IpAddr, u32)> {
+    let public = public_addresses(addrs);
+    if public.is_empty() {
+        return public;
+    }
+    learned.retain(|_, until| *until > now);
+    for &(dst, ttl) in &public {
+        let until = now + learned_ttl(ttl);
+        let known = learned.entry((src, dst, name.to_owned())).or_insert(until);
+        *known = until.max(*known);
+    }
+    if learned.len() > max {
+        let mut all: Vec<_> = std::mem::take(learned).into_iter().collect();
+        all.sort_by_key(|(_, until)| std::cmp::Reverse(*until));
+        all.truncate(max);
+        learned.extend(all);
+    }
+    public
+}
+
+/// Forget the answers that expired, and those of instances that are gone.
+fn forget(learned: &mut Learned, endpoints: &[Endpoint], now: Instant) {
+    learned.retain(|(src, ..), until| *until > now && endpoints.iter().any(|e| e.ip == *src));
+}
+
 /// Applies policies through `nf_tables` netlink.
 #[derive(Debug, Clone)]
 pub struct Firewall {
@@ -693,9 +727,7 @@ impl Firewall {
     pub async fn apply(&self, policy: &Policy) -> Result<()> {
         let mut state = self.state.lock().await;
         let now = Instant::now();
-        state.learned.retain(|(src, ..), until| {
-            *until > now && policy.endpoints.iter().any(|e| e.ip == *src)
-        });
+        forget(&mut state.learned, &policy.endpoints, now);
         state.policy = policy.clone();
         self.apply_batch(policy.build_with(&state.learned, now))
             .await
@@ -727,26 +759,11 @@ impl Firewall {
         name: &str,
         addrs: &[(IpAddr, u32)],
     ) -> Result<()> {
-        let public = public_addresses(addrs);
-        if public.is_empty() {
-            return Ok(());
-        }
         let mut state = self.state.lock().await;
         let State { policy, learned } = &mut *state;
         let now = Instant::now();
-        learned.retain(|_, until| *until > now);
-        for &(dst, ttl) in &public {
-            let until = now + learned_ttl(ttl);
-            let known = learned.entry((src, dst, name.to_owned())).or_insert(until);
-            *known = until.max(*known);
-        }
-        if learned.len() > MAX_LEARNED {
-            let mut all: Vec<_> = std::mem::take(learned).into_iter().collect();
-            all.sort_by_key(|(_, until)| std::cmp::Reverse(*until));
-            all.truncate(MAX_LEARNED);
-            learned.extend(all);
-        }
-        if policy.ports(src, name).next().is_none() {
+        let public = learn(learned, (src, name), addrs, now, MAX_LEARNED);
+        if public.is_empty() || policy.ports(src, name).next().is_none() {
             return Ok(());
         }
         // With what other names allow at the same addresses, whose time may
@@ -833,6 +850,45 @@ mod tests {
                 (a("2606:4700::6810:84e5"), 60)
             ]
         );
+    }
+
+    /// Against the model in `proofs/Ownlab/Learned.lean`.
+    #[test]
+    fn learned_addresses_match_the_model() {
+        let start = Instant::now();
+        let at = |ms: &str| start + Duration::from_millis(ms.parse().unwrap());
+        let (mut learned, mut max) = (Learned::new(), 0);
+        for line in include_str!("../testdata/learned.txt").lines().skip(2) {
+            let (input, expected) = line.split_once(" =").unwrap();
+            let input: Vec<&str> = input.split_whitespace().collect();
+            match (input[0], &input[1..]) {
+                ("limit", [n]) => (learned, max) = (Learned::new(), n.parse().unwrap()),
+                ("learn", [now, src, name, addrs @ ..]) => {
+                    let addrs = addrs.iter().map(|a| {
+                        let (dst, ttl) = a.split_once(',').unwrap();
+                        (dst.parse().unwrap(), ttl.parse().unwrap())
+                    });
+                    let addrs: Vec<_> = addrs.collect();
+                    learn(&mut learned, (ip(src), name), &addrs, at(now), max);
+                }
+                ("forget", [now, srcs @ ..]) => {
+                    let endpoints = srcs.iter().map(|s| Endpoint {
+                        tap: String::new(),
+                        ip: ip(s),
+                        ip6: None,
+                    });
+                    forget(&mut learned, &endpoints.collect::<Vec<_>>(), at(now));
+                }
+                _ => unreachable!("{line}"),
+            }
+            let expected = expected.split_whitespace().map(|e| {
+                let [src, dst, name, until] = *e.split(',').collect::<Vec<_>>() else {
+                    unreachable!("{line}")
+                };
+                ((ip(src), dst.parse().unwrap(), name.into()), at(until))
+            });
+            assert_eq!(learned, expected.collect(), "{line}");
+        }
     }
 
     #[test]

@@ -254,11 +254,12 @@ impl Daemon {
         self.shutting_down.load(std::sync::atomic::Ordering::SeqCst)
     }
 
-    /// Live (not finished) instance owning `ip`.
+    /// Live (not finished) instance owning `ip`, unless its workload was
+    /// deleted: it must not pass for one of a new workload of the same name.
     pub fn instance_by_ip(rt: &Runtime, ip: Ipv4Addr) -> Option<&Instance> {
         rt.instances
             .values()
-            .find(|i| i.live() && i.ips().any(|a| a == ip))
+            .find(|i| i.live() && !i.orphaned && i.ips().any(|a| a == ip))
     }
 
     /// The instance status list of a workload, newest first per slot.
@@ -373,20 +374,17 @@ impl Daemon {
             let rec = networks
                 .get(net)
                 .with_context(|| format!("network `{net}` does not exist"))?;
-            let used: std::collections::BTreeSet<Ipv4Addr> = rt
-                .instances
-                .values()
-                .filter(|i| i.live())
-                .flat_map(|i| i.nets.iter())
-                .filter(|a| a.subnet == rec.subnet)
-                .map(|a| a.ip)
-                .chain(
-                    rt.leases
-                        .iter()
-                        .filter(|(p, _)| Some(*p) != lease.as_ref())
-                        .flat_map(|(_, l)| l.values().copied()),
-                )
-                .collect();
+            // Of all networks: this one's subnets may have been those of a
+            // deleted one, whose instances are still stopping.
+            let live = rt.instances.values().filter(|i| i.live());
+            let live = live.flat_map(|i| i.nets.iter()).map(|a| (a.ip, a.ip6));
+            let mut used = ownlab_net::ipam::used(rec.subnet, rec.subnet6, live);
+            used.extend(
+                rt.leases
+                    .iter()
+                    .filter(|(p, _)| Some(*p) != lease.as_ref())
+                    .flat_map(|(_, l)| l.values().copied()),
+            );
             let ip = match mine.get(net.as_str()) {
                 Some(ip)
                     if rec.subnet.contains(ip)
@@ -1061,5 +1059,58 @@ mod tests {
         let problems = drive_problems(&project(Some("no-such-drive")));
         assert_eq!(problems.len(), 1);
         assert_eq!(problems[0].path, "volume[data].drive");
+    }
+
+    /// A stopping instance of a deleted project keeps its addresses to
+    /// itself, also when a new project gets its IPv6 subnet.
+    #[test]
+    fn addresses_of_stopping_instances_are_not_given_out() {
+        let cfg = Config {
+            data_dir: PathBuf::default(),
+            runtime_dir: PathBuf::default(),
+            config_file: PathBuf::default(),
+            socket: PathBuf::default(),
+            settings: crate::paths::Settings::default(),
+            tools: crate::paths::Tools {
+                cloud_hypervisor: PathBuf::default(),
+                mkfs_erofs: PathBuf::default(),
+                mkfs_ext4: PathBuf::default(),
+                qemu_img: PathBuf::default(),
+                genisoimage: PathBuf::default(),
+                tailscaled: PathBuf::default(),
+            },
+            unprivileged_port_start: 1024,
+        };
+        let spec = serde_json::json!({ "name": "web", "kind": "container", "image": "x" });
+        let mut spec: WorkloadSpec = serde_json::from_value(spec).unwrap();
+        spec.networks = vec!["default".parse().unwrap()];
+        let mut rt = Runtime::default();
+        let mut start = |project: &str, subnet: &str| {
+            let name: Name = "default".parse().unwrap();
+            let rec = NetworkRecord {
+                spec: NetworkSpec {
+                    name: name.clone(),
+                    subnet: None,
+                },
+                subnet: subnet.parse().unwrap(),
+                subnet6: Some("fd00:0:0:1::/64".parse().unwrap()),
+                origin: Origin::Cli,
+            };
+            let nets = BTreeMap::from([(name, rec)]);
+            let project = project.parse().unwrap();
+            let i = Daemon::new_instance(&mut rt, &project, &spec, &nets, 1, None, None, 0, &cfg);
+            let i = rt.instances.get_mut(&i.unwrap()).unwrap();
+            i.orphaned = true;
+            (i.nets[0].ip, i.nets[0].ip6.unwrap())
+        };
+        let (old, old6) = start("old", "192.168.7.0/24");
+        let (new, new6) = start("new", "10.80.0.0/24");
+        assert_ne!(old6, new6);
+        assert_eq!(new, Ipv4Addr::new(10, 80, 0, 3));
+
+        // Nor does it pass for an instance of a new workload of its name.
+        assert!(Daemon::instance_by_ip(&rt, old).is_none());
+        rt.instances.values_mut().for_each(|i| i.orphaned = false);
+        assert!(Daemon::instance_by_ip(&rt, old).is_some());
     }
 }

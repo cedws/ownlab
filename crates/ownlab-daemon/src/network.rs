@@ -203,6 +203,20 @@ pub async fn refresh(d: &Daemon) {
     }
 }
 
+/// A published port as test vectors have it: `<bind>,<host>,<guest>,<protocol>`.
+#[cfg(test)]
+pub fn test_port(text: &str) -> serde_json::Value {
+    let words: Vec<&str> = text.split(',').collect();
+    let port = |s: &str| s.parse::<u16>().unwrap();
+    let mut p = serde_json::json!({
+        "host": port(words[1]), "guest": port(words[2]), "protocol": words[3],
+    });
+    if words[0] != "-" {
+        p["bind"] = words[0].into();
+    }
+    p
+}
+
 #[cfg(test)]
 mod tests {
     use ownlab_api::api::Origin;
@@ -372,6 +386,76 @@ mod tests {
                 l.dedup();
             }
             assert_eq!(got, expected, "case {case}");
+        }
+    }
+
+    /// The model is `proofs/Ownlab/Published.lean`.
+    #[test]
+    fn published_ports_match_the_model() {
+        for case in include_str!("../testdata/published.txt")
+            .split("case ")
+            .skip(1)
+        {
+            let mut projects = BTreeMap::<Name, Project>::new();
+            let mut default_bind = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+            let mut instances = Vec::new();
+            let mut expected = PublishMap::new();
+            for line in case.lines().skip(1) {
+                let words: Vec<&str> = line.split(' ').collect();
+                match words[0] {
+                    "host" => default_bind = words[1].parse().unwrap(),
+                    "workload" => {
+                        let ports: Vec<_> = words[3..].iter().map(|p| test_port(p)).collect();
+                        let record = workload(words[2], &ports.into());
+                        let p = projects.entry(n(words[1])).or_default();
+                        p.workloads.insert(n(words[2]), record);
+                    }
+                    "instance" => {
+                        let is = |flag| words[5..].contains(&flag);
+                        let mut i = instance(words[1], words[2], words[3], is("orphaned"));
+                        if !is("running") {
+                            i.status.state = InstanceState::Pending;
+                        }
+                        if words[4] != "-" {
+                            i.nets.push(Attachment {
+                                network: n("default"),
+                                subnet: ipnet::Ipv4Net::default(),
+                                tap: "olt1".into(),
+                                ip: words[4].parse().unwrap(),
+                                gateway: std::net::Ipv4Addr::UNSPECIFIED,
+                                ip6: None,
+                                mac: String::new(),
+                            });
+                        }
+                        if is("restoring") {
+                            let spec = json!({ "name": words[3] });
+                            let rec = DatabaseRecord {
+                                spec: serde_json::from_value(spec).unwrap(),
+                                origin: Origin::Cli,
+                                restoring: Some(String::new()),
+                            };
+                            let p = projects.entry(n(words[2])).or_default();
+                            p.databases.insert(n(words[3]), rec);
+                        }
+                        instances.push(i);
+                    }
+                    "publish" => {
+                        let key = (words[1].parse().unwrap(), words[2].parse().unwrap());
+                        let to = words[3..].iter().map(|s| s.parse().unwrap()).collect();
+                        expected.insert(key, Target::Instances(to));
+                    }
+                    "check" | "problem" => {}
+                    other => panic!("{other}"),
+                }
+            }
+            let projects = projects.into_iter().map(|(name, p)| (name, Arc::new(p)));
+            let (_, published) = plan(
+                &projects.collect(),
+                instances.iter(),
+                |_, rec| rec.restoring.is_some(),
+                default_bind,
+            );
+            assert_eq!(published, expected, "case {case}");
         }
     }
 

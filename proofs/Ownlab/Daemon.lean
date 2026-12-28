@@ -9,8 +9,8 @@ import Ownlab.Policy
 firewall's policy. The theorems at the end are about the whole way: from the text
 of a project's policy to whether the kernel forwards a packet.
 
-`plan` in the Rust code is checked against `World.compute`, but for the ports it
-publishes on the host, which aren't modelled.
+`plan` in the Rust code is checked against `World.compute`. The ports it publishes
+on the host are in `Published.lean`.
 -/
 
 namespace Ownlab.Daemon

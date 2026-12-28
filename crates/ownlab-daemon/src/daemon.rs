@@ -679,70 +679,6 @@ impl Daemon {
             .collect()
     }
 
-    /// Problems with `p`'s published ports on this host: privileged, the
-    /// S3 endpoint's, or another project's.
-    fn port_problems(&self, project: &Name, p: &Project) -> Result<Vec<ValidationError>> {
-        let overlap = |a: IpAddr, b: IpAddr| a == b || a.is_unspecified() || b.is_unspecified();
-        let default_bind = self.cfg.default_bind();
-        let mut others = Vec::new();
-        for (other, p) in self.store.all()? {
-            if other == *project {
-                continue;
-            }
-            for w in p.workloads.values() {
-                for port in &w.spec.ports {
-                    others.push((
-                        port.bind.unwrap_or(default_bind),
-                        port.host,
-                        format!("{other}/{}", w.spec.name),
-                    ));
-                }
-            }
-        }
-        let mut problems = Vec::new();
-        for w in p.workloads.values() {
-            for (i, port) in w.spec.ports.iter().enumerate() {
-                let bind = port.bind.unwrap_or(default_bind);
-                let mut problem = |msg: String| {
-                    problems.push(ValidationError::new(
-                        format!("workload[{}].ports[{i}]", w.spec.name),
-                        format!("host port {}: {msg}", port.host),
-                    ));
-                };
-                if port.host < self.cfg.unprivileged_port_start {
-                    problem(format!(
-                        "is privileged (below {}) and the daemon runs without root; use a \
-                         higher port, or lower net.ipv4.ip_unprivileged_port_start",
-                        self.cfg.unprivileged_port_start
-                    ));
-                }
-                let registry = self.cfg.registry_port();
-                if registry != 0 && port.host == registry && overlap(bind, self.cfg.registry_bind())
-                {
-                    problem(format!(
-                        "is the daemon's OCI registry (`[registry] port` in {}); use another port",
-                        self.cfg.config_file.display()
-                    ));
-                }
-                let setup = self.cfg.web_setup_port();
-                if setup != 0 && port.host == setup && overlap(bind, self.cfg.web_setup_bind()) {
-                    problem(format!(
-                        "is the web console's setup page (`[web] setup_port` in {}); use another \
-                         port",
-                        self.cfg.config_file.display()
-                    ));
-                }
-                if let Some((_, _, owner)) = others
-                    .iter()
-                    .find(|(b, h, _)| *h == port.host && overlap(*b, bind))
-                {
-                    problem(format!("is already published by workload `{owner}`"));
-                }
-            }
-        }
-        Ok(problems)
-    }
-
     /// Tailscale Services `p` serves that another project's workload
     /// already does.
     fn service_problems(&self, project: &Name, p: &Project) -> Result<Vec<ValidationError>> {
@@ -776,7 +712,7 @@ impl Daemon {
     /// Everything wrong with a project's state.
     fn problems(&self, project: &Name, p: &Project) -> Result<Vec<ValidationError>> {
         let mut problems = project_problems(project, p);
-        problems.extend(self.port_problems(project, p)?);
+        problems.extend(port_problems(&self.cfg, &self.store.all()?, project, p));
         problems.extend(self.service_problems(project, p)?);
         problems.extend(drive_problems(p));
         Ok(problems)
@@ -812,6 +748,74 @@ impl Daemon {
         }
         Ok(())
     }
+}
+
+/// Problems with `p`'s published ports on this host: privileged, the
+/// S3 endpoint's, or another project's.
+fn port_problems(
+    cfg: &Config,
+    all: &BTreeMap<Name, Arc<Project>>,
+    project: &Name,
+    p: &Project,
+) -> Vec<ValidationError> {
+    let overlap = |a: IpAddr, b: IpAddr| a == b || a.is_unspecified() || b.is_unspecified();
+    let default_bind = cfg.default_bind();
+    let mut others = Vec::new();
+    for (other, p) in all {
+        if other == project {
+            continue;
+        }
+        for w in p.workloads.values() {
+            for port in &w.spec.ports {
+                others.push((
+                    port.bind.unwrap_or(default_bind),
+                    port.host,
+                    format!("{other}/{}", w.spec.name),
+                ));
+            }
+        }
+    }
+    let mut problems = Vec::new();
+    for w in p.workloads.values() {
+        for (i, port) in w.spec.ports.iter().enumerate() {
+            let bind = port.bind.unwrap_or(default_bind);
+            let mut problem = |msg: String| {
+                problems.push(ValidationError::new(
+                    format!("workload[{}].ports[{i}]", w.spec.name),
+                    format!("host port {}: {msg}", port.host),
+                ));
+            };
+            if port.host < cfg.unprivileged_port_start {
+                problem(format!(
+                    "is privileged (below {}) and the daemon runs without root; use a \
+                     higher port, or lower net.ipv4.ip_unprivileged_port_start",
+                    cfg.unprivileged_port_start
+                ));
+            }
+            let registry = cfg.registry_port();
+            if registry != 0 && port.host == registry && overlap(bind, cfg.registry_bind()) {
+                problem(format!(
+                    "is the daemon's OCI registry (`[registry] port` in {}); use another port",
+                    cfg.config_file.display()
+                ));
+            }
+            let setup = cfg.web_setup_port();
+            if setup != 0 && port.host == setup && overlap(bind, cfg.web_setup_bind()) {
+                problem(format!(
+                    "is the web console's setup page (`[web] setup_port` in {}); use another \
+                     port",
+                    cfg.config_file.display()
+                ));
+            }
+            if let Some((_, _, owner)) = others
+                .iter()
+                .find(|(b, h, _)| *h == port.host && overlap(*b, bind))
+            {
+                problem(format!("is already published by workload `{owner}`"));
+            }
+        }
+    }
+    problems
 }
 
 /// Where a volume's problems are reported: a database's as its own.
@@ -1021,6 +1025,26 @@ mod tests {
     use ownlab_api::resource::VolumeSpec;
 
     use super::*;
+    use crate::store::WorkloadRecord;
+
+    fn config() -> Config {
+        Config {
+            data_dir: PathBuf::default(),
+            runtime_dir: PathBuf::default(),
+            config_file: PathBuf::default(),
+            socket: PathBuf::default(),
+            settings: crate::paths::Settings::default(),
+            tools: crate::paths::Tools {
+                cloud_hypervisor: PathBuf::default(),
+                mkfs_erofs: PathBuf::default(),
+                mkfs_ext4: PathBuf::default(),
+                qemu_img: PathBuf::default(),
+                genisoimage: PathBuf::default(),
+                tailscaled: PathBuf::default(),
+            },
+            unprivileged_port_start: 1024,
+        }
+    }
 
     fn project(drive: Option<&str>) -> Project {
         let name: Name = "data".parse().unwrap();
@@ -1061,26 +1085,94 @@ mod tests {
         assert_eq!(problems[0].path, "volume[data].drive");
     }
 
+    /// The model is `proofs/Ownlab/Published.lean`.
+    #[test]
+    fn port_problems_match_the_model() {
+        let socket = |s: &str| (s != "none").then(|| s.parse::<SocketAddr>().unwrap());
+        for case in include_str!("../testdata/published.txt")
+            .split("case ")
+            .skip(1)
+        {
+            let mut cfg = config();
+            let mut projects = BTreeMap::<Name, Project>::new();
+            let mut got = Vec::new();
+            let mut expected = Vec::new();
+            for line in case.lines().skip(1) {
+                let words: Vec<&str> = line.split(' ').collect();
+                match words[0] {
+                    "host" => {
+                        cfg.settings.bind = Some(words[1].parse().unwrap());
+                        cfg.unprivileged_port_start = words[2].parse().unwrap();
+                        let registry = socket(words[3]);
+                        cfg.settings.registry.enabled = registry.is_some();
+                        cfg.settings.registry.bind = registry.map(|s| s.ip());
+                        cfg.settings.registry.port = registry.map(|s| s.port());
+                        let setup = socket(words[4]);
+                        cfg.settings.web.enabled = Some(setup.is_some());
+                        cfg.settings.web.setup_bind = setup.map(|s| s.ip());
+                        cfg.settings.web.setup_port = setup.map(|s| s.port());
+                        cfg.settings.tailscale.enabled = true;
+                    }
+                    "workload" => {
+                        let ports = words[3..].iter().map(|p| crate::network::test_port(p));
+                        let ports: Vec<_> = ports.collect();
+                        let spec = serde_json::json!({
+                            "name": words[2], "kind": "container", "image": "x", "ports": ports,
+                        });
+                        let spec = serde_json::from_value(spec).unwrap();
+                        let p = projects.entry(words[1].parse().unwrap()).or_default();
+                        p.workloads.insert(
+                            words[2].parse().unwrap(),
+                            WorkloadRecord::new(spec, Origin::Cli),
+                        );
+                    }
+                    "check" => {
+                        let project: Name = words[1].parse().unwrap();
+                        let new = projects.get(&project).cloned().unwrap_or_default();
+                        let all = projects.clone().into_iter();
+                        let all = all.map(|(n, p)| (n, Arc::new(p))).collect();
+                        let own = new.to_manifest(&project).validate().err();
+                        let own = own.unwrap_or_default().into_iter();
+                        let own = own.filter(|e| e.path.contains(".ports["));
+                        for e in own.chain(port_problems(&cfg, &all, &project, &new)) {
+                            let quoted: Vec<&str> = e.message.split('`').collect();
+                            let why = if e.message.contains("is privileged") {
+                                "privileged".to_owned()
+                            } else if e.message.contains("OCI registry") {
+                                "registry".to_owned()
+                            } else if e.message.contains("setup page") {
+                                "setup".to_owned()
+                            } else if e.message.contains("already published by") {
+                                format!("taken {}", quoted[1])
+                            } else if e.message.contains("published by both") {
+                                format!("twice {}", quoted[1])
+                            } else if e.message.contains("listed twice") {
+                                let workload = e.path.split(['[', ']']).nth(1).unwrap();
+                                format!("twice {workload}")
+                            } else if e.message.contains("only TCP") {
+                                "udp".to_owned()
+                            } else {
+                                panic!("{e}")
+                            };
+                            got.push(format!("problem {} {why}", e.path));
+                        }
+                    }
+                    "problem" => expected.push(line.to_owned()),
+                    "instance" | "publish" => {}
+                    other => panic!("{other}"),
+                }
+            }
+            got.sort();
+            expected.sort();
+            assert_eq!(got, expected, "case {case}");
+        }
+    }
+
     /// A stopping instance of a deleted project keeps its addresses to
     /// itself, also when a new project gets its IPv6 subnet.
     #[test]
     fn addresses_of_stopping_instances_are_not_given_out() {
-        let cfg = Config {
-            data_dir: PathBuf::default(),
-            runtime_dir: PathBuf::default(),
-            config_file: PathBuf::default(),
-            socket: PathBuf::default(),
-            settings: crate::paths::Settings::default(),
-            tools: crate::paths::Tools {
-                cloud_hypervisor: PathBuf::default(),
-                mkfs_erofs: PathBuf::default(),
-                mkfs_ext4: PathBuf::default(),
-                qemu_img: PathBuf::default(),
-                genisoimage: PathBuf::default(),
-                tailscaled: PathBuf::default(),
-            },
-            unprivileged_port_start: 1024,
-        };
+        let cfg = config();
         let spec = serde_json::json!({ "name": "web", "kind": "container", "image": "x" });
         let mut spec: WorkloadSpec = serde_json::from_value(spec).unwrap();
         spec.networks = vec!["default".parse().unwrap()];

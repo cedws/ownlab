@@ -44,6 +44,8 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Dns.response_matches` | Only a message with the query's ID that asks for the same name is taken for its answer |
 | `Dns.response_addresses` | A response has the addresses it was made of, of the type asked for |
 | `Dns.flowOf_packet` | The tailnet's policy is asked about the addresses, protocol, and port that the held packet has |
+| `Published.no_clash`, `Published.no_clash_own` | No two ports published on the host clash, of one project or of two, nor does one with the daemon's own, whatever changes were made to projects before |
+| `Published.leads_to`, `Published.one_workload` | A connection to a published port gets only to a running instance of the one workload that publishes it |
 | `Sigv4.same_request`, `Sigv4.keys_signed` | S3 requests with the same signed text are the same request: method, path, parameters, payload hash, and every header that says what a request does |
 | `Chunked.signed_body` | A signed `aws-chunked` body is accepted as it was signed or not at all: chunks can't be altered, dropped, added, or moved |
 | `Chunked.decode_write` | What a client writes in chunks is read back, whatever is in it |
@@ -75,6 +77,9 @@ there depends on anything but Lean's standard axioms.
   they write they read as the same range, and they don't care about case.
 - **Signatures can't be forged**, and no two texts have the same one. SHA-256 and
   HMAC aren't modelled.
+- **The daemon's settings stay the same** for `Published.no_clash`: a project that
+  was fine may have a port that clashes with the registry's once that has moved.
+  The daemon then says that it can't bind it.
 - **Rules are loaded when something changes.** The theorems are about the rules
   for the state at hand, not about the moments until `refresh` has loaded them.
 - **No instance has a link-local address** (`World.Routable`): they are all from
@@ -82,11 +87,10 @@ there depends on anything but Lean's standard axioms.
 
 ## What is not covered
 
-Publishing ports on the host, how S3 objects are stored and changed (conditions on
-writes, uploads in parts), what the DNS server does between reading a query and
-answering it, what Tailscale says about a device, the relay's own checks, storage
-and databases, the daemon's reconciling, the web console and its sign-in, and the
-virtual machine monitor.
+How S3 objects are stored and changed (conditions on writes, uploads in parts),
+what the DNS server does between reading a query and answering it, what Tailscale
+says about a device, the relay's own checks, storage and databases, the daemon's
+reconciling, the web console and its sign-in, and the virtual machine monitor.
 
 ## Findings
 

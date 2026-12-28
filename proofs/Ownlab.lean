@@ -17,6 +17,7 @@ import Ownlab.Policy
 import Ownlab.PolicyText
 import Ownlab.Ranges
 import Ownlab.Listing
+import Ownlab.Published
 import Ownlab.Sigv4
 import Ownlab.Small
 import Ownlab.Wire

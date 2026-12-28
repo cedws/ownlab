@@ -9,6 +9,7 @@ import Ownlab.Limiter
 import Ownlab.Policy
 import Ownlab.PolicyText
 import Ownlab.Listing
+import Ownlab.Published
 import Ownlab.Sigv4
 import Ownlab.Small
 import Ownlab.Wire
@@ -906,6 +907,66 @@ def rangeCases : Gen String := do
     out := out ++ [s!"{size} {(Listing.parseRange value.toList size).elim "none" fun (a, b) => s!"{a}-{b}"} {value}"]
   return "\n".intercalate out ++ "\n"
 
+deriving instance Inhabited for Published.Ip
+
+/-! ## Published ports -/
+
+def ipText : Published.Ip → String
+  | .v4 a => ip4Text a
+  | .v6 a => ip6Text a
+
+def socketText : Published.Ip × Nat → String
+  | (.v4 a, port) => s!"{ip4Text a}:{port}"
+  | (.v6 a, port) => s!"[{ip6Text a}]:{port}"
+
+def publishedCase (k : Nat) : Gen String := do
+  let ip : Gen Published.Ip := pick [.v4 (ip4 127 0 0 1), .v4 (ip4 127 0 0 1), .v4 0, .v4 (ip4 192 168 1 2), .v6 0, .v6 1]
+  let port := pick [80, 5000, 8080, 8080, 8081, 8090]
+  let H : Published.Host := {
+    bind := ← ip
+    first := ← pick [0, 80, 1024]
+    registry := ← sometimes 70 (return (← ip, 5000))
+    setup := ← sometimes 70 (return (← ip, 8090)) }
+  let mut lines := [s!"case {k}",
+    s!"host {ipText H.bind} {H.first} {(H.registry.map socketText).getD "none"} {(H.setup.map socketText).getD "none"}"]
+  let mut all : Published.Projects := []
+  for project in ["blog", "shop", "wiki"] do
+    let mut ws : List Published.Workload := []
+    for name in ["api", "db", "web"].take (← below 4) do
+      let ports ← upTo 2 (return (⟨← port, ← pick [80, 443], ← sometimes 60 ip, ← chance 93⟩ : Published.Port))
+      ws := ws ++ [⟨name, ports⟩]
+      lines := lines ++ [s!"workload {project} {name}" ++ String.join (ports.map fun p =>
+        s!" {(p.bind.map ipText).getD "-"},{p.host},{p.guest},{if p.tcp then "tcp" else "udp"}")]
+    all := all ++ [(project, ws)]
+  let project ← pick ["blog", "shop", "wiki"]
+  lines := lines ++ [s!"check {project}"] ++
+    (Published.problems H all project ((all.lookup project).getD [])).map fun e =>
+      let why := match e.why with
+        | .privileged => "privileged" | .registry => "registry" | .setup => "setup" | .udp => "udp"
+        | .taken o w => s!"taken {o}/{w}"
+        | .twice w => s!"twice {w}"
+      s!"problem workload[{e.workload}].ports[{e.index}] {why}"
+  let restoring := ["db"].filter fun _ => k % 3 == 0
+  let mut live : List Published.Instance := []
+  for n in List.range (← below 9) do
+    let workload ← pick ["api", "web", "web", "db", "gone"]
+    let i : Published.Instance := {
+      project := ← pick ["blog", "shop", "wiki", "gone"], workload
+      ip := ← sometimes 92 (pure (ip4 10 80 0 (2 + n)))
+      running := ← chance 85, orphaned := ← chance 10, restoring := restoring.contains workload }
+    live := live ++ [i]
+    lines := lines ++ [s!"instance i{n} {i.project} {i.workload} {(i.ip.map ip4Text).getD "-"}" ++
+      (if i.running then " running" else "") ++ (if i.orphaned then " orphaned" else "") ++
+      (if i.restoring then " restoring" else "")]
+  let keys := (all.flatMap fun (_, ws) => (Published.entries ws).map fun (_, _, p) => (H.on p, p.host)).eraseDups
+  for key in keys do
+    let to := live.flatMap (Published.sockets H all key)
+    if !to.isEmpty then
+      lines := lines ++ [s!"publish {ipText key.1} {key.2} {list (fun (a, p) => s!"{ip4Text a}:{p}") to}"]
+  return "\n".intercalate lines ++ "\n"
+
+def publishedCases : Gen String := return String.join (← (List.range 150).mapM publishedCase)
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -931,6 +992,7 @@ def main : IO Unit := do
   write "ownlab-s3" "buckets" 17 bucketCases
   write "ownlab-s3" "listing" 18 listingCases
   write "ownlab-s3" "ranges" 19 rangeCases
+  write "ownlab-daemon" "published" 20 publishedCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

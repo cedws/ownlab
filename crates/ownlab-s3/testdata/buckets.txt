@@ -413,7 +413,7 @@ PUT .s3.ownlab.internal /shop.uploads//k?delete /shop.uploads//k
 refused 403
 as shop logs:w logs:rw uploads:rw
 PUT uploads.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 /logs//k
-refused 501
+does shop/uploads k copy-part shop/logs /k
 as admin
 PATCH 10.0.0.1 /nothing/k?uploads none
 refused 404
@@ -1697,7 +1697,7 @@ GET s3.ownlab.internal /nothing/k? shop.uploads/k
 refused 404
 as shop uploads:w nothing:rw
 PUT s3.ownlab.internal /uploads/k?uploadId=x&partNumber=1 /logs/k
-refused 501
+refused 403
 as default uploads:r uploads:rw
 DELETE 10.0.0.1:9000 /uploads/k?delete uploads/k?versionId=1/2
 does default/uploads k delete
@@ -1757,7 +1757,7 @@ DELETE 10.0.0.1 /shop.logs/d/k? none
 does shop/logs d/k delete
 as admin
 PUT default.uploads.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 shop.uploads/k
-refused 501
+does default/uploads k copy-part shop/uploads k
 as shop logs:w
 DELETE s3.ownlab.internal /shop.uploads/k?delete&uploads shop.uploads
 refused 403
@@ -2333,7 +2333,7 @@ PUT logs.s3.ownlab.internal /?delete&partNumber=1&tagging /uploads//k
 refused 403
 as admin
 PUT uploads.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 shop.uploads/k?versionId=1/2
-refused 501
+does default/uploads k copy-part shop/uploads k
 as other uploads:rw uploads:rw uploads:rw
 PATCH 10.0.0.1:9000 /uploads/?delete /uploads/k
 refused 404
@@ -2651,7 +2651,7 @@ PUT .s3.ownlab.internal /?delete /shop.uploads/k
 refused 400
 as admin
 PUT s3.ownlab.internal /shop.logs/k?delete&uploads&uploadId=x&partNumber=1 /uploads/k?versionId=1/2
-refused 501
+does shop/logs k copy-part default/uploads k
 as default nothing:r uploads:r
 POST logs.s3.ownlab.internal:9000 /k?partNumber=1 uploads/k
 refused 403
@@ -2663,7 +2663,7 @@ GET s3.ownlab.internal /shop.uploads/k?delete&uploadId=x&partNumber=1 /shop.uplo
 refused 501
 as shop logs:rw logs:w shop.uploads:rw uploads:rw
 PUT .s3.ownlab.internal:9000 /logs/k?uploadId=x&partNumber=1 /uploads/k
-refused 501
+does shop/logs k copy-part shop/uploads k
 as admin
 GET shop.uploads.s3.ownlab.internal /d/k?delete&uploadId=x&retention /shop.logs/k?versionId=1/2
 refused 501
@@ -2702,7 +2702,7 @@ PUT uploads.s3.ownlab.internal /k?delete logs/k?versionId=1/2
 does shop/uploads k copy shop/logs k
 as admin
 PUT .s3.ownlab.internal /uploads/k?uploadId=x&partNumber=1 /default.uploads/k?versionId=1/2
-refused 501
+does default/uploads k copy-part default/uploads k
 as admin
 POST .s3.ownlab.internal:9000 /?delete /nothing/k
 refused 400
@@ -2840,7 +2840,7 @@ GET .s3.ownlab.internal /uploads?delete&uploadId=x /default.uploads
 does default/uploads - look
 as default logs:rw uploads:rw logs:rw
 PUT uploads.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 /uploads
-refused 501
+refused 400
 as shop uploads:rw
 GET .s3.ownlab.internal /logs/?delete&retention /uploads
 refused 403

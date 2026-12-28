@@ -287,7 +287,6 @@ one whose deletion was cut short stayed on disk for good.
 
 **Tagging an S3 object replaced it.** `PUT key?tagging`, as `aws s3api
 put-object-tagging` sends it, stored the tags' XML as the object, and `DELETE
-key?tagging` deleted the object. It was the same with `acl` and others. A part that was
-to be copied from another object (`UploadPartCopy`) was stored empty. What isn't
+key?tagging` deleted the object. It was the same with `acl` and others. What isn't
 supported is now refused as such (`Buckets.only_meant`). The model had missed it at
 first, since it only had the parameters that the code looked at.

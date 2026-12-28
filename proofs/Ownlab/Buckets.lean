@@ -102,6 +102,7 @@ inductive Refusal
 
 inductive Op
   | look | get | put | delete | deleteMany | upload | copy (source : Bucket)
+  | copyPart (source : Bucket)
   deriving DecidableEq, Repr
 
 inductive Answer
@@ -134,7 +135,14 @@ def answer (p : Principal) (all : List Bucket) (r : Request) : Answer :=
       | .put, some _ => write <|
         if r.sub then .refused .unsupported
         else if r.partNumber && r.uploadId then
-          if r.copySource.isSome then .refused .unsupported else .does .upload b
+          match r.copySource with
+          | none => .does .upload b
+          | some src => match copySource src with
+            | none => .refused .bad
+            | some (src, _) =>
+              let src := resolve p src
+              when (may p src.name false) <|
+                if src ∉ all then .refused .noBucket else .does (.copyPart src) b
         else if r.partNumber || r.uploadId then .refused .bad
         else match r.copySource with
           | none => .does .put b
@@ -186,7 +194,13 @@ theorem only_meant {p : Principal} {all : List Bucket} {r : Request} {op : Op} {
           split at h
           · cases h
           split at h
-          · split at h <;> cases h; simp
+          · split at h
+            · cases h; simp
+            split at h
+            · cases h
+            have h := of_when h (by simp)
+            split at h <;> cases h
+            simp
           split at h
           · cases h
           split at h
@@ -204,7 +218,7 @@ theorem only_meant {p : Principal} {all : List Bucket} {r : Request} {op : Op} {
 
 /-- The buckets that are touched, and whether they are written to. -/
 def Answer.uses : Answer → List (Bucket × Bool)
-  | .does (.copy src) b => [(src, false), (b, true)]
+  | .does (.copy src) b | .does (.copyPart src) b => [(src, false), (b, true)]
   | .does .look b | .does .get b => [(b, false)]
   | .does _ b => [(b, true)]
   | _ => []
@@ -252,8 +266,18 @@ theorem uses_allowed {p : Principal} {all : List Bucket} {r : Request} {b : Buck
       split at h
       · simp [Answer.uses] at h
       split at h
-      · split at h <;> simp [Answer.uses] at h
-        obtain ⟨rfl, rfl⟩ := h; exact ⟨may_allowed hw, hin⟩
+      · split at h
+        · simp [Answer.uses] at h; obtain ⟨rfl, rfl⟩ := h; exact ⟨may_allowed hw, hin⟩
+        split at h
+        · simp [Answer.uses] at h
+        obtain ⟨hr, h⟩ := when_uses h
+        split at h
+        · simp [Answer.uses] at h
+        rename_i hsrc
+        simp [Answer.uses] at h
+        rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+        · exact ⟨may_allowed hr, Decidable.not_not.mp hsrc⟩
+        · exact ⟨may_allowed hw, hin⟩
       split at h
       · simp [Answer.uses] at h
       split at h

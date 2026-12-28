@@ -888,6 +888,7 @@ def bucketCases : Gen String := do
           | .look => "look" | .get => "get" | .put => "put" | .delete => "delete"
           | .deleteMany => "delete-many" | .upload => "upload"
           | .copy src => s!"copy {bucketText src} {sourceKey}"
+          | .copyPart src => s!"copy-part {bucketText src} {sourceKey}"
         s!"does {bucketText b} {key} {op}"
     out := out ++ [
       s!"as {if admin then "admin" else list id (project :: grants.map grantText)}",

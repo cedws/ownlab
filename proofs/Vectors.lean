@@ -5,6 +5,7 @@ import Ownlab.Ipam
 import Ownlab.Learned
 import Ownlab.Limiter
 import Ownlab.Policy
+import Ownlab.PolicyText
 import Ownlab.Small
 import Ownlab.Wire
 
@@ -579,6 +580,118 @@ def flowCases : Gen String := do
       | some f => s!"{ip6Text f.src} {ip6Text f.dst} {protoText f.proto}:{f.port}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## Policies as text -/
+
+/-- `Ipv4Addr::from_str`. -/
+def read4 (s : List Char) : Option Nat :=
+  if Grants.isIpv4 s then
+    some <| (s.splitOn '.').foldl (fun a p => 256 * a + (Grants.parseU16 p).getD 0) 0
+  else none
+
+/-- `Ipv6Addr::from_str`. -/
+def read6 (s : List Char) : Option Nat := do
+  let group (g : List Char) : Option Nat := do
+    if g.isEmpty || g.length > 4 then none else
+    g.foldlM (fun n c =>
+      let c := PolicyText.lowerChar c
+      if isDigit c then some (16 * n + (c.toNat - 48))
+      else if 'a' ≤ c && c ≤ 'f' then some (16 * n + (c.toNat - 87)) else none) 0
+  -- The last two groups may be an IPv4 address.
+  let groups (s : List Char) : Option (List Nat) :=
+    if s.isEmpty then some [] else
+    let gs := s.splitOn ':'
+    match read4 (gs.getLastD []) with
+    | some a => (gs.dropLast.mapM group).map (· ++ [a / 65536, a % 65536])
+    | none => gs.mapM group
+  let all ← match PolicyText.splitStr "::".toList s with
+    | some (a, b) => do
+      if '.' ∈ a then none else
+      let a ← groups a
+      let b ← groups b
+      if 7 < a.length + b.length then none
+      else some (a ++ List.replicate (8 - a.length - b.length) 0 ++ b)
+    | none => groups s
+  if all.length = 8 then some (all.foldl (fun a g => 65536 * a + g) 0) else none
+
+/-- `Ipv6Addr`'s `Display`: the first of the longest runs of two or more zeros is
+left out. -/
+def write6 (a : Nat) : String :=
+  let gs := (List.range 8).map fun i => a >>> (16 * (7 - i)) % 65536
+  if a >>> 32 = 0xffff then "::ffff:" ++ ip4Text (a % 2 ^ 32) else
+  let run (i : Nat) := ((gs.drop i).takeWhile (· = 0)).length
+  let best := (List.range 8).foldl (fun b i => if run b < run i then i else b) 0
+  let text (l : List Nat) := ":".intercalate (l.map hex)
+  if run best < 2 then text gs
+  else text (gs.take best) ++ "::" ++ text (gs.drop (best + run best))
+
+def nets : PolicyText.NetText where
+  parse s :=
+    let length (s : List Char) (digits most : Nat) : Option Nat :=
+      if s.length ≤ digits && s.head? != some '+' then (Grants.parseU16 s).filter (· ≤ most) else none
+    match PolicyText.splitStr ['/'] s with
+    | some (a, l) =>
+      match read4 a, read6 a with
+      | some a, _ => (length l 2 32).map (⟨.v4, a, ·⟩)
+      | _, some a => (length l 3 128).map (⟨.v6, a, ·⟩)
+      | _, _ => none
+    | none =>
+      match read4 s, read6 s with
+      | some a, _ => some ⟨.v4, a, 32⟩
+      | _, some a => some ⟨.v6, a, 128⟩
+      | _, _ => none
+  print n := s!"{if n.family == .v4 then ip4Text n.addr else write6 n.addr}/{n.length}".toList
+
+def egressTexts : List String := ["api.stripe.com:443", "*.Docker.io:443/tcp", "*:53/udp", "*:443",
+  "10.1.2.3/8:5432", "1.2.3.4:80/udp", "1.2.3.4/032:80", "1.2.3.4/32:080", "1.2.3.4/33:80", "1.2.3:80",
+  "1.2.3.04:80", "[2001:DB8::/32]:443", "2606:4700:0:0:1::1:443/udp", "[::ffff:10.0.0.1]:80", "[::]:80",
+  "[::/0]:80", "[1:2:3:4:5:6:7:8/128]:1", "[1:0:0:4:0:0:0:8]:1", "[::1.2.3.4/129]:1", "1::2::3:4",
+  "[api.com]:443", "[*]:53", "[[::1]]:1", "x:0", "x:65535", "x:65536", "x:+7", "x", ":80", "a_b:80", "-a.b:80", "a-.b:80",
+  "a..b:80", "*.:80", "*.*.b:80", "*a.b:80", "x:80/TCP", "x:80/", "x:/tcp", "x:80/tcp/udp", "é.com:80",
+  String.ofList (List.replicate 63 'a') ++ ".b:80", String.ofList (List.replicate 64 'a') ++ ".b:80",
+  ".".intercalate (List.replicate 127 "a") ++ ":80", ".".intercalate (List.replicate 128 "a") ++ ":80"]
+
+/-- Lines of a policy, many of them wrong. -/
+def lineTexts : List String := ["api->db:5432", " api  ->  db : 5432 ", "api -> db:", "api -> db:80,",
+  "api -> db", "a -> b -> c", "a <-> b:1/udp,2", "a <-> internet: *:1", "a <-> bucket:b", "a - > b",
+  "a --> b", "a <--> b", "a <- b", "a -> <-> b", "tailnet -> a", "a -> tailnet", "a -> tailnet:80", "a -> tailnets",
+  "internet -> a", "a -> internet", "a -> internet:", "a -> internet :*:1,", "a -> internet: ,", "a -> internets:80",
+  "a -> internet-x:80", "internets -> a", "{internet} -> a", "{a, tailnet} -> a", "a -> {bucket}:1",
+  "bucket -> a", "bucket:x -> a", "bucketx -> a", "a -> bucket", "a -> bucket :b", "a -> bucket: b",
+  "a -> bucket:b(read)", "a -> bucket:b ( write )", "a -> bucket:b (read-write) ", "a -> bucket:b (all)",
+  "a -> bucket:b (read", "a -> bucket:b read)", "a -> bucket:b (read) x", "a -> bucket:internet", "a -> bucket:",
+  "* -> *", "{*} -> a", "*, a -> b", "{} -> a", "{,} -> a", "{a} -> b", "{a,,b,a} -> {b, c ,b}:1, 2/udp",
+  "{a, b -> c", "a, b -> c", "a -> {b, c", "a -> {b:1, c}", "a -> {b}x:1", "a -> {b} :1", "a -> {b}:1:2", "a -> b:1:2",
+  "a -> {b}}:1", "{{a} -> b", "A -> b", "a-b -> c-", "1a -> b", "-> a", "a ->", "->", "", "# a -> b", "a -> b # -> c",
+  "a -> b#c", "a\t->\u3000b", "a -> b\r", "a -> b:1/ udp", "a -> b: 1", "a\u200b -> b", "a -> b:0", "a -> é"]
+
+def policyTextCases : Gen String := do
+  let mut out : List String := []
+  for t in egressTexts do
+    out := out ++ [s!"egress {t} = " ++ match PolicyText.parseEgress nets t.toList with
+      | none => "none"
+      | some e => chars (PolicyText.printEgress nets e)]
+  let ruleLine (t : List Char) : String :=
+    match PolicyText.parsePolicy nets t with
+    | [r] => chars (PolicyText.printRule r)
+    | _ => "none"
+  let escape (t : List Char) := "".intercalate (t.map fun c =>
+    if c == '\t' then "\\t" else if c == '\r' then "\\r" else c.toString)
+  for t in lineTexts do
+    out := out ++ [s!"line {escape t.toList} = {ruleLine t.toList}"]
+  for _ in List.range 300 do
+    let [r] ← times 1 (return (← policyRules (egressTexts.take 19))) | continue
+    for r in r.take 1 do
+      let mut t := (ruleText r).toList
+      for _ in List.range (← pick [0, 1, 1, 2]) do
+        let i ← below (t.length + 1)
+        let c ← pick "a0-*{}():,<>/ .#[]\tA".toList
+        t := match ← below 3 with
+          | 0 => t.take i ++ c :: t.drop i
+          | 1 => t.take i ++ t.drop (i + 1)
+          | _ => t.take i ++ c :: t.drop (i + 1)
+      out := out ++ [s!"line {escape t} = {ruleLine t}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -594,6 +707,7 @@ def main : IO Unit := do
   write "ownlab-net" "flow" 13 flowCases
   write "ownlab-nft" "ranges" 4 rangesCases
   write "ownlab-api" "policy" 5 (cases 60 policyCase)
+  write "ownlab-api" "policy-text" 14 policyTextCases
   write "ownlab-api" "size" 6 sizeCases
   write "ownlab-api" "name" 7 nameCases
   write "ownlab-daemon" "network" 9 (cases 80 networkCase)

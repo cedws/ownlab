@@ -26,7 +26,7 @@ commit the new vectors. `cargo test` needs no Lean.
 
 | Theorem | In words |
 | --- | --- |
-| `Daemon.isolation` | A new connection from one instance reaches another only if both are of one project, whose policy has a line that permits it, and the sender is who its address says |
+| `PolicyText.isolation` | A new connection from one instance reaches another only if both are of one project, whose policy, as text, has a line that permits it, and the sender is who its address says (`Daemon.isolation` is the same for rules that are read already) |
 | `Daemon.projects_isolated` | Instances of different projects can't open connections to each other |
 | `Daemon.permitted` | A connection the policy permits is forwarded |
 | `Daemon.lan_unreachable` | An instance reaches a non-public IPv4 address through the uplink only if a line of its policy names a range inside a non-public one |
@@ -38,6 +38,12 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Firewall.forward_empty` | An empty policy forwards nothing new |
 | `Firewall.forward_established` | What must still hold for an open connection's packets |
 | `Policy.effective_*` | Flows, internet targets, and bucket access are exactly those some line of the policy gives |
+| `PolicyText.parse_printRule`, `parse_print_parse` | A rule that is written out reads back as the same rule, so no two are written alike, and nothing is lost by writing one that was read |
+| `PolicyText.lines_apart` | What a line of a policy says, or a mistake in it, changes nothing about the others |
+| `Dns.name_unique`, `Dns.parseQuery_spec` | The name that rules are matched against is the one the query has on the wire, and no other name looks like it |
+| `Dns.response_matches` | Only a message with the query's ID that asks for the same name is taken for its answer |
+| `Dns.response_addresses` | A response has the addresses it was made of, of the type asked for |
+| `Dns.flowOf_packet` | The tailnet's policy is asked about the addresses, protocol, and port that the held packet has |
 | `Cidr.publicPart_*` | `public_part` keeps exactly a range's public addresses, in ranges that don't overlap, and leaves a range inside a non-public one whole |
 | `Ranges.lookup_elements` | The markers `ranges` makes describe the same addresses as the ranges it was given |
 | `Ipam.*` | Addresses and subnets handed out are free, allocation fails only when none is, and different IPv4 addresses give different IPv6 ones |
@@ -57,6 +63,8 @@ there depends on anything but Lean's standard axioms.
 - **Live instances come and go as `Daemon.Reachable` says**: they only get
   addresses from `new_instance`, and keep them until they finish. Then no two
   have the same one (`World.Unique`, which `isolation` asks for).
+- **Libraries read and write addresses consistently** (`NetText.Lawful`): what
+  they write they read as the same range, and they don't care about case.
 - **Rules are loaded when something changes.** The theorems are about the rules
   for the state at hand, not about the moments until `refresh` has loaded them.
 - **No instance has a link-local address** (`World.Routable`): they are all from
@@ -64,10 +72,9 @@ there depends on anything but Lean's standard axioms.
 
 ## What is not covered
 
-Reading policies from text, publishing ports on the host, S3
-(signatures, chunked bodies), the DNS server, what Tailscale says about a device
-and the packets asked about, the relay's own checks, storage and
-databases, the daemon's reconciling, the web console and its sign-in, and the
+Publishing ports on the host, S3 (signatures, chunked bodies), what the DNS
+server does between reading a query and answering it, what Tailscale says about a
+device, the relay's own checks, storage and databases, the daemon's reconciling, the web console and its sign-in, and the
 virtual machine monitor.
 
 ## Findings

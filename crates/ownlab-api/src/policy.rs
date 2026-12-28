@@ -688,4 +688,24 @@ report -> bucket:uploads
             assert_eq!(got, expected, "case {case}");
         }
     }
+
+    /// Against the model in `proofs/Ownlab/PolicyText.lean`.
+    #[test]
+    fn lines_are_read_as_the_model_does() {
+        for line in include_str!("../testdata/policy-text.txt").lines().skip(2) {
+            let (input, expected) = line.rsplit_once(" = ").unwrap();
+            let (kind, text) = input.split_once(' ').unwrap();
+            let got = match kind {
+                "egress" => text.parse::<EgressRule>().ok().map(|r| r.to_string()),
+                "line" => {
+                    let text = text.replace("\\t", "\t").replace("\\r", "\r");
+                    let (policy, errs) = Policy::parse(&text);
+                    assert!(policy.rules.len() + errs.len() <= 1, "{line}");
+                    policy.rules.first().map(ToString::to_string)
+                }
+                other => panic!("{other}"),
+            };
+            assert_eq!(got.as_deref().unwrap_or("none"), expected, "{line}");
+        }
+    }
 }

@@ -3,8 +3,8 @@ import Ownlab.Firewall
 /-!
 # Projects' policies (`Policy::effective` in `ownlab-api/src/policy.rs`)
 
-What a policy's rules allow each workload. Parsing isn't modelled: this starts
-from parsed rules.
+What a policy's rules allow each workload. This starts from rules that are read;
+`PolicyText.lean` is about their text.
 -/
 
 namespace Ownlab.Policy

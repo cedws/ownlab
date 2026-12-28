@@ -8,6 +8,7 @@ import Ownlab.Ipam
 import Ownlab.Learned
 import Ownlab.Limiter
 import Ownlab.Loads
+import Ownlab.PolicyText
 import Ownlab.Small
 
 /-!
@@ -30,6 +31,7 @@ open Ownlab
 
 #standard_axioms
   -- End to end
+  PolicyText.isolation
   Daemon.isolation Daemon.projects_isolated Daemon.permitted Daemon.lan_unreachable
   Daemon.addresses_unique Daemon.Reachable.unique
   -- The firewall
@@ -49,6 +51,8 @@ open Ownlab
   -- Policies
   Policy.effective_flows Policy.effective_egress Policy.effective_buckets
   Policy.effective_buckets_once
+  PolicyText.parse_printRule PolicyText.parse_print_parse PolicyText.parse_printPolicy
+  PolicyText.lines_apart PolicyText.egress_print PolicyText.parseRule_ok
   -- Ranges and addresses
   Cidr.prefix_iff_interval Cidr.publicPart_public Cidr.publicPart_explicit
   Cidr.publicPart_disjoint Ranges.lookup_elements

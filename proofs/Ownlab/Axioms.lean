@@ -17,6 +17,7 @@ import Ownlab.Names
 import Ownlab.PolicyText
 import Ownlab.Published
 import Ownlab.Reconcile
+import Ownlab.Registry
 import Ownlab.SignIn
 import Ownlab.Sigv4
 import Ownlab.Small
@@ -96,3 +97,4 @@ open Ownlab
   Upkeep.outdated_only Upkeep.newer_left Upkeep.never_shrinks Upkeep.outgrown_spec
   Metadata.who_iff Metadata.secret_iff Metadata.credential_current Metadata.authorize_iff Metadata.create_works
   Layers.merge_tree Layers.empty_tree Layers.whiteout_spec Layers.opaque_spec Layers.deleted_stays Layers.place_spec Layers.add_some
+  Registry.route_path Registry.empty_good Registry.step_good Registry.gc_spec Registry.no_leak

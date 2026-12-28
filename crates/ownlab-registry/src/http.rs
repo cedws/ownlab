@@ -208,29 +208,28 @@ fn route(path: &str) -> Option<Route<'_>> {
     if rest == "_catalog" {
         return Some(Route::Catalog);
     }
-    if let Some(repo) = rest.strip_suffix("/tags/list") {
-        return Some(Route::Tags(repo));
-    }
-    if let Some((repo, r)) = rest.rsplit_once("/manifests/") {
-        return Some(Route::Manifest(repo, r));
-    }
-    // A blob's last segment is a digest; anything else under `blobs/` is
-    // an upload (repository components may themselves be `blobs`).
-    if let Some((repo, d)) = rest.rsplit_once("/blobs/")
-        && d.contains(':')
+    // Repository components may be `manifests` or `blobs` themselves, so
+    // this goes by the end of the path.
+    let (head, last) = rest.rsplit_once('/')?;
+    if let Some(repo) = head.strip_suffix("/tags")
+        && last == "list"
     {
-        return Some(Route::Blob(repo, d));
+        Some(Route::Tags(repo))
+    } else if let Some(repo) = head.strip_suffix("/manifests") {
+        Some(Route::Manifest(repo, last))
+    } else if let Some(repo) = head.strip_suffix("/blobs") {
+        // A digest.
+        if last.contains(':') {
+            return Some(Route::Blob(repo, last));
+        }
+        (last == "uploads").then_some(Route::Uploads(repo))
+    } else {
+        let repo = head.strip_suffix("/blobs/uploads")?;
+        Some(match last {
+            "" => Route::Uploads(repo),
+            id => Route::Upload(repo, id),
+        })
     }
-    if let Some(repo) = rest
-        .strip_suffix("/blobs/uploads/")
-        .or_else(|| rest.strip_suffix("/blobs/uploads"))
-    {
-        return Some(Route::Uploads(repo));
-    }
-    if let Some((repo, id)) = rest.rsplit_once("/blobs/uploads/") {
-        return Some(Route::Upload(repo, id));
-    }
-    None
 }
 
 fn query(uri: &Uri, key: &str) -> Option<String> {
@@ -678,6 +677,37 @@ mod tests {
             Some(Route::Blob("x/blobs", "sha256:00"))
         );
         assert_eq!(route("/v1/x"), None);
+    }
+
+    /// The model is `proofs/Ownlab/Registry.lean`.
+    #[test]
+    fn requests_are_understood_as_the_model_says() {
+        for line in include_str!("../testdata/registry.txt").lines() {
+            let l: Vec<&str> = line.split(' ').collect();
+            if l[0] == "route" {
+                let path = format!("/v2/{}", l[1]);
+                let got = match route(&path) {
+                    None => "none".to_owned(),
+                    Some(Route::Tags(r)) => format!("tags {r}"),
+                    Some(Route::Manifest(r, x)) => format!("manifest {r} {x}"),
+                    Some(Route::Blob(r, x)) => format!("blob {r} {x}"),
+                    Some(Route::Uploads(r)) => format!("uploads {r}"),
+                    Some(Route::Upload(r, x)) => format!("upload {r} {x}"),
+                    Some(r) => panic!("{line}: {r:?}"),
+                };
+                assert_eq!(got, l[2..].join(" "), "{line}");
+            } else if l[0] == "may" {
+                let repositories = l[2].split(',').filter(|r| *r != "none");
+                let g = Grant {
+                    name: String::new(),
+                    push: l[1] == "true",
+                    repositories: repositories.map(ToOwned::to_owned).collect(),
+                };
+                let may = |push| require(Some(&g), l[3], push).is_ok().to_string();
+                assert_eq!([may(false), may(true)], [l[4], l[5]], "{line}");
+                assert!(require(None, l[3], false).is_err());
+            }
+        }
     }
 
     #[test]

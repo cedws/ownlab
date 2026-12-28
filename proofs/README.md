@@ -75,6 +75,8 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Metadata.secret_iff` | An instance reads a secret from the metadata service if and only if its workload, as it is now, is granted it |
 | `Metadata.credential_current`, `Metadata.authorize_iff` | Temporary S3 credentials are good for what the workload is granted now, while the instance they were issued to is up; a session of the metadata service only lets in the address that made it |
 | `Layers.merge_tree`, `Layers.deleted_stays`, `Layers.whiteout_spec`, `Layers.place_spec` | An image's files make a tree. What a layer deletes is gone, an entry changes nothing but its own path, and hard links keep their content |
+| `Registry.step_good` | What was pushed to the registry can be pulled: whatever is uploaded, deleted and collected afterwards, a manifest that is there has all its layers there |
+| `Registry.no_leak`, `Registry.route_path` | A registry token can't get at what is only in repositories it isn't for, by knowing its digest or by mounting it; a request is about the repository it names |
 | `Upkeep.newer_left`, `Upkeep.outdated_only` | For each good backup that is pruned, as many newer good ones are left as are to be kept, at least one, however many failed since; backups taken by hand stay |
 | `Upkeep.never_shrinks`, `Upkeep.outgrown_spec` | A volume never gets smaller, whatever sizes it is given in whatever order |
 | `SignIn.access_was_approved` | An access token gives what someone signed in to the console approved, no more, for an hour at most, only while the passkey they had is registered, and to the API or to MCP but not both |
@@ -245,3 +247,15 @@ meant for one that had just stopped. The relay now looks for each connection.
 to `usr/lib`, some builders write `lib/x` in a later layer. It was put in the merged
 image as it was, and `mkfs.erofs` refuses a file that is in a link (`Layers.merge_tree`).
 Paths are now followed within the image, as other runtimes do.
+
+**Garbage collection deleted images.** A registry's repository `a/b` is in the
+directory of `a`. Once there was nothing left in `a`, collecting garbage removed its
+directory, and all images of `a/b` with it (`Registry.step_good`).
+
+**Repositories called `manifests` couldn't be used.** A request for
+`k8s/manifests/blobs/uploads/` was taken for the manifest `blobs/uploads/` of `k8s`,
+so nothing could be pushed (`Registry.route_path`).
+
+**A manifest could be damaged for good.** Manifests weren't synced to disk before
+they had their name. After a power cut one could be empty, and pushing it again
+didn't help, as it was there already. `Registry` takes what is stored to be whole.

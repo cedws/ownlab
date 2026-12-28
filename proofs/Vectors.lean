@@ -19,6 +19,7 @@ import Ownlab.Upkeep
 import Ownlab.Sigv4
 import Ownlab.Storage
 import Ownlab.Reconcile
+import Ownlab.Registry
 import Ownlab.Small
 import Ownlab.Trash
 import Ownlab.Wire
@@ -35,7 +36,7 @@ Run it with `just prove`, or in `proofs/`: `lake env lean --run Vectors.lean`.
 
 open Ownlab Nft Firewall
 
-deriving instance Inhabited for Family, Proto, Policy.Access, Reconcile.Restart, Upkeep.Status
+deriving instance Inhabited for Registry.Pattern, Registry.Op, Family, Proto, Policy.Access, Reconcile.Restart, Upkeep.Status
 
 /-! ## Making things up -/
 
@@ -1588,6 +1589,68 @@ def layerCases : Gen String := do
         out := out ++ [s!"= {slashes p} {what}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## The registry -/
+
+def registryCases : Gen String := do
+  let mut out : List String := []
+  let slashes (p : List String) := "/".intercalate p
+  for _ in List.range 500 do
+    let repo ← times (1 + (← below 3)) (pick ["a", "blobs", "uploads", "manifests", "tags", "list"])
+    let rest ← pick [["tags", "list"], ["manifests", "v1"], ["manifests", "list"], ["manifests", "sha256:0"],
+      ["blobs", "sha256:0"], ["blobs", "uploads"], ["blobs", "uploads", ""], ["blobs", "uploads", "id"],
+      ["blobs", "id"], ["v1"], [""], []]
+    let parts := repo ++ rest
+    let text := match Registry.route parts with
+      | none => "none"
+      | some (.tags r) => s!"tags {slashes r}"
+      | some (.manifest r x) => s!"manifest {slashes r} {x}"
+      | some (.blob r x) => s!"blob {slashes r} {x}"
+      | some (.uploads r) => s!"uploads {slashes r}"
+      | some (.upload r x) => s!"upload {slashes r} {x}"
+    out := out ++ [s!"route {slashes parts} {text}"]
+  for _ in List.range 200 do
+    let repos := [["a"], ["a", "b"], ["ab"], ["a", "b", "c"], ["b"]]
+    let patterns ← upTo 2 (pick' [pure (Registry.Pattern.all, "*"),
+      do let r ← pick repos; return (.exact r, slashes r),
+      do let r ← pick repos; return (.under r, slashes r ++ "/*"),
+      do let r ← pick repos; return (.under r, slashes r ++ "/*")])
+    let g : Registry.Grant := ⟨← chance 50, patterns.map (·.1)⟩
+    let repo ← pick repos
+    out := out ++ [s!"may {g.push} {commas (patterns.map (·.2))} {slashes repo} {g.may repo false} {g.may repo true}"]
+  let refs : List (String × List String × List String) :=
+    [("m1", ["x", "y"], []), ("m2", ["y", "z"], []), ("m3", ["x"], []), ("i", [], ["m1", "m3"])]
+  let look (d : String) := (refs.lookup d).getD ([], [])
+  let R : Registry.Refs String := ⟨fun d => (look d).1, fun d => (look d).2⟩
+  for k in List.range 150 do
+    out := out ++ [s!"case {k}"]
+    let mut s : Registry.Store String String String := .empty
+    let repos := ["a", "a/b", "c"]
+    for _ in List.range (4 + (← below 25)) do
+      let repo ← pick repos
+      let m ← pick ["m1", "m2", "m3", "m3", "i"]
+      let tag ← pick ["v1", "v2"]
+      let (op, text) : Registry.Op String String String × String ← pick' [
+        do let d ← pick ["x", "y", "z"]; return (.upload repo d, s!"upload {repo} {d}"),
+        do let d ← pick ["x", "y", "z"]; return (.upload repo d, s!"upload {repo} {d}"),
+        do let d ← pick ["x", "y", "z"]; return (.upload repo d, s!"upload {repo} {d}"),
+        do let d ← pick ["x", "y", "z"]; let f ← pick repos; return (.mount repo f d, s!"mount {repo} {f} {d}"),
+        pure (.put repo (some tag) m, s!"put {repo} {tag} {m}"),
+        pure (.put repo (some tag) m, s!"put {repo} {tag} {m}"),
+        pure (.put repo none m, s!"put {repo} - {m}"),
+        pure (.untag repo tag, s!"untag {repo} {tag}"),
+        pure (.delete repo m, s!"delete {repo} {m}"),
+        pure (.gc [], "gc old"),
+        do return if ← chance 50 then (.gc [], "gc old") else (.gc s.blobs, "gc young")]
+      s := Registry.step R s op
+      out := out ++ [text]
+      if (← chance 30) then
+        for r in repos do
+          let blobs := ["x", "y", "z"].filter (s.hasBlob r)
+          let manifests := ["i", "m1", "m2", "m3"].filter fun m => (r, m) ∈ s.revisions
+          let tags := ["v1", "v2"].filterMap fun t => (s.tags.lookup (r, t)).map fun m => s!"{t}:{m}"
+          out := out ++ [s!"= {r} {commas blobs} {commas manifests} {commas tags}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -1627,6 +1690,7 @@ def main : IO Unit := do
   write "ownlab-daemon" "metadata" 31 metadataCases
   write "ownlab-imds" "sessions" 32 sessionCases
   write "ownlab-image" "layers" 33 layerCases
+  write "ownlab-registry" "registry" 34 registryCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

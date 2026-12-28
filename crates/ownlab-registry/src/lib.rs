@@ -391,6 +391,10 @@ impl Registry {
             new.size += n as u64;
         }
         file.sync_all().await?;
+        // A request that was dropped may have been writing until just now.
+        if file.metadata().await?.len() != new.size {
+            return Err(Error::BlobUploadInvalid("it was written to twice".into()));
+        }
         new.active = SystemTime::now();
         *u = new;
         Ok(())
@@ -424,6 +428,7 @@ impl Registry {
             touch(&blob).await;
         } else {
             tokio::fs::rename(&path, &blob).await?;
+            sync_parent(&blob).await?;
         }
         link(&self.layer_link(repo, digest), b"").await?;
         self.end_upload(id);
@@ -703,7 +708,7 @@ impl Registry {
                 }
             }
             if self.revisions(repo).await.is_empty() && list_dir(&layers).await.is_empty() {
-                let _ = tokio::fs::remove_dir_all(self.repo_dir(repo)).await;
+                self.remove_repository(repo).await;
             }
         }
         if report.blobs > 0 {
@@ -714,6 +719,22 @@ impl Registry {
             );
         }
         Ok(report)
+    }
+
+    /// Remove what is `repo`'s own. Repositories can be nested: that of
+    /// `a/b` is in the directory of `a`.
+    async fn remove_repository(&self, repo: &str) {
+        let dir = self.repo_dir(repo);
+        for own in ["_manifests", "_layers"] {
+            let _ = tokio::fs::remove_dir_all(dir.join(own)).await;
+        }
+        let root = self.root.join("repositories");
+        for dir in dir.ancestors().take_while(|dir| *dir != root) {
+            // Fails if anything is in it.
+            if tokio::fs::remove_dir(dir).await.is_err() {
+                break;
+            }
+        }
     }
 
     /// Resolve `repo:reference` to a runnable image for `arch` (Go's
@@ -802,6 +823,14 @@ async fn touch(p: &Path) {
     .await;
 }
 
+/// Have a file's name on disk.
+async fn sync_parent(p: &Path) -> std::io::Result<()> {
+    match p.parent() {
+        Some(parent) => tokio::fs::File::open(parent).await?.sync_all().await,
+        None => Ok(()),
+    }
+}
+
 /// Write a small link file (creating directories), atomically.
 async fn link(p: &Path, content: &[u8]) -> Result<()> {
     write_atomic(p, content).await
@@ -816,12 +845,19 @@ async fn write_atomic(p: &Path, content: &[u8]) -> Result<()> {
         p.file_name().unwrap_or_default().to_string_lossy(),
         uuid::Uuid::new_v4()
     ));
-    tokio::fs::write(&tmp, content).await?;
-    if let Err(e) = tokio::fs::rename(&tmp, p).await {
+    // Synced before it has its name: a blob that is there is taken to be
+    // whole, and never written again.
+    let written = async {
+        let mut file = tokio::fs::File::create(&tmp).await?;
+        file.write_all(content).await?;
+        file.sync_all().await?;
+        tokio::fs::rename(&tmp, p).await
+    };
+    if let Err(e) = written.await {
         let _ = tokio::fs::remove_file(&tmp).await;
         return Err(e.into());
     }
-    Ok(())
+    Ok(sync_parent(p).await?)
 }
 
 /// Entries of a directory (none if it doesn't exist), skipping temporary
@@ -926,6 +962,87 @@ mod tests {
         assert!(r.mount("other", "app", &d).await.unwrap());
         assert_eq!(r.blob_size("other", &d).await, Some(11));
         assert!(!r.mount("third", "nowhere", &d).await.unwrap());
+    }
+
+    /// The model is `proofs/Ownlab/Registry.lean`.
+    #[tokio::test]
+    async fn what_was_pushed_stays_as_the_model_says() {
+        let cases = include_str!("../testdata/registry.txt").split("case ");
+        let blob = |name: &str| Digest::of(name.as_bytes());
+        let image = |layers: &[&str]| {
+            let layers: Vec<Digest> = layers.iter().map(|l| blob(l)).collect();
+            image_manifest(&layers[0], &layers[1..].iter().collect::<Vec<_>>())
+        };
+        let (m1, m2, m3) = (image(&["x", "y"]), image(&["y", "z"]), image(&["x"]));
+        let index = serde_json::to_vec(&json!({
+            "schemaVersion": 2,
+            "mediaType": OCI_INDEX,
+            "manifests": [
+                { "digest": Digest::of(&m1).to_string() },
+                { "digest": Digest::of(&m3).to_string() },
+            ],
+        }));
+        let manifests = [("i", index.unwrap()), ("m1", m1), ("m2", m2), ("m3", m3)];
+        let manifests = BTreeMap::from(manifests);
+        let commas = |l: Vec<String>| {
+            if l.is_empty() {
+                "none".to_owned()
+            } else {
+                l.join(",")
+            }
+        };
+        for case in cases.skip(1) {
+            let (_dir, r) = registry();
+            for line in case.lines().skip(1) {
+                let l: Vec<&str> = line.split(' ').collect();
+                // Some are refused.
+                match l[..] {
+                    ["upload", repo, d] => drop(r.put_blob(repo, d.as_bytes()).await.unwrap()),
+                    ["mount", repo, from, d] => drop(r.mount(repo, from, &blob(d)).await.unwrap()),
+                    ["put", repo, to, m] => {
+                        let bytes = &manifests[m];
+                        let to = match to {
+                            "-" => Reference::Digest(Digest::of(bytes)),
+                            to => tag(to),
+                        };
+                        let _ = r.put_manifest(repo, &to, None, bytes).await;
+                    }
+                    ["untag", repo, t] => drop(r.delete_manifest(repo, &tag(t)).await),
+                    ["delete", repo, m] => {
+                        let m = Reference::Digest(Digest::of(&manifests[m]));
+                        let _ = r.delete_manifest(repo, &m).await;
+                    }
+                    ["gc", "old"] => drop(r.gc(Duration::ZERO).await.unwrap()),
+                    ["gc", _] => drop(r.gc(GC_GRACE).await.unwrap()),
+                    ["=", repo, ..] => {
+                        let mut blobs = Vec::new();
+                        for d in ["x", "y", "z"] {
+                            if r.blob_size(repo, &blob(d)).await.is_some() {
+                                blobs.push(d.to_owned());
+                            }
+                        }
+                        let mut there = Vec::new();
+                        let mut tags = Vec::new();
+                        for (name, bytes) in &manifests {
+                            let m = Reference::Digest(Digest::of(bytes));
+                            if let Ok(m) = r.manifest(repo, &m).await {
+                                assert_eq!(m.bytes, *bytes);
+                                there.push((*name).to_owned());
+                            }
+                        }
+                        for t in ["v1", "v2"] {
+                            if let Ok(m) = r.manifest(repo, &tag(t)).await {
+                                let name = manifests.iter().find(|(_, b)| **b == m.bytes);
+                                tags.push(format!("{t}:{}", name.unwrap().0));
+                            }
+                        }
+                        let got = [blobs, there, tags].map(commas).join(" ");
+                        assert_eq!(got, l[2..].join(" "), "{line} in case {case}");
+                    }
+                    _ => panic!("{line}"),
+                }
+            }
+        }
     }
 
     #[tokio::test]

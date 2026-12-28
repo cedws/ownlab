@@ -217,10 +217,45 @@ pub fn test_port(text: &str) -> serde_json::Value {
     p
 }
 
+/// A running instance without addresses.
+#[cfg(test)]
+pub fn test_instance(name: &str, project: &str, workload: &str, orphaned: bool) -> Instance {
+    Instance {
+        status: ownlab_api::status::InstanceStatus {
+            id: uuid::Uuid::nil(),
+            name: name.into(),
+            project: project.parse().unwrap(),
+            workload: workload.parse().unwrap(),
+            kind: ownlab_api::resource::WorkloadKind::Container,
+            state: InstanceState::Running,
+            addresses: Vec::new(),
+            started_at: None,
+            exit_code: None,
+            restarts: 0,
+        },
+        slot: Some(0),
+        run_id: None,
+        generation: 1,
+        nets: Vec::new(),
+        cid: 3,
+        image_digest: None,
+        volumes: Vec::new(),
+        volume_disks: BTreeMap::new(),
+        stop_requested: orphaned,
+        orphaned,
+        timed_out: false,
+        stop: Arc::default(),
+        finished: false,
+        finished_at: None,
+        console: None,
+        pid: None,
+        hotplug: None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use ownlab_api::api::Origin;
-    use ownlab_api::status::InstanceStatus;
     use serde_json::json;
 
     use super::*;
@@ -229,40 +264,6 @@ mod tests {
 
     fn n(s: &str) -> Name {
         s.parse().unwrap()
-    }
-
-    fn instance(name: &str, project: &str, workload: &str, orphaned: bool) -> Instance {
-        Instance {
-            status: InstanceStatus {
-                id: uuid::Uuid::nil(),
-                name: name.into(),
-                project: n(project),
-                workload: n(workload),
-                kind: ownlab_api::resource::WorkloadKind::Container,
-                state: InstanceState::Running,
-                addresses: Vec::new(),
-                started_at: None,
-                exit_code: None,
-                restarts: 0,
-            },
-            slot: Some(0),
-            run_id: None,
-            generation: 1,
-            nets: Vec::new(),
-            cid: 3,
-            image_digest: None,
-            volumes: Vec::new(),
-            volume_disks: BTreeMap::new(),
-            stop_requested: orphaned,
-            orphaned,
-            timed_out: false,
-            stop: Arc::default(),
-            finished: false,
-            finished_at: None,
-            console: None,
-            pid: None,
-            hotplug: None,
-        }
     }
 
     fn workload(name: &str, ports: &serde_json::Value) -> WorkloadRecord {
@@ -345,7 +346,7 @@ mod tests {
                     }
                     "instance" => {
                         let orphaned = words[3] == "orphaned";
-                        instances.push(instance(words[0], words[1], words[2], orphaned));
+                        instances.push(test_instance(words[0], words[1], words[2], orphaned));
                     }
                     "net" => instances.last_mut().unwrap().nets.push(Attachment {
                         network: n(words[0]),
@@ -412,7 +413,7 @@ mod tests {
                     }
                     "instance" => {
                         let is = |flag| words[5..].contains(&flag);
-                        let mut i = instance(words[1], words[2], words[3], is("orphaned"));
+                        let mut i = test_instance(words[1], words[2], words[3], is("orphaned"));
                         if !is("running") {
                             i.status.state = InstanceState::Pending;
                         }
@@ -468,7 +469,7 @@ mod tests {
         project.workloads.insert(n("web"), web);
         let projects = BTreeMap::from([(n("p"), Arc::new(project))]);
         let published = |orphaned| {
-            let mut i = instance("web-1", "p", "web", orphaned);
+            let mut i = test_instance("web-1", "p", "web", orphaned);
             i.nets.push(Attachment {
                 network: n("default"),
                 subnet: ipnet::Ipv4Net::default(),

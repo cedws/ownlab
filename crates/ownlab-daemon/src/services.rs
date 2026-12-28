@@ -6,12 +6,12 @@ use std::sync::Arc;
 use ownlab_api::api::S3Credentials;
 use ownlab_api::name::Name;
 use ownlab_api::resource::{Access, WorkloadSpec};
-use ownlab_api::status::InstanceState;
 use ownlab_imds::{Identity, NetworkInfo};
 use ownlab_net::dns::{Answer, TYPE_AAAA};
 use ownlab_s3::{Credential, Grant, Principal};
 
 use crate::daemon::{Daemon, S3Session};
+use crate::names;
 
 const S3_SESSION_TTL: time::Duration = time::Duration::hours(1);
 
@@ -37,17 +37,10 @@ impl Services {
     /// client may connect to only. Everything else is refused: the node is
     /// not a general-purpose resolver.
     async fn tailnet_answer(&self, client: Ipv4Addr, name: &str) -> Answer {
-        let Some(rel) = name.strip_suffix(".ownlab.internal") else {
+        let Some(asked) = names::internal(name) else {
             return Answer::Refused;
         };
-        let labels: Vec<&str> = rel.split('.').collect();
-        let (instance, workload, project) = match labels.as_slice() {
-            [w, p] => (None, *w, *p),
-            [i, w, p] => (Some(*i), *w, *p),
-            _ => return Answer::NxDomain,
-        };
-        let (Ok(project), Ok(workload)) = (project.parse::<Name>(), workload.parse::<Name>())
-        else {
+        let Some((instance, project, workload)) = asked.of_project() else {
             return Answer::NxDomain;
         };
         let Some(ts) = &self.0.tailscale else {
@@ -61,103 +54,29 @@ impl Services {
         }) {
             return Answer::NxDomain;
         }
+        // AAAA records only: the tailnet routes the host's IPv6 prefix.
         let (project, workload) = to;
         let rt = self.0.rt();
-        let ips: Vec<IpAddr> = rt
-            .instances
-            .values()
-            .filter(|i| {
-                i.live()
-                    && !i.orphaned
-                    && i.status.project == project
-                    && i.status.workload == workload
-                    && instance.is_none_or(|n| n == i.status.name)
-                    && matches!(
-                        i.status.state,
-                        InstanceState::Running | InstanceState::Starting
-                    )
-            })
-            .filter_map(|i| i.nets.first().and_then(|a| a.ip6).map(IpAddr::V6))
-            .collect();
-        if ips.is_empty() {
-            Answer::NxDomain
-        } else {
-            // AAAA records only: the tailnet routes the host's IPv6 prefix.
-            Answer::Records(ips)
-        }
+        names::records(
+            names::running(&rt.instances, &project, &workload, instance)
+                .filter_map(|i| i.nets.first().and_then(|a| a.ip6)),
+        )
     }
 
     /// DNS for instances.
     fn instance_answer(&self, client: Ipv4Addr, name: &str, qtype: u16) -> Answer {
-        let Some((project, workload, _)) = self.who(client) else {
-            return Answer::Refused;
-        };
-        let records =
-            |ips: Vec<Ipv4Addr>| Answer::Records(ips.into_iter().map(IpAddr::V4).collect());
-
-        if name == "ownlab.internal" || name.ends_with(".ownlab.internal") {
-            let rel = name
-                .trim_end_matches("ownlab.internal")
-                .trim_end_matches('.');
-            if rel == "metadata" {
-                return records(vec![ownlab_net::METADATA_IP]);
-            }
-            if rel.split('.').next_back() == Some("s3") {
-                return records(vec![ownlab_net::S3_IP]);
-            }
-            let labels: Vec<&str> = rel.split('.').collect();
-            let (instance, target, within) = match labels.as_slice() {
-                [w, p] => (None, *w, *p),
-                [i, w, p] => (Some(*i), *w, *p),
-                _ => return Answer::NxDomain,
-            };
+        let me = {
             let rt = self.0.rt();
             let Some(me) = Daemon::instance_by_ip(&rt, client) else {
                 return Answer::Refused;
             };
-            // Only the client's own project: by its name, as on the tailnet,
-            // or by its network's, which is what short names are searched in.
-            let Some(network) = me
-                .nets
-                .iter()
-                .map(|a| &a.network)
-                .find(|n| within == project.as_str() || within == n.as_str())
-            else {
-                return Answer::NxDomain;
-            };
-            // Instances by their IPv6 address only (AAAA records): that
-            // is how instances reach each other.
-            let ips: Vec<IpAddr> = rt
-                .instances
-                .values()
-                .filter(|i| {
-                    i.live()
-                        && !i.orphaned
-                        && i.status.project == project
-                        && i.status.workload.as_str() == target
-                        && instance.is_none_or(|n| n == i.status.name)
-                        && matches!(
-                            i.status.state,
-                            InstanceState::Running | InstanceState::Starting
-                        )
-                })
-                .filter_map(|i| {
-                    i.nets
-                        .iter()
-                        .find(|a| a.network == *network)
-                        .and_then(|a| a.ip6)
-                        .map(IpAddr::V6)
-                })
-                .collect();
-            return if ips.is_empty() {
-                Answer::NxDomain
-            } else {
-                Answer::Records(ips)
-            };
-        }
+            if let Some(asked) = names::internal(name) {
+                return names::answer(&rt.instances, me, asked);
+            }
+            (me.status.project.clone(), me.status.workload.clone())
+        };
 
         // Devices on the tailnet the workload may reach, over IPv6 only.
-        let me = (project, workload);
         if let Some(ip) = self
             .0
             .tailscale

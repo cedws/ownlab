@@ -371,6 +371,24 @@ fn receive(stream: &UnixStream) -> io::Result<OwnedFd> {
 mod tests {
     use super::*;
 
+    /// The model is `proofs/Ownlab/Uplink.lean`.
+    #[test]
+    fn resolves_as_the_model_says() {
+        for line in include_str!("../testdata/uplink.txt").lines().skip(2) {
+            let w: Vec<&str> = line.split(' ').collect();
+            let dst = SocketAddr::new(w[0].parse().unwrap(), w[1].parse().unwrap());
+            let resolv = match w[2] {
+                "none" => "search example.com\n".to_owned(),
+                ip => format!("# the host's\nnameserver {ip}\n"),
+            };
+            let host = w[3].split(',').filter(|h| *h != "none");
+            let host: Vec<IpAddr> = host.map(|h| h.parse().unwrap()).collect();
+            let expected = (w[4] != "none")
+                .then(|| SocketAddr::new(w[4].parse().unwrap(), w[5].parse().unwrap()));
+            assert_eq!(resolve(dst, &resolv, &host).ok(), expected, "{line}");
+        }
+    }
+
     #[test]
     fn requests_round_trip() {
         for req in [

@@ -9,14 +9,16 @@ import Ownlab.Instances
 import Ownlab.Ipam
 import Ownlab.Learned
 import Ownlab.Limiter
-import Ownlab.Loads
-import Ownlab.PolicyText
 import Ownlab.Listing
+import Ownlab.Loads
+import Ownlab.Names
+import Ownlab.PolicyText
 import Ownlab.Published
 import Ownlab.SignIn
 import Ownlab.Sigv4
 import Ownlab.Small
 import Ownlab.Storage
+import Ownlab.Uplink
 import Ownlab.Web
 
 /-!
@@ -82,3 +84,5 @@ open Ownlab
   -- The rest
   Limiter.limits_hold Limiter.refused_iff Limiter.no_underflow Limiter.no_leak
   backoff_bounds exact_value exact_unit path_unique dns_unique
+  Names.answer_own_project Names.answer_finds Names.forwarded Names.tailnet_hidden
+  Uplink.resolve_safe Uplink.forbidden4_iff

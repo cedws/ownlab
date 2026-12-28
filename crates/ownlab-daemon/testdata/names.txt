@@ -1,0 +1,2649 @@
+# Test vectors: names
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+case 0
+instance ownlab-0 blog ownlab up shop=2000:0:0:0:0:0:0:1
+instance db-1 internal db up
+instance web-2 blog web up shop=none
+ask web-2 Web.shop.ownlab.internal nx
+ask web-2 db-1.db.internal.ownlab.internal nx
+ask web-2 s3.ownlab.internal 169.254.169.253
+ask web-2 db.internal.ownlab.internal nx
+ask web-2 uploads.s3.xownlab.internal elsewhere
+ask web-2 ownlab-0.web.blog.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask ownlab-0 db.default.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal nx
+ask web-2 example.com elsewhere
+ask db-1 db-1.db.internal.ownlab.internal nx
+ask db-1 example.com elsewhere
+case 1
+instance db-0 blog db up default=2000:0:0:0:0:0:0:1
+instance web-1 blog web pending default=none
+instance ownlab-2 shop ownlab pending default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance web-3 internal web up default=2000:0:0:0:0:0:0:301
+ask db-0 uploads.s3.ownlab.internal 169.254.169.253
+ask db-0 s3.ownlab.internal 169.254.169.253
+ask ownlab-2 example.com elsewhere
+ask web-3 example.com elsewhere
+ask tailnet Web.shop.ownlab.internal.ownlab.internal nx
+ask tailnet web-1.web.blog.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal.ownlab.internal nx
+ask tailnet db.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask tailnet uploads.s3.ownlab.internal nx
+ask db-0 Web.shop.ownlab.internal nx
+ask db-0 x.metadata.ownlab.internal nx
+ask web-3 example.com elsewhere
+case 2
+instance db-0 shop db up blog=2000:0:0:0:0:0:0:1 default=none
+instance s3-1 blog s3 up default=none back=2000:0:0:0:0:0:0:102
+ask db-0 x.metadata.xownlab.internal elsewhere
+ask tailnet metadata.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal nx
+ask tailnet s3.default.ownlab.internal nx
+ask tailnet db.shop.ownlab.internal 2000:0:0:0:0:0:0:1
+ask db-0 s3.ownlab.internal.ownlab.internal nx
+ask s3-1 db-0.db.shop.ownlab.internal nx
+ask tailnet s3.blog.xownlab.internal elsewhere
+ask tailnet metadata.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask tailnet db-0.s3.default.ownlab.internal.ownlab.internal nx
+ask db-0 db.shop.xownlab.internal elsewhere
+case 3
+instance web-0 internal web up shop=none
+instance s3-1 blog s3 up default=2000:0:0:0:0:0:0:101
+instance ownlab-2 internal ownlab up default=2000:0:0:0:0:0:0:201
+instance ownlab-3 blog ownlab orphaned shop=2000:0:0:0:0:0:0:301
+instance ownlab-4 blog ownlab up default=2000:0:0:0:0:0:0:401
+instance db-5 shop db orphaned default=2000:0:0:0:0:0:0:501
+ask ownlab-4 s3.ownlab.internal 169.254.169.253
+ask ownlab-3 ownlab-3.ownlab.blog.ownlab.internal nx
+ask ownlab-4 db.shop.ownlab.internal nx
+ask db-5 s3-1.s3.blog.ownlab.internal nx
+ask web-0 s3-1.s3.blog.ownlab.internal.ownlab.internal nx
+ask ownlab-3 s3.shop.ownlab.internal nx
+ask web-0 ownlab.blog.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+ask tailnet a.web-0.web.internal.ownlab.internal nx
+ask tailnet ownlab.blog.ownlab.internal 2000:0:0:0:0:0:0:401
+ask web-0 example.com elsewhere
+ask s3-1 example.com elsewhere
+case 4
+instance ownlab-0 shop ownlab orphaned
+instance s3-1 blog s3 finished shop=2000:0:0:0:0:0:0:101
+ask s3-1 s3-1.s3.blog.ownlab.internal nx
+ask ownlab-0 ownlab.default.ownlab.internal nx
+ask ownlab-0 example.com elsewhere
+ask tailnet example.com elsewhere
+ask tailnet ownlab.shop.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask ownlab-0 example.com elsewhere
+ask s3-1 Web.shop.ownlab.internal nx
+ask s3-1 s3-1.ownlab.blog.ownlab.internal.ownlab.internal nx
+ask tailnet metadata.ownlab.internal.ownlab.internal nx
+ask s3-1 metadata.ownlab.internal 169.254.169.254
+ask ownlab-0 ownlab.internal.ownlab.internal nx
+case 5
+instance db-0 shop db finished default=none
+instance s3-1 blog s3 up default=2000:0:0:0:0:0:0:101
+instance s3-2 shop s3 up blog=2000:0:0:0:0:0:0:201 default=none
+instance db-3 blog db finished
+instance s3-4 blog s3 up default=none back=2000:0:0:0:0:0:0:402
+instance ownlab-5 internal ownlab up default=2000:0:0:0:0:0:0:501
+instance web-6 shop web finished default=none
+ask db-0 example.com elsewhere
+ask web-6 s3-1.s3.blog.ownlab.internal.ownlab.internal nx
+ask db-0 metadata.ownlab.internal 169.254.169.254
+ask web-6 web-6.web.internal.ownlab.internal nx
+ask tailnet web.shop.ownlab.internal nx
+ask db-3 ownlab.internal.xownlab.internal elsewhere
+ask tailnet metadata.ownlab.internal nx
+ask s3-2 web-6.web.shop.ownlab.internal nx
+ask db-0 db.shop.xownlab.internal elsewhere
+ask ownlab-5 metadata.ownlab.internal 169.254.169.254
+ask web-6 Web.shop.ownlab.internal nx
+ask web-6 db.blog.ownlab.internal nx
+case 6
+instance web-0 internal web up default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance db-1 internal db up default=2000:0:0:0:0:0:0:101
+instance db-2 internal db orphaned shop=2000:0:0:0:0:0:0:201
+instance web-3 shop web up
+instance s3-4 shop s3 pending default=2000:0:0:0:0:0:0:401
+instance ownlab-5 internal ownlab up shop=2000:0:0:0:0:0:0:501
+ask tailnet s3.ownlab.internal nx
+ask web-0 s3-4.s3.shop.ownlab.internal nx
+ask s3-4 ownlab-5.ownlab.internal.ownlab.internal.ownlab.internal nx
+ask tailnet web.internal.ownlab.internal 2000:0:0:0:0:0:0:1
+ask tailnet web.shop.ownlab.internal nx
+ask s3-4 example.com elsewhere
+ask tailnet a.web-0.ownlab.back.ownlab.internal nx
+ask ownlab-5 s3.default.ownlab.internal nx
+ask tailnet db.internal.ownlab.internal 2000:0:0:0:0:0:0:101
+ask db-1 example.com elsewhere
+ask web-3 uploads.s3.ownlab.internal 169.254.169.253
+ask web-0 s3.ownlab.internal 169.254.169.253
+case 7
+instance ownlab-0 blog ownlab up default=2000:0:0:0:0:0:0:1
+instance db-1 shop db up shop=2000:0:0:0:0:0:0:101
+instance s3-2 shop s3 pending default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance db-3 shop db up
+instance ownlab-4 blog ownlab pending default=2000:0:0:0:0:0:0:401 back=2000:0:0:0:0:0:0:402
+ask tailnet example.com elsewhere
+ask ownlab-0 db-3.s3.internal.ownlab.internal nx
+ask s3-2 ownlab.blog.ownlab.internal nx
+ask ownlab-4 example.com elsewhere
+ask tailnet ownlab.internal nx
+ask s3-2 uploads.s3.xownlab.internal elsewhere
+ask tailnet ownlab.ownlab.internal nx
+ask ownlab-0 db.shop.ownlab.internal nx
+ask db-1 web.ownlab.internal.ownlab.internal nx
+ask ownlab-0 db.default.ownlab.internal.ownlab.internal nx
+ask ownlab-4 ownlab.internal nx
+ask tailnet example.com elsewhere
+case 8
+instance s3-0 internal s3 orphaned default=none back=2000:0:0:0:0:0:0:2
+instance ownlab-1 internal ownlab up default=2000:0:0:0:0:0:0:101
+instance web-2 blog web pending
+instance ownlab-3 internal ownlab up
+instance db-4 internal db up
+instance ownlab-5 shop ownlab up default=2000:0:0:0:0:0:0:501
+ask ownlab-5 Web.shop.ownlab.internal nx
+ask ownlab-5 db.default.ownlab.internal nx
+ask s3-0 web-2.web.blog.ownlab.internal nx
+ask tailnet s3-0.s3.internal.ownlab.internal nx
+ask s3-0 ownlab.internal nx
+ask ownlab-1 web.default.xownlab.internal elsewhere
+ask db-4 Web.shop.ownlab.internal nx
+ask ownlab-3 uploads.s3.ownlab.internal.ownlab.internal nx
+ask ownlab-3 web-2.web.blog.ownlab.internal.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal nx
+ask ownlab-1 web.ownlab.internal nx
+ask tailnet s3-0.web.default.ownlab.internal nx
+case 9
+instance web-0 internal web up default=2000:0:0:0:0:0:0:1 back=none
+instance web-1 shop web orphaned blog=2000:0:0:0:0:0:0:101 default=none
+instance web-2 internal web up
+instance s3-3 blog s3 up blog=2000:0:0:0:0:0:0:301 default=2000:0:0:0:0:0:0:302
+instance db-4 shop db finished default=2000:0:0:0:0:0:0:401
+instance ownlab-5 blog ownlab up
+ask web-1 s3.ownlab.internal.ownlab.internal nx
+ask web-1 web.ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+ask db-4 uploads.s3.ownlab.internal 169.254.169.253
+ask ownlab-5 s3.ownlab.internal 169.254.169.253
+ask web-0 x.metadata.xownlab.internal elsewhere
+ask ownlab-5 s3.ownlab.internal 169.254.169.253
+ask web-2 db.shop.xownlab.internal elsewhere
+ask tailnet uploads.s3.ownlab.internal nx
+ask web-2 web.internal.xownlab.internal elsewhere
+ask s3-3 s3-3.s3.blog.ownlab.internal.ownlab.internal nx
+ask web-2 ownlab.back.ownlab.internal nx
+case 10
+instance db-0 blog db up default=2000:0:0:0:0:0:0:1
+instance s3-1 shop s3 pending blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance db-2 blog db pending default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance s3-3 internal s3 pending default=2000:0:0:0:0:0:0:301
+instance web-4 internal web orphaned
+ask s3-1 db-2.db.blog.ownlab.internal.ownlab.internal nx
+ask web-4 Web.shop.ownlab.internal.ownlab.internal nx
+ask s3-1 web-4.web.default.ownlab.internal nx
+ask s3-3 s3.internal.ownlab.internal nx
+ask db-0 web.internal.ownlab.internal.ownlab.internal nx
+ask db-2 web-4.db.blog.ownlab.internal nx
+ask web-4 web.internal.ownlab.internal nx
+ask s3-1 metadata.xownlab.internal elsewhere
+ask db-2 web.ownlab.internal nx
+ask tailnet s3-1.s3.shop.xownlab.internal elsewhere
+ask tailnet s3.xownlab.internal elsewhere
+ask web-4 example.com elsewhere
+case 11
+instance web-0 blog web up default=2000:0:0:0:0:0:0:1
+instance web-1 internal web up
+instance web-2 blog web up
+instance ownlab-3 internal ownlab orphaned
+instance s3-4 internal s3 pending default=2000:0:0:0:0:0:0:401 back=2000:0:0:0:0:0:0:402
+ask s3-4 metadata.ownlab.internal.ownlab.internal nx
+ask tailnet web.ownlab.internal nx
+ask s3-4 example.com elsewhere
+ask tailnet example.com elsewhere
+ask web-0 Web.shop.ownlab.internal nx
+ask tailnet metadata.xownlab.internal elsewhere
+ask ownlab-3 example.com elsewhere
+ask tailnet a.s3-4.web.internal.ownlab.internal nx
+ask web-1 db.blog.ownlab.internal nx
+ask web-0 web.default.ownlab.internal 2000:0:0:0:0:0:0:1
+ask ownlab-3 example.com elsewhere
+ask ownlab-3 a.s3-4.web.blog.ownlab.internal nx
+case 12
+instance db-0 blog db up default=none
+instance db-1 shop db orphaned shop=2000:0:0:0:0:0:0:101
+ask tailnet db.shop.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask db-0 db-1.db.shop.ownlab.internal nx
+ask tailnet db.shop.ownlab.internal nx
+ask db-1 db-1.ownlab.back.ownlab.internal nx
+ask db-0 ownlab.internal.ownlab.internal nx
+ask db-0 example.com elsewhere
+ask tailnet metadata.ownlab.internal nx
+ask db-0 db-1.db.back.ownlab.internal nx
+ask db-0 example.com elsewhere
+ask db-1 metadata.ownlab.internal 169.254.169.254
+ask db-0 x.metadata.ownlab.internal nx
+case 13
+instance db-0 internal db orphaned blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance ownlab-1 blog ownlab pending
+instance ownlab-2 shop ownlab finished
+instance db-3 internal db up default=2000:0:0:0:0:0:0:301
+ask ownlab-2 db-3.s3.blog.ownlab.internal nx
+ask ownlab-2 x.metadata.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask tailnet example.com elsewhere
+ask db-0 example.com elsewhere
+ask ownlab-1 db.internal.ownlab.internal nx
+ask db-0 ownlab.default.ownlab.internal nx
+ask db-0 ownlab.shop.ownlab.internal nx
+ask tailnet ownlab.blog.ownlab.internal nx
+ask ownlab-2 ownlab.blog.xownlab.internal elsewhere
+ask db-3 xownlab.internal elsewhere
+ask ownlab-2 db.default.ownlab.internal nx
+case 14
+instance ownlab-0 blog ownlab pending shop=2000:0:0:0:0:0:0:1
+instance db-1 internal db up default=2000:0:0:0:0:0:0:101
+ask tailnet x.metadata.xownlab.internal elsewhere
+ask tailnet Web.shop.ownlab.internal nx
+ask db-1 ownlab-0.ownlab.blog.ownlab.internal nx
+ask db-1 db-1.ownlab.default.ownlab.internal nx
+ask ownlab-0 ownlab.ownlab.internal nx
+ask tailnet ownlab.back.ownlab.internal.ownlab.internal nx
+ask tailnet a.ownlab-0.web.shop.xownlab.internal elsewhere
+ask db-1 ownlab.blog.ownlab.internal.ownlab.internal nx
+ask tailnet ownlab.default.ownlab.internal nx
+ask tailnet web.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal nx
+ask tailnet ownlab.internal nx
+case 15
+instance db-0 blog db up default=2000:0:0:0:0:0:0:1
+instance web-1 shop web up default=2000:0:0:0:0:0:0:101
+ask tailnet db.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask web-1 a.web-1.ownlab.shop.ownlab.internal nx
+ask web-1 example.com elsewhere
+ask tailnet Web.shop.ownlab.internal nx
+ask db-0 web.shop.ownlab.internal.ownlab.internal nx
+ask tailnet db-0.db.shop.xownlab.internal elsewhere
+ask tailnet ownlab.internal nx
+ask web-1 db-0.web.back.ownlab.internal nx
+ask db-0 db.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask web-1 db.blog.ownlab.internal nx
+ask tailnet db-0.db.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask tailnet db-0.db.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+case 16
+instance s3-0 blog s3 up shop=2000:0:0:0:0:0:0:1
+instance s3-1 internal s3 pending
+instance db-2 internal db up shop=2000:0:0:0:0:0:0:201
+instance ownlab-3 blog ownlab up blog=2000:0:0:0:0:0:0:301 default=2000:0:0:0:0:0:0:302
+instance ownlab-4 blog ownlab up
+ask tailnet uploads.s3.xownlab.internal elsewhere
+ask db-2 ownlab.blog.ownlab.internal nx
+ask db-2 a.db-2.s3.blog.ownlab.internal.ownlab.internal nx
+ask ownlab-3 s3.internal.ownlab.internal nx
+ask ownlab-4 ownlab.back.ownlab.internal.ownlab.internal nx
+ask s3-0 example.com elsewhere
+ask db-2 a.s3-1.s3.blog.ownlab.internal.ownlab.internal nx
+ask db-2 a.ownlab-3.ownlab.shop.ownlab.internal.ownlab.internal nx
+ask s3-1 x.metadata.ownlab.internal nx
+ask tailnet s3-0.s3.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask ownlab-3 db-2.db.internal.ownlab.internal nx
+ask s3-1 example.com elsewhere
+case 17
+instance web-0 internal web up default=2000:0:0:0:0:0:0:1
+instance db-1 blog db finished default=2000:0:0:0:0:0:0:101 back=none
+instance s3-2 blog s3 finished default=2000:0:0:0:0:0:0:201
+ask web-0 db-1.db.blog.xownlab.internal elsewhere
+ask s3-2 x.metadata.ownlab.internal nx
+ask web-0 example.com elsewhere
+ask web-0 db-1.db.blog.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask tailnet ownlab.internal nx
+ask s3-2 x.metadata.ownlab.internal.ownlab.internal nx
+ask db-1 example.com elsewhere
+ask db-1 example.com elsewhere
+ask db-1 metadata.ownlab.internal 169.254.169.254
+ask tailnet s3.internal.ownlab.internal.ownlab.internal nx
+ask s3-2 s3-2.s3.blog.ownlab.internal nx
+case 18
+instance db-0 shop db pending default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance ownlab-1 internal ownlab up default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+instance web-2 shop web up
+instance ownlab-3 blog ownlab up default=2000:0:0:0:0:0:0:301
+instance web-4 shop web up blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance ownlab-5 internal ownlab pending default=2000:0:0:0:0:0:0:501
+ask ownlab-1 a.web-2.s3.shop.ownlab.internal.ownlab.internal nx
+ask ownlab-5 example.com elsewhere
+ask web-2 metadata.xownlab.internal elsewhere
+ask ownlab-3 x.metadata.ownlab.internal.ownlab.internal nx
+ask ownlab-5 s3.ownlab.internal 169.254.169.253
+ask tailnet ownlab-5.s3.back.ownlab.internal nx
+ask tailnet ownlab.internal nx
+ask db-0 ownlab.internal.ownlab.internal nx
+ask ownlab-3 ownlab-1.s3.internal.ownlab.internal nx
+ask ownlab-3 ownlab.internal.ownlab.internal nx
+ask ownlab-3 s3.ownlab.internal 169.254.169.253
+ask ownlab-5 Web.shop.ownlab.internal nx
+case 19
+instance db-0 internal db up blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance db-1 shop db up default=2000:0:0:0:0:0:0:101
+instance db-2 internal db finished blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+instance ownlab-3 blog ownlab up default=2000:0:0:0:0:0:0:301
+instance db-4 internal db up default=2000:0:0:0:0:0:0:401
+ask db-2 db.default.ownlab.internal.ownlab.internal nx
+ask ownlab-3 db.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask db-4 db.internal.ownlab.internal.ownlab.internal nx
+ask db-1 db-4.ownlab.internal.ownlab.internal nx
+ask db-4 db-4.s3.default.ownlab.internal nx
+ask db-2 xownlab.internal elsewhere
+ask db-0 Web.shop.xownlab.internal elsewhere
+ask tailnet s3.ownlab.internal nx
+ask db-0 ownlab.internal nx
+ask db-1 web.ownlab.internal nx
+ask db-2 db.shop.ownlab.internal nx
+case 20
+instance s3-0 shop s3 finished default=2000:0:0:0:0:0:0:1
+instance s3-1 blog s3 up default=2000:0:0:0:0:0:0:101 back=none
+instance ownlab-2 internal ownlab pending blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+instance s3-3 internal s3 up blog=none default=2000:0:0:0:0:0:0:302
+instance ownlab-4 blog ownlab up shop=2000:0:0:0:0:0:0:401
+instance web-5 blog web pending default=2000:0:0:0:0:0:0:501
+ask s3-3 ownlab-2.ownlab.internal.ownlab.internal nx
+ask s3-0 db.ownlab.internal.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+ask ownlab-2 ownlab.internal nx
+ask ownlab-2 a.s3-0.db.blog.ownlab.internal nx
+ask ownlab-4 s3-1.s3.blog.ownlab.internal nx
+ask web-5 example.com elsewhere
+ask ownlab-4 example.com elsewhere
+ask s3-1 web-5.db.default.ownlab.internal nx
+ask ownlab-4 s3.ownlab.internal 169.254.169.253
+ask tailnet web-5.web.shop.ownlab.internal nx
+ask web-5 uploads.s3.ownlab.internal 169.254.169.253
+case 21
+instance db-0 internal db orphaned default=2000:0:0:0:0:0:0:1
+instance s3-1 blog s3 up shop=2000:0:0:0:0:0:0:101
+instance db-2 internal db pending default=none
+instance db-3 internal db up default=2000:0:0:0:0:0:0:301 back=none
+instance s3-4 shop s3 finished
+instance s3-5 shop s3 up default=2000:0:0:0:0:0:0:501
+ask s3-5 a.s3-5.web.internal.ownlab.internal nx
+ask tailnet s3-5.s3.blog.ownlab.internal nx
+ask s3-1 a.db-0.web.blog.ownlab.internal nx
+ask tailnet a.s3-5.web.internal.ownlab.internal.ownlab.internal nx
+ask s3-5 example.com elsewhere
+ask db-2 s3-1.s3.blog.ownlab.internal nx
+ask s3-4 ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask db-2 example.com elsewhere
+ask db-2 s3-5.web.back.ownlab.internal.ownlab.internal nx
+ask db-2 x.metadata.ownlab.internal nx
+ask tailnet db.default.ownlab.internal nx
+case 22
+instance ownlab-0 shop ownlab finished default=2000:0:0:0:0:0:0:1
+instance db-1 shop db up blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance web-2 blog web up default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance db-3 shop db up
+ask web-2 web.ownlab.internal nx
+ask db-3 ownlab.shop.ownlab.internal.ownlab.internal nx
+ask db-1 web.internal.xownlab.internal elsewhere
+ask db-1 example.com elsewhere
+ask db-1 s3.ownlab.internal 169.254.169.253
+ask tailnet web.blog.ownlab.internal 2000:0:0:0:0:0:0:201
+ask tailnet db-3.db.shop.ownlab.internal nx
+ask ownlab-0 db-3.db.internal.ownlab.internal nx
+ask db-3 metadata.xownlab.internal elsewhere
+ask db-3 db.shop.xownlab.internal elsewhere
+ask tailnet ownlab.default.ownlab.internal nx
+ask ownlab-0 s3.ownlab.internal 169.254.169.253
+case 23
+instance ownlab-0 shop ownlab up blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance db-1 blog db up shop=2000:0:0:0:0:0:0:101
+instance web-2 internal web up shop=2000:0:0:0:0:0:0:201
+instance ownlab-3 internal ownlab pending default=2000:0:0:0:0:0:0:301
+ask ownlab-3 ownlab.internal nx
+ask ownlab-3 ownlab.blog.ownlab.internal nx
+ask ownlab-0 db-1.db.blog.ownlab.internal.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal nx
+ask ownlab-0 ownlab.default.ownlab.internal 2000:0:0:0:0:0:0:2
+ask ownlab-3 ownlab.default.xownlab.internal elsewhere
+ask tailnet db-1.db.blog.ownlab.internal 2000:0:0:0:0:0:0:101
+ask tailnet s3.ownlab.internal nx
+ask tailnet ownlab.internal nx
+ask tailnet web-2.web.internal.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask web-2 x.metadata.ownlab.internal nx
+case 24
+instance ownlab-0 blog ownlab up default=2000:0:0:0:0:0:0:1
+instance ownlab-1 shop ownlab orphaned blog=none default=2000:0:0:0:0:0:0:102
+instance web-2 blog web up default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance ownlab-3 blog ownlab up
+instance db-4 blog db up blog=2000:0:0:0:0:0:0:401 default=none
+instance db-5 blog db orphaned default=2000:0:0:0:0:0:0:501 back=2000:0:0:0:0:0:0:502
+ask db-4 uploads.s3.ownlab.internal 169.254.169.253
+ask db-4 ownlab.internal nx
+ask db-4 web.blog.ownlab.internal nx
+ask tailnet web-2.web.blog.ownlab.internal 2000:0:0:0:0:0:0:201
+ask tailnet ownlab.ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+ask ownlab-1 ownlab-3.web.shop.ownlab.internal nx
+ask db-4 Web.shop.ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+ask ownlab-3 ownlab-3.ownlab.blog.ownlab.internal nx
+ask tailnet ownlab-1.ownlab.shop.xownlab.internal elsewhere
+ask ownlab-3 example.com elsewhere
+case 25
+instance db-0 internal db up default=2000:0:0:0:0:0:0:1
+instance ownlab-1 internal ownlab finished default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+instance db-2 shop db up blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+instance web-3 blog web up
+instance ownlab-4 blog ownlab orphaned
+instance s3-5 blog s3 finished shop=2000:0:0:0:0:0:0:501
+ask db-2 s3-5.s3.blog.xownlab.internal elsewhere
+ask s3-5 ownlab-4.ownlab.blog.ownlab.internal nx
+ask web-3 db-2.db.shop.ownlab.internal nx
+ask tailnet db-2.s3.blog.ownlab.internal nx
+ask web-3 ownlab.internal.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal nx
+ask s3-5 s3.ownlab.internal.ownlab.internal nx
+ask web-3 example.com elsewhere
+ask tailnet s3-5.ownlab.internal.ownlab.internal nx
+ask web-3 metadata.ownlab.internal 169.254.169.254
+ask db-2 ownlab.internal.ownlab.internal nx
+ask tailnet s3-5.web.shop.ownlab.internal nx
+case 26
+instance web-0 blog web up blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance web-1 internal web up shop=2000:0:0:0:0:0:0:101
+instance db-2 internal db orphaned
+instance web-3 blog web up default=2000:0:0:0:0:0:0:301
+instance db-4 blog db up
+ask web-1 example.com elsewhere
+ask tailnet web.internal.xownlab.internal elsewhere
+ask tailnet uploads.s3.xownlab.internal elsewhere
+ask tailnet db-4.web.internal.ownlab.internal nx
+ask db-4 ownlab.xownlab.internal elsewhere
+ask web-0 ownlab.internal.xownlab.internal elsewhere
+ask db-2 a.web-3.s3.blog.ownlab.internal nx
+ask db-2 web.default.ownlab.internal nx
+ask web-3 example.com elsewhere
+ask web-3 example.com elsewhere
+ask web-1 ownlab.internal.ownlab.internal nx
+ask web-3 example.com elsewhere
+case 27
+instance web-0 shop web up default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance db-1 blog db up default=2000:0:0:0:0:0:0:101
+instance s3-2 shop s3 up shop=2000:0:0:0:0:0:0:201
+instance s3-3 blog s3 up default=2000:0:0:0:0:0:0:301
+instance s3-4 blog s3 up
+ask web-0 s3.shop.ownlab.internal.ownlab.internal nx
+ask s3-4 example.com elsewhere
+ask tailnet xownlab.internal elsewhere
+ask db-1 db.blog.ownlab.internal 2000:0:0:0:0:0:0:101
+ask tailnet s3-4.web.internal.ownlab.internal nx
+ask tailnet s3.default.ownlab.internal nx
+ask s3-2 db.default.ownlab.internal.ownlab.internal nx
+ask s3-4 s3-4.ownlab.back.xownlab.internal elsewhere
+ask tailnet web.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal.ownlab.internal nx
+ask db-1 Web.shop.ownlab.internal nx
+ask db-1 example.com elsewhere
+case 28
+instance web-0 shop web up default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance db-1 blog db up shop=none
+instance ownlab-2 internal ownlab up default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance ownlab-3 shop ownlab up
+ask tailnet db.blog.xownlab.internal elsewhere
+ask tailnet db.blog.ownlab.internal nx
+ask ownlab-2 Web.shop.xownlab.internal elsewhere
+ask ownlab-2 s3.ownlab.internal 169.254.169.253
+ask web-0 a.web-0.db.blog.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask ownlab-2 s3.default.ownlab.internal nx
+ask web-0 x.metadata.xownlab.internal elsewhere
+ask web-0 a.db-1.s3.shop.ownlab.internal nx
+ask ownlab-3 web.default.ownlab.internal nx
+ask web-0 x.metadata.xownlab.internal elsewhere
+ask web-0 ownlab-3.ownlab.shop.ownlab.internal.ownlab.internal nx
+case 29
+instance s3-0 internal s3 up default=none back=2000:0:0:0:0:0:0:2
+instance s3-1 internal s3 up default=2000:0:0:0:0:0:0:101
+instance ownlab-2 shop ownlab pending blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+instance ownlab-3 shop ownlab up default=none
+instance db-4 blog db up default=2000:0:0:0:0:0:0:401
+instance db-5 blog db pending default=2000:0:0:0:0:0:0:501
+ask tailnet s3.ownlab.internal nx
+ask tailnet ownlab.default.ownlab.internal nx
+ask s3-0 x.metadata.ownlab.internal nx
+ask s3-0 Web.shop.ownlab.internal nx
+ask s3-0 db.blog.ownlab.internal nx
+ask db-5 s3.internal.ownlab.internal nx
+ask tailnet db.ownlab.internal.ownlab.internal nx
+ask ownlab-2 a.ownlab-2.ownlab.shop.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal nx
+ask s3-0 Web.shop.ownlab.internal nx
+ask tailnet s3-1.s3.shop.ownlab.internal nx
+ask s3-0 a.ownlab-3.s3.internal.ownlab.internal nx
+case 30
+instance ownlab-0 shop ownlab up shop=none
+instance s3-1 internal s3 up shop=2000:0:0:0:0:0:0:101
+instance web-2 blog web orphaned
+instance db-3 internal db finished default=2000:0:0:0:0:0:0:301
+instance db-4 blog db up default=2000:0:0:0:0:0:0:401
+instance web-5 blog web up default=2000:0:0:0:0:0:0:501 back=2000:0:0:0:0:0:0:502
+instance s3-6 internal s3 pending default=none back=2000:0:0:0:0:0:0:602
+ask ownlab-0 web-2.web.blog.ownlab.internal nx
+ask ownlab-0 s3-1.s3.internal.ownlab.internal nx
+ask tailnet s3.internal.ownlab.internal 2000:0:0:0:0:0:0:101
+ask web-5 example.com elsewhere
+ask db-4 s3-6.s3.internal.ownlab.internal nx
+ask db-3 a.db-3.web.default.ownlab.internal nx
+ask ownlab-0 s3-6.db.default.xownlab.internal elsewhere
+ask tailnet metadata.ownlab.internal nx
+ask s3-6 example.com elsewhere
+ask web-5 ownlab-0.ownlab.shop.ownlab.internal nx
+ask db-3 example.com elsewhere
+ask web-2 a.db-4.s3.blog.ownlab.internal nx
+case 31
+instance s3-0 internal s3 up default=none back=none
+instance s3-1 shop s3 orphaned default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+instance db-2 internal db up
+instance ownlab-3 blog ownlab pending default=2000:0:0:0:0:0:0:301
+instance ownlab-4 shop ownlab up shop=2000:0:0:0:0:0:0:401
+instance ownlab-5 internal ownlab up default=2000:0:0:0:0:0:0:501
+ask ownlab-4 s3-1.s3.shop.xownlab.internal elsewhere
+ask tailnet db.default.ownlab.internal nx
+ask ownlab-5 metadata.ownlab.internal 169.254.169.254
+ask ownlab-4 db.internal.xownlab.internal elsewhere
+ask s3-1 ownlab.internal nx
+ask s3-0 ownlab-5.ownlab.internal.ownlab.internal 2000:0:0:0:0:0:0:501
+ask tailnet metadata.ownlab.internal nx
+ask ownlab-5 s3.blog.ownlab.internal nx
+ask ownlab-5 ownlab.internal.ownlab.internal.ownlab.internal nx
+ask ownlab-3 ownlab-5.ownlab.default.ownlab.internal nx
+ask s3-0 metadata.ownlab.internal 169.254.169.254
+ask s3-1 db.default.ownlab.internal nx
+case 32
+instance web-0 blog web up default=2000:0:0:0:0:0:0:1
+instance web-1 blog web orphaned default=2000:0:0:0:0:0:0:101
+ask web-1 db.back.ownlab.internal nx
+ask web-0 web-1.web.blog.xownlab.internal elsewhere
+ask tailnet web.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask tailnet example.com elsewhere
+ask web-1 web.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask web-0 metadata.ownlab.internal 169.254.169.254
+ask tailnet ownlab.internal.ownlab.internal.ownlab.internal nx
+ask web-1 web.default.ownlab.internal 2000:0:0:0:0:0:0:1
+ask tailnet web-1.db.internal.xownlab.internal elsewhere
+ask tailnet web.default.ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+ask tailnet web-1.web.blog.ownlab.internal nx
+case 33
+instance web-0 blog web orphaned default=2000:0:0:0:0:0:0:1
+instance s3-1 shop s3 up default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+instance ownlab-2 blog ownlab up
+ask s3-1 example.com elsewhere
+ask ownlab-2 a.s3-1.db.back.ownlab.internal nx
+ask s3-1 s3-1.s3.default.xownlab.internal elsewhere
+ask ownlab-2 Web.shop.ownlab.internal.ownlab.internal nx
+ask web-0 s3.ownlab.internal 169.254.169.253
+ask web-0 x.metadata.ownlab.internal nx
+ask tailnet web-0.web.blog.ownlab.internal nx
+ask ownlab-2 ownlab-2.ownlab.blog.xownlab.internal elsewhere
+ask tailnet uploads.s3.ownlab.internal nx
+ask tailnet s3.ownlab.internal.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+ask ownlab-2 ownlab-2.ownlab.blog.xownlab.internal elsewhere
+case 34
+instance s3-0 shop s3 up default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance s3-1 blog s3 pending default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+instance db-2 shop db pending shop=2000:0:0:0:0:0:0:201
+ask db-2 db-2.web.shop.ownlab.internal nx
+ask tailnet db-2.ownlab.blog.ownlab.internal nx
+ask db-2 Web.shop.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask db-2 ownlab.internal.ownlab.internal nx
+ask db-2 example.com elsewhere
+ask tailnet example.com elsewhere
+ask s3-1 ownlab.shop.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal.ownlab.internal nx
+ask s3-1 uploads.s3.ownlab.internal 169.254.169.253
+ask db-2 s3.ownlab.internal 169.254.169.253
+ask tailnet db-2.ownlab.internal.ownlab.internal nx
+case 35
+instance s3-0 blog s3 finished blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance db-1 internal db orphaned default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+instance web-2 shop web up
+instance db-3 blog db finished default=2000:0:0:0:0:0:0:301
+instance db-4 blog db up default=none
+ask web-2 ownlab.ownlab.internal nx
+ask db-3 example.com elsewhere
+ask s3-0 db.internal.ownlab.internal.ownlab.internal nx
+ask tailnet web.shop.ownlab.internal nx
+ask db-4 db-4.db.blog.ownlab.internal nx
+ask s3-0 web.shop.ownlab.internal nx
+ask db-4 Web.shop.ownlab.internal nx
+ask db-1 x.metadata.ownlab.internal nx
+ask db-3 x.metadata.ownlab.internal nx
+ask db-1 a.web-2.ownlab.shop.ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+ask db-3 s3-0.s3.blog.ownlab.internal.ownlab.internal nx
+case 36
+instance s3-0 shop s3 pending
+instance ownlab-1 internal ownlab pending default=2000:0:0:0:0:0:0:101
+instance db-2 internal db up
+instance web-3 shop web up default=2000:0:0:0:0:0:0:301
+ask db-2 s3.xownlab.internal elsewhere
+ask s3-0 example.com elsewhere
+ask web-3 x.metadata.ownlab.internal.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask web-3 a.s3-0.web.default.ownlab.internal.ownlab.internal nx
+ask ownlab-1 web.shop.ownlab.internal nx
+ask s3-0 web.default.ownlab.internal nx
+ask tailnet web-3.web.shop.ownlab.internal 2000:0:0:0:0:0:0:301
+ask db-2 web-3.web.default.ownlab.internal.ownlab.internal nx
+ask tailnet web-3.web.shop.ownlab.internal.ownlab.internal nx
+ask ownlab-1 x.metadata.ownlab.internal nx
+ask tailnet example.com elsewhere
+case 37
+instance s3-0 internal s3 up default=2000:0:0:0:0:0:0:1
+instance ownlab-1 blog ownlab orphaned shop=2000:0:0:0:0:0:0:101
+instance ownlab-2 shop ownlab up
+instance s3-3 shop s3 up default=2000:0:0:0:0:0:0:301
+ask ownlab-1 Web.shop.ownlab.internal.ownlab.internal nx
+ask s3-0 ownlab.shop.ownlab.internal.ownlab.internal nx
+ask s3-0 a.ownlab-1.ownlab.default.xownlab.internal elsewhere
+ask s3-3 example.com elsewhere
+ask ownlab-1 Web.shop.ownlab.internal.ownlab.internal nx
+ask s3-3 s3.xownlab.internal elsewhere
+ask s3-3 s3-0.db.internal.ownlab.internal.ownlab.internal nx
+ask s3-3 example.com elsewhere
+ask s3-0 example.com elsewhere
+ask tailnet ownlab.blog.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+case 38
+instance ownlab-0 shop ownlab up default=2000:0:0:0:0:0:0:1
+instance web-1 internal web up blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance db-2 internal db pending default=2000:0:0:0:0:0:0:201
+instance s3-3 shop s3 orphaned
+instance db-4 shop db up default=2000:0:0:0:0:0:0:401
+ask ownlab-0 ownlab-0.web.shop.ownlab.internal.ownlab.internal nx
+ask ownlab-0 db.back.ownlab.internal nx
+ask s3-3 ownlab.shop.ownlab.internal nx
+ask db-4 example.com elsewhere
+ask tailnet ownlab-0.s3.shop.ownlab.internal nx
+ask tailnet db-4.web.default.ownlab.internal nx
+ask ownlab-0 db.default.ownlab.internal 2000:0:0:0:0:0:0:401
+ask db-4 ownlab-0.db.internal.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+ask web-1 metadata.ownlab.internal 169.254.169.254
+ask web-1 ownlab.internal.ownlab.internal nx
+ask web-1 a.web-1.ownlab.default.ownlab.internal.ownlab.internal nx
+case 39
+instance ownlab-0 shop ownlab orphaned
+instance db-1 blog db up blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance s3-2 shop s3 up default=2000:0:0:0:0:0:0:201
+instance ownlab-3 shop ownlab up shop=2000:0:0:0:0:0:0:301
+instance ownlab-4 blog ownlab pending default=2000:0:0:0:0:0:0:401
+instance web-5 internal web finished shop=2000:0:0:0:0:0:0:501
+instance db-6 blog db pending default=none
+ask db-6 example.com elsewhere
+ask web-5 uploads.s3.ownlab.internal 169.254.169.253
+ask tailnet ownlab-3.ownlab.shop.ownlab.internal 2000:0:0:0:0:0:0:301
+ask ownlab-0 example.com elsewhere
+ask db-6 s3.xownlab.internal elsewhere
+ask ownlab-3 a.ownlab-0.s3.internal.xownlab.internal elsewhere
+ask db-1 s3.ownlab.internal 169.254.169.253
+ask db-6 ownlab-0.ownlab.shop.ownlab.internal.ownlab.internal nx
+ask web-5 s3.shop.ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+ask tailnet s3.back.ownlab.internal nx
+ask s3-2 x.metadata.ownlab.internal nx
+case 40
+instance ownlab-0 blog ownlab up default=2000:0:0:0:0:0:0:1
+instance web-1 internal web finished default=2000:0:0:0:0:0:0:101
+instance web-2 internal web up default=2000:0:0:0:0:0:0:201
+instance web-3 blog web finished
+instance s3-4 internal s3 pending default=none back=2000:0:0:0:0:0:0:402
+ask web-1 uploads.s3.xownlab.internal elsewhere
+ask web-1 example.com elsewhere
+ask web-1 ownlab.internal.ownlab.internal nx
+ask web-3 example.com elsewhere
+ask tailnet web-3.web.blog.ownlab.internal.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask s3-4 a.web-2.ownlab.shop.ownlab.internal nx
+ask ownlab-0 Web.shop.ownlab.internal nx
+ask web-2 s3.ownlab.internal 169.254.169.253
+ask tailnet x.metadata.ownlab.internal.ownlab.internal nx
+ask web-1 db.ownlab.internal nx
+ask ownlab-0 web-3.web.blog.ownlab.internal nx
+case 41
+instance s3-0 internal s3 up
+instance ownlab-1 internal ownlab up
+instance db-2 shop db up default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance s3-3 blog s3 up default=2000:0:0:0:0:0:0:301 back=2000:0:0:0:0:0:0:302
+instance db-4 internal db orphaned blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance web-5 internal web up
+ask ownlab-1 ownlab-1.ownlab.internal.ownlab.internal nx
+ask tailnet db.default.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask tailnet x.metadata.ownlab.internal nx
+ask db-4 web-5.db.back.ownlab.internal nx
+ask db-2 Web.shop.xownlab.internal elsewhere
+ask s3-3 uploads.s3.ownlab.internal 169.254.169.253
+ask s3-3 db-4.db.internal.ownlab.internal nx
+ask ownlab-1 web-5.db.internal.ownlab.internal.ownlab.internal nx
+ask db-4 db-4.db.internal.ownlab.internal.ownlab.internal nx
+ask web-5 s3-3.s3.blog.ownlab.internal nx
+ask ownlab-1 a.db-4.web.default.xownlab.internal elsewhere
+case 42
+instance db-0 shop db up default=2000:0:0:0:0:0:0:1
+instance db-1 blog db pending default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+instance db-2 internal db finished default=2000:0:0:0:0:0:0:201
+instance db-3 blog db up default=2000:0:0:0:0:0:0:301 back=2000:0:0:0:0:0:0:302
+instance ownlab-4 internal ownlab finished shop=2000:0:0:0:0:0:0:401
+ask tailnet ownlab.internal.ownlab.internal.ownlab.internal nx
+ask tailnet ownlab-4.ownlab.shop.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask db-0 uploads.s3.xownlab.internal elsewhere
+ask db-1 ownlab.internal.ownlab.internal nx
+ask db-1 example.com elsewhere
+ask tailnet x.metadata.ownlab.internal nx
+ask tailnet db.default.ownlab.internal nx
+ask db-3 s3.ownlab.internal 169.254.169.253
+ask ownlab-4 s3.ownlab.internal 169.254.169.253
+ask tailnet x.metadata.ownlab.internal nx
+ask db-0 s3.xownlab.internal elsewhere
+case 43
+instance s3-0 shop s3 finished shop=2000:0:0:0:0:0:0:1
+instance s3-1 internal s3 up
+instance s3-2 shop s3 pending blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+instance ownlab-3 shop ownlab pending default=2000:0:0:0:0:0:0:301 back=2000:0:0:0:0:0:0:302
+ask tailnet example.com elsewhere
+ask s3-0 s3-2.s3.back.xownlab.internal elsewhere
+ask s3-2 example.com elsewhere
+ask s3-0 uploads.s3.xownlab.internal elsewhere
+ask tailnet ownlab-3.db.default.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask ownlab-3 a.s3-1.web.default.ownlab.internal nx
+ask ownlab-3 s3.ownlab.internal 169.254.169.253
+ask s3-1 example.com elsewhere
+ask tailnet xownlab.internal elsewhere
+ask tailnet s3.internal.ownlab.internal nx
+ask s3-1 s3-1.s3.internal.ownlab.internal nx
+case 44
+instance s3-0 blog s3 orphaned default=2000:0:0:0:0:0:0:1
+instance web-1 internal web pending default=2000:0:0:0:0:0:0:101
+instance web-2 shop web orphaned default=2000:0:0:0:0:0:0:201 back=none
+instance s3-3 blog s3 pending default=none
+instance s3-4 internal s3 pending default=2000:0:0:0:0:0:0:401
+instance db-5 internal db finished blog=2000:0:0:0:0:0:0:501 default=2000:0:0:0:0:0:0:502
+instance ownlab-6 internal ownlab up default=2000:0:0:0:0:0:0:601
+ask s3-3 ownlab-6.ownlab.internal.ownlab.internal nx
+ask s3-3 s3.ownlab.internal 169.254.169.253
+ask tailnet metadata.xownlab.internal elsewhere
+ask s3-3 web.internal.ownlab.internal nx
+ask ownlab-6 s3.default.ownlab.internal nx
+ask web-1 Web.shop.ownlab.internal nx
+ask web-2 ownlab-6.s3.internal.ownlab.internal nx
+ask tailnet ownlab.internal nx
+ask web-2 web-1.web.internal.xownlab.internal elsewhere
+ask ownlab-6 Web.shop.ownlab.internal nx
+ask s3-0 web-2.db.default.ownlab.internal nx
+ask s3-0 a.s3-3.web.shop.xownlab.internal elsewhere
+case 45
+instance s3-0 shop s3 up default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance s3-1 internal s3 up default=2000:0:0:0:0:0:0:101
+instance db-2 blog db up
+instance db-3 blog db orphaned default=2000:0:0:0:0:0:0:301
+instance ownlab-4 blog ownlab up default=none back=2000:0:0:0:0:0:0:402
+ask db-2 example.com elsewhere
+ask s3-1 Web.shop.ownlab.internal nx
+ask db-2 ownlab-4.s3.blog.ownlab.internal.ownlab.internal nx
+ask ownlab-4 s3.ownlab.internal 169.254.169.253
+ask ownlab-4 s3.default.ownlab.internal.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+ask ownlab-4 Web.shop.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal nx
+ask db-2 s3.default.ownlab.internal nx
+ask db-2 ownlab-4.db.internal.ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+ask ownlab-4 metadata.xownlab.internal elsewhere
+case 46
+instance ownlab-0 internal ownlab finished blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance web-1 blog web up
+instance web-2 internal web up shop=2000:0:0:0:0:0:0:201
+ask ownlab-0 web-2.web.shop.ownlab.internal nx
+ask tailnet ownlab.internal nx
+ask web-2 a.web-2.db.default.xownlab.internal elsewhere
+ask tailnet ownlab.xownlab.internal elsewhere
+ask tailnet uploads.s3.ownlab.internal nx
+ask ownlab-0 web-1.web.blog.xownlab.internal elsewhere
+ask web-2 s3.blog.xownlab.internal elsewhere
+ask tailnet web.default.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal.ownlab.internal nx
+ask web-2 a.ownlab-0.s3.shop.ownlab.internal nx
+ask web-2 s3.xownlab.internal elsewhere
+ask ownlab-0 s3.ownlab.internal 169.254.169.253
+case 47
+instance web-0 internal web up default=none
+instance ownlab-1 shop ownlab up default=none
+instance s3-2 shop s3 up shop=2000:0:0:0:0:0:0:201
+ask tailnet s3.default.xownlab.internal elsewhere
+ask ownlab-1 example.com elsewhere
+ask web-0 uploads.s3.ownlab.internal.ownlab.internal nx
+ask tailnet ownlab-1.web.blog.ownlab.internal nx
+ask s3-2 s3-2.db.default.ownlab.internal nx
+ask web-0 s3.ownlab.internal 169.254.169.253
+ask tailnet example.com elsewhere
+ask ownlab-1 s3.shop.xownlab.internal elsewhere
+ask tailnet Web.shop.xownlab.internal elsewhere
+ask tailnet example.com elsewhere
+ask tailnet Web.shop.ownlab.internal.ownlab.internal nx
+ask ownlab-1 s3-2.ownlab.blog.xownlab.internal elsewhere
+case 48
+instance s3-0 blog s3 pending blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance web-1 shop web up
+instance ownlab-2 blog ownlab up blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+ask web-1 example.com elsewhere
+ask ownlab-2 s3.blog.ownlab.internal nx
+ask web-1 example.com elsewhere
+ask tailnet a.s3-0.db.default.ownlab.internal nx
+ask s3-0 ownlab-2.s3.shop.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal nx
+ask s3-0 a.ownlab-2.ownlab.blog.ownlab.internal nx
+ask web-1 uploads.s3.ownlab.internal 169.254.169.253
+ask s3-0 web-1.db.back.ownlab.internal nx
+ask tailnet s3.default.ownlab.internal nx
+ask s3-0 s3-0.s3.blog.ownlab.internal nx
+ask web-1 ownlab.blog.ownlab.internal nx
+case 49
+instance db-0 shop db finished default=2000:0:0:0:0:0:0:1
+instance db-1 blog db up shop=2000:0:0:0:0:0:0:101
+instance db-2 blog db pending shop=2000:0:0:0:0:0:0:201
+instance web-3 shop web up
+instance web-4 shop web up default=2000:0:0:0:0:0:0:401
+instance db-5 internal db up blog=none default=2000:0:0:0:0:0:0:502
+ask web-4 web.shop.ownlab.internal.ownlab.internal nx
+ask db-0 db.default.ownlab.internal nx
+ask tailnet ownlab.internal nx
+ask db-1 ownlab.internal.ownlab.internal nx
+ask db-1 metadata.ownlab.internal.ownlab.internal nx
+ask web-4 uploads.s3.ownlab.internal 169.254.169.253
+ask db-2 uploads.s3.ownlab.internal 169.254.169.253
+ask db-0 db-0.db.shop.ownlab.internal nx
+ask web-3 db.default.ownlab.internal nx
+ask web-3 Web.shop.xownlab.internal elsewhere
+ask tailnet web.shop.ownlab.internal.ownlab.internal nx
+ask web-3 db-5.db.internal.xownlab.internal elsewhere
+case 50
+instance s3-0 internal s3 pending default=2000:0:0:0:0:0:0:1
+instance ownlab-1 shop ownlab up default=2000:0:0:0:0:0:0:101
+instance db-2 internal db up blog=2000:0:0:0:0:0:0:201 default=none
+instance db-3 shop db up
+ask s3-0 s3.internal.ownlab.internal.ownlab.internal nx
+ask ownlab-1 uploads.s3.xownlab.internal elsewhere
+ask db-3 s3.xownlab.internal elsewhere
+ask tailnet s3-0.s3.internal.xownlab.internal elsewhere
+ask db-2 s3.ownlab.internal.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal nx
+ask db-2 a.db-2.web.shop.ownlab.internal nx
+ask s3-0 x.metadata.ownlab.internal.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal nx
+ask db-3 db.internal.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal nx
+ask tailnet db.internal.ownlab.internal 2000:0:0:0:0:0:0:201
+case 51
+instance s3-0 shop s3 pending
+instance ownlab-1 blog ownlab up
+instance web-2 internal web finished default=2000:0:0:0:0:0:0:201
+instance s3-3 blog s3 up default=2000:0:0:0:0:0:0:301
+ask tailnet web-2.web.internal.xownlab.internal elsewhere
+ask web-2 Web.shop.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask tailnet example.com elsewhere
+ask ownlab-1 ownlab.back.ownlab.internal nx
+ask s3-3 ownlab-1.ownlab.blog.xownlab.internal elsewhere
+ask web-2 uploads.s3.ownlab.internal 169.254.169.253
+ask tailnet ownlab-1.ownlab.blog.ownlab.internal nx
+ask web-2 example.com elsewhere
+ask tailnet example.com elsewhere
+ask tailnet example.com elsewhere
+ask web-2 example.com elsewhere
+case 52
+instance s3-0 shop s3 orphaned default=2000:0:0:0:0:0:0:1
+instance ownlab-1 shop ownlab up blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance web-2 shop web orphaned blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+ask web-2 ownlab.ownlab.internal nx
+ask ownlab-1 s3.shop.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal nx
+ask ownlab-1 example.com elsewhere
+ask s3-0 Web.shop.ownlab.internal nx
+ask tailnet metadata.xownlab.internal elsewhere
+ask tailnet a.ownlab-1.web.blog.ownlab.internal nx
+ask ownlab-1 s3.shop.ownlab.internal.ownlab.internal nx
+ask ownlab-1 example.com elsewhere
+ask tailnet ownlab-1.s3.back.xownlab.internal elsewhere
+ask web-2 ownlab-1.web.internal.xownlab.internal elsewhere
+ask tailnet s3.ownlab.internal nx
+case 53
+instance ownlab-0 blog ownlab up default=2000:0:0:0:0:0:0:1
+instance ownlab-1 blog ownlab pending default=2000:0:0:0:0:0:0:101
+instance web-2 blog web up
+instance s3-3 shop s3 up default=none
+ask ownlab-0 ownlab.shop.ownlab.internal nx
+ask ownlab-1 web-2.web.blog.ownlab.internal nx
+ask tailnet metadata.ownlab.internal.ownlab.internal nx
+ask s3-3 metadata.xownlab.internal elsewhere
+ask tailnet s3.ownlab.internal.ownlab.internal nx
+ask ownlab-0 ownlab-1.web.back.ownlab.internal.ownlab.internal nx
+ask ownlab-0 example.com elsewhere
+ask ownlab-1 web-2.web.blog.ownlab.internal.ownlab.internal nx
+ask s3-3 example.com elsewhere
+ask ownlab-1 metadata.ownlab.internal 169.254.169.254
+ask s3-3 uploads.s3.ownlab.internal 169.254.169.253
+ask ownlab-0 metadata.xownlab.internal elsewhere
+case 54
+instance s3-0 internal s3 up blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance s3-1 blog s3 orphaned default=2000:0:0:0:0:0:0:101
+instance s3-2 shop s3 pending default=2000:0:0:0:0:0:0:201
+instance ownlab-3 blog ownlab finished default=2000:0:0:0:0:0:0:301
+instance web-4 blog web pending blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance s3-5 shop s3 up shop=2000:0:0:0:0:0:0:501
+instance web-6 internal web up blog=2000:0:0:0:0:0:0:601 default=2000:0:0:0:0:0:0:602
+ask s3-2 web.blog.ownlab.internal nx
+ask s3-2 s3-1.web.default.ownlab.internal.ownlab.internal nx
+ask web-4 s3.xownlab.internal elsewhere
+ask s3-2 web.internal.ownlab.internal nx
+ask s3-1 s3.ownlab.internal 169.254.169.253
+ask tailnet web.default.ownlab.internal nx
+ask s3-0 metadata.ownlab.internal 169.254.169.254
+ask tailnet web-6.web.blog.xownlab.internal elsewhere
+ask s3-2 s3.shop.ownlab.internal nx
+ask ownlab-3 s3.shop.ownlab.internal.ownlab.internal nx
+ask s3-2 s3-5.s3.shop.ownlab.internal nx
+ask web-6 db.shop.ownlab.internal.ownlab.internal nx
+case 55
+instance db-0 shop db orphaned default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance web-1 shop web up blog=none default=2000:0:0:0:0:0:0:102
+instance ownlab-2 shop ownlab up default=2000:0:0:0:0:0:0:201
+instance db-3 internal db up default=2000:0:0:0:0:0:0:301
+ask db-0 db-0.db.shop.ownlab.internal nx
+ask web-1 db.shop.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask web-1 db.default.ownlab.internal nx
+ask ownlab-2 web.default.ownlab.internal 2000:0:0:0:0:0:0:102
+ask db-3 example.com elsewhere
+ask db-0 db-3.db.internal.xownlab.internal elsewhere
+ask tailnet metadata.ownlab.internal nx
+ask tailnet s3.shop.ownlab.internal nx
+ask ownlab-2 ownlab-2.ownlab.shop.ownlab.internal 2000:0:0:0:0:0:0:201
+ask web-1 x.metadata.xownlab.internal elsewhere
+ask db-3 uploads.s3.ownlab.internal 169.254.169.253
+case 56
+instance web-0 blog web up default=2000:0:0:0:0:0:0:1
+instance ownlab-1 internal ownlab up blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance ownlab-2 internal ownlab up blog=none default=2000:0:0:0:0:0:0:202
+ask tailnet s3.default.ownlab.internal nx
+ask ownlab-1 ownlab-2.ownlab.internal.ownlab.internal nx
+ask ownlab-2 uploads.s3.ownlab.internal.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask ownlab-2 example.com elsewhere
+ask tailnet web.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask tailnet Web.shop.ownlab.internal.ownlab.internal nx
+ask tailnet ownlab.internal.ownlab.internal 2000:0:0:0:0:0:0:101
+ask tailnet ownlab.internal.ownlab.internal 2000:0:0:0:0:0:0:101
+ask ownlab-2 ownlab-2.ownlab.shop.ownlab.internal nx
+ask ownlab-1 s3.xownlab.internal elsewhere
+ask tailnet a.ownlab-1.ownlab.shop.ownlab.internal nx
+case 57
+instance db-0 blog db up default=2000:0:0:0:0:0:0:1
+instance web-1 shop web up
+instance s3-2 internal s3 up
+instance web-3 blog web pending
+instance web-4 internal web up shop=2000:0:0:0:0:0:0:401
+instance s3-5 internal s3 up default=2000:0:0:0:0:0:0:501
+instance ownlab-6 blog ownlab finished default=2000:0:0:0:0:0:0:601 back=2000:0:0:0:0:0:0:602
+ask db-0 db.blog.xownlab.internal elsewhere
+ask web-3 example.com elsewhere
+ask ownlab-6 s3-2.s3.internal.xownlab.internal elsewhere
+ask web-3 example.com elsewhere
+ask s3-5 Web.shop.ownlab.internal nx
+ask s3-2 example.com elsewhere
+ask web-4 Web.shop.xownlab.internal elsewhere
+ask tailnet Web.shop.ownlab.internal nx
+ask s3-5 uploads.s3.ownlab.internal 169.254.169.253
+ask tailnet web.shop.ownlab.internal.ownlab.internal nx
+ask tailnet s3.internal.ownlab.internal.ownlab.internal nx
+ask web-1 example.com elsewhere
+case 58
+instance web-0 shop web up default=2000:0:0:0:0:0:0:1
+instance s3-1 shop s3 finished default=2000:0:0:0:0:0:0:101
+instance ownlab-2 shop ownlab pending default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance web-3 blog web pending default=2000:0:0:0:0:0:0:301
+instance s3-4 internal s3 orphaned blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance web-5 internal web up shop=2000:0:0:0:0:0:0:501
+instance web-6 shop web up blog=none default=2000:0:0:0:0:0:0:602
+ask web-5 x.metadata.xownlab.internal elsewhere
+ask tailnet web-6.s3.default.ownlab.internal nx
+ask web-5 Web.shop.ownlab.internal.ownlab.internal nx
+ask web-3 s3.default.ownlab.internal nx
+ask s3-4 a.web-5.ownlab.default.ownlab.internal nx
+ask s3-4 web.blog.ownlab.internal.ownlab.internal nx
+ask web-6 metadata.ownlab.internal 169.254.169.254
+ask tailnet web.default.ownlab.internal nx
+ask web-3 web-6.db.internal.ownlab.internal nx
+ask web-0 Web.shop.ownlab.internal nx
+ask web-0 Web.shop.xownlab.internal elsewhere
+ask web-0 s3.default.ownlab.internal nx
+case 59
+instance web-0 shop web up default=2000:0:0:0:0:0:0:1
+instance s3-1 blog s3 finished
+instance db-2 internal db up default=2000:0:0:0:0:0:0:201
+instance ownlab-3 blog ownlab up shop=none
+ask db-2 metadata.xownlab.internal elsewhere
+ask s3-1 s3-1.web.blog.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal nx
+ask s3-1 x.metadata.ownlab.internal.ownlab.internal nx
+ask web-0 example.com elsewhere
+ask tailnet web-0.web.shop.ownlab.internal 2000:0:0:0:0:0:0:1
+ask s3-1 s3.default.ownlab.internal nx
+ask ownlab-3 a.web-0.db.back.ownlab.internal nx
+ask s3-1 Web.shop.ownlab.internal nx
+ask web-0 s3.ownlab.internal.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal nx
+ask ownlab-3 example.com elsewhere
+case 60
+instance web-0 shop web up default=2000:0:0:0:0:0:0:1
+instance db-1 internal db up default=2000:0:0:0:0:0:0:101
+instance s3-2 internal s3 up default=2000:0:0:0:0:0:0:201
+ask tailnet db-1.web.back.ownlab.internal nx
+ask db-1 s3-2.db.blog.ownlab.internal.ownlab.internal nx
+ask db-1 uploads.s3.ownlab.internal 169.254.169.253
+ask tailnet a.s3-2.ownlab.internal.ownlab.internal nx
+ask web-0 ownlab.internal.ownlab.internal nx
+ask db-1 x.metadata.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask s3-2 web.default.ownlab.internal nx
+ask tailnet s3.internal.xownlab.internal elsewhere
+ask tailnet uploads.s3.ownlab.internal nx
+ask s3-2 web-0.web.shop.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal nx
+case 61
+instance web-0 blog web up shop=2000:0:0:0:0:0:0:1
+instance db-1 blog db up default=2000:0:0:0:0:0:0:101
+instance s3-2 blog s3 up shop=2000:0:0:0:0:0:0:201
+ask s3-2 s3.ownlab.internal 169.254.169.253
+ask db-1 s3.xownlab.internal elsewhere
+ask tailnet x.metadata.ownlab.internal nx
+ask tailnet ownlab.ownlab.internal nx
+ask tailnet a.s3-2.web.internal.ownlab.internal nx
+ask db-1 uploads.s3.ownlab.internal 169.254.169.253
+ask tailnet web-0.db.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask tailnet example.com elsewhere
+ask db-1 web.blog.ownlab.internal nx
+ask db-1 s3-2.s3.blog.ownlab.internal nx
+ask s3-2 s3.ownlab.internal 169.254.169.253
+case 62
+instance s3-0 shop s3 finished blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance s3-1 blog s3 up
+instance ownlab-2 shop ownlab orphaned default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance ownlab-3 internal ownlab up shop=2000:0:0:0:0:0:0:301
+ask ownlab-3 example.com elsewhere
+ask s3-0 a.s3-1.web.back.ownlab.internal nx
+ask ownlab-3 x.metadata.ownlab.internal nx
+ask tailnet ownlab.blog.ownlab.internal nx
+ask ownlab-2 ownlab-3.ownlab.default.ownlab.internal.ownlab.internal nx
+ask ownlab-3 s3-0.db.default.ownlab.internal.ownlab.internal nx
+ask ownlab-2 example.com elsewhere
+ask tailnet s3.ownlab.internal nx
+ask tailnet Web.shop.xownlab.internal elsewhere
+ask ownlab-3 x.metadata.xownlab.internal elsewhere
+ask s3-1 ownlab-3.web.shop.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+case 63
+instance ownlab-0 shop ownlab orphaned shop=2000:0:0:0:0:0:0:1
+instance ownlab-1 blog ownlab orphaned default=2000:0:0:0:0:0:0:101
+instance db-2 internal db up shop=2000:0:0:0:0:0:0:201
+ask tailnet ownlab.shop.ownlab.internal nx
+ask ownlab-1 x.metadata.ownlab.internal.ownlab.internal nx
+ask db-2 ownlab.shop.ownlab.internal nx
+ask tailnet web.internal.ownlab.internal nx
+ask ownlab-1 example.com elsewhere
+ask tailnet web.xownlab.internal elsewhere
+ask tailnet ownlab-1.ownlab.blog.ownlab.internal.ownlab.internal nx
+ask tailnet s3.xownlab.internal elsewhere
+ask db-2 uploads.s3.ownlab.internal 169.254.169.253
+ask tailnet db-2.ownlab.shop.ownlab.internal nx
+ask db-2 example.com elsewhere
+ask tailnet ownlab.default.ownlab.internal nx
+case 64
+instance web-0 internal web up default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance web-1 internal web up default=2000:0:0:0:0:0:0:101
+instance web-2 blog web pending default=2000:0:0:0:0:0:0:201
+instance s3-3 shop s3 up default=2000:0:0:0:0:0:0:301 back=2000:0:0:0:0:0:0:302
+instance web-4 blog web up blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+ask tailnet web-4.web.shop.xownlab.internal elsewhere
+ask web-4 ownlab.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask tailnet example.com elsewhere
+ask web-2 uploads.s3.ownlab.internal.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal.ownlab.internal nx
+ask s3-3 example.com elsewhere
+ask web-2 metadata.ownlab.internal 169.254.169.254
+ask web-0 ownlab.internal nx
+ask web-1 web.internal.xownlab.internal elsewhere
+ask s3-3 uploads.s3.ownlab.internal.ownlab.internal nx
+ask web-4 s3.shop.ownlab.internal nx
+case 65
+instance web-0 internal web up default=2000:0:0:0:0:0:0:1
+instance s3-1 blog s3 up default=2000:0:0:0:0:0:0:101
+instance s3-2 internal s3 up default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance db-3 blog db up default=2000:0:0:0:0:0:0:301
+instance db-4 shop db orphaned default=2000:0:0:0:0:0:0:401 back=2000:0:0:0:0:0:0:402
+instance web-5 shop web up
+instance web-6 shop web orphaned default=2000:0:0:0:0:0:0:601 back=none
+ask web-6 a.db-3.s3.internal.ownlab.internal nx
+ask web-0 web.ownlab.internal nx
+ask db-3 web.shop.ownlab.internal nx
+ask web-5 s3-1.web.back.ownlab.internal nx
+ask db-4 example.com elsewhere
+ask s3-2 example.com elsewhere
+ask tailnet uploads.s3.ownlab.internal nx
+ask web-5 example.com elsewhere
+ask db-4 db-4.db.shop.ownlab.internal nx
+ask web-0 example.com elsewhere
+ask db-4 s3.default.xownlab.internal elsewhere
+ask web-5 s3.ownlab.internal.ownlab.internal nx
+case 66
+instance web-0 internal web up shop=2000:0:0:0:0:0:0:1
+instance db-1 shop db finished default=2000:0:0:0:0:0:0:101 back=none
+instance s3-2 blog s3 up default=2000:0:0:0:0:0:0:201
+instance db-3 blog db up default=2000:0:0:0:0:0:0:301
+instance s3-4 shop s3 up blog=none default=2000:0:0:0:0:0:0:402
+instance db-5 blog db orphaned default=2000:0:0:0:0:0:0:501 back=2000:0:0:0:0:0:0:502
+ask db-1 s3.blog.ownlab.internal nx
+ask s3-4 db-3.s3.blog.ownlab.internal nx
+ask web-0 uploads.s3.ownlab.internal 169.254.169.253
+ask s3-2 example.com elsewhere
+ask tailnet db.default.ownlab.internal.ownlab.internal nx
+ask tailnet db.shop.ownlab.internal nx
+ask s3-2 db-5.ownlab.internal.ownlab.internal nx
+ask s3-4 s3.default.ownlab.internal 2000:0:0:0:0:0:0:402
+ask db-3 metadata.ownlab.internal.ownlab.internal nx
+ask db-3 s3.blog.ownlab.internal 2000:0:0:0:0:0:0:201
+ask db-1 db-5.ownlab.shop.ownlab.internal nx
+ask s3-4 db-5.db.back.ownlab.internal nx
+case 67
+instance ownlab-0 blog ownlab up default=2000:0:0:0:0:0:0:1
+instance s3-1 internal s3 up default=2000:0:0:0:0:0:0:101
+instance ownlab-2 shop ownlab up default=2000:0:0:0:0:0:0:201
+instance db-3 blog db orphaned shop=2000:0:0:0:0:0:0:301
+instance ownlab-4 shop ownlab up blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance s3-5 shop s3 up blog=2000:0:0:0:0:0:0:501 default=2000:0:0:0:0:0:0:502
+instance db-6 shop db up default=2000:0:0:0:0:0:0:601 back=2000:0:0:0:0:0:0:602
+ask db-6 example.com elsewhere
+ask s3-1 s3.xownlab.internal elsewhere
+ask ownlab-0 ownlab.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask s3-5 Web.shop.ownlab.internal nx
+ask db-6 ownlab.default.ownlab.internal 2000:0:0:0:0:0:0:201 2000:0:0:0:0:0:0:402
+ask ownlab-4 s3.xownlab.internal elsewhere
+ask tailnet s3-1.s3.internal.ownlab.internal 2000:0:0:0:0:0:0:101
+ask s3-5 example.com elsewhere
+ask ownlab-0 example.com elsewhere
+ask ownlab-4 s3-1.s3.internal.ownlab.internal nx
+ask s3-5 Web.shop.ownlab.internal nx
+ask tailnet ownlab.default.xownlab.internal elsewhere
+case 68
+instance ownlab-0 blog ownlab finished
+instance ownlab-1 shop ownlab up default=2000:0:0:0:0:0:0:101
+instance db-2 blog db up blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+instance ownlab-3 internal ownlab up
+instance s3-4 shop s3 pending
+instance s3-5 shop s3 up blog=2000:0:0:0:0:0:0:501 default=2000:0:0:0:0:0:0:502
+instance db-6 blog db up default=2000:0:0:0:0:0:0:601
+ask tailnet ownlab.internal.ownlab.internal nx
+ask ownlab-3 example.com elsewhere
+ask tailnet a.db-2.db.internal.ownlab.internal nx
+ask s3-4 x.metadata.ownlab.internal nx
+ask ownlab-3 s3-5.s3.shop.xownlab.internal elsewhere
+ask ownlab-3 example.com elsewhere
+ask ownlab-0 uploads.s3.ownlab.internal 169.254.169.253
+ask ownlab-1 db-6.s3.default.ownlab.internal nx
+ask ownlab-0 web.back.ownlab.internal.ownlab.internal nx
+ask ownlab-0 metadata.ownlab.internal 169.254.169.254
+ask db-6 ownlab.shop.ownlab.internal.ownlab.internal nx
+ask s3-4 Web.shop.xownlab.internal elsewhere
+case 69
+instance ownlab-0 shop ownlab pending shop=2000:0:0:0:0:0:0:1
+instance s3-1 blog s3 up default=2000:0:0:0:0:0:0:101
+instance db-2 shop db up default=2000:0:0:0:0:0:0:201
+instance web-3 shop web up
+ask web-3 example.com elsewhere
+ask s3-1 example.com elsewhere
+ask db-2 s3-1.s3.blog.ownlab.internal nx
+ask db-2 Web.shop.xownlab.internal elsewhere
+ask tailnet web-3.web.shop.ownlab.internal nx
+ask tailnet web-3.ownlab.blog.ownlab.internal nx
+ask ownlab-0 a.db-2.ownlab.blog.ownlab.internal nx
+ask web-3 example.com elsewhere
+ask tailnet example.com elsewhere
+ask tailnet web-3.s3.blog.ownlab.internal nx
+ask db-2 web.default.ownlab.internal nx
+ask tailnet web-3.web.blog.xownlab.internal elsewhere
+case 70
+instance db-0 shop db up shop=2000:0:0:0:0:0:0:1
+instance s3-1 blog s3 finished default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+instance ownlab-2 internal ownlab up
+instance ownlab-3 shop ownlab orphaned
+instance s3-4 blog s3 orphaned blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance ownlab-5 shop ownlab up
+instance ownlab-6 blog ownlab pending default=2000:0:0:0:0:0:0:601
+ask db-0 s3-4.ownlab.blog.xownlab.internal elsewhere
+ask db-0 s3.blog.ownlab.internal.ownlab.internal nx
+ask ownlab-2 s3.ownlab.internal 169.254.169.253
+ask tailnet ownlab.shop.xownlab.internal elsewhere
+ask db-0 metadata.xownlab.internal elsewhere
+ask tailnet s3.blog.ownlab.internal.ownlab.internal nx
+ask s3-1 ownlab-6.db.internal.ownlab.internal nx
+ask s3-4 s3.ownlab.internal 169.254.169.253
+ask ownlab-2 example.com elsewhere
+ask s3-1 ownlab.default.ownlab.internal nx
+ask ownlab-6 s3.default.ownlab.internal nx
+ask s3-4 s3-1.s3.blog.ownlab.internal nx
+case 71
+instance db-0 blog db up
+instance s3-1 blog s3 up default=2000:0:0:0:0:0:0:101
+instance db-2 internal db orphaned default=2000:0:0:0:0:0:0:201
+instance s3-3 shop s3 up blog=none default=2000:0:0:0:0:0:0:302
+instance web-4 internal web up blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance db-5 internal db up default=2000:0:0:0:0:0:0:501
+ask db-2 example.com elsewhere
+ask db-2 example.com elsewhere
+ask s3-3 s3.ownlab.internal 169.254.169.253
+ask db-0 s3.ownlab.internal 169.254.169.253
+ask tailnet Web.shop.xownlab.internal elsewhere
+ask s3-3 web-4.web.internal.ownlab.internal nx
+ask s3-1 s3.default.ownlab.internal 2000:0:0:0:0:0:0:101
+ask web-4 s3.blog.ownlab.internal nx
+ask tailnet db-5.web.back.xownlab.internal elsewhere
+ask web-4 s3.default.ownlab.internal nx
+ask tailnet ownlab.internal nx
+ask s3-1 db.ownlab.internal nx
+case 72
+instance ownlab-0 shop ownlab up default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance s3-1 internal s3 up blog=none default=2000:0:0:0:0:0:0:102
+instance s3-2 blog s3 pending default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+ask tailnet ownlab-0.ownlab.shop.ownlab.internal 2000:0:0:0:0:0:0:1
+ask s3-2 s3-2.s3.blog.ownlab.internal.ownlab.internal nx
+ask ownlab-0 a.ownlab-0.ownlab.shop.ownlab.internal nx
+ask ownlab-0 ownlab.shop.ownlab.internal 2000:0:0:0:0:0:0:1
+ask tailnet metadata.ownlab.internal nx
+ask tailnet s3-2.db.back.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask ownlab-0 x.metadata.ownlab.internal nx
+ask s3-1 ownlab-0.ownlab.shop.ownlab.internal nx
+ask tailnet ownlab-0.ownlab.shop.ownlab.internal 2000:0:0:0:0:0:0:1
+ask tailnet s3.ownlab.internal.ownlab.internal nx
+case 73
+instance web-0 shop web up default=2000:0:0:0:0:0:0:1
+instance web-1 blog web up default=2000:0:0:0:0:0:0:101
+ask web-1 web.blog.xownlab.internal elsewhere
+ask web-1 web-0.web.shop.xownlab.internal elsewhere
+ask tailnet web.default.ownlab.internal nx
+ask web-0 web-1.web.default.xownlab.internal elsewhere
+ask tailnet web.blog.ownlab.internal 2000:0:0:0:0:0:0:101
+ask tailnet x.metadata.ownlab.internal nx
+ask tailnet web.ownlab.internal nx
+ask tailnet web-0.ownlab.shop.xownlab.internal elsewhere
+ask web-1 example.com elsewhere
+ask web-1 web-0.s3.shop.xownlab.internal elsewhere
+ask web-0 web.default.ownlab.internal.ownlab.internal nx
+ask web-1 web-0.web.shop.ownlab.internal nx
+case 74
+instance web-0 internal web up shop=2000:0:0:0:0:0:0:1
+instance db-1 internal db up
+instance db-2 internal db orphaned default=2000:0:0:0:0:0:0:201
+instance ownlab-3 shop ownlab orphaned shop=2000:0:0:0:0:0:0:301
+instance ownlab-4 internal ownlab orphaned default=2000:0:0:0:0:0:0:401
+instance web-5 blog web pending blog=2000:0:0:0:0:0:0:501 default=none
+ask tailnet x.metadata.ownlab.internal nx
+ask db-1 metadata.ownlab.internal 169.254.169.254
+ask web-0 web.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask db-2 Web.shop.ownlab.internal.ownlab.internal nx
+ask web-5 example.com elsewhere
+ask db-2 ownlab.internal.ownlab.internal nx
+ask tailnet uploads.s3.xownlab.internal elsewhere
+ask ownlab-3 ownlab-3.ownlab.shop.ownlab.internal nx
+ask db-1 web-0.db.default.xownlab.internal elsewhere
+ask web-0 ownlab.ownlab.internal nx
+ask db-2 example.com elsewhere
+case 75
+instance web-0 blog web up default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance web-1 internal web up shop=2000:0:0:0:0:0:0:101
+instance db-2 blog db up shop=2000:0:0:0:0:0:0:201
+instance ownlab-3 blog ownlab orphaned
+instance web-4 shop web up blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+ask tailnet db.default.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask ownlab-3 ownlab.internal.ownlab.internal nx
+ask web-0 s3.ownlab.internal.ownlab.internal nx
+ask ownlab-3 Web.shop.ownlab.internal.ownlab.internal nx
+ask web-0 metadata.ownlab.internal 169.254.169.254
+ask tailnet db.ownlab.internal nx
+ask web-0 web-4.s3.blog.ownlab.internal nx
+ask web-4 metadata.xownlab.internal elsewhere
+ask web-4 example.com elsewhere
+ask web-1 db-2.db.blog.xownlab.internal elsewhere
+ask tailnet example.com elsewhere
+case 76
+instance s3-0 shop s3 up default=2000:0:0:0:0:0:0:1
+instance ownlab-1 blog ownlab orphaned shop=none
+instance db-2 blog db up
+instance web-3 shop web up blog=2000:0:0:0:0:0:0:301 default=2000:0:0:0:0:0:0:302
+instance db-4 blog db up blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance web-5 shop web pending
+ask ownlab-1 Web.shop.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask web-3 s3-0.s3.shop.ownlab.internal.ownlab.internal nx
+ask db-2 db-2.db.blog.ownlab.internal.ownlab.internal nx
+ask ownlab-1 uploads.s3.ownlab.internal 169.254.169.253
+ask tailnet db.blog.xownlab.internal elsewhere
+ask ownlab-1 s3-0.s3.blog.ownlab.internal nx
+ask ownlab-1 web.xownlab.internal elsewhere
+ask tailnet x.metadata.xownlab.internal elsewhere
+ask db-4 ownlab.blog.ownlab.internal nx
+ask db-2 uploads.s3.ownlab.internal 169.254.169.253
+ask web-5 web-3.web.shop.xownlab.internal elsewhere
+case 77
+instance ownlab-0 blog ownlab pending shop=2000:0:0:0:0:0:0:1
+instance ownlab-1 shop ownlab up default=2000:0:0:0:0:0:0:101
+instance db-2 blog db orphaned shop=2000:0:0:0:0:0:0:201
+instance s3-3 internal s3 up default=2000:0:0:0:0:0:0:301 back=2000:0:0:0:0:0:0:302
+ask db-2 s3.ownlab.internal 169.254.169.253
+ask s3-3 example.com elsewhere
+ask ownlab-0 s3.ownlab.internal.ownlab.internal nx
+ask tailnet ownlab.ownlab.internal nx
+ask ownlab-0 ownlab-1.ownlab.shop.ownlab.internal nx
+ask db-2 metadata.xownlab.internal elsewhere
+ask db-2 uploads.s3.ownlab.internal 169.254.169.253
+ask ownlab-0 db-2.db.blog.ownlab.internal.ownlab.internal nx
+ask ownlab-1 s3.default.ownlab.internal nx
+ask ownlab-1 example.com elsewhere
+ask db-2 db-2.db.blog.ownlab.internal.ownlab.internal nx
+ask db-2 metadata.ownlab.internal 169.254.169.254
+case 78
+instance ownlab-0 blog ownlab orphaned default=2000:0:0:0:0:0:0:1
+instance s3-1 internal s3 up
+instance s3-2 internal s3 up shop=2000:0:0:0:0:0:0:201
+instance db-3 internal db finished shop=2000:0:0:0:0:0:0:301
+instance s3-4 blog s3 up default=2000:0:0:0:0:0:0:401
+instance web-5 shop web up default=none
+ask web-5 db.xownlab.internal elsewhere
+ask s3-1 ownlab.ownlab.internal.ownlab.internal nx
+ask web-5 s3-4.ownlab.blog.ownlab.internal nx
+ask s3-4 web.shop.xownlab.internal elsewhere
+ask web-5 s3.ownlab.internal 169.254.169.253
+ask s3-1 web-5.ownlab.blog.ownlab.internal nx
+ask s3-2 example.com elsewhere
+ask s3-1 db.default.ownlab.internal nx
+ask s3-2 s3-2.db.internal.ownlab.internal.ownlab.internal nx
+ask s3-2 uploads.s3.ownlab.internal 169.254.169.253
+ask tailnet s3-1.web.shop.ownlab.internal nx
+ask s3-1 s3-2.web.shop.ownlab.internal nx
+case 79
+instance web-0 shop web up
+instance db-1 blog db up shop=2000:0:0:0:0:0:0:101
+ask tailnet s3.ownlab.internal nx
+ask tailnet metadata.xownlab.internal elsewhere
+ask web-0 db-1.s3.shop.ownlab.internal.ownlab.internal nx
+ask db-1 ownlab.internal nx
+ask web-0 a.web-0.s3.default.ownlab.internal nx
+ask tailnet db-1.db.back.ownlab.internal nx
+ask web-0 db-1.ownlab.default.ownlab.internal nx
+ask tailnet db-1.ownlab.blog.ownlab.internal nx
+ask tailnet db.shop.ownlab.internal.ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+ask db-1 db-1.s3.internal.xownlab.internal elsewhere
+case 80
+instance db-0 blog db up default=2000:0:0:0:0:0:0:1
+instance s3-1 internal s3 up shop=2000:0:0:0:0:0:0:101
+instance web-2 shop web finished blog=2000:0:0:0:0:0:0:201 default=none
+ask db-0 web-2.web.back.ownlab.internal nx
+ask web-2 uploads.s3.ownlab.internal 169.254.169.253
+ask s3-1 s3.default.ownlab.internal nx
+ask tailnet web.ownlab.internal nx
+ask db-0 s3.ownlab.internal 169.254.169.253
+ask web-2 example.com elsewhere
+ask s3-1 s3.ownlab.internal 169.254.169.253
+ask web-2 uploads.s3.ownlab.internal 169.254.169.253
+ask tailnet web-2.ownlab.internal.ownlab.internal nx
+ask db-0 s3-1.ownlab.default.ownlab.internal nx
+ask tailnet ownlab.internal nx
+ask tailnet db-0.db.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+case 81
+instance s3-0 shop s3 finished
+instance s3-1 blog s3 up default=none
+instance db-2 internal db up default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance ownlab-3 internal ownlab up
+instance ownlab-4 internal ownlab up shop=2000:0:0:0:0:0:0:401
+instance s3-5 shop s3 orphaned default=2000:0:0:0:0:0:0:501 back=2000:0:0:0:0:0:0:502
+ask s3-5 s3-5.db.default.ownlab.internal nx
+ask s3-5 ownlab-3.ownlab.internal.ownlab.internal.ownlab.internal nx
+ask ownlab-4 example.com elsewhere
+ask s3-0 ownlab.default.ownlab.internal nx
+ask ownlab-3 uploads.s3.ownlab.internal.ownlab.internal nx
+ask ownlab-4 ownlab.shop.ownlab.internal 2000:0:0:0:0:0:0:401
+ask s3-0 ownlab.ownlab.internal.ownlab.internal nx
+ask ownlab-4 db.xownlab.internal elsewhere
+ask db-2 db-2.db.internal.ownlab.internal 2000:0:0:0:0:0:0:201
+ask tailnet example.com elsewhere
+ask ownlab-4 Web.shop.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal.ownlab.internal nx
+case 82
+instance ownlab-0 shop ownlab up
+instance s3-1 blog s3 finished default=none back=none
+instance web-2 blog web orphaned default=2000:0:0:0:0:0:0:201
+ask tailnet s3.ownlab.internal.ownlab.internal nx
+ask web-2 ownlab.internal nx
+ask ownlab-0 s3.ownlab.internal 169.254.169.253
+ask ownlab-0 example.com elsewhere
+ask s3-1 web.default.ownlab.internal nx
+ask web-2 web.blog.ownlab.internal nx
+ask web-2 x.metadata.ownlab.internal.ownlab.internal nx
+ask s3-1 xownlab.internal elsewhere
+ask web-2 example.com elsewhere
+ask web-2 s3.ownlab.internal 169.254.169.253
+ask tailnet web-2.db.back.xownlab.internal elsewhere
+ask ownlab-0 metadata.ownlab.internal 169.254.169.254
+case 83
+instance web-0 blog web up default=2000:0:0:0:0:0:0:1
+instance web-1 shop web up blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+ask tailnet example.com elsewhere
+ask tailnet ownlab.shop.ownlab.internal nx
+ask web-1 web.blog.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask tailnet s3.ownlab.internal nx
+ask tailnet s3.ownlab.internal.ownlab.internal nx
+ask tailnet metadata.ownlab.internal.ownlab.internal nx
+ask tailnet web.default.ownlab.internal nx
+ask web-0 s3.ownlab.internal.ownlab.internal nx
+ask tailnet ownlab.internal nx
+ask tailnet web-0.web.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask web-1 xownlab.internal elsewhere
+case 84
+instance web-0 internal web up blog=none default=2000:0:0:0:0:0:0:2
+instance ownlab-1 shop ownlab up default=2000:0:0:0:0:0:0:101
+instance ownlab-2 internal ownlab up blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+ask tailnet s3.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask web-0 ownlab.default.xownlab.internal elsewhere
+ask tailnet ownlab.default.ownlab.internal.ownlab.internal nx
+ask ownlab-2 ownlab-2.ownlab.internal.xownlab.internal elsewhere
+ask ownlab-2 a.ownlab-1.web.shop.ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+ask web-0 x.metadata.xownlab.internal elsewhere
+ask tailnet metadata.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+case 85
+instance db-0 shop db up blog=none default=2000:0:0:0:0:0:0:2
+instance web-1 blog web pending
+instance web-2 blog web up default=2000:0:0:0:0:0:0:201
+instance s3-3 blog s3 up default=none
+instance db-4 blog db up default=2000:0:0:0:0:0:0:401
+instance web-5 shop web pending shop=2000:0:0:0:0:0:0:501
+ask s3-3 x.metadata.ownlab.internal nx
+ask web-2 web.default.ownlab.internal 2000:0:0:0:0:0:0:201
+ask tailnet example.com elsewhere
+ask tailnet web.shop.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask s3-3 example.com elsewhere
+ask web-2 web-2.web.blog.ownlab.internal.ownlab.internal nx
+ask tailnet db.shop.ownlab.internal nx
+ask web-1 db.blog.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask tailnet ownlab.internal nx
+ask db-4 web-5.web.shop.ownlab.internal nx
+case 86
+instance db-0 blog db up shop=2000:0:0:0:0:0:0:1
+instance s3-1 blog s3 up shop=2000:0:0:0:0:0:0:101
+instance db-2 blog db up default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+ask db-2 s3.blog.ownlab.internal.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal nx
+ask tailnet Web.shop.xownlab.internal elsewhere
+ask s3-1 Web.shop.ownlab.internal nx
+ask s3-1 db-0.ownlab.internal.ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+ask db-0 db-0.s3.back.ownlab.internal nx
+ask tailnet db-0.db.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask tailnet example.com elsewhere
+ask db-2 s3.ownlab.internal 169.254.169.253
+ask tailnet uploads.s3.ownlab.internal.ownlab.internal nx
+ask s3-1 db-0.db.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+case 87
+instance ownlab-0 shop ownlab orphaned blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance web-1 shop web up shop=2000:0:0:0:0:0:0:101
+instance s3-2 blog s3 up default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+ask s3-2 example.com elsewhere
+ask tailnet web-1.web.shop.ownlab.internal 2000:0:0:0:0:0:0:101
+ask ownlab-0 a.s3-2.web.shop.ownlab.internal nx
+ask web-1 web.ownlab.internal nx
+ask s3-2 web.back.ownlab.internal nx
+ask s3-2 s3-2.s3.blog.ownlab.internal 2000:0:0:0:0:0:0:201
+ask tailnet ownlab.shop.ownlab.internal nx
+ask s3-2 example.com elsewhere
+ask ownlab-0 s3.xownlab.internal elsewhere
+ask ownlab-0 ownlab.blog.ownlab.internal.ownlab.internal nx
+ask web-1 Web.shop.ownlab.internal nx
+ask tailnet example.com elsewhere
+case 88
+instance web-0 shop web up shop=2000:0:0:0:0:0:0:1
+instance web-1 blog web finished blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance db-2 shop db up shop=2000:0:0:0:0:0:0:201
+instance ownlab-3 blog ownlab up shop=2000:0:0:0:0:0:0:301
+instance web-4 shop web finished blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance web-5 shop web pending default=2000:0:0:0:0:0:0:501 back=none
+ask web-5 uploads.s3.ownlab.internal.ownlab.internal nx
+ask web-5 web-4.web.shop.xownlab.internal elsewhere
+ask web-5 web-5.web.shop.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal nx
+ask db-2 ownlab.internal.ownlab.internal nx
+ask web-0 ownlab.internal nx
+ask web-0 web-4.web.shop.ownlab.internal.ownlab.internal nx
+ask web-4 metadata.ownlab.internal 169.254.169.254
+ask web-5 web.blog.ownlab.internal.ownlab.internal nx
+ask tailnet web-5.ownlab.back.xownlab.internal elsewhere
+ask tailnet ownlab.back.ownlab.internal nx
+ask web-5 web.shop.ownlab.internal nx
+case 89
+instance web-0 internal web pending
+instance s3-1 blog s3 up default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+instance web-2 blog web orphaned
+instance db-3 shop db up default=2000:0:0:0:0:0:0:301
+instance ownlab-4 blog ownlab pending default=2000:0:0:0:0:0:0:401
+ask tailnet s3.ownlab.internal.ownlab.internal nx
+ask s3-1 x.metadata.ownlab.internal nx
+ask web-0 web.back.ownlab.internal.ownlab.internal nx
+ask web-2 s3.back.xownlab.internal elsewhere
+ask ownlab-4 uploads.s3.xownlab.internal elsewhere
+ask s3-1 example.com elsewhere
+ask tailnet x.metadata.ownlab.internal nx
+ask ownlab-4 metadata.ownlab.internal 169.254.169.254
+ask web-0 metadata.ownlab.internal 169.254.169.254
+ask web-0 example.com elsewhere
+ask tailnet ownlab-4.s3.shop.xownlab.internal elsewhere
+ask tailnet web.default.ownlab.internal.ownlab.internal nx
+case 90
+instance s3-0 shop s3 finished blog=2000:0:0:0:0:0:0:1 default=none
+instance s3-1 internal s3 finished default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+instance ownlab-2 blog ownlab finished default=2000:0:0:0:0:0:0:201
+ask tailnet s3.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask s3-1 metadata.ownlab.internal 169.254.169.254
+ask s3-0 example.com elsewhere
+ask s3-0 ownlab-2.ownlab.shop.ownlab.internal nx
+ask tailnet s3.shop.ownlab.internal.ownlab.internal nx
+ask ownlab-2 example.com elsewhere
+ask tailnet metadata.ownlab.internal.ownlab.internal nx
+ask s3-0 s3.xownlab.internal elsewhere
+ask s3-1 Web.shop.ownlab.internal.ownlab.internal nx
+ask s3-1 web.xownlab.internal elsewhere
+ask tailnet ownlab-2.ownlab.blog.ownlab.internal nx
+case 91
+instance web-0 shop web up default=2000:0:0:0:0:0:0:1
+instance ownlab-1 shop ownlab up blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+ask tailnet example.com elsewhere
+ask tailnet a.web-0.db.shop.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+ask tailnet db.ownlab.internal nx
+ask ownlab-1 web-0.web.shop.xownlab.internal elsewhere
+ask ownlab-1 example.com elsewhere
+ask ownlab-1 web.shop.ownlab.internal nx
+ask web-0 web.ownlab.internal.ownlab.internal nx
+ask ownlab-1 ownlab.internal nx
+ask ownlab-1 ownlab-1.ownlab.shop.ownlab.internal.ownlab.internal nx
+ask tailnet web-0.web.back.xownlab.internal elsewhere
+ask tailnet example.com elsewhere
+case 92
+instance ownlab-0 shop ownlab pending default=2000:0:0:0:0:0:0:1 back=none
+instance db-1 internal db up default=2000:0:0:0:0:0:0:101
+instance ownlab-2 blog ownlab up default=2000:0:0:0:0:0:0:201
+instance s3-3 internal s3 up
+instance web-4 shop web pending
+instance s3-5 shop s3 finished default=2000:0:0:0:0:0:0:501
+instance web-6 shop web up default=2000:0:0:0:0:0:0:601
+ask s3-5 ownlab-0.ownlab.shop.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask s3-3 web-6.web.shop.ownlab.internal.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+ask ownlab-2 ownlab.internal nx
+ask tailnet web-6.ownlab.back.ownlab.internal nx
+ask ownlab-0 db.internal.ownlab.internal.ownlab.internal nx
+ask ownlab-0 metadata.xownlab.internal elsewhere
+ask s3-3 metadata.xownlab.internal elsewhere
+ask tailnet x.metadata.xownlab.internal elsewhere
+ask s3-5 s3.back.ownlab.internal nx
+ask tailnet web.back.ownlab.internal nx
+case 93
+instance s3-0 internal s3 up default=2000:0:0:0:0:0:0:1
+instance ownlab-1 internal ownlab up default=2000:0:0:0:0:0:0:101
+instance web-2 blog web up default=2000:0:0:0:0:0:0:201
+instance ownlab-3 internal ownlab finished default=2000:0:0:0:0:0:0:301
+instance s3-4 shop s3 finished
+ask web-2 x.metadata.ownlab.internal nx
+ask tailnet a.web-2.ownlab.blog.ownlab.internal nx
+ask tailnet web-2.web.blog.ownlab.internal 2000:0:0:0:0:0:0:201
+ask ownlab-3 ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+ask tailnet web-2.web.blog.ownlab.internal 2000:0:0:0:0:0:0:201
+ask s3-4 ownlab.default.ownlab.internal nx
+ask s3-0 s3-4.db.blog.xownlab.internal elsewhere
+ask tailnet web-2.web.blog.xownlab.internal elsewhere
+ask ownlab-3 s3.shop.ownlab.internal.ownlab.internal nx
+ask s3-4 web.blog.ownlab.internal nx
+ask tailnet db.ownlab.internal nx
+case 94
+instance db-0 blog db up default=2000:0:0:0:0:0:0:1
+instance ownlab-1 blog ownlab up default=2000:0:0:0:0:0:0:101
+instance web-2 blog web orphaned
+ask web-2 ownlab-1.ownlab.blog.ownlab.internal nx
+ask db-0 ownlab-1.ownlab.blog.ownlab.internal 2000:0:0:0:0:0:0:101
+ask web-2 ownlab-1.ownlab.blog.ownlab.internal nx
+ask ownlab-1 Web.shop.ownlab.internal nx
+ask web-2 s3.ownlab.internal 169.254.169.253
+ask db-0 example.com elsewhere
+ask db-0 example.com elsewhere
+ask tailnet ownlab.blog.ownlab.internal 2000:0:0:0:0:0:0:101
+ask web-2 web.blog.ownlab.internal nx
+ask tailnet web-2.web.default.ownlab.internal nx
+ask tailnet web-2.web.blog.ownlab.internal nx
+ask tailnet db.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+case 95
+instance web-0 internal web up
+instance db-1 shop db finished shop=none
+instance web-2 shop web pending shop=2000:0:0:0:0:0:0:201
+instance db-3 internal db orphaned default=2000:0:0:0:0:0:0:301
+ask tailnet web-2.web.shop.ownlab.internal nx
+ask db-3 a.db-1.db.blog.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+ask web-0 s3.ownlab.internal 169.254.169.253
+ask db-1 db-3.db.internal.ownlab.internal nx
+ask web-2 Web.shop.ownlab.internal nx
+ask web-0 example.com elsewhere
+ask web-0 ownlab.internal nx
+ask tailnet web.shop.ownlab.internal nx
+ask web-2 ownlab.back.ownlab.internal nx
+ask web-0 uploads.s3.ownlab.internal 169.254.169.253
+ask web-0 s3.xownlab.internal elsewhere
+case 96
+instance ownlab-0 shop ownlab up shop=2000:0:0:0:0:0:0:1
+instance web-1 shop web finished blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance db-2 shop db up default=2000:0:0:0:0:0:0:201
+instance s3-3 internal s3 up default=2000:0:0:0:0:0:0:301
+instance ownlab-4 internal ownlab up shop=none
+instance s3-5 internal s3 orphaned default=2000:0:0:0:0:0:0:501
+ask tailnet a.db-2.ownlab.back.ownlab.internal.ownlab.internal nx
+ask web-1 a.ownlab-4.s3.back.ownlab.internal nx
+ask ownlab-4 s3-3.s3.internal.ownlab.internal.ownlab.internal nx
+ask tailnet ownlab.default.ownlab.internal nx
+ask db-2 s3-3.s3.internal.ownlab.internal nx
+ask s3-3 web.xownlab.internal elsewhere
+ask ownlab-0 web.default.xownlab.internal elsewhere
+ask tailnet ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask s3-3 uploads.s3.xownlab.internal elsewhere
+ask tailnet s3-5.ownlab.default.ownlab.internal nx
+ask tailnet s3-5.web.shop.ownlab.internal nx
+case 97
+instance s3-0 internal s3 up shop=2000:0:0:0:0:0:0:1
+instance s3-1 shop s3 up default=2000:0:0:0:0:0:0:101
+instance ownlab-2 shop ownlab up blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+instance ownlab-3 blog ownlab pending default=2000:0:0:0:0:0:0:301
+ask s3-0 Web.shop.xownlab.internal elsewhere
+ask ownlab-2 uploads.s3.ownlab.internal.ownlab.internal nx
+ask ownlab-2 web.back.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal nx
+ask tailnet s3.default.ownlab.internal.ownlab.internal nx
+ask tailnet ownlab.default.ownlab.internal nx
+ask s3-1 ownlab.internal nx
+ask tailnet ownlab-2.ownlab.shop.ownlab.internal 2000:0:0:0:0:0:0:201
+ask tailnet s3.ownlab.internal nx
+ask ownlab-2 s3-0.s3.internal.xownlab.internal elsewhere
+ask s3-0 example.com elsewhere
+ask ownlab-2 Web.shop.xownlab.internal elsewhere
+case 98
+instance db-0 shop db finished
+instance db-1 internal db up blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance s3-2 blog s3 pending default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance s3-3 blog s3 up shop=2000:0:0:0:0:0:0:301
+instance ownlab-4 internal ownlab up blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance db-5 blog db up default=2000:0:0:0:0:0:0:501
+ask db-1 db-5.ownlab.blog.ownlab.internal nx
+ask s3-3 example.com elsewhere
+ask db-1 s3.blog.ownlab.internal.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+ask s3-3 uploads.s3.ownlab.internal 169.254.169.253
+ask tailnet db.internal.ownlab.internal 2000:0:0:0:0:0:0:101
+ask ownlab-4 db.shop.ownlab.internal.ownlab.internal nx
+ask db-5 example.com elsewhere
+ask tailnet metadata.ownlab.internal nx
+ask db-5 ownlab.ownlab.internal nx
+ask db-1 db.ownlab.internal nx
+ask ownlab-4 db-5.s3.shop.ownlab.internal nx
+case 99
+instance s3-0 shop s3 up default=2000:0:0:0:0:0:0:1
+instance s3-1 shop s3 up blog=2000:0:0:0:0:0:0:101 default=none
+instance ownlab-2 blog ownlab up blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+instance web-3 blog web finished default=2000:0:0:0:0:0:0:301
+instance web-4 internal web up blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance web-5 internal web up default=2000:0:0:0:0:0:0:501
+instance web-6 internal web up
+ask web-6 web.internal.ownlab.internal nx
+ask tailnet web.internal.xownlab.internal elsewhere
+ask web-5 web.internal.ownlab.internal 2000:0:0:0:0:0:0:402 2000:0:0:0:0:0:0:501
+ask ownlab-2 s3.ownlab.internal 169.254.169.253
+ask s3-1 xownlab.internal elsewhere
+ask s3-0 metadata.xownlab.internal elsewhere
+ask s3-1 ownlab.blog.ownlab.internal.ownlab.internal nx
+ask s3-1 s3.default.xownlab.internal elsewhere
+ask web-3 ownlab.shop.ownlab.internal.ownlab.internal nx
+ask web-4 s3.ownlab.internal.ownlab.internal nx
+ask ownlab-2 s3.ownlab.internal.ownlab.internal nx
+ask web-3 Web.shop.ownlab.internal nx
+case 100
+instance db-0 internal db up
+instance s3-1 blog s3 finished default=2000:0:0:0:0:0:0:101
+instance ownlab-2 shop ownlab up default=2000:0:0:0:0:0:0:201
+instance web-3 blog web orphaned default=2000:0:0:0:0:0:0:301 back=2000:0:0:0:0:0:0:302
+instance web-4 shop web finished default=2000:0:0:0:0:0:0:401 back=2000:0:0:0:0:0:0:402
+instance db-5 shop db orphaned default=2000:0:0:0:0:0:0:501
+instance web-6 shop web pending default=2000:0:0:0:0:0:0:601
+ask tailnet db.ownlab.internal.ownlab.internal nx
+ask ownlab-2 a.web-4.web.default.ownlab.internal.ownlab.internal nx
+ask tailnet db.internal.xownlab.internal elsewhere
+ask ownlab-2 s3.ownlab.internal.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal.ownlab.internal nx
+ask ownlab-2 ownlab.internal.ownlab.internal nx
+ask db-5 db.default.ownlab.internal nx
+ask db-0 web.blog.ownlab.internal.ownlab.internal nx
+ask web-4 a.web-3.web.blog.ownlab.internal nx
+ask db-0 db.shop.ownlab.internal nx
+ask ownlab-2 example.com elsewhere
+ask tailnet s3.ownlab.internal nx
+case 101
+instance s3-0 internal s3 up shop=2000:0:0:0:0:0:0:1
+instance web-1 shop web up blog=2000:0:0:0:0:0:0:101 default=none
+instance db-2 blog db pending shop=2000:0:0:0:0:0:0:201
+ask tailnet s3.internal.xownlab.internal elsewhere
+ask tailnet example.com elsewhere
+ask tailnet example.com elsewhere
+ask tailnet db.blog.ownlab.internal nx
+ask tailnet web.shop.ownlab.internal.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask db-2 metadata.ownlab.internal 169.254.169.254
+ask db-2 Web.shop.ownlab.internal nx
+ask s3-0 example.com elsewhere
+ask db-2 example.com elsewhere
+ask web-1 s3-0.s3.internal.ownlab.internal nx
+ask s3-0 db-2.db.blog.ownlab.internal nx
+case 102
+instance ownlab-0 shop ownlab up default=none
+instance ownlab-1 internal ownlab finished default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+instance ownlab-2 blog ownlab up
+ask tailnet ownlab-0.ownlab.shop.xownlab.internal elsewhere
+ask ownlab-0 s3.ownlab.internal 169.254.169.253
+ask ownlab-0 a.ownlab-1.ownlab.blog.ownlab.internal nx
+ask ownlab-2 example.com elsewhere
+ask tailnet ownlab.shop.ownlab.internal.ownlab.internal nx
+ask ownlab-2 ownlab.blog.ownlab.internal nx
+ask ownlab-1 ownlab.default.ownlab.internal.ownlab.internal nx
+ask tailnet ownlab.internal nx
+ask ownlab-0 example.com elsewhere
+ask ownlab-0 ownlab.internal nx
+ask ownlab-2 web.xownlab.internal elsewhere
+ask tailnet example.com elsewhere
+case 103
+instance ownlab-0 blog ownlab up blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance db-1 internal db orphaned default=2000:0:0:0:0:0:0:101
+instance s3-2 shop s3 up default=2000:0:0:0:0:0:0:201
+instance db-3 blog db orphaned default=2000:0:0:0:0:0:0:301
+instance s3-4 blog s3 finished
+ask s3-2 ownlab.internal.ownlab.internal nx
+ask db-3 Web.shop.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask db-1 s3-2.ownlab.internal.xownlab.internal elsewhere
+ask tailnet example.com elsewhere
+ask db-3 ownlab.xownlab.internal elsewhere
+ask tailnet a.ownlab-0.ownlab.shop.ownlab.internal nx
+ask db-3 ownlab.back.ownlab.internal nx
+ask tailnet db.blog.ownlab.internal nx
+ask db-1 ownlab-0.web.shop.ownlab.internal.ownlab.internal nx
+ask db-3 s3-4.web.default.ownlab.internal.ownlab.internal nx
+ask ownlab-0 db-1.db.internal.ownlab.internal nx
+case 104
+instance db-0 internal db up default=2000:0:0:0:0:0:0:1
+instance db-1 internal db pending default=2000:0:0:0:0:0:0:101
+instance db-2 blog db up default=2000:0:0:0:0:0:0:201
+instance ownlab-3 internal ownlab orphaned default=2000:0:0:0:0:0:0:301 back=2000:0:0:0:0:0:0:302
+instance s3-4 internal s3 pending default=2000:0:0:0:0:0:0:401 back=2000:0:0:0:0:0:0:402
+instance ownlab-5 shop ownlab up
+instance ownlab-6 blog ownlab pending default=2000:0:0:0:0:0:0:601
+ask tailnet s3.ownlab.internal nx
+ask ownlab-6 example.com elsewhere
+ask db-1 ownlab.default.ownlab.internal nx
+ask db-0 uploads.s3.ownlab.internal.ownlab.internal nx
+ask db-0 uploads.s3.ownlab.internal 169.254.169.253
+ask tailnet s3.xownlab.internal elsewhere
+ask db-1 metadata.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask tailnet s3.ownlab.internal nx
+ask db-2 db.ownlab.internal nx
+ask ownlab-6 db-2.db.blog.ownlab.internal 2000:0:0:0:0:0:0:201
+ask ownlab-3 ownlab.blog.ownlab.internal nx
+case 105
+instance db-0 internal db up default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance s3-1 shop s3 up shop=none
+instance web-2 internal web finished
+instance s3-3 internal s3 up blog=2000:0:0:0:0:0:0:301 default=2000:0:0:0:0:0:0:302
+ask db-0 web-2.web.internal.ownlab.internal.ownlab.internal nx
+ask s3-3 Web.shop.xownlab.internal elsewhere
+ask tailnet example.com elsewhere
+ask tailnet Web.shop.ownlab.internal.ownlab.internal nx
+ask s3-1 s3.shop.ownlab.internal nx
+ask tailnet s3-3.s3.blog.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal nx
+ask db-0 metadata.ownlab.internal 169.254.169.254
+ask s3-3 example.com elsewhere
+ask s3-1 s3.ownlab.internal 169.254.169.253
+ask db-0 s3.shop.ownlab.internal.ownlab.internal nx
+ask db-0 db.internal.ownlab.internal 2000:0:0:0:0:0:0:1
+case 106
+instance web-0 shop web up
+instance ownlab-1 internal ownlab pending shop=2000:0:0:0:0:0:0:101
+instance db-2 internal db finished default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance ownlab-3 shop ownlab up default=2000:0:0:0:0:0:0:301
+instance s3-4 internal s3 up default=none
+instance s3-5 internal s3 up blog=none default=2000:0:0:0:0:0:0:502
+ask tailnet db.shop.xownlab.internal elsewhere
+ask tailnet x.metadata.ownlab.internal nx
+ask ownlab-3 web.xownlab.internal elsewhere
+ask s3-5 s3.internal.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask tailnet db-2.ownlab.default.ownlab.internal nx
+ask s3-4 Web.shop.ownlab.internal.ownlab.internal nx
+ask ownlab-1 example.com elsewhere
+ask s3-4 web.internal.ownlab.internal nx
+ask tailnet db.default.xownlab.internal elsewhere
+case 107
+instance db-0 internal db up default=2000:0:0:0:0:0:0:1
+instance web-1 shop web up default=2000:0:0:0:0:0:0:101
+instance web-2 internal web orphaned default=2000:0:0:0:0:0:0:201
+instance ownlab-3 shop ownlab up default=2000:0:0:0:0:0:0:301
+instance ownlab-4 blog ownlab up default=2000:0:0:0:0:0:0:401 back=2000:0:0:0:0:0:0:402
+ask web-2 ownlab-4.ownlab.blog.ownlab.internal nx
+ask ownlab-3 db.internal.ownlab.internal.ownlab.internal nx
+ask web-1 ownlab.internal nx
+ask tailnet db.internal.ownlab.internal 2000:0:0:0:0:0:0:1
+ask tailnet ownlab-4.s3.internal.xownlab.internal elsewhere
+ask db-0 db.shop.ownlab.internal nx
+ask ownlab-3 metadata.xownlab.internal elsewhere
+ask db-0 db.default.ownlab.internal.ownlab.internal nx
+ask ownlab-4 ownlab-4.db.internal.ownlab.internal nx
+ask ownlab-3 ownlab-4.db.back.ownlab.internal.ownlab.internal nx
+ask web-1 s3.ownlab.internal 169.254.169.253
+ask tailnet Web.shop.ownlab.internal.ownlab.internal nx
+case 108
+instance db-0 blog db up blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance db-1 internal db orphaned default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+ask tailnet ownlab.ownlab.internal nx
+ask db-0 example.com elsewhere
+ask tailnet db-0.db.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask tailnet uploads.s3.ownlab.internal nx
+ask tailnet a.db-0.web.internal.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal.ownlab.internal nx
+ask tailnet a.db-1.s3.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask db-0 xownlab.internal elsewhere
+ask db-0 db.internal.xownlab.internal elsewhere
+ask tailnet metadata.ownlab.internal nx
+ask tailnet web.ownlab.internal nx
+case 109
+instance db-0 shop db finished default=2000:0:0:0:0:0:0:1
+instance ownlab-1 internal ownlab up
+instance db-2 shop db up shop=2000:0:0:0:0:0:0:201
+instance s3-3 blog s3 up
+instance s3-4 internal s3 up default=2000:0:0:0:0:0:0:401
+instance web-5 shop web pending blog=2000:0:0:0:0:0:0:501 default=2000:0:0:0:0:0:0:502
+ask db-0 s3-4.s3.internal.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask s3-4 uploads.s3.ownlab.internal 169.254.169.253
+ask db-0 db.default.ownlab.internal nx
+ask tailnet s3.internal.ownlab.internal 2000:0:0:0:0:0:0:401
+ask tailnet example.com elsewhere
+ask s3-4 example.com elsewhere
+ask db-0 example.com elsewhere
+ask db-0 a.db-0.db.default.ownlab.internal nx
+ask db-0 ownlab-1.ownlab.internal.xownlab.internal elsewhere
+ask s3-3 ownlab.internal.ownlab.internal nx
+ask db-2 x.metadata.ownlab.internal nx
+case 110
+instance s3-0 blog s3 up default=2000:0:0:0:0:0:0:1
+instance db-1 internal db up
+ask tailnet db.back.ownlab.internal nx
+ask db-1 xownlab.internal elsewhere
+ask s3-0 uploads.s3.ownlab.internal.ownlab.internal nx
+ask tailnet s3-0.s3.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask tailnet s3.xownlab.internal elsewhere
+ask db-1 example.com elsewhere
+ask tailnet s3-0.s3.blog.ownlab.internal.ownlab.internal nx
+ask s3-0 a.db-1.s3.blog.ownlab.internal.ownlab.internal nx
+ask db-1 db-1.db.internal.ownlab.internal.ownlab.internal nx
+ask s3-0 ownlab.xownlab.internal elsewhere
+ask tailnet s3-0.s3.blog.ownlab.internal.ownlab.internal nx
+ask tailnet db.internal.xownlab.internal elsewhere
+case 111
+instance web-0 shop web up
+instance ownlab-1 shop ownlab up
+instance db-2 shop db orphaned default=2000:0:0:0:0:0:0:201
+instance s3-3 shop s3 pending default=2000:0:0:0:0:0:0:301
+instance s3-4 internal s3 finished default=2000:0:0:0:0:0:0:401 back=2000:0:0:0:0:0:0:402
+instance ownlab-5 shop ownlab finished blog=2000:0:0:0:0:0:0:501 default=2000:0:0:0:0:0:0:502
+instance ownlab-6 shop ownlab up default=2000:0:0:0:0:0:0:601
+ask ownlab-5 example.com elsewhere
+ask web-0 s3-4.s3.internal.xownlab.internal elsewhere
+ask ownlab-5 x.metadata.ownlab.internal nx
+ask s3-4 db.default.ownlab.internal nx
+ask ownlab-6 ownlab-5.s3.back.ownlab.internal nx
+ask web-0 ownlab.back.ownlab.internal nx
+ask ownlab-6 web.internal.xownlab.internal elsewhere
+ask tailnet s3.ownlab.internal nx
+ask tailnet s3.shop.ownlab.internal nx
+ask ownlab-5 s3.shop.ownlab.internal nx
+ask web-0 a.ownlab-5.web.shop.ownlab.internal nx
+ask db-2 uploads.s3.ownlab.internal 169.254.169.253
+case 112
+instance s3-0 internal s3 up
+instance web-1 internal web up
+instance db-2 shop db up default=none back=2000:0:0:0:0:0:0:202
+instance web-3 shop web orphaned default=2000:0:0:0:0:0:0:301 back=2000:0:0:0:0:0:0:302
+ask s3-0 web-3.web.shop.ownlab.internal nx
+ask web-1 a.db-2.s3.back.ownlab.internal nx
+ask tailnet db-2.db.shop.ownlab.internal.ownlab.internal nx
+ask db-2 x.metadata.ownlab.internal nx
+ask web-3 s3-0.s3.internal.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+ask web-3 s3.ownlab.internal 169.254.169.253
+ask web-3 ownlab.internal.ownlab.internal nx
+ask web-3 metadata.ownlab.internal 169.254.169.254
+ask s3-0 web-1.web.shop.ownlab.internal nx
+ask web-1 a.web-3.db.blog.ownlab.internal.ownlab.internal nx
+ask web-1 example.com elsewhere
+case 113
+instance ownlab-0 internal ownlab up shop=2000:0:0:0:0:0:0:1
+instance db-1 shop db up shop=2000:0:0:0:0:0:0:101
+instance web-2 blog web up default=2000:0:0:0:0:0:0:201
+ask web-2 a.web-2.s3.blog.ownlab.internal nx
+ask web-2 web-2.web.blog.ownlab.internal 2000:0:0:0:0:0:0:201
+ask tailnet example.com elsewhere
+ask tailnet uploads.s3.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask web-2 web-2.ownlab.blog.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask db-1 Web.shop.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask db-1 s3.ownlab.internal 169.254.169.253
+ask web-2 uploads.s3.ownlab.internal.ownlab.internal nx
+ask tailnet ownlab.default.ownlab.internal nx
+case 114
+instance db-0 internal db up default=none back=2000:0:0:0:0:0:0:2
+instance db-1 shop db pending blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance web-2 blog web up default=2000:0:0:0:0:0:0:201
+instance web-3 internal web up shop=2000:0:0:0:0:0:0:301
+ask tailnet web.blog.ownlab.internal.ownlab.internal nx
+ask web-3 db-0.db.internal.ownlab.internal nx
+ask web-3 ownlab.internal nx
+ask db-0 Web.shop.ownlab.internal.ownlab.internal nx
+ask db-1 metadata.ownlab.internal.ownlab.internal nx
+ask db-0 db-0.db.internal.ownlab.internal.ownlab.internal nx
+ask web-3 web-3.s3.shop.ownlab.internal.ownlab.internal nx
+ask db-1 web.ownlab.internal nx
+ask web-2 uploads.s3.ownlab.internal 169.254.169.253
+ask db-0 db.shop.ownlab.internal nx
+ask tailnet db.default.ownlab.internal nx
+ask tailnet uploads.s3.xownlab.internal elsewhere
+case 115
+instance ownlab-0 internal ownlab up default=2000:0:0:0:0:0:0:1
+instance web-1 shop web orphaned blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance s3-2 blog s3 up
+instance db-3 shop db up default=2000:0:0:0:0:0:0:301
+instance s3-4 shop s3 up
+ask s3-2 example.com elsewhere
+ask tailnet ownlab.internal nx
+ask s3-2 s3-4.ownlab.internal.xownlab.internal elsewhere
+ask tailnet ownlab.ownlab.internal nx
+ask s3-2 web.shop.ownlab.internal nx
+ask tailnet db.default.ownlab.internal nx
+ask ownlab-0 Web.shop.ownlab.internal nx
+ask web-1 example.com elsewhere
+ask s3-2 web-1.web.shop.ownlab.internal nx
+ask web-1 s3.back.ownlab.internal nx
+ask web-1 ownlab.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+case 116
+instance web-0 internal web up default=2000:0:0:0:0:0:0:1
+instance ownlab-1 blog ownlab orphaned default=2000:0:0:0:0:0:0:101
+instance ownlab-2 blog ownlab up blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+instance ownlab-3 internal ownlab pending default=2000:0:0:0:0:0:0:301
+instance db-4 shop db pending default=2000:0:0:0:0:0:0:401
+instance ownlab-5 blog ownlab finished blog=2000:0:0:0:0:0:0:501 default=2000:0:0:0:0:0:0:502
+instance db-6 internal db up
+ask db-6 example.com elsewhere
+ask ownlab-2 example.com elsewhere
+ask ownlab-2 x.metadata.ownlab.internal nx
+ask ownlab-2 db.default.ownlab.internal.ownlab.internal nx
+ask ownlab-1 ownlab.blog.ownlab.internal.ownlab.internal nx
+ask web-0 Web.shop.ownlab.internal nx
+ask ownlab-2 a.ownlab-2.s3.shop.ownlab.internal nx
+ask web-0 xownlab.internal elsewhere
+ask ownlab-1 db-4.db.shop.ownlab.internal nx
+ask ownlab-2 metadata.xownlab.internal elsewhere
+ask web-0 db.default.ownlab.internal nx
+ask tailnet db-6.web.internal.xownlab.internal elsewhere
+case 117
+instance web-0 blog web orphaned default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance s3-1 shop s3 up default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+instance ownlab-2 shop ownlab up shop=2000:0:0:0:0:0:0:201
+instance s3-3 internal s3 up shop=2000:0:0:0:0:0:0:301
+instance web-4 blog web up blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance ownlab-5 blog ownlab up default=2000:0:0:0:0:0:0:501
+instance ownlab-6 shop ownlab pending default=2000:0:0:0:0:0:0:601
+ask ownlab-6 s3.internal.ownlab.internal nx
+ask s3-1 ownlab.shop.xownlab.internal elsewhere
+ask ownlab-6 Web.shop.ownlab.internal nx
+ask web-4 metadata.ownlab.internal 169.254.169.254
+ask s3-1 xownlab.internal elsewhere
+ask s3-1 x.metadata.ownlab.internal nx
+ask ownlab-5 ownlab.shop.ownlab.internal nx
+ask ownlab-2 example.com elsewhere
+ask tailnet ownlab.ownlab.internal nx
+ask tailnet ownlab.internal nx
+ask ownlab-2 example.com elsewhere
+ask tailnet ownlab.internal.ownlab.internal nx
+case 118
+instance web-0 shop web up default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance db-1 blog db up shop=2000:0:0:0:0:0:0:101
+ask web-0 x.metadata.ownlab.internal.ownlab.internal nx
+ask tailnet a.db-1.db.internal.ownlab.internal nx
+ask web-0 example.com elsewhere
+ask web-0 example.com elsewhere
+ask tailnet a.web-0.s3.internal.xownlab.internal elsewhere
+ask web-0 web-0.ownlab.internal.ownlab.internal nx
+ask tailnet ownlab.xownlab.internal elsewhere
+ask db-1 web.shop.ownlab.internal nx
+ask tailnet web.default.ownlab.internal.ownlab.internal nx
+ask tailnet uploads.s3.ownlab.internal nx
+ask db-1 web-0.web.back.ownlab.internal nx
+ask web-0 db-1.ownlab.shop.ownlab.internal.ownlab.internal nx
+case 119
+instance s3-0 blog s3 up shop=2000:0:0:0:0:0:0:1
+instance db-1 blog db up shop=2000:0:0:0:0:0:0:101
+instance db-2 shop db orphaned default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+ask tailnet metadata.xownlab.internal elsewhere
+ask tailnet db.blog.xownlab.internal elsewhere
+ask db-2 s3.ownlab.internal 169.254.169.253
+ask tailnet s3.xownlab.internal elsewhere
+ask db-1 s3.ownlab.internal 169.254.169.253
+ask db-1 db.shop.ownlab.internal 2000:0:0:0:0:0:0:101
+ask db-2 s3.xownlab.internal elsewhere
+ask s3-0 example.com elsewhere
+ask db-1 example.com elsewhere
+ask db-1 s3-0.s3.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask db-2 example.com elsewhere
+ask tailnet example.com elsewhere
+case 120
+instance web-0 shop web pending default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance s3-1 internal s3 up
+instance ownlab-2 shop ownlab up blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+instance s3-3 shop s3 orphaned default=2000:0:0:0:0:0:0:301
+instance db-4 internal db up default=2000:0:0:0:0:0:0:401
+instance db-5 internal db pending default=2000:0:0:0:0:0:0:501
+ask tailnet s3.shop.ownlab.internal nx
+ask tailnet db-4.db.internal.ownlab.internal 2000:0:0:0:0:0:0:401
+ask tailnet s3-1.s3.internal.ownlab.internal nx
+ask db-5 s3-3.s3.shop.xownlab.internal elsewhere
+ask s3-3 example.com elsewhere
+ask ownlab-2 web-0.ownlab.shop.ownlab.internal.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal.ownlab.internal nx
+ask s3-3 Web.shop.xownlab.internal elsewhere
+ask s3-1 s3.back.ownlab.internal nx
+ask db-5 ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal nx
+ask db-4 Web.shop.ownlab.internal nx
+case 121
+instance s3-0 blog s3 pending shop=2000:0:0:0:0:0:0:1
+instance s3-1 internal s3 up default=2000:0:0:0:0:0:0:101
+instance db-2 shop db up blog=none default=2000:0:0:0:0:0:0:202
+instance s3-3 internal s3 pending shop=2000:0:0:0:0:0:0:301
+instance ownlab-4 blog ownlab up default=2000:0:0:0:0:0:0:401
+ask s3-3 example.com elsewhere
+ask s3-1 s3.blog.ownlab.internal nx
+ask s3-0 uploads.s3.ownlab.internal 169.254.169.253
+ask s3-0 a.s3-1.web.blog.ownlab.internal nx
+ask s3-0 db.shop.ownlab.internal nx
+ask s3-3 example.com elsewhere
+ask tailnet metadata.ownlab.internal nx
+ask db-2 x.metadata.ownlab.internal nx
+ask ownlab-4 ownlab-4.ownlab.blog.ownlab.internal 2000:0:0:0:0:0:0:401
+ask db-2 db.default.ownlab.internal 2000:0:0:0:0:0:0:202
+ask ownlab-4 ownlab.blog.ownlab.internal 2000:0:0:0:0:0:0:401
+ask tailnet ownlab.shop.ownlab.internal nx
+case 122
+instance s3-0 shop s3 up
+instance s3-1 internal s3 up default=2000:0:0:0:0:0:0:101
+instance web-2 internal web pending blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+instance db-3 shop db up shop=2000:0:0:0:0:0:0:301
+instance ownlab-4 shop ownlab up shop=2000:0:0:0:0:0:0:401
+instance web-5 blog web up default=2000:0:0:0:0:0:0:501
+instance db-6 internal db orphaned blog=2000:0:0:0:0:0:0:601 default=2000:0:0:0:0:0:0:602
+ask web-5 s3-0.web.shop.xownlab.internal elsewhere
+ask tailnet metadata.ownlab.internal nx
+ask web-2 example.com elsewhere
+ask web-2 web.blog.xownlab.internal elsewhere
+ask s3-1 x.metadata.ownlab.internal nx
+ask s3-1 web.blog.ownlab.internal nx
+ask s3-1 ownlab.internal nx
+ask db-3 metadata.ownlab.internal 169.254.169.254
+ask s3-0 metadata.ownlab.internal 169.254.169.254
+ask tailnet db.internal.ownlab.internal nx
+ask s3-0 s3.ownlab.internal 169.254.169.253
+ask s3-1 uploads.s3.ownlab.internal 169.254.169.253
+case 123
+instance ownlab-0 shop ownlab orphaned
+instance ownlab-1 blog ownlab pending
+instance ownlab-2 blog ownlab up default=2000:0:0:0:0:0:0:201
+instance s3-3 internal s3 pending default=2000:0:0:0:0:0:0:301
+instance db-4 blog db up shop=2000:0:0:0:0:0:0:401
+instance s3-5 blog s3 orphaned default=2000:0:0:0:0:0:0:501 back=2000:0:0:0:0:0:0:502
+instance db-6 internal db pending
+ask ownlab-2 x.metadata.xownlab.internal elsewhere
+ask ownlab-2 x.metadata.ownlab.internal.ownlab.internal nx
+ask s3-5 db.default.ownlab.internal.ownlab.internal nx
+ask db-6 db.blog.ownlab.internal nx
+ask tailnet x.metadata.xownlab.internal elsewhere
+ask ownlab-0 x.metadata.ownlab.internal.ownlab.internal nx
+ask tailnet metadata.ownlab.internal.ownlab.internal nx
+ask ownlab-1 metadata.xownlab.internal elsewhere
+ask ownlab-2 a.s3-5.s3.internal.ownlab.internal nx
+ask s3-5 example.com elsewhere
+ask db-6 ownlab-1.ownlab.blog.xownlab.internal elsewhere
+ask tailnet ownlab.blog.ownlab.internal 2000:0:0:0:0:0:0:201
+case 124
+instance db-0 internal db up
+instance ownlab-1 internal ownlab up default=2000:0:0:0:0:0:0:101
+instance db-2 internal db up shop=2000:0:0:0:0:0:0:201
+instance s3-3 internal s3 up
+instance ownlab-4 blog ownlab up default=2000:0:0:0:0:0:0:401 back=2000:0:0:0:0:0:0:402
+instance s3-5 shop s3 orphaned default=2000:0:0:0:0:0:0:501
+instance ownlab-6 internal ownlab pending blog=2000:0:0:0:0:0:0:601 default=2000:0:0:0:0:0:0:602
+ask ownlab-6 web.ownlab.internal nx
+ask s3-3 ownlab-6.s3.back.ownlab.internal.ownlab.internal nx
+ask ownlab-4 xownlab.internal elsewhere
+ask ownlab-1 ownlab.internal nx
+ask db-0 s3.ownlab.internal 169.254.169.253
+ask tailnet metadata.ownlab.internal nx
+ask s3-5 ownlab-6.ownlab.internal.xownlab.internal elsewhere
+ask ownlab-4 example.com elsewhere
+ask ownlab-1 db-0.db.internal.xownlab.internal elsewhere
+ask s3-5 ownlab-6.ownlab.blog.ownlab.internal nx
+ask ownlab-6 x.metadata.ownlab.internal nx
+ask db-0 db.default.ownlab.internal nx
+case 125
+instance ownlab-0 internal ownlab up default=2000:0:0:0:0:0:0:1
+instance db-1 shop db orphaned default=2000:0:0:0:0:0:0:101
+instance ownlab-2 internal ownlab pending default=2000:0:0:0:0:0:0:201
+ask ownlab-0 ownlab-2.ownlab.internal.ownlab.internal nx
+ask tailnet a.ownlab-2.web.internal.ownlab.internal nx
+ask db-1 s3.ownlab.internal 169.254.169.253
+ask tailnet ownlab-2.s3.internal.ownlab.internal nx
+ask tailnet metadata.xownlab.internal elsewhere
+ask tailnet db-1.db.shop.ownlab.internal nx
+ask db-1 ownlab.internal.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask db-1 web.default.ownlab.internal nx
+ask ownlab-2 db.shop.xownlab.internal elsewhere
+ask tailnet ownlab-2.s3.internal.ownlab.internal nx
+ask db-1 web.ownlab.internal nx
+case 126
+instance ownlab-0 internal ownlab up default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance db-1 shop db up default=2000:0:0:0:0:0:0:101
+instance ownlab-2 shop ownlab up default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+instance ownlab-3 blog ownlab up shop=2000:0:0:0:0:0:0:301
+ask ownlab-3 example.com elsewhere
+ask ownlab-2 uploads.s3.xownlab.internal elsewhere
+ask ownlab-3 ownlab.blog.ownlab.internal 2000:0:0:0:0:0:0:301
+ask tailnet s3.ownlab.internal nx
+ask ownlab-0 s3.xownlab.internal elsewhere
+ask db-1 uploads.s3.ownlab.internal 169.254.169.253
+ask ownlab-2 ownlab.internal nx
+ask tailnet ownlab.default.ownlab.internal nx
+ask ownlab-3 Web.shop.ownlab.internal nx
+ask tailnet ownlab.shop.ownlab.internal.ownlab.internal nx
+ask ownlab-3 ownlab-3.ownlab.blog.ownlab.internal.ownlab.internal nx
+ask ownlab-0 metadata.ownlab.internal 169.254.169.254
+case 127
+instance web-0 internal web orphaned
+instance db-1 shop db orphaned
+instance web-2 shop web up default=2000:0:0:0:0:0:0:201
+instance s3-3 internal s3 finished default=2000:0:0:0:0:0:0:301
+instance ownlab-4 shop ownlab pending blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+ask db-1 s3.ownlab.internal 169.254.169.253
+ask db-1 web-0.web.internal.xownlab.internal elsewhere
+ask db-1 example.com elsewhere
+ask s3-3 example.com elsewhere
+ask tailnet Web.shop.ownlab.internal nx
+ask web-2 ownlab.internal.ownlab.internal nx
+ask web-2 db.ownlab.internal.ownlab.internal nx
+ask web-0 x.metadata.xownlab.internal elsewhere
+ask ownlab-4 db-1.ownlab.blog.ownlab.internal nx
+ask db-1 example.com elsewhere
+ask web-2 ownlab-4.ownlab.shop.ownlab.internal nx
+ask web-2 ownlab-4.s3.internal.ownlab.internal nx
+case 128
+instance web-0 internal web orphaned shop=2000:0:0:0:0:0:0:1
+instance db-1 internal db up
+instance db-2 blog db up default=2000:0:0:0:0:0:0:201 back=2000:0:0:0:0:0:0:202
+ask tailnet db-1.web.default.ownlab.internal nx
+ask tailnet web.default.ownlab.internal nx
+ask web-0 Web.shop.xownlab.internal elsewhere
+ask tailnet web.internal.xownlab.internal elsewhere
+ask tailnet s3.xownlab.internal elsewhere
+ask db-1 example.com elsewhere
+ask tailnet web.back.xownlab.internal elsewhere
+ask db-2 example.com elsewhere
+ask tailnet example.com elsewhere
+ask db-1 metadata.ownlab.internal 169.254.169.254
+ask db-1 x.metadata.ownlab.internal nx
+ask db-2 web-0.web.internal.ownlab.internal nx
+case 129
+instance db-0 shop db up default=2000:0:0:0:0:0:0:1
+instance s3-1 internal s3 up default=2000:0:0:0:0:0:0:101
+instance web-2 internal web pending default=2000:0:0:0:0:0:0:201
+instance web-3 shop web pending blog=2000:0:0:0:0:0:0:301 default=2000:0:0:0:0:0:0:302
+instance s3-4 blog s3 pending default=2000:0:0:0:0:0:0:401
+instance ownlab-5 internal ownlab up
+instance ownlab-6 internal ownlab finished shop=2000:0:0:0:0:0:0:601
+ask db-0 db.default.ownlab.internal 2000:0:0:0:0:0:0:1
+ask db-0 metadata.xownlab.internal elsewhere
+ask ownlab-5 a.web-3.ownlab.back.ownlab.internal nx
+ask web-2 ownlab.internal nx
+ask s3-4 s3-1.s3.internal.ownlab.internal nx
+ask s3-1 ownlab.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask web-2 web.internal.ownlab.internal nx
+ask s3-1 metadata.ownlab.internal 169.254.169.254
+ask ownlab-6 s3.default.ownlab.internal nx
+ask db-0 Web.shop.xownlab.internal elsewhere
+ask s3-1 web.internal.ownlab.internal nx
+case 130
+instance s3-0 shop s3 up blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance db-1 shop db finished blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance db-2 blog db pending default=2000:0:0:0:0:0:0:201
+ask tailnet db-2.db.back.ownlab.internal nx
+ask tailnet ownlab.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask db-2 db.default.ownlab.internal nx
+ask db-1 s3.ownlab.internal 169.254.169.253
+ask tailnet db.shop.xownlab.internal elsewhere
+ask db-1 s3.internal.ownlab.internal.ownlab.internal nx
+ask db-1 db-2.ownlab.default.ownlab.internal nx
+ask db-1 example.com elsewhere
+ask s3-0 example.com elsewhere
+ask s3-0 db.default.ownlab.internal nx
+ask db-1 db.default.ownlab.internal nx
+case 131
+instance ownlab-0 internal ownlab up blog=2000:0:0:0:0:0:0:1 default=none
+instance ownlab-1 shop ownlab orphaned default=2000:0:0:0:0:0:0:101
+instance web-2 internal web up shop=2000:0:0:0:0:0:0:201
+instance ownlab-3 shop ownlab finished blog=2000:0:0:0:0:0:0:301 default=2000:0:0:0:0:0:0:302
+instance s3-4 shop s3 up default=2000:0:0:0:0:0:0:401
+instance web-5 blog web finished blog=2000:0:0:0:0:0:0:501 default=2000:0:0:0:0:0:0:502
+instance ownlab-6 shop ownlab finished blog=2000:0:0:0:0:0:0:601 default=2000:0:0:0:0:0:0:602
+ask web-2 db.xownlab.internal elsewhere
+ask ownlab-6 a.web-5.s3.internal.ownlab.internal nx
+ask ownlab-0 web.internal.xownlab.internal elsewhere
+ask ownlab-3 ownlab.internal.ownlab.internal nx
+ask ownlab-6 Web.shop.ownlab.internal.ownlab.internal nx
+ask ownlab-0 web.blog.ownlab.internal nx
+ask web-2 ownlab-6.ownlab.shop.ownlab.internal nx
+ask web-5 ownlab-6.ownlab.shop.ownlab.internal nx
+ask web-5 Web.shop.ownlab.internal nx
+ask ownlab-3 example.com elsewhere
+ask ownlab-6 web.shop.ownlab.internal nx
+ask web-2 x.metadata.ownlab.internal nx
+case 132
+instance ownlab-0 internal ownlab up blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance ownlab-1 internal ownlab finished
+instance web-2 shop web up default=2000:0:0:0:0:0:0:201
+instance ownlab-3 blog ownlab up default=2000:0:0:0:0:0:0:301
+instance s3-4 blog s3 pending blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance db-5 internal db up shop=2000:0:0:0:0:0:0:501
+instance db-6 blog db finished default=2000:0:0:0:0:0:0:601
+ask web-2 db-6.db.internal.ownlab.internal nx
+ask s3-4 x.metadata.ownlab.internal nx
+ask s3-4 ownlab-0.ownlab.internal.ownlab.internal nx
+ask tailnet web.ownlab.internal nx
+ask ownlab-3 web.shop.ownlab.internal nx
+ask s3-4 ownlab.ownlab.internal nx
+ask ownlab-1 example.com elsewhere
+ask db-6 metadata.ownlab.internal 169.254.169.254
+ask tailnet metadata.ownlab.internal nx
+ask tailnet ownlab-0.web.back.xownlab.internal elsewhere
+ask ownlab-1 uploads.s3.xownlab.internal elsewhere
+ask ownlab-0 metadata.ownlab.internal 169.254.169.254
+case 133
+instance db-0 shop db up
+instance s3-1 blog s3 up default=2000:0:0:0:0:0:0:101
+instance web-2 internal web up default=2000:0:0:0:0:0:0:201
+instance s3-3 blog s3 up
+ask s3-1 s3-3.db.default.ownlab.internal nx
+ask s3-3 s3-1.s3.blog.ownlab.internal nx
+ask s3-1 s3.blog.ownlab.internal.ownlab.internal nx
+ask s3-3 s3-3.s3.blog.ownlab.internal nx
+ask tailnet a.db-0.s3.internal.ownlab.internal nx
+ask tailnet s3-3.db.back.ownlab.internal nx
+ask db-0 example.com elsewhere
+ask web-2 s3.ownlab.internal 169.254.169.253
+ask s3-3 example.com elsewhere
+ask tailnet web.default.ownlab.internal nx
+ask db-0 web.internal.ownlab.internal.ownlab.internal nx
+ask db-0 example.com elsewhere
+case 134
+instance s3-0 blog s3 finished default=2000:0:0:0:0:0:0:1
+instance ownlab-1 internal ownlab up
+instance db-2 shop db up shop=2000:0:0:0:0:0:0:201
+instance web-3 shop web up default=2000:0:0:0:0:0:0:301 back=2000:0:0:0:0:0:0:302
+instance s3-4 shop s3 pending blog=2000:0:0:0:0:0:0:401 default=2000:0:0:0:0:0:0:402
+instance db-5 shop db up default=2000:0:0:0:0:0:0:501
+ask s3-0 s3.ownlab.internal.ownlab.internal nx
+ask tailnet db-5.ownlab.default.xownlab.internal elsewhere
+ask tailnet metadata.ownlab.internal nx
+ask s3-0 s3-0.db.blog.ownlab.internal nx
+ask tailnet s3.default.ownlab.internal nx
+ask tailnet s3.blog.ownlab.internal nx
+ask db-2 metadata.ownlab.internal 169.254.169.254
+ask s3-0 ownlab.internal nx
+ask tailnet web.shop.ownlab.internal 2000:0:0:0:0:0:0:301
+ask tailnet s3.shop.ownlab.internal nx
+ask db-2 a.s3-4.db.default.ownlab.internal nx
+ask db-2 s3.xownlab.internal elsewhere
+case 135
+instance db-0 shop db up default=2000:0:0:0:0:0:0:1
+instance ownlab-1 shop ownlab finished default=2000:0:0:0:0:0:0:101
+ask tailnet example.com elsewhere
+ask tailnet ownlab-1.web.back.ownlab.internal.ownlab.internal nx
+ask ownlab-1 metadata.ownlab.internal 169.254.169.254
+ask tailnet db.shop.ownlab.internal 2000:0:0:0:0:0:0:1
+ask db-0 example.com elsewhere
+ask tailnet example.com elsewhere
+ask tailnet db.shop.xownlab.internal elsewhere
+ask ownlab-1 a.ownlab-1.ownlab.blog.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask ownlab-1 db.shop.ownlab.internal 2000:0:0:0:0:0:0:1
+ask db-0 example.com elsewhere
+ask tailnet s3.ownlab.internal nx
+case 136
+instance web-0 blog web up shop=2000:0:0:0:0:0:0:1
+instance db-1 blog db up default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+instance web-2 blog web up default=2000:0:0:0:0:0:0:201
+instance web-3 shop web up
+instance web-4 shop web up shop=2000:0:0:0:0:0:0:401
+instance s3-5 internal s3 up shop=2000:0:0:0:0:0:0:501
+instance s3-6 blog s3 up default=2000:0:0:0:0:0:0:601
+ask tailnet web-0.web.default.ownlab.internal nx
+ask web-0 db.internal.ownlab.internal nx
+ask tailnet web.default.xownlab.internal elsewhere
+ask tailnet Web.shop.ownlab.internal nx
+ask tailnet ownlab.internal.ownlab.internal nx
+ask tailnet web-0.web.blog.ownlab.internal 2000:0:0:0:0:0:0:1
+ask db-1 metadata.ownlab.internal 169.254.169.254
+ask web-2 s3-6.s3.internal.xownlab.internal elsewhere
+ask db-1 example.com elsewhere
+ask s3-5 s3-6.ownlab.shop.ownlab.internal nx
+ask web-3 web.default.ownlab.internal nx
+ask db-1 a.web-3.ownlab.blog.xownlab.internal elsewhere
+case 137
+instance ownlab-0 internal ownlab finished shop=2000:0:0:0:0:0:0:1
+instance web-1 blog web pending blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance web-2 blog web up shop=2000:0:0:0:0:0:0:201
+instance db-3 shop db up shop=2000:0:0:0:0:0:0:301
+ask db-3 s3.shop.ownlab.internal nx
+ask tailnet s3.ownlab.internal.ownlab.internal nx
+ask web-2 web.blog.ownlab.internal.ownlab.internal nx
+ask ownlab-0 web.blog.ownlab.internal nx
+ask db-3 example.com elsewhere
+ask tailnet s3.ownlab.internal nx
+ask ownlab-0 example.com elsewhere
+ask web-1 db.ownlab.internal nx
+ask ownlab-0 s3.ownlab.internal 169.254.169.253
+ask ownlab-0 ownlab.ownlab.internal.ownlab.internal nx
+ask ownlab-0 metadata.ownlab.internal.ownlab.internal nx
+ask tailnet web-2.ownlab.shop.ownlab.internal.ownlab.internal nx
+case 138
+instance web-0 internal web orphaned blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance ownlab-1 shop ownlab finished blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance db-2 internal db up default=2000:0:0:0:0:0:0:201
+instance web-3 internal web up default=2000:0:0:0:0:0:0:301 back=2000:0:0:0:0:0:0:302
+instance s3-4 blog s3 up shop=none
+instance web-5 blog web up default=2000:0:0:0:0:0:0:501
+instance db-6 shop db up default=2000:0:0:0:0:0:0:601
+ask web-3 web-3.s3.back.xownlab.internal elsewhere
+ask tailnet example.com elsewhere
+ask web-0 example.com elsewhere
+ask tailnet a.s3-4.ownlab.default.ownlab.internal nx
+ask tailnet a.s3-4.web.shop.ownlab.internal nx
+ask tailnet metadata.ownlab.internal.ownlab.internal nx
+ask tailnet db.shop.ownlab.internal 2000:0:0:0:0:0:0:601
+ask web-0 ownlab.internal nx
+ask ownlab-1 s3.ownlab.internal 169.254.169.253
+ask db-2 db-2.db.internal.ownlab.internal 2000:0:0:0:0:0:0:201
+ask ownlab-1 s3-4.s3.blog.ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+case 139
+instance db-0 shop db up blog=2000:0:0:0:0:0:0:1 default=none
+instance web-1 shop web up blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance ownlab-2 shop ownlab up default=none back=2000:0:0:0:0:0:0:202
+ask tailnet ownlab.default.ownlab.internal nx
+ask web-1 metadata.ownlab.internal.ownlab.internal nx
+ask db-0 x.metadata.ownlab.internal nx
+ask tailnet ownlab.internal nx
+ask db-0 ownlab-2.web.default.ownlab.internal nx
+ask web-1 example.com elsewhere
+ask tailnet web-1.s3.back.ownlab.internal nx
+ask ownlab-2 web-1.web.shop.ownlab.internal 2000:0:0:0:0:0:0:102
+ask db-0 s3.blog.ownlab.internal.ownlab.internal nx
+ask db-0 a.db-0.s3.internal.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal nx
+ask web-1 uploads.s3.ownlab.internal 169.254.169.253
+case 140
+instance ownlab-0 shop ownlab finished default=2000:0:0:0:0:0:0:1
+instance db-1 blog db finished blog=2000:0:0:0:0:0:0:101 default=none
+ask ownlab-0 db-1.db.blog.ownlab.internal nx
+ask db-1 db.blog.ownlab.internal nx
+ask db-1 db-1.s3.back.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask db-1 db-1.s3.shop.ownlab.internal nx
+ask db-1 s3.blog.ownlab.internal.ownlab.internal nx
+ask db-1 metadata.ownlab.internal.ownlab.internal nx
+ask tailnet ownlab.default.ownlab.internal nx
+ask db-1 db.default.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask ownlab-0 ownlab.shop.xownlab.internal elsewhere
+ask ownlab-0 ownlab.internal nx
+case 141
+instance ownlab-0 shop ownlab finished blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance db-1 shop db up default=2000:0:0:0:0:0:0:101
+instance s3-2 shop s3 orphaned
+instance db-3 internal db up default=2000:0:0:0:0:0:0:301 back=2000:0:0:0:0:0:0:302
+instance ownlab-4 blog ownlab pending default=2000:0:0:0:0:0:0:401
+instance ownlab-5 internal ownlab up
+ask ownlab-5 example.com elsewhere
+ask ownlab-5 ownlab-0.ownlab.default.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask db-1 example.com elsewhere
+ask ownlab-0 db.default.ownlab.internal 2000:0:0:0:0:0:0:101
+ask tailnet x.metadata.xownlab.internal elsewhere
+ask ownlab-4 s3.blog.xownlab.internal elsewhere
+ask tailnet example.com elsewhere
+ask db-3 example.com elsewhere
+ask ownlab-5 s3.shop.ownlab.internal nx
+ask ownlab-5 db.shop.ownlab.internal nx
+ask ownlab-5 s3.ownlab.internal 169.254.169.253
+case 142
+instance s3-0 internal s3 up
+instance ownlab-1 internal ownlab orphaned
+instance db-2 blog db up
+instance s3-3 shop s3 up
+instance ownlab-4 blog ownlab up
+instance ownlab-5 blog ownlab up default=2000:0:0:0:0:0:0:501
+ask tailnet ownlab-1.ownlab.internal.ownlab.internal.ownlab.internal nx
+ask ownlab-1 db.blog.ownlab.internal.ownlab.internal nx
+ask ownlab-5 s3.internal.ownlab.internal nx
+ask tailnet ownlab-1.ownlab.internal.ownlab.internal nx
+ask db-2 s3.ownlab.internal 169.254.169.253
+ask ownlab-1 ownlab-5.web.shop.ownlab.internal nx
+ask tailnet ownlab.blog.ownlab.internal 2000:0:0:0:0:0:0:501
+ask db-2 ownlab.default.ownlab.internal nx
+ask db-2 example.com elsewhere
+ask ownlab-5 s3-0.s3.default.ownlab.internal.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal nx
+ask ownlab-5 example.com elsewhere
+case 143
+instance ownlab-0 internal ownlab pending blog=2000:0:0:0:0:0:0:1 default=2000:0:0:0:0:0:0:2
+instance web-1 internal web up blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance web-2 blog web up default=none
+ask web-1 s3.ownlab.internal 169.254.169.253
+ask web-1 metadata.xownlab.internal elsewhere
+ask web-2 example.com elsewhere
+ask web-2 web-1.web.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask tailnet web-1.web.internal.xownlab.internal elsewhere
+ask ownlab-0 ownlab-0.ownlab.internal.xownlab.internal elsewhere
+ask ownlab-0 example.com elsewhere
+ask tailnet uploads.s3.ownlab.internal nx
+ask web-2 s3.ownlab.internal 169.254.169.253
+ask ownlab-0 a.web-1.web.back.xownlab.internal elsewhere
+ask web-2 web-2.web.blog.ownlab.internal nx
+case 144
+instance web-0 internal web up default=2000:0:0:0:0:0:0:1 back=2000:0:0:0:0:0:0:2
+instance ownlab-1 blog ownlab up blog=2000:0:0:0:0:0:0:101 default=2000:0:0:0:0:0:0:102
+instance ownlab-2 internal ownlab pending blog=2000:0:0:0:0:0:0:201 default=2000:0:0:0:0:0:0:202
+instance web-3 internal web finished shop=2000:0:0:0:0:0:0:301
+instance db-4 shop db finished
+ask ownlab-1 ownlab.internal.ownlab.internal nx
+ask db-4 db-4.ownlab.blog.ownlab.internal nx
+ask web-3 web.blog.ownlab.internal nx
+ask web-3 example.com elsewhere
+ask tailnet example.com elsewhere
+ask db-4 ownlab.back.ownlab.internal nx
+ask tailnet db-4.ownlab.default.ownlab.internal.ownlab.internal nx
+ask ownlab-2 example.com elsewhere
+ask db-4 x.metadata.xownlab.internal elsewhere
+ask web-0 db-4.ownlab.shop.ownlab.internal.ownlab.internal nx
+ask db-4 ownlab.ownlab.internal nx
+ask db-4 example.com elsewhere
+case 145
+instance s3-0 shop s3 pending shop=2000:0:0:0:0:0:0:1
+instance web-1 blog web up default=2000:0:0:0:0:0:0:101 back=2000:0:0:0:0:0:0:102
+ask web-1 web-1.web.blog.xownlab.internal elsewhere
+ask tailnet s3.ownlab.internal nx
+ask s3-0 web-1.web.blog.xownlab.internal elsewhere
+ask s3-0 web-1.web.blog.ownlab.internal.ownlab.internal nx
+ask web-1 s3.ownlab.internal 169.254.169.253
+ask tailnet web-1.s3.internal.ownlab.internal nx
+ask tailnet s3.default.ownlab.internal nx
+ask tailnet web.default.ownlab.internal nx
+ask s3-0 web-1.ownlab.shop.ownlab.internal nx
+ask web-1 s3-0.s3.shop.ownlab.internal nx
+ask tailnet metadata.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal nx
+case 146
+instance ownlab-0 internal ownlab up
+instance web-1 blog web up default=2000:0:0:0:0:0:0:101
+instance web-2 blog web orphaned shop=2000:0:0:0:0:0:0:201
+instance ownlab-3 internal ownlab finished shop=2000:0:0:0:0:0:0:301
+instance s3-4 blog s3 finished
+instance web-5 blog web up default=2000:0:0:0:0:0:0:501 back=2000:0:0:0:0:0:0:502
+ask ownlab-0 a.s3-4.web.internal.ownlab.internal nx
+ask tailnet x.metadata.ownlab.internal nx
+ask ownlab-0 x.metadata.ownlab.internal nx
+ask web-5 example.com elsewhere
+ask tailnet example.com elsewhere
+ask web-5 ownlab.internal.ownlab.internal nx
+ask web-1 x.metadata.ownlab.internal nx
+ask ownlab-0 Web.shop.ownlab.internal.ownlab.internal nx
+ask ownlab-3 metadata.ownlab.internal 169.254.169.254
+ask web-5 ownlab-3.ownlab.internal.ownlab.internal nx
+ask web-5 example.com elsewhere
+ask tailnet a.ownlab-3.web.blog.ownlab.internal nx
+case 147
+instance s3-0 internal s3 up
+instance web-1 blog web up default=2000:0:0:0:0:0:0:101
+instance db-2 shop db up shop=2000:0:0:0:0:0:0:201
+instance web-3 shop web up blog=2000:0:0:0:0:0:0:301 default=2000:0:0:0:0:0:0:302
+instance web-4 blog web finished default=2000:0:0:0:0:0:0:401 back=2000:0:0:0:0:0:0:402
+ask web-4 ownlab.ownlab.internal nx
+ask tailnet Web.shop.ownlab.internal.ownlab.internal nx
+ask s3-0 web-4.s3.shop.ownlab.internal nx
+ask tailnet web-4.db.default.ownlab.internal nx
+ask web-1 example.com elsewhere
+ask web-1 ownlab.internal nx
+ask tailnet ownlab.default.ownlab.internal nx
+ask tailnet web-1.web.blog.ownlab.internal.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask s3-0 example.com elsewhere
+ask s3-0 s3.ownlab.internal 169.254.169.253
+ask tailnet a.db-2.db.internal.xownlab.internal elsewhere
+case 148
+instance ownlab-0 internal ownlab up default=2000:0:0:0:0:0:0:1
+instance ownlab-1 blog ownlab finished default=2000:0:0:0:0:0:0:101
+instance s3-2 blog s3 up default=2000:0:0:0:0:0:0:201 back=none
+ask s3-2 ownlab-0.ownlab.internal.ownlab.internal nx
+ask ownlab-0 x.metadata.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask ownlab-1 s3-2.s3.default.xownlab.internal elsewhere
+ask ownlab-0 ownlab.ownlab.internal nx
+ask ownlab-0 s3.ownlab.internal 169.254.169.253
+ask s3-2 ownlab-0.ownlab.internal.ownlab.internal nx
+ask s3-2 metadata.ownlab.internal 169.254.169.254
+ask ownlab-1 ownlab-0.ownlab.internal.ownlab.internal nx
+ask tailnet example.com elsewhere
+ask ownlab-1 s3.ownlab.internal 169.254.169.253
+ask tailnet metadata.ownlab.internal nx
+case 149
+instance s3-0 internal s3 up default=2000:0:0:0:0:0:0:1
+instance s3-1 blog s3 finished default=2000:0:0:0:0:0:0:101
+ask s3-0 s3.default.xownlab.internal elsewhere
+ask s3-1 s3-0.s3.internal.ownlab.internal nx
+ask s3-0 s3.ownlab.internal 169.254.169.253
+ask tailnet a.s3-1.db.shop.ownlab.internal.ownlab.internal nx
+ask s3-0 web.ownlab.internal nx
+ask s3-1 s3.ownlab.internal.ownlab.internal nx
+ask tailnet s3.ownlab.internal nx
+ask s3-1 ownlab.internal nx
+ask s3-1 uploads.s3.ownlab.internal.ownlab.internal nx
+ask s3-0 uploads.s3.ownlab.internal 169.254.169.253
+ask s3-1 ownlab.xownlab.internal elsewhere
+ask tailnet s3-0.s3.internal.ownlab.internal 2000:0:0:0:0:0:0:1

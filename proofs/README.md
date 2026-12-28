@@ -44,6 +44,10 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Dns.response_matches` | Only a message with the query's ID that asks for the same name is taken for its answer |
 | `Dns.response_addresses` | A response has the addresses it was made of, of the type asked for |
 | `Dns.flowOf_packet` | The tailnet's policy is asked about the addresses, protocol, and port that the held packet has |
+| `Names.answer_own_project`, `Names.answer_finds` | The DNS server tells an instance the addresses of running instances of its own project only, and finds every one of those by its name |
+| `Names.forwarded` | A name under `ownlab.internal` is never asked elsewhere, nor is any other for a workload that may not reach the internet |
+| `Names.tailnet_hidden` | A device on the tailnet gets the same answer about a workload that it may not connect to, whether it runs or not |
+| `Uplink.resolve_safe` | The relay connects to nothing on the host itself, however the address is written, but its resolver for DNS |
 | `Published.no_clash`, `Published.no_clash_own` | No two ports published on the host clash, of one project or of two, nor does one with the daemon's own, whatever changes were made to projects before |
 | `Published.leads_to`, `Published.one_workload` | A connection to a published port gets only to a running instance of the one workload that publishes it |
 | `Sigv4.same_request`, `Sigv4.keys_signed` | S3 requests with the same signed text are the same request: method, path, parameters, payload hash, and every header that says what a request does |
@@ -103,8 +107,7 @@ there depends on anything but Lean's standard axioms.
 
 ## What is not covered
 
-What the DNS server does between reading a query and answering it, what Tailscale
-says about a device, the relay's own checks, storage and databases, the daemon's
+What Tailscale says about a device, how the relay reads requests, storage and databases, the daemon's
 reconciling, the MCP server's tools and what clients publish about themselves, and the virtual machine monitor.
 
 ## Findings

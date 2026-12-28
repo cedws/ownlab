@@ -39,6 +39,7 @@ mod inner;
 mod instance;
 mod logfile;
 mod mcp;
+mod names;
 mod network;
 mod paths;
 mod policy;

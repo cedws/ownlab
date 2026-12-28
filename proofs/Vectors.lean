@@ -10,7 +10,9 @@ import Ownlab.Policy
 import Ownlab.PolicyText
 import Ownlab.Listing
 import Ownlab.Published
+import Ownlab.Names
 import Ownlab.SignIn
+import Ownlab.Uplink
 import Ownlab.Sigv4
 import Ownlab.Storage
 import Ownlab.Small
@@ -915,6 +917,9 @@ def rangeCases : Gen String := do
 deriving instance Inhabited for Published.Ip
 deriving instance Inhabited for Storage.Condition
 deriving instance Inhabited for Web.Level
+deriving instance Inhabited for Uplink.Ip
+deriving instance Inhabited for Names.Net
+deriving instance Inhabited for Names.Instance
 deriving instance Inhabited for Web.Scope
 deriving instance Inhabited for SignIn.Token
 instance : Inhabited Storage.Upload := ⟨⟨"", fun _ => none⟩⟩
@@ -1252,6 +1257,82 @@ def signInCases : Gen String := do
           s!"{live.length} {(s.access.filter fun a => s.now < a.expires).length}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## The DNS server's answers, and the uplink -/
+
+def answerCases : Gen String := do
+  let mut out : List String := []
+  -- A network can have the name of another project.
+  let projects := ["shop", "blog", "internal"]
+  let workloads := ["web", "db", "s3", "ownlab"]
+  for k in List.range 150 do
+    out := out ++ [s!"case {k}"]
+    let mut all : List Names.Instance := []
+    for i in List.range (2 + (← below 6)) do
+      let project ← pick projects
+      let workload ← pick workloads
+      let state ← pick ["up", "up", "up", "up", "up", "orphaned", "finished", "pending"]
+      let networks ← pick [["default"], ["default"], ["shop"], ["blog", "default"], ["default", "back"], []]
+      let nets ← (List.range networks.length).mapM fun j => do
+        let ip6 := if ← chance 90 then some (2 ^ 125 + 256 * i + j + 1) else none
+        return (⟨networks.getD j "", ip6⟩ : Names.Net)
+      let name := s!"{workload}-{i}"
+      all := all ++ [⟨name, project, workload, state != "finished", state == "orphaned",
+        state != "pending", nets⟩]
+      out := out ++ [s!"instance {name} {project} {workload} {state}" ++
+        String.join (nets.map fun n => s!" {n.network}={some' ip6Text n.ip6}")]
+    for _ in List.range 12 do
+      let who ← pick (all.map (·.name) ++ ["tailnet", "tailnet"])
+      let within ← pick (projects ++ ["default", "back"])
+      let workload ← pick workloads
+      let instance_ ← pick (all.map (·.name))
+      -- Mostly an instance that is there, by its own project.
+      let to ← pick' (all.map pure)
+      let rel ← pick [[to.workload, to.project], [to.workload, to.project], [to.workload, "default"],
+        [to.name, to.workload, to.project], [to.name, to.workload, to.project], [workload, within],
+        [instance_, workload, within], [(all.getLast?.map (·.name)).getD "", workload, within],
+        ["metadata"], ["uploads", "s3"], ["s3"], [], [workload], ["a", instance_, workload, within],
+        ["x", "metadata"], ["Web", "shop"]]
+      let name ← pick' [pure (rel ++ ["ownlab", "internal"]), pure (rel ++ ["ownlab", "internal"]),
+        pure (rel ++ ["ownlab", "internal"]), pure (rel ++ ["ownlab", "internal"]),
+        pure (rel ++ ["xownlab", "internal"]), pure ["example", "com"],
+        pure (rel ++ ["ownlab", "internal", "ownlab", "internal"])]
+      let answer := if who == "tailnet" then Names.tailnetAnswer all (fun _ _ => true) name
+        else Names.instanceAnswer all (all.find? (·.name == who)) name (fun _ _ => none)
+          (fun _ => true) false true
+      let text := match answer with
+        | .metadata => "169.254.169.254" | .s3 => "169.254.169.253" | .nxdomain => "nx"
+        | .refused => "elsewhere" | .forward => "elsewhere"
+        | .records ips => " ".intercalate (ips.map ip6Text)
+      out := out ++ [s!"ask {who} {".".intercalate name} {text}"]
+  return "\n".intercalate out ++ "\n"
+
+def uplinkText : Uplink.Ip → String
+  | .v4 n => ip4Text n
+  | .v6 n => ip6Text n
+
+def uplinkCases : Gen String := do
+  let mut out : List String := []
+  let edges4 := [0, 2 ^ 24, 127 * 2 ^ 24, 128 * 2 ^ 24, Uplink.ip4 169 254 0 0, Uplink.ip4 169 255 0 0,
+    Uplink.ip4 224 0 0 0, Uplink.ip4 240 0 0 0, 2 ^ 32 - 1, Uplink.ip4 100 100 100 100,
+    Uplink.upstreamDns, Uplink.ip4 169 254 169 254, Uplink.ip4 192 168 1 1]
+  let edges6 := [0, 1, 0xff * 2 ^ 120, 0xfe80 * 2 ^ 112, 0xfec0 * 2 ^ 112, 0xfe00 * 2 ^ 112,
+    0xfd7a115ca1e0 * 2 ^ 80 + 0x53, 0x2001 * 2 ^ 112, 2 ^ 32 * 2 ^ 16]
+  let any : Gen Uplink.Ip := do
+    let near (n top : Nat) : Gen Nat := do return min (n + (← pick [0, 1, 2, 256]) - (← pick [0, 1, 1])) (top - 1)
+    let four ← near (← pick edges4) (2 ^ 32)
+    let six ← near (← pick edges6) (2 ^ 128)
+    pick [.v4 four, .v4 four, .v6 (0xffff * 2 ^ 32 + four), .v6 six, .v6 six]
+  for _ in List.range 1500 do
+    let ip ← any
+    let host ← upTo 3 (pick [Uplink.Ip.v4 (Uplink.ip4 192 168 1 1), .v6 (0x2001 * 2 ^ 112 + 1), .v4 1])
+    let dst ← pick [ip, ip, ip, ip, .v4 Uplink.upstreamDns, .v6 (0xffff * 2 ^ 32 + Uplink.upstreamDns)]
+    let port ← pick [53, 53, 443]
+    let ns ← pick [none, some (Uplink.Ip.v4 (Uplink.ip4 192 168 1 1)), some (.v4 (Uplink.ip4 127 0 0 53))]
+    let target := Uplink.resolve (dst, port) ns host
+    out := out ++ [s!"{uplinkText dst} {port} {some' uplinkText ns} {commas (host.map uplinkText)} " ++
+      some' (fun t => s!"{uplinkText t.1} {t.2}") target]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -1282,6 +1363,8 @@ def main : IO Unit := do
   write "ownlab-daemon" "scopes" 22 scopeCases
   write "ownlab-daemon" "requests" 23 requestCases
   write "ownlab-daemon" "sign_in" 24 signInCases
+  write "ownlab-daemon" "names" 25 answerCases
+  write "ownlab-net" "uplink" 26 uplinkCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

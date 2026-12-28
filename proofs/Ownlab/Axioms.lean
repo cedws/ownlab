@@ -7,6 +7,7 @@ import Ownlab.Dns
 import Ownlab.Grants
 import Ownlab.Instances
 import Ownlab.Ipam
+import Ownlab.Layers
 import Ownlab.Learned
 import Ownlab.Limiter
 import Ownlab.Listing
@@ -94,3 +95,4 @@ open Ownlab
   Reconcile.start_free Reconcile.one_at_a_time Reconcile.finishing Reconcile.gets_there Reconcile.none_left Reconcile.mark_done Reconcile.done_once Reconcile.comes_back Reconcile.backs_off Reconcile.runs_iff Reconcile.new_waits Reconcile.clock_back Reconcile.outdated_spec
   Upkeep.outdated_only Upkeep.newer_left Upkeep.never_shrinks Upkeep.outgrown_spec
   Metadata.who_iff Metadata.secret_iff Metadata.credential_current Metadata.authorize_iff Metadata.create_works
+  Layers.merge_tree Layers.empty_tree Layers.whiteout_spec Layers.opaque_spec Layers.deleted_stays Layers.place_spec Layers.add_some

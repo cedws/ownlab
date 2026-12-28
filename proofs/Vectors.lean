@@ -4,6 +4,7 @@ import Ownlab.Daemon
 import Ownlab.Dns
 import Ownlab.Grants
 import Ownlab.Ipam
+import Ownlab.Layers
 import Ownlab.Learned
 import Ownlab.Limiter
 import Ownlab.Policy
@@ -1542,6 +1543,51 @@ def sessionCases : Gen String := do
     out := out ++ [s!"create {ip4Text peer} {forwarded} {ttl} {(Metadata.create r ttl 0).isSome}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## Image layers -/
+
+instance : Inhabited Layers.What := ⟨.node .file⟩
+
+def layerCases : Gen String := do
+  let mut out : List String := []
+  let names := ["a", "b"]
+  let slashes (p : List String) := "/".intercalate p
+  let paths := names.flatMap fun a => [a] :: names.flatMap fun b => [a, b] :: names.map ([a, b, ·])
+  -- Links can lead deeper.
+  let deeper (ps : List (List String)) := names.map ([·]) ++ ps.flatMap fun p => names.map (p ++ [·])
+  let deep := deeper (deeper (deeper paths))
+  for k in List.range 1000 do
+    out := out ++ [s!"case {k}"]
+    let mut layers : List (List Layers.Entry) := []
+    for _ in List.range (1 + (← below 3)) do
+      out := out ++ ["layer"]
+      let mut entries : List Layers.Entry := []
+      for _ in List.range (1 + (← below 5)) do
+        let path ← pick' [pure [← pick names], pure [← pick names], pick paths]
+        let marked ← pick [path.getLast!, path.getLast!, path.getLast!, path.getLast!,
+          ".wh." ++ path.getLast!, ".wh..wh..opq"]
+        let target ← pick [["a"], ["b"], ["b", "a"], ["..", "a"], ["..", "a", "b"], ["..", "..", "b"]]
+        let absolute ← chance 30
+        let (what, text) ← pick' [pure (.node .file, "file"), pure (.node .dir, "dir"), pure (.node .dir, "dir"),
+          pure (.node .dir, "dir"), pure (.node (.symlink absolute target), s!"link:{if absolute then "/" else ""}{slashes target}"),
+          do let t ← pick (paths ++ names.map ([·]) ++ names.map ([·])); return (.hard t, s!"hard:{slashes t}")]
+        let (what, text) := if ← chance 25 then
+            (.node (.symlink absolute target), s!"link:{if absolute then "/" else ""}{slashes target}")
+          else (what, text)
+        let (what, text) := if marked.startsWith ".wh." then (.node .file, "file") else (what, text)
+        entries := entries ++ [⟨path.dropLast, marked, what⟩]
+        out := out ++ [s!"{slashes (path.dropLast ++ [marked])} {text}"]
+      layers := layers ++ [entries]
+    match Layers.merge (fun _ => none) 0 layers with
+    | none => out := out ++ ["= error"]
+    | some fs => for p in deep do
+      if let some n := fs p then
+        let what := match n.kind with
+          | .dir => "dir"
+          | .file => s!"{n.content.1}.{n.content.2}"
+          | .symlink absolute target => s!"link:{if absolute then "/" else ""}{slashes target}"
+        out := out ++ [s!"= {slashes p} {what}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -1580,6 +1626,7 @@ def main : IO Unit := do
   write "ownlab-daemon" "upkeep" 30 upkeepCases
   write "ownlab-daemon" "metadata" 31 metadataCases
   write "ownlab-imds" "sessions" 32 sessionCases
+  write "ownlab-image" "layers" 33 layerCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

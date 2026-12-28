@@ -2,15 +2,20 @@
 //!
 //! Layers are applied in order. A `.wh.<name>` entry deletes `<name>` (and
 //! everything under it) from lower layers. A `.wh..wh..opq` entry makes its
-//! directory opaque: everything below it from lower layers is hidden. The
-//! result is one tar containing only the surviving entries, which
-//! `mkfs.erofs --tar` turns into the root filesystem.
+//! directory opaque: everything below it from lower layers is hidden. A path
+//! can go through symbolic links that are there by then (`lib/x`, where `lib`
+//! links to `usr/lib`). The result is one tar containing only the surviving
+//! entries, at the paths they lead to, which `mkfs.erofs --tar` turns into
+//! the root filesystem.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, hash_map};
+use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail, ensure};
+use tar::EntryType;
 
 const WHITEOUT_PREFIX: &str = ".wh.";
 const OPAQUE_MARKER: &str = ".wh..wh..opq";
@@ -79,9 +84,21 @@ fn normalize(path: &Path) -> Option<PathBuf> {
 /// Where an entry is: its layer, and its index in it.
 type Position = (usize, usize);
 
+/// Links a path can go through, as many as on Linux.
+const MAX_LINKS: usize = 40;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Kind {
+    Dir,
+    /// A regular file, a device, ...
+    File,
+    Symlink(PathBuf),
+}
+
 /// A path of the merged filesystem.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Node {
+    kind: Kind,
     /// The entry that made it.
     entry: Position,
     /// The entry holding its content: the same one, except for hard links,
@@ -103,6 +120,46 @@ fn remove_tree(nodes: &mut BTreeMap<PathBuf, Node>, dir: &Path, keep_self: bool)
     }
 }
 
+/// Where a directory's path leads, within the image. It needn't be there.
+fn follow(nodes: &BTreeMap<PathBuf, Node>, dir: &Path) -> Result<PathBuf> {
+    let steps = |path: &Path| -> Vec<OsString> {
+        let names = path.components().filter_map(|c| match c {
+            Component::Normal(_) | Component::ParentDir => Some(c.as_os_str().to_owned()),
+            _ => None,
+        });
+        names.rev().collect()
+    };
+    let mut out = PathBuf::new();
+    let mut todo = steps(dir);
+    let mut links = 0;
+    while let Some(name) = todo.pop() {
+        if name == ".." {
+            out.pop();
+            continue;
+        }
+        let next = out.join(&name);
+        match nodes.get(&next).map(|n| &n.kind) {
+            None | Some(Kind::Dir) => out = next,
+            Some(Kind::File) => bail!("{} is not a directory", next.display()),
+            Some(Kind::Symlink(target)) => {
+                links += 1;
+                ensure!(links <= MAX_LINKS, "{} is a loop of links", dir.display());
+                if target.has_root() {
+                    out.clear();
+                }
+                todo.extend(steps(target));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Where a path leads, if it is itself not to be followed.
+fn resolve(nodes: &BTreeMap<PathBuf, Node>, path: &Path) -> Result<PathBuf> {
+    let name = path.file_name().context("not a file's path")?;
+    Ok(follow(nodes, path.parent().unwrap_or(Path::new("")))?.join(name))
+}
+
 /// Pass 1: the paths that survive all layers.
 fn surviving(layers: &dyn LayerSource) -> Result<BTreeMap<PathBuf, Node>> {
     let mut nodes: BTreeMap<PathBuf, Node> = BTreeMap::new();
@@ -121,37 +178,58 @@ fn surviving(layers: &dyn LayerSource) -> Result<BTreeMap<PathBuf, Node>> {
             };
             let parent = path.parent().unwrap_or(Path::new(""));
             if name == OPAQUE_MARKER {
-                remove_tree(&mut nodes, parent, true);
+                if let Ok(dir) = follow(&nodes, parent) {
+                    remove_tree(&mut nodes, &dir, true);
+                }
             } else if let Some(target) = name.strip_prefix(WHITEOUT_PREFIX) {
-                remove_tree(&mut nodes, &parent.join(target), false);
+                if !target.is_empty()
+                    && let Ok(dir) = follow(&nodes, parent)
+                {
+                    remove_tree(&mut nodes, &dir.join(target), false);
+                }
             } else {
                 let kind = entry.header().entry_type();
-                let target = kind.is_hard_link().then(|| entry.link_name()).transpose()?;
-                let target = target.flatten().and_then(|t| normalize(&t));
+                let target = entry.link_name()?.map(Cow::into_owned);
                 added.push((path, (layer, idx), kind, target));
             }
         }
         for (path, entry, kind, target) in added {
-            let content = if kind.is_hard_link() {
-                let target = target.unwrap_or_default();
-                nodes
-                    .get(&target)
+            let target = target.unwrap_or_default();
+            let place = resolve(&nodes, &path)
+                .with_context(|| format!("layer {layer}: {}", path.display()))?;
+            let node = if kind.is_hard_link() {
+                let linked = normalize(&target)
+                    .and_then(|t| resolve(&nodes, &t).ok())
+                    .and_then(|t| nodes.get(&t))
+                    .filter(|n| n.kind != Kind::Dir)
                     .with_context(|| {
                         format!(
-                            "layer {layer}: {} is a hard link to {}, which doesn't exist",
+                            "layer {layer}: {} is a hard link to {}, which is not a file",
                             path.display(),
                             target.display()
                         )
-                    })?
-                    .content
+                    })?;
+                Node {
+                    entry,
+                    ..linked.clone()
+                }
             } else {
-                entry
+                let kind = match kind {
+                    EntryType::Directory => Kind::Dir,
+                    EntryType::Symlink => Kind::Symlink(target),
+                    _ => Kind::File,
+                };
+                Node {
+                    kind,
+                    entry,
+                    content: entry,
+                }
             };
-            if !kind.is_dir() {
+            if node.kind != Kind::Dir {
                 // A file replacing a directory hides the whole subtree.
-                remove_tree(&mut nodes, &path, false);
+                remove_tree(&mut nodes, &place, false);
             }
-            nodes.insert(path, Node { entry, content });
+            nodes.insert(place, node);
         }
     }
     Ok(nodes)
@@ -245,6 +323,7 @@ mod tests {
         Dir(&'a str),
         File(&'a str, &'a str),
         Link(&'a str, &'a str),
+        Symlink(&'a str, &'a str),
     }
 
     fn layer(entries: &[E]) -> Vec<u8> {
@@ -266,6 +345,11 @@ mod tests {
                 }
                 E::Link(p, target) => {
                     h.set_entry_type(tar::EntryType::Link);
+                    h.set_size(0);
+                    b.append_link(&mut h, p, target).unwrap();
+                }
+                E::Symlink(p, target) => {
+                    h.set_entry_type(tar::EntryType::Symlink);
                     h.set_size(0);
                     b.append_link(&mut h, p, target).unwrap();
                 }
@@ -294,6 +378,86 @@ mod tests {
             files.insert(path, s);
         }
         files
+    }
+
+    /// The model is `proofs/Ownlab/Layers.lean`.
+    #[test]
+    fn layers_merge_as_the_model_says() {
+        for case in include_str!("../testdata/layers.txt")
+            .split("case ")
+            .skip(1)
+        {
+            let mut layers: Vec<(tar::Builder<Vec<u8>>, usize)> = Vec::new();
+            let mut expected = BTreeMap::new();
+            let mut fails = false;
+            for line in case.lines().skip(1) {
+                let l: Vec<&str> = line.split(' ').collect();
+                match l[..] {
+                    ["layer"] => layers.push((tar::Builder::new(Vec::new()), 0)),
+                    ["=", "error"] => fails = true,
+                    ["=", path, what] => {
+                        expected.insert(path.to_owned(), what.to_owned());
+                    }
+                    [path, what] => {
+                        let layer = layers.len() - 1;
+                        let (tar, count) = &mut layers[layer];
+                        let content = format!("{layer}.{count}");
+                        *count += 1;
+                        let mut h = tar::Header::new_gnu();
+                        h.set_size(0);
+                        h.set_mode(0o755);
+                        h.set_uid(0);
+                        h.set_gid(0);
+                        h.set_mtime(0);
+                        let (kind, target) = what.split_once(':').unwrap_or((what, ""));
+                        h.set_entry_type(match kind {
+                            "file" => EntryType::Regular,
+                            "dir" => EntryType::Directory,
+                            "link" => EntryType::Symlink,
+                            _ => EntryType::Link,
+                        });
+                        match kind {
+                            "file" => {
+                                h.set_size(content.len() as u64);
+                                tar.append_data(&mut h, path, content.as_bytes())
+                            }
+                            "dir" => tar.append_data(&mut h, path, std::io::empty()),
+                            _ => tar.append_link(&mut h, path, target),
+                        }
+                        .unwrap();
+                    }
+                    _ => panic!("{line}"),
+                }
+            }
+            let layers = layers.into_iter().map(|(t, _)| t.into_inner().unwrap());
+            let mut out = Vec::new();
+            let merged = merge(&MemLayers(layers.collect()), &mut out);
+            assert_eq!(merged.is_err(), fails, "{merged:?} in case {case}");
+            if fails {
+                continue;
+            }
+            let mut got: BTreeMap<String, String> = BTreeMap::new();
+            for entry in tar::Archive::new(&out[..]).entries().unwrap() {
+                let mut entry = entry.unwrap();
+                let path = entry.path().unwrap().to_str().unwrap().to_owned();
+                let target = entry.link_name().unwrap();
+                let target = target.map(|t| t.to_str().unwrap().to_owned());
+                let what = match entry.header().entry_type() {
+                    EntryType::Directory => "dir".to_owned(),
+                    EntryType::Symlink => format!("link:{}", target.unwrap()),
+                    // Made from something that came before.
+                    EntryType::Link => got[&target.unwrap()].clone(),
+                    _ => {
+                        let mut content = String::new();
+                        entry.read_to_string(&mut content).unwrap();
+                        content
+                    }
+                };
+                let path = path.trim_end_matches('/').to_owned();
+                assert!(got.insert(path, what).is_none(), "twice in case {case}");
+            }
+            assert_eq!(got, expected, "in case {case}");
+        }
     }
 
     #[test]
@@ -342,6 +506,40 @@ mod tests {
         // A link to nothing is an error, not a broken image.
         let mut out = Vec::new();
         assert!(merge(&MemLayers(vec![layer(&[Link("x", "gone")])]), &mut out).is_err());
+    }
+
+    #[test]
+    fn links_are_followed_within_the_image() {
+        use E::{Dir, File, Link, Symlink};
+        let base = || {
+            layer(&[
+                Dir("usr/lib"),
+                File("usr/lib/old", "1"),
+                Symlink("lib", "usr/lib"),
+                Symlink("opt/lib64", "/lib"),
+                Link("usr/libx", "opt/lib64"),
+                Symlink("out", "../../../../usr"),
+                Symlink("loop", "loop"),
+            ])
+        };
+        let top = [
+            File("lib/.wh.old", ""),
+            File("lib/a", "2"),
+            File("opt/lib64/b", "2"),
+            File("usr/libx/c", "2"),
+            File("out/d", "2"),
+        ];
+        let files = merged(vec![base(), layer(&top)]);
+        let files: Vec<&str> = files
+            .iter()
+            .filter(|(_, content)| *content == "2")
+            .map(|(path, _)| path.as_str())
+            .collect();
+        assert_eq!(files, ["usr/d", "usr/lib/a", "usr/lib/b", "usr/lib/c"]);
+        for bad in ["loop/a", "usr/lib/old/a"] {
+            let layers = vec![base(), layer(&[File(bad, "")])];
+            assert!(merge(&MemLayers(layers), std::io::sink()).is_err(), "{bad}");
+        }
     }
 
     #[test]

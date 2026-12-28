@@ -10,6 +10,7 @@ import Ownlab.FirewallSets
 import Ownlab.Grants
 import Ownlab.Instances
 import Ownlab.Ipam
+import Ownlab.Layers
 import Ownlab.Learned
 import Ownlab.Limiter
 import Ownlab.Listing

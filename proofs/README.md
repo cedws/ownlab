@@ -72,6 +72,9 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Reconcile.done_once`, `Reconcile.comes_back`, `Reconcile.mark_done` | A replica that ran to completion doesn't run again, and after a restart of the daemon all others do |
 | `Reconcile.runs_iff`, `Reconcile.clock_back` | A job runs if and only if its schedule had it run since the scheduler last looked, also after the clock was wrong |
 | `Reconcile.outdated_spec` | Pruning a job's history keeps its newest runs and those that still run |
+| `Metadata.secret_iff` | An instance reads a secret from the metadata service if and only if its workload, as it is now, is granted it |
+| `Metadata.credential_current`, `Metadata.authorize_iff` | Temporary S3 credentials are good for what the workload is granted now, while the instance they were issued to is up; a session of the metadata service only lets in the address that made it |
+| `Layers.merge_tree`, `Layers.deleted_stays`, `Layers.whiteout_spec`, `Layers.place_spec` | An image's files make a tree. What a layer deletes is gone, an entry changes nothing but its own path, and hard links keep their content |
 | `Upkeep.newer_left`, `Upkeep.outdated_only` | For each good backup that is pruned, as many newer good ones are left as are to be kept, at least one, however many failed since; backups taken by hand stay |
 | `Upkeep.never_shrinks`, `Upkeep.outgrown_spec` | A volume never gets smaller, whatever sizes it is given in whatever order |
 | `SignIn.access_was_approved` | An access token gives what someone signed in to the console approved, no more, for an hour at most, only while the passkey they had is registered, and to the API or to MCP but not both |
@@ -237,3 +240,8 @@ behind a Tailscale Service was told every few seconds where its workload's insta
 are, and while tailscaled didn't answer, not at all. Addresses are given out again
 at once, the lowest first, so another project's workload could be sent what was
 meant for one that had just stopped. The relay now looks for each connection.
+
+**Images that write through a link of a lower layer didn't build.** Where `lib` links
+to `usr/lib`, some builders write `lib/x` in a later layer. It was put in the merged
+image as it was, and `mkfs.erofs` refuses a file that is in a link (`Layers.merge_tree`).
+Paths are now followed within the image, as other runtimes do.

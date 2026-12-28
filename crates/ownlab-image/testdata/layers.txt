@@ -1,0 +1,10471 @@
+# Test vectors: layers
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+case 0
+layer
+b/a/b dir
+.wh..wh..opq file
+a file
+layer
+a link:../a/b
+b link:b
+= a link:../a/b
+= b link:b
+case 1
+layer
+a link:/../a
+= a link:/../a
+case 2
+layer
+b dir
+.wh.b file
+a/a/a dir
+b/a dir
+layer
+b/a/.wh.b file
+= b dir
+= b/a dir
+= a/a/a dir
+case 3
+layer
+b link:a
+.wh..wh..opq file
+b file
+= b 0.2
+case 4
+layer
+a/b/b dir
+b file
+.wh..wh..opq file
+= b 0.1
+= a/b/b dir
+case 5
+layer
+a/b/.wh..wh..opq file
+.wh..wh..opq file
+b/a/a link:a
+.wh..wh..opq file
+a link:../a
+layer
+a/a/.wh..wh..opq file
+a/b/.wh..wh..opq file
+a link:/../a
+b dir
+a/a/b hard:b
+layer
+a/b/b dir
+b dir
+a/b/.wh.a file
+b/b/b file
+= error
+case 6
+layer
+b dir
+layer
+a link:/a
+.wh.b file
+a/b/b dir
+layer
+b/a dir
+a hard:a
+a dir
+b hard:b/b/a
+= error
+case 7
+layer
+.wh.b file
+a hard:b
+= error
+case 8
+layer
+a/a hard:a
+= error
+case 9
+layer
+b/b file
+.wh.a file
+a/a link:/b/a
+a/b/a hard:b/a
+layer
+b/b/b hard:a
+b dir
+b link:b
+a hard:b/a/a
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+.wh..wh..opq file
+= error
+case 10
+layer
+b dir
+a hard:b/b/a
+a link:a
+layer
+a dir
+= error
+case 11
+layer
+.wh..wh..opq file
+b/b/b hard:b/b/a
+.wh..wh..opq file
+a/b/.wh.b file
+layer
+b link:../a/b
+a link:a
+b/b/.wh.b file
+a dir
+.wh..wh..opq file
+layer
+a/a/b dir
+b link:a
+.wh.b file
+a/a/b link:b/a
+= error
+case 12
+layer
+.wh.b file
+.wh..wh..opq file
+b/b link:b
+b dir
+a/b/a link:../../b
+layer
+b/.wh..wh..opq file
+a dir
+= a dir
+= b dir
+= a/b/a link:../../b
+case 13
+layer
+a/.wh..wh..opq file
+.wh..wh..opq file
+b/b/b link:/b/a
+.wh.a file
+b link:/a
+layer
+a/a/a link:/../a
+a/a/a file
+layer
+a dir
+= a dir
+= b link:/a
+= a/a/a 1.1
+case 14
+layer
+a dir
+= a dir
+case 15
+layer
+b/b/b link:b
+layer
+b/.wh.b file
+a hard:a/a
+= error
+case 16
+layer
+a/b/.wh..wh..opq file
+b link:a
+.wh..wh..opq file
+layer
+a link:b
+a dir
+.wh.a file
+a link:../../b
+b/a dir
+layer
+b link:b
+= error
+case 17
+layer
+.wh.a file
+.wh.a file
+layer
+b file
+.wh.b file
+a dir
+b link:/b/a
+a dir
+= a dir
+= b link:/b/a
+case 18
+layer
+a link:/../a
+layer
+b dir
+b link:b
+b/b/a link:../a/b
+b/a link:b
+layer
+b hard:b/a
+b dir
+a link:../a/b
+a file
+a link:../../b
+= error
+case 19
+layer
+b dir
+.wh..wh..opq file
+b link:../a
+b file
+a link:a
+layer
+.wh..wh..opq file
+.wh.a file
+b dir
+b hard:b/a/b
+= error
+case 20
+layer
+b file
+a dir
+= a dir
+= b 0.0
+case 21
+layer
+a link:a
+b/a/b dir
+b dir
+a dir
+= a dir
+= b dir
+= b/a/b dir
+case 22
+layer
+b/.wh.b file
+.wh.a file
+a link:/../a
+b hard:a
+.wh.a file
+layer
+b/b/.wh.b file
+.wh.a file
+b dir
+a/a/b dir
+= b dir
+= a/a/b dir
+case 23
+layer
+b/b link:/../a
+b link:b/a
+b/.wh.a file
+layer
+a link:a
+.wh..wh..opq file
+.wh..wh..opq file
+b hard:b/a/a
+= error
+case 24
+layer
+b dir
+b/.wh.a file
+= b dir
+case 25
+layer
+b/b file
+layer
+.wh.b file
+layer
+.wh.a file
+case 26
+layer
+b link:a
+a link:../a
+b/a file
+layer
+a dir
+a/b/.wh..wh..opq file
+.wh.a file
+b link:a
+layer
+a link:../../b
+= error
+case 27
+layer
+b/b/b link:/../a/b
+b/a/.wh.a file
+= b/b/b link:/../a/b
+case 28
+layer
+a/b/.wh.a file
+case 29
+layer
+.wh.b file
+a dir
+a/a/a dir
+= a dir
+= a/a/a dir
+case 30
+layer
+b dir
+a/b file
+a hard:b/b/b
+a link:a
+b link:/../../b
+layer
+.wh..wh..opq file
+.wh.a file
+.wh..wh..opq file
+= error
+case 31
+layer
+a link:b
+layer
+b/b/.wh..wh..opq file
+.wh..wh..opq file
+layer
+.wh.b file
+.wh.b file
+a link:/b
+= a link:/b
+case 32
+layer
+a link:a
+.wh.a file
+b/a/.wh.a file
+.wh..wh..opq file
+.wh..wh..opq file
+= a link:a
+case 33
+layer
+b/a/a hard:b
+.wh.a file
+layer
+b link:/../a/b
+b/b/a dir
+a/a dir
+layer
+a dir
+.wh..wh..opq file
+b file
+= error
+case 34
+layer
+a/b/.wh..wh..opq file
+a dir
+.wh..wh..opq file
+.wh.b file
+layer
+b/b/b file
+layer
+.wh.b file
+.wh.b file
+b hard:b/b/a
+b dir
+= error
+case 35
+layer
+a/b dir
+.wh.a file
+b/a/.wh.a file
+b link:a
+b/a/.wh..wh..opq file
+= b link:a
+= a/b dir
+case 36
+layer
+a/b/.wh.a file
+layer
+b dir
+a/b/.wh..wh..opq file
+a/a/b hard:a
+b dir
+layer
+a link:b/a
+b/b link:/b/a
+b/a dir
+= error
+case 37
+layer
+b/a/b dir
+.wh.a file
+a/a/b link:/../a
+b dir
+layer
+b/b/b file
+b link:/../../b
+layer
+.wh.b file
+b link:../a
+.wh..wh..opq file
+a file
+= a 2.3
+= b link:../a
+case 38
+layer
+a link:/../../b
+= a link:/../../b
+case 39
+layer
+.wh..wh..opq file
+a/b file
+a link:../../b
+b/a/b dir
+b/b/.wh.b file
+layer
+b/b/a dir
+layer
+.wh..wh..opq file
+b file
+.wh.b file
+= b 2.1
+case 40
+layer
+a/a/a link:/../../b
+.wh.a file
+a hard:b
+layer
+.wh..wh..opq file
+a link:b
+.wh.b file
+a dir
+.wh..wh..opq file
+= error
+case 41
+layer
+a/b link:/a
+.wh.a file
+.wh.b file
+.wh.a file
+b link:b/a
+layer
+a/a/.wh.b file
+.wh.b file
+a link:a
+a dir
+b/a/.wh.b file
+layer
+b link:a
+b link:/../a
+a hard:b/a
+= error
+case 42
+layer
+.wh..wh..opq file
+.wh.b file
+.wh..wh..opq file
+.wh.a file
+layer
+a dir
+= a dir
+case 43
+layer
+a/b/.wh.b file
+a hard:b/b/b
+layer
+a/b/b link:../a/b
+a dir
+a hard:b/b/a
+a link:a
+layer
+a dir
+= error
+case 44
+layer
+a/b link:/a
+= a/b link:/a
+case 45
+layer
+b/a/b dir
+a/a link:b
+layer
+.wh.b file
+a/b file
+b hard:a/b
+a/b/b link:../../b
+.wh.b file
+= error
+case 46
+layer
+.wh..wh..opq file
+b link:../a/b
+a/a/.wh.a file
+layer
+.wh.b file
+a link:a
+b/b/.wh..wh..opq file
+= a link:a
+case 47
+layer
+b link:../a/b
+a link:../a/b
+a file
+b/b link:../a
+a link:../a/b
+layer
+a dir
+b/b dir
+= error
+case 48
+layer
+b/b hard:a/b
+a dir
+= error
+case 49
+layer
+.wh.a file
+.wh..wh..opq file
+b dir
+b/a hard:a/a
+= error
+case 50
+layer
+b link:../a
+b hard:a
+b/a/b dir
+a/b dir
+layer
+a hard:b/b
+b/b/a dir
+.wh.b file
+a dir
+= error
+case 51
+layer
+a/b dir
+layer
+b link:b
+a/b/b dir
+.wh.a file
+layer
+.wh..wh..opq file
+case 52
+layer
+.wh..wh..opq file
+.wh.a file
+b dir
+a/b/.wh..wh..opq file
+= b dir
+case 53
+layer
+.wh.b file
+a/b/b dir
+b link:/b/a
+a link:a
+layer
+.wh..wh..opq file
+b dir
+.wh.a file
+a file
+.wh.b file
+layer
+b dir
+b link:../a/b
+b hard:b/a/a
+b dir
+.wh..wh..opq file
+= error
+case 54
+layer
+.wh.b file
+a dir
+b/a/.wh..wh..opq file
+b dir
+a hard:b/b/b
+layer
+a file
+layer
+b dir
+a dir
+b dir
+a/b file
+= error
+case 55
+layer
+b/b dir
+layer
+a/a/.wh.a file
+b link:/../a/b
+layer
+.wh.a file
+b link:../a
+b/b/.wh..wh..opq file
+b/a/.wh..wh..opq file
+.wh..wh..opq file
+= b link:../a
+case 56
+layer
+a link:a
+layer
+b dir
+a file
+b file
+layer
+b hard:b/a
+a link:../../b
+b link:/a
+= error
+case 57
+layer
+b dir
+a link:/b
+a file
+layer
+a hard:b/a/a
+= error
+case 58
+layer
+a file
+b link:../a/b
+a dir
+a link:/../a/b
+layer
+a/a/.wh..wh..opq file
+layer
+.wh.b file
+b file
+.wh.a file
+a link:b/a
+= a link:b/a
+= b 2.1
+case 59
+layer
+b/.wh.a file
+layer
+.wh..wh..opq file
+a link:../a/b
+a dir
+.wh..wh..opq file
+b link:../a
+= a dir
+= b link:../a
+case 60
+layer
+a dir
+.wh..wh..opq file
+.wh..wh..opq file
+= a dir
+case 61
+layer
+b file
+.wh..wh..opq file
+= b 0.0
+case 62
+layer
+a dir
+layer
+.wh.b file
+b file
+b/b/b file
+b link:../../b
+.wh.a file
+layer
+.wh.b file
+b dir
+= error
+case 63
+layer
+b dir
+.wh..wh..opq file
+b dir
+b link:../../b
+layer
+.wh.b file
+a link:b/a
+b link:../../b
+layer
+a link:a
+b link:../a
+= a link:a
+= b link:../a
+case 64
+layer
+a dir
+b dir
+= a dir
+= b dir
+case 65
+layer
+.wh.a file
+a link:b
+b hard:a/a/b
+= error
+case 66
+layer
+b link:../../b
+b/b/.wh..wh..opq file
+a dir
+layer
+b link:../../b
+b dir
+a link:../a/b
+layer
+.wh.a file
+a dir
+= a dir
+= b dir
+case 67
+layer
+b dir
+b link:a
+b dir
+b hard:b/a
+a link:b
+layer
+b dir
+b link:a
+layer
+b dir
+b dir
+b/a/b dir
+= error
+case 68
+layer
+b link:b/a
+b/a/b dir
+.wh..wh..opq file
+.wh.b file
+a link:../a
+layer
+a/a/b link:/a
+.wh.a file
+b file
+layer
+b/b/a dir
+a/a/.wh..wh..opq file
+a/b link:a
+.wh..wh..opq file
+b hard:a/b/a
+= error
+case 69
+layer
+b link:b
+b file
+.wh..wh..opq file
+b dir
+.wh.a file
+= b dir
+case 70
+layer
+b/b/.wh.b file
+a/b dir
+= a/b dir
+case 71
+layer
+a/a file
+a/a/a hard:b/b/a
+b/.wh..wh..opq file
+.wh..wh..opq file
+= error
+case 72
+layer
+.wh.b file
+b link:/../../b
+.wh.a file
+.wh.b file
+b file
+= b 0.4
+case 73
+layer
+b dir
+b dir
+.wh.a file
+layer
+a/b/.wh..wh..opq file
+layer
+.wh.a file
+b file
+= b 2.1
+case 74
+layer
+a file
+.wh.b file
+b dir
+layer
+.wh.b file
+.wh.a file
+a/b/a dir
+= a/b/a dir
+case 75
+layer
+b/a/a link:/b
+a dir
+.wh.b file
+a dir
+.wh..wh..opq file
+layer
+.wh.a file
+.wh..wh..opq file
+layer
+.wh..wh..opq file
+b/a/b dir
+a file
+.wh.b file
+= a 2.2
+= b/a/b dir
+case 76
+layer
+.wh..wh..opq file
+b hard:a/b
+b dir
+b link:b
+b link:b
+layer
+a/a/a dir
+layer
+b link:../a
+.wh.a file
+a file
+a link:b/a
+a/a dir
+= error
+case 77
+layer
+a link:../a
+b/a link:b
+a/b/.wh..wh..opq file
+layer
+a/.wh.a file
+layer
+b link:a
+a/a/a dir
+b dir
+a/b/b file
+b link:../a
+= error
+case 78
+layer
+b link:../../b
+layer
+b link:/../a
+.wh.a file
+a link:/../../b
+a/b/b dir
+= error
+case 79
+layer
+.wh..wh..opq file
+layer
+a/a dir
+.wh.a file
+a link:/a
+b/a file
+.wh.b file
+layer
+a dir
+a dir
+b/b/a link:/b/a
+.wh.a file
+= a dir
+= b/a 1.3
+= b/b/a link:/b/a
+case 80
+layer
+a/.wh.a file
+case 81
+layer
+a/.wh.a file
+b link:b
+.wh..wh..opq file
+= b link:b
+case 82
+layer
+.wh.a file
+.wh.b file
+a dir
+layer
+b link:../a
+layer
+a/a/.wh..wh..opq file
+b dir
+a hard:a/a/a
+= error
+case 83
+layer
+.wh.a file
+case 84
+layer
+a dir
+a link:a
+a link:../a/b
+.wh..wh..opq file
+layer
+b/a/a link:b/a
+.wh.b file
+b/b/b link:b/a
+b link:../a/b
+layer
+b/b/.wh.b file
+a/a hard:b/b/b
+= error
+case 85
+layer
+a dir
+a/b/a dir
+b file
+b/a dir
+a dir
+= error
+case 86
+layer
+b dir
+= b dir
+case 87
+layer
+b hard:b/b/b
+a file
+b/.wh.a file
+b/a/b dir
+a/b/b dir
+= error
+case 88
+layer
+b link:/b
+b hard:b/a/b
+b dir
+b dir
+layer
+b dir
+.wh..wh..opq file
+a dir
+layer
+b dir
+b/.wh..wh..opq file
+b dir
+= error
+case 89
+layer
+b link:../a
+.wh.a file
+a dir
+= a dir
+= b link:../a
+case 90
+layer
+a link:b/a
+b link:/../a
+b/.wh.a file
+a file
+layer
+.wh..wh..opq file
+case 91
+layer
+b file
+.wh..wh..opq file
+.wh..wh..opq file
+a/b/b hard:a
+= error
+case 92
+layer
+b file
+.wh.b file
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+a link:b/a
+= a link:b/a
+case 93
+layer
+b/b/.wh.b file
+a hard:b/b/a
+b/a/a link:/a
+b/b/.wh.b file
+a dir
+= error
+case 94
+layer
+b hard:b
+.wh.a file
+layer
+a link:b/a
+a link:../a
+.wh..wh..opq file
+= error
+case 95
+layer
+b dir
+a/b file
+.wh.b file
+layer
+.wh.a file
+.wh..wh..opq file
+case 96
+layer
+b hard:a/b/b
+.wh..wh..opq file
+.wh..wh..opq file
+a hard:a/b/a
+= error
+case 97
+layer
+a dir
+b/b/b hard:a/a
+a/b hard:b/a/a
+.wh.b file
+b/a/.wh..wh..opq file
+layer
+b file
+b/b/.wh.a file
+= error
+case 98
+layer
+b/a/b link:b/a
+a dir
+b/b hard:b/b
+b dir
+layer
+a/a dir
+b dir
+b link:../a
+layer
+b link:/b/a
+a link:b/a
+b hard:b/b
+a/a link:../a
+= error
+case 99
+layer
+b hard:a/b/a
+a/a/a link:../../b
+a file
+b link:/b
+layer
+b hard:a/a/b
+b hard:a/b/b
+= error
+case 100
+layer
+a dir
+b/a/.wh..wh..opq file
+a file
+a/b/.wh.a file
+.wh..wh..opq file
+layer
+a/b/a link:/b/a
+layer
+.wh..wh..opq file
+b/a/b link:../../b
+= error
+case 101
+layer
+a dir
+b/a dir
+b file
+layer
+a file
+= a 1.0
+= b 0.2
+case 102
+layer
+.wh..wh..opq file
+b dir
+.wh..wh..opq file
+.wh..wh..opq file
+layer
+b/b/b dir
+a dir
+.wh.b file
+a dir
+b/a/b link:a
+layer
+b/b link:/../../b
+= a dir
+= b/b link:/../../b
+= b/a/b link:a
+case 103
+layer
+b link:a
+.wh.a file
+a dir
+b dir
+a/a/.wh..wh..opq file
+layer
+.wh..wh..opq file
+a link:a
+b/a/b link:../a/b
+= a link:a
+= b/a/b link:../a/b
+case 104
+layer
+a hard:a/b/b
+.wh..wh..opq file
+= error
+case 105
+layer
+a/b file
+a file
+a link:../a/b
+b/a/.wh..wh..opq file
+layer
+.wh..wh..opq file
+a link:/b/a
+layer
+.wh.a file
+case 106
+layer
+b/.wh.a file
+layer
+a/.wh.b file
+b hard:a/a/a
+.wh.a file
+a file
+b/b/b link:b/a
+layer
+b hard:a
+.wh.a file
+.wh.b file
+.wh..wh..opq file
+= error
+case 107
+layer
+a/a/a link:a
+b/a hard:a
+.wh.a file
+a dir
+= error
+case 108
+layer
+b dir
+.wh.a file
+a dir
+b dir
+layer
+.wh.a file
+b/a link:a
+.wh.a file
+a/.wh.a file
+b dir
+layer
+.wh..wh..opq file
+case 109
+layer
+a dir
+layer
+b file
+= a dir
+= b 1.0
+case 110
+layer
+a hard:a/b/a
+.wh..wh..opq file
+a dir
+b file
+.wh.a file
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+.wh.a file
+.wh..wh..opq file
+.wh..wh..opq file
+layer
+a dir
+= error
+case 111
+layer
+a link:../a
+b file
+b/a/a hard:a
+b hard:b/b/b
+b link:/../../b
+= error
+case 112
+layer
+a link:../a
+.wh.a file
+layer
+b dir
+= a link:../a
+= b dir
+case 113
+layer
+b/a/b link:../../b
+b dir
+.wh..wh..opq file
+layer
+b/b dir
+a/b/b hard:b
+= error
+case 114
+layer
+.wh.a file
+b link:/a
+b link:../a/b
+a link:b/a
+layer
+a/.wh..wh..opq file
+.wh..wh..opq file
+b hard:b
+.wh.a file
+b/b/a file
+= error
+case 115
+layer
+.wh..wh..opq file
+a dir
+a dir
+layer
+.wh..wh..opq file
+b/.wh.a file
+b/a/.wh.a file
+case 116
+layer
+b/b dir
+.wh..wh..opq file
+b dir
+a hard:a
+layer
+a dir
+a hard:a/a/a
+b/b dir
+= error
+case 117
+layer
+b/a/a link:b
+.wh..wh..opq file
+a/a link:../a/b
+b/.wh.b file
+b file
+= b 0.4
+= a/a link:../a/b
+case 118
+layer
+a dir
+.wh..wh..opq file
+.wh.a file
+b/a/b link:b/a
+b hard:a
+layer
+b/a/.wh..wh..opq file
+b file
+layer
+b link:b
+b/a/.wh.a file
+= error
+case 119
+layer
+a file
+a/a/b link:/../a/b
+.wh..wh..opq file
+a hard:a/b/a
+.wh..wh..opq file
+= error
+case 120
+layer
+.wh..wh..opq file
+b dir
+b/a/.wh.a file
+layer
+a link:b
+layer
+b link:/../a
+a file
+.wh.b file
+b link:a
+a link:a
+= a link:a
+= b link:a
+case 121
+layer
+b link:/../../b
+b link:/b/a
+a hard:a/b/b
+= error
+case 122
+layer
+b link:/../a
+a/a/a dir
+b dir
+b dir
+b dir
+layer
+a dir
+layer
+b/a/b dir
+a link:b/a
+= a link:b/a
+= b dir
+= b/a/b dir
+case 123
+layer
+a/a/a link:a
+b dir
+b/b dir
+b/.wh..wh..opq file
+b link:../a
+layer
+a link:../a/b
+b dir
+a hard:b
+= error
+case 124
+layer
+.wh..wh..opq file
+.wh.b file
+.wh.b file
+a dir
+.wh.a file
+= a dir
+case 125
+layer
+a/a/.wh..wh..opq file
+.wh.a file
+.wh.b file
+layer
+b link:../a/b
+a/b/.wh..wh..opq file
+a dir
+= a dir
+= b link:../a/b
+case 126
+layer
+b link:a
+b/a/a dir
+.wh..wh..opq file
+= b link:a
+= a/a/a dir
+case 127
+layer
+a/b/a link:/a
+.wh.a file
+a/b/b file
+= a/b/a link:/a
+= a/b/b 0.2
+case 128
+layer
+a file
+a dir
+layer
+b/a dir
+= a dir
+= b/a dir
+case 129
+layer
+b dir
+.wh..wh..opq file
+a hard:a/a/b
+b/b link:b/a
+= error
+case 130
+layer
+b/a file
+a dir
+a link:../a/b
+layer
+b dir
+.wh.a file
+b/a/b dir
+layer
+a link:b/a
+a link:/a
+= error
+case 131
+layer
+b/a/a link:../a
+a/b/b link:../../b
+layer
+a link:a
+a/b/b dir
+.wh.a file
+layer
+a dir
+a link:../a/b
+b dir
+b hard:b/a
+= error
+case 132
+layer
+.wh.a file
+b link:b
+a/a/b dir
+b link:../a/b
+a dir
+= a dir
+= b link:../a/b
+= a/a/b dir
+case 133
+layer
+b link:/b/a
+.wh.a file
+.wh.a file
+a hard:a/a/a
+layer
+.wh.a file
+a link:/b
+a link:a
+b/.wh..wh..opq file
+b dir
+= error
+case 134
+layer
+.wh.a file
+b/b/.wh.a file
+a dir
+a dir
+layer
+b/b/b link:b
+.wh..wh..opq file
+b/a/a hard:a
+.wh..wh..opq file
+.wh..wh..opq file
+layer
+b/b dir
+a/b/b link:b
+b/b/b link:../a/b
+= error
+case 135
+layer
+b link:../a
+.wh.b file
+b/.wh.a file
+= b link:../a
+case 136
+layer
+.wh..wh..opq file
+layer
+b dir
+.wh.b file
+a/.wh..wh..opq file
+.wh.b file
+layer
+b dir
+= b dir
+case 137
+layer
+b dir
+b dir
+a hard:b/a
+.wh..wh..opq file
+b file
+layer
+a/b dir
+b dir
+layer
+.wh.b file
+b link:/b
+= error
+case 138
+layer
+.wh.b file
+case 139
+layer
+.wh.b file
+.wh.b file
+a dir
+= a dir
+case 140
+layer
+a dir
+.wh.b file
+b dir
+layer
+b hard:b/b/b
+.wh.b file
+b file
+.wh..wh..opq file
+= error
+case 141
+layer
+a dir
+b link:../a
+layer
+a/a/b link:b
+layer
+a file
+= a 2.0
+= b link:../a
+case 142
+layer
+b/.wh.b file
+b/b/b link:/../a
+a dir
+a dir
+a/a/.wh.a file
+layer
+a dir
+.wh..wh..opq file
+b hard:a/b/a
+.wh.a file
+b dir
+= error
+case 143
+layer
+.wh.b file
+b link:../a
+layer
+a link:b
+layer
+b/b/.wh..wh..opq file
+.wh.a file
+.wh.a file
+b link:b
+.wh.b file
+= b link:b
+case 144
+layer
+a dir
+a dir
+layer
+b/a/a link:../../b
+layer
+b hard:a/a/b
+b link:/../a
+b file
+b hard:b/a/a
+= error
+case 145
+layer
+a/a/b dir
+b hard:a/b/a
+b/b/b dir
+layer
+b/b/b dir
+b dir
+.wh..wh..opq file
+layer
+a link:../a
+= error
+case 146
+layer
+a dir
+a/b/b hard:a/b
+a/a link:a
+layer
+a/.wh.b file
+a/b/.wh.b file
+b/.wh.b file
+a/a/b link:b/a
+layer
+.wh..wh..opq file
+a link:b/a
+= error
+case 147
+layer
+b dir
+layer
+b/b/.wh..wh..opq file
+b dir
+a/b/a dir
+b dir
+layer
+b dir
+.wh..wh..opq file
+a dir
+b/a link:/../../b
+.wh..wh..opq file
+= a dir
+= b dir
+= b/a link:/../../b
+case 148
+layer
+a hard:b/b/b
+b/a/b file
+layer
+a link:b
+layer
+a dir
+b/b/a dir
+b/b/b dir
+= error
+case 149
+layer
+b link:../../b
+layer
+.wh..wh..opq file
+.wh.b file
+.wh..wh..opq file
+b/b/b link:../a/b
+b link:b/a
+layer
+b/a/b hard:b/a/b
+b/a/.wh..wh..opq file
+= error
+case 150
+layer
+b/a/b file
+.wh.a file
+b dir
+layer
+a/.wh.b file
+= b dir
+= b/a/b 0.0
+case 151
+layer
+a dir
+a/a/b link:b/a
+a/a/a link:/../a
+= a dir
+= a/a/a link:/../a
+= a/a/b link:b/a
+case 152
+layer
+b link:b/a
+a dir
+= a dir
+= b link:b/a
+case 153
+layer
+a/b/.wh.b file
+a link:b
+b/a/.wh.a file
+b/a dir
+.wh..wh..opq file
+= a link:b
+= b/a dir
+case 154
+layer
+b hard:b/b/b
+b dir
+layer
+b link:../a
+.wh.b file
+b/.wh.b file
+a/a/b link:../a
+a/b/b file
+layer
+a dir
+.wh..wh..opq file
+b/a/a link:../a
+b dir
+b/b/a dir
+= error
+case 155
+layer
+.wh..wh..opq file
+b link:../a/b
+.wh..wh..opq file
+layer
+a hard:b/b
+a/a/.wh..wh..opq file
+a/b/.wh..wh..opq file
+a/a dir
+= error
+case 156
+layer
+.wh..wh..opq file
+layer
+a/b/b link:../a
+b hard:a/b/b
+= b link:../a
+= a/b/b link:../a
+case 157
+layer
+a/a link:/b/a
+.wh..wh..opq file
+.wh.a file
+= a/a link:/b/a
+case 158
+layer
+b file
+b link:../a/b
+b dir
+layer
+.wh.b file
+layer
+b/.wh.b file
+b/a dir
+b/.wh..wh..opq file
+= b/a dir
+case 159
+layer
+a/a/a dir
+.wh.a file
+.wh.a file
+layer
+b dir
+.wh..wh..opq file
+b/a/a hard:a/b/b
+= error
+case 160
+layer
+a link:/a
+b dir
+a hard:b/a/a
+a/a/.wh.b file
+b dir
+= error
+case 161
+layer
+b file
+= b 0.0
+case 162
+layer
+b dir
+a dir
+layer
+b link:b
+b dir
+b/.wh..wh..opq file
+.wh.a file
+a dir
+= a dir
+= b dir
+case 163
+layer
+b dir
+b/b dir
+b/a file
+.wh..wh..opq file
+a dir
+layer
+a file
+a dir
+= a dir
+= b dir
+= b/a 0.2
+= b/b dir
+case 164
+layer
+a link:../a
+.wh.a file
+b dir
+= a link:../a
+= b dir
+case 165
+layer
+.wh..wh..opq file
+.wh.b file
+.wh.b file
+a/a/.wh.b file
+layer
+b/a/b file
+layer
+b dir
+a hard:b
+b/a dir
+a/.wh.a file
+= error
+case 166
+layer
+b/b/a file
+.wh.b file
+b hard:a/a/a
+.wh..wh..opq file
+= error
+case 167
+layer
+a/a hard:a/b
+b dir
+a/b link:/../a
+.wh..wh..opq file
+.wh..wh..opq file
+layer
+a/.wh..wh..opq file
+b dir
+b/b hard:a/b/b
+layer
+b dir
+b dir
+b dir
+a dir
+= error
+case 168
+layer
+a dir
+a/a/b file
+.wh..wh..opq file
+b dir
+layer
+.wh.b file
+.wh.a file
+a/b/b dir
+layer
+b link:/../../b
+b link:/../a
+b link:b/a
+.wh..wh..opq file
+.wh.b file
+= b link:b/a
+case 169
+layer
+b/b/a link:../a
+.wh.b file
+b file
+= b 0.2
+case 170
+layer
+a file
+.wh..wh..opq file
+.wh.a file
+b dir
+.wh..wh..opq file
+layer
+.wh.b file
+a link:/b
+b/a dir
+a/a link:b/a
+layer
+a/a/.wh..wh..opq file
+a/b/.wh..wh..opq file
+b dir
+b link:../a
+b hard:a/b/a
+= error
+case 171
+layer
+b dir
+a/b/b dir
+.wh..wh..opq file
+a/a hard:a/a/a
+b/b link:a
+layer
+.wh.a file
+b link:/../a
+= error
+case 172
+layer
+.wh.b file
+layer
+b file
+.wh..wh..opq file
+b/.wh.b file
+b/a file
+.wh..wh..opq file
+= error
+case 173
+layer
+.wh..wh..opq file
+a link:b/a
+.wh.b file
+b/a/a link:b
+a dir
+layer
+a dir
+layer
+.wh.a file
+b dir
+= b dir
+= b/a/a link:b
+case 174
+layer
+a/b hard:b
+b hard:a/a
+layer
+a/.wh..wh..opq file
+a link:b/a
+b dir
+layer
+a dir
+.wh.a file
+a dir
+= error
+case 175
+layer
+.wh.a file
+case 176
+layer
+a file
+a dir
+b hard:b
+b link:b
+layer
+.wh.b file
+= error
+case 177
+layer
+a dir
+b/.wh..wh..opq file
+a dir
+= a dir
+case 178
+layer
+a link:/../a/b
+b/b/.wh.a file
+b/a/b dir
+.wh..wh..opq file
+a/a/a file
+layer
+b/a/a dir
+a/b/b dir
+a file
+a file
+a/b file
+layer
+a/.wh..wh..opq file
+.wh..wh..opq file
+b/a/.wh.a file
+= error
+case 179
+layer
+a link:b
+b link:b
+b file
+a/b file
+.wh..wh..opq file
+layer
+a file
+.wh..wh..opq file
+b dir
+.wh.b file
+layer
+a hard:a
+b hard:a/b
+b/b/.wh.a file
+.wh.a file
+.wh..wh..opq file
+= error
+case 180
+layer
+a dir
+layer
+a link:b
+a/a/b dir
+.wh.a file
+= a link:b
+= b/a/b dir
+case 181
+layer
+.wh..wh..opq file
+b/a/.wh..wh..opq file
+a/a/a dir
+.wh.b file
+= a/a/a dir
+case 182
+layer
+b/a/a dir
+a dir
+.wh..wh..opq file
+= a dir
+= b/a/a dir
+case 183
+layer
+a/a/b file
+b/.wh.b file
+b dir
+b link:../a/b
+a link:b
+layer
+a link:../a/b
+b/a/a link:/../a/b
+layer
+a/b/a dir
+b dir
+a/b link:b/a
+.wh.a file
+a dir
+= error
+case 184
+layer
+a hard:a
+a dir
+a link:b/a
+= error
+case 185
+layer
+a hard:a/b
+b link:../a
+= error
+case 186
+layer
+b hard:b
+b/a/.wh.b file
+a dir
+a dir
+= error
+case 187
+layer
+b/b/a dir
+layer
+.wh.a file
+= b/b/a dir
+case 188
+layer
+b hard:a/b/b
+a link:../a
+.wh.b file
+b dir
+b/a/a dir
+layer
+.wh..wh..opq file
+a/a/b dir
+b link:/b
+.wh.b file
+= error
+case 189
+layer
+.wh.b file
+a dir
+a dir
+layer
+a dir
+b/a/.wh.b file
+a/b link:a
+b dir
+layer
+b file
+= a dir
+= b 2.0
+= a/b link:a
+case 190
+layer
+a/b/.wh..wh..opq file
+b link:b/a
+a dir
+a/a/.wh.b file
+a link:../../b
+layer
+b dir
+= a link:../../b
+= b dir
+case 191
+layer
+.wh.a file
+b dir
+b/b/.wh..wh..opq file
+= b dir
+case 192
+layer
+b link:/../a
+.wh..wh..opq file
+.wh.a file
+a dir
+b hard:a
+layer
+a dir
+b hard:b
+.wh.b file
+.wh..wh..opq file
+.wh.a file
+layer
+b dir
+= error
+case 193
+layer
+.wh.b file
+b dir
+.wh.b file
+b link:/b
+.wh.b file
+= b link:/b
+case 194
+layer
+a link:/b/a
+b dir
+b/b hard:b
+.wh.b file
+b/a/a link:/b
+layer
+a file
+b/a/a file
+layer
+a link:../../b
+b file
+a link:/b/a
+= error
+case 195
+layer
+b/a/.wh..wh..opq file
+a/b/a dir
+a/b/.wh..wh..opq file
+b link:b
+layer
+.wh..wh..opq file
+case 196
+layer
+b dir
+layer
+b hard:b/b
+= error
+case 197
+layer
+b link:b/a
+a/.wh..wh..opq file
+.wh..wh..opq file
+= b link:b/a
+case 198
+layer
+a/a file
+b link:../a
+layer
+a dir
+.wh.a file
+b hard:b/a/b
+a/.wh..wh..opq file
+.wh..wh..opq file
+layer
+b/a/a link:../../b
+a file
+b link:../../b
+b file
+b link:/b
+= error
+case 199
+layer
+a hard:b/a/a
+a dir
+b file
+a/a/b dir
+layer
+b link:a
+layer
+a/a/.wh.a file
+b link:/../a
+.wh..wh..opq file
+= error
+case 200
+layer
+a/b/b link:b/a
+a file
+a/b file
+b/.wh.a file
+= error
+case 201
+layer
+.wh.b file
+b/a/b dir
+layer
+.wh.a file
+a file
+b link:../a/b
+.wh..wh..opq file
+a link:a
+= a link:a
+= b link:../a/b
+case 202
+layer
+b/.wh.b file
+.wh..wh..opq file
+case 203
+layer
+.wh..wh..opq file
+layer
+b file
+layer
+a link:/../a
+.wh.b file
+b hard:a/a/b
+b/a/b link:/../a
+= error
+case 204
+layer
+a/.wh.b file
+case 205
+layer
+.wh..wh..opq file
+b/a/b link:/b
+= b/a/b link:/b
+case 206
+layer
+a/a/a dir
+b hard:a/a
+b/a/b link:/b
+layer
+b/b/b file
+b/a/.wh.b file
+layer
+b link:/b/a
+.wh..wh..opq file
+a link:b
+b link:../a
+= error
+case 207
+layer
+.wh..wh..opq file
+b/.wh.a file
+a/a/b link:../a/b
+= a/a/b link:../a/b
+case 208
+layer
+b/a/.wh.b file
+a hard:b
+b dir
+a link:../../b
+a/b/a hard:a
+layer
+b dir
+a/.wh.b file
+a/b/.wh.b file
+a dir
+.wh..wh..opq file
+= error
+case 209
+layer
+a hard:b/b/b
+a link:b
+.wh..wh..opq file
+b/.wh.b file
+= error
+case 210
+layer
+b/b/b dir
+a/b/a file
+a dir
+.wh..wh..opq file
+b/b/a link:../../b
+= a dir
+= a/b/a 0.1
+= b/b/a link:../../b
+= b/b/b dir
+case 211
+layer
+.wh.b file
+b/a/a link:/../a/b
+layer
+b/a dir
+a/a/a dir
+layer
+a/a link:/b
+b/a/.wh..wh..opq file
+a dir
+b link:../a
+= a dir
+= b link:../a
+= a/a link:/b
+case 212
+layer
+b link:../a
+layer
+b/a/a dir
+.wh..wh..opq file
+b dir
+b link:../a/b
+b dir
+= b dir
+case 213
+layer
+a/a/.wh.b file
+layer
+a/.wh.b file
+.wh..wh..opq file
+a/b file
+= a/b 1.2
+case 214
+layer
+.wh.a file
+a dir
+.wh.b file
+a dir
+layer
+a/b/a link:/a
+b file
+.wh..wh..opq file
+= b 1.1
+= a/b/a link:/a
+case 215
+layer
+.wh.a file
+b link:/../a/b
+layer
+.wh..wh..opq file
+a link:b/a
+.wh..wh..opq file
+= a link:b/a
+case 216
+layer
+b file
+layer
+b link:../../b
+layer
+b file
+a/b/b link:b
+b/a/a dir
+a/b link:../a
+= error
+case 217
+layer
+a/b/.wh.a file
+layer
+a/a link:b/a
+= a/a link:b/a
+case 218
+layer
+b dir
+b dir
+layer
+a/a dir
+= b dir
+= a/a dir
+case 219
+layer
+a/a/a dir
+.wh.b file
+b/a dir
+.wh.b file
+layer
+.wh.a file
+.wh..wh..opq file
+b dir
+= b dir
+case 220
+layer
+a link:b
+a/b link:../a/b
+b/b/a dir
+b link:../a/b
+.wh..wh..opq file
+= error
+case 221
+layer
+.wh.b file
+b/.wh..wh..opq file
+a file
+.wh..wh..opq file
+= a 0.2
+case 222
+layer
+a/a/a dir
+layer
+a dir
+a file
+b/a/b link:../a
+layer
+.wh.a file
+= b/a/b link:../a
+case 223
+layer
+a dir
+a link:/../a/b
+.wh..wh..opq file
+b/b file
+b/.wh.a file
+= a link:/../a/b
+= b/b 0.3
+case 224
+layer
+a file
+a dir
+.wh.a file
+layer
+a link:/b
+a dir
+b/a/.wh..wh..opq file
+layer
+a file
+= a 2.0
+case 225
+layer
+b dir
+a dir
+b/b/a hard:a
+.wh..wh..opq file
+.wh..wh..opq file
+= error
+case 226
+layer
+b dir
+b/a/b link:/../a/b
+layer
+a hard:a/a
+a/b/a dir
+b/a/a link:../a
+a link:b/a
+a/b/a dir
+layer
+b hard:a/b/b
+a link:b
+a dir
+.wh.a file
+= error
+case 227
+layer
+a link:/../../b
+.wh.b file
+layer
+b/b/.wh..wh..opq file
+a dir
+a/b file
+.wh..wh..opq file
+.wh.b file
+layer
+b link:../a/b
+a link:../a
+.wh..wh..opq file
+= a link:../a
+= b link:../a/b
+case 228
+layer
+a dir
+.wh..wh..opq file
+b/b/.wh..wh..opq file
+layer
+a/a/a link:/../a
+a dir
+b/a hard:a/a/a
+b/a/.wh.a file
+= a dir
+= b/a link:/../a
+= a/a/a link:/../a
+case 229
+layer
+b link:../a
+= b link:../a
+case 230
+layer
+a file
+a link:/b
+b/b link:b
+b/.wh..wh..opq file
+= a link:/b
+= b/b link:b
+case 231
+layer
+a/a/b file
+layer
+.wh.a file
+.wh..wh..opq file
+.wh.a file
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+b dir
+a hard:a/a/b
+b/a/a link:b
+= error
+case 232
+layer
+.wh.b file
+b hard:a/a
+layer
+b dir
+.wh.a file
+b dir
+b dir
+= error
+case 233
+layer
+a/b/b hard:a/a
+.wh..wh..opq file
+b/a/b link:../../b
+= error
+case 234
+layer
+b hard:b/b/b
+a dir
+layer
+a file
+a dir
+a dir
+= error
+case 235
+layer
+b/b/.wh.a file
+a link:../a
+layer
+b dir
+.wh..wh..opq file
+.wh.b file
+layer
+b/a/.wh.b file
+b hard:a/b/b
+a dir
+.wh.b file
+= error
+case 236
+layer
+b link:../a/b
+a link:../a
+layer
+.wh..wh..opq file
+a/.wh.a file
+b dir
+layer
+a dir
+a hard:b/a
+= error
+case 237
+layer
+b dir
+a link:../a/b
+b link:b
+b dir
+layer
+a/b/.wh..wh..opq file
+b link:../a/b
+a link:/../a/b
+layer
+.wh..wh..opq file
+b/b/.wh.b file
+case 238
+layer
+.wh..wh..opq file
+case 239
+layer
+.wh.a file
+layer
+.wh.a file
+.wh..wh..opq file
+a hard:a
+= error
+case 240
+layer
+a/a/a link:a
+layer
+b link:../a
+a/a/.wh.a file
+a/b/a link:a
+a hard:a
+.wh.a file
+= error
+case 241
+layer
+.wh..wh..opq file
+a/a/.wh.a file
+a/b/b dir
+layer
+b hard:b/a
+b link:/../../b
+layer
+a/a/b file
+a/a dir
+= error
+case 242
+layer
+a hard:a/b/a
+.wh..wh..opq file
+a hard:b/a/a
+a/.wh.a file
+b/a dir
+layer
+b/a/a link:/../../b
+= error
+case 243
+layer
+.wh..wh..opq file
+a hard:a/a/a
+.wh.a file
+layer
+.wh.b file
+a dir
+a/.wh..wh..opq file
+layer
+a link:a
+.wh..wh..opq file
+= error
+case 244
+layer
+.wh.a file
+b hard:b/b/a
+a/a link:../../b
+a hard:a/a/b
+b link:../../b
+= error
+case 245
+layer
+b dir
+layer
+a dir
+a dir
+.wh.a file
+a link:../../b
+= a link:../../b
+= b dir
+case 246
+layer
+a/a dir
+b/a/a dir
+.wh..wh..opq file
+b/b dir
+b link:/b
+layer
+b hard:b/a
+a dir
+.wh..wh..opq file
+a link:../a/b
+.wh.b file
+layer
+a dir
+.wh.b file
+= error
+case 247
+layer
+.wh..wh..opq file
+a/b/a link:../a/b
+.wh..wh..opq file
+= a/b/a link:../a/b
+case 248
+layer
+.wh.a file
+layer
+a dir
+b/a/a link:/../a/b
+= a dir
+= b/a/a link:/../a/b
+case 249
+layer
+a link:b/a
+= a link:b/a
+case 250
+layer
+b hard:b
+a dir
+.wh.a file
+b/a file
+layer
+b link:../../b
+b link:a
+.wh.b file
+.wh.b file
+.wh.a file
+= error
+case 251
+layer
+a hard:a/a/a
+.wh..wh..opq file
+b link:/../a
+.wh..wh..opq file
+b link:/b
+layer
+.wh.a file
+.wh..wh..opq file
+b file
+= error
+case 252
+layer
+b/.wh..wh..opq file
+b file
+layer
+a/a/b link:a
+a dir
+a/b/.wh..wh..opq file
+b/b/.wh.b file
+.wh.a file
+layer
+b dir
+b link:../../b
+= a dir
+= b link:../../b
+= a/a/b link:a
+case 253
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+.wh..wh..opq file
+b/b/.wh..wh..opq file
+case 254
+layer
+b dir
+b dir
+layer
+a link:../a/b
+.wh..wh..opq file
+b/b dir
+b/a dir
+a hard:a/a/a
+layer
+a/.wh.b file
+.wh..wh..opq file
+= error
+case 255
+layer
+b dir
+b/a/a hard:b
+b dir
+b file
+= error
+case 256
+layer
+b/b file
+a/a file
+b hard:a/b/b
+b link:b
+layer
+a hard:a
+b dir
+.wh..wh..opq file
+a/a dir
+= error
+case 257
+layer
+a link:a
+b/a/.wh..wh..opq file
+a/b link:../../b
+.wh.a file
+b dir
+layer
+a file
+a/a/.wh..wh..opq file
+.wh..wh..opq file
+.wh.a file
+a link:/../../b
+= error
+case 258
+layer
+b link:/b
+a link:/../../b
+b link:/../a
+a/b/a link:b
+layer
+.wh..wh..opq file
+b/b/a dir
+b/b/a file
+layer
+.wh.a file
+a/a link:/b
+a file
+b dir
+b/a/.wh.a file
+= error
+case 259
+layer
+a/a/.wh.b file
+layer
+.wh.a file
+.wh.a file
+b link:../a
+= b link:../a
+case 260
+layer
+b link:../a/b
+a dir
+a hard:a/a/a
+a/b/a link:b
+layer
+a link:b
+layer
+b/a link:b/a
+.wh..wh..opq file
+= error
+case 261
+layer
+a/b hard:a
+a/.wh.a file
+layer
+b/b dir
+layer
+b/.wh..wh..opq file
+a/a/b dir
+b link:/../a/b
+a/.wh..wh..opq file
+= error
+case 262
+layer
+.wh..wh..opq file
+b file
+layer
+b link:../a
+a link:b
+= a link:b
+= b link:../a
+case 263
+layer
+a hard:b/a/a
+b dir
+= error
+case 264
+layer
+.wh.a file
+layer
+a link:/a
+b hard:a
+a/a/b file
+.wh..wh..opq file
+layer
+.wh.a file
+= error
+case 265
+layer
+a dir
+= a dir
+case 266
+layer
+b/b link:../a
+b/b link:/../a
+a/.wh..wh..opq file
+b link:a
+layer
+.wh..wh..opq file
+b dir
+a/b/.wh.a file
+a link:b/a
+= a link:b/a
+= b dir
+case 267
+layer
+a/a/b dir
+layer
+b dir
+b file
+b/b/.wh..wh..opq file
+a file
+= a 1.3
+= b 1.1
+case 268
+layer
+b dir
+b dir
+= b dir
+case 269
+layer
+.wh.a file
+.wh.b file
+b/a/b dir
+a link:a
+a link:a
+layer
+.wh.b file
+b link:../a
+b/b link:../a
+layer
+b/b link:../../b
+a link:../../b
+a/b dir
+a/.wh.a file
+a file
+= error
+case 270
+layer
+a/a/a dir
+a/b/a link:a
+a dir
+a/a/.wh..wh..opq file
+a/a/b dir
+= a dir
+= a/a/a dir
+= a/a/b dir
+= a/b/a link:a
+case 271
+layer
+a file
+a/a dir
+b/a/.wh..wh..opq file
+layer
+a dir
+= error
+case 272
+layer
+a link:a
+a link:a
+.wh.b file
+= a link:a
+case 273
+layer
+b/a/.wh..wh..opq file
+layer
+.wh.b file
+b hard:a/b/b
+a/b/b dir
+b dir
+a/b/b link:../a/b
+= error
+case 274
+layer
+b link:../a
+= b link:../a
+case 275
+layer
+b/b/a link:../a
+a/.wh.a file
+b hard:b/a
+b/b dir
+= error
+case 276
+layer
+a file
+b/a link:/b/a
+.wh.b file
+b dir
+b file
+= a 0.0
+= b 0.4
+case 277
+layer
+a/a/a dir
+.wh..wh..opq file
+.wh..wh..opq file
+b/b/b dir
+b dir
+= b dir
+= a/a/a dir
+= b/b/b dir
+case 278
+layer
+a dir
+.wh.b file
+= a dir
+case 279
+layer
+b link:../../b
+layer
+a file
+a hard:a/a/b
+.wh..wh..opq file
+b/b file
+.wh.a file
+= error
+case 280
+layer
+b link:/b
+a/b/a dir
+b/a/b link:../a/b
+b link:/a
+a/a/b dir
+layer
+a dir
+a dir
+.wh..wh..opq file
+b hard:b
+.wh..wh..opq file
+layer
+.wh..wh..opq file
+b/b/b dir
+= error
+case 281
+layer
+a link:/../a/b
+a link:../a
+a file
+= a 0.2
+case 282
+layer
+.wh..wh..opq file
+b dir
+.wh.b file
+layer
+a/b/a dir
+layer
+.wh.a file
+.wh..wh..opq file
+a link:/b
+b/.wh.b file
+= a link:/b
+case 283
+layer
+b link:../a/b
+b file
+b/b link:/../a/b
+layer
+a file
+.wh..wh..opq file
+layer
+.wh..wh..opq file
+a dir
+b/a link:b/a
+= error
+case 284
+layer
+b link:../a
+layer
+b hard:a/a
+b file
+.wh..wh..opq file
+layer
+b file
+a dir
+a/b link:a
+.wh..wh..opq file
+b/a/.wh.b file
+= error
+case 285
+layer
+.wh..wh..opq file
+layer
+a/a/.wh.a file
+layer
+a dir
+a/a/a dir
+.wh..wh..opq file
+a/b/.wh.a file
+= a dir
+= a/a/a dir
+case 286
+layer
+a dir
+b dir
+= a dir
+= b dir
+case 287
+layer
+b dir
+.wh.b file
+a file
+.wh.b file
+b dir
+layer
+.wh.b file
+a dir
+b/b/a hard:a/a/b
+b link:../a/b
+layer
+.wh.a file
+a file
+a dir
+b file
+a/.wh..wh..opq file
+= error
+case 288
+layer
+b file
+b dir
+layer
+a/a dir
+.wh..wh..opq file
+.wh..wh..opq file
+= a/a dir
+case 289
+layer
+.wh.b file
+b/.wh..wh..opq file
+.wh..wh..opq file
+a link:a
+layer
+b hard:b/a
+a dir
+a dir
+b/a/.wh..wh..opq file
+= error
+case 290
+layer
+a/a/.wh.a file
+.wh..wh..opq file
+b link:/b
+a hard:a/b
+a/b link:../a/b
+layer
+a link:../a
+b/.wh..wh..opq file
+.wh.a file
+= error
+case 291
+layer
+b/b dir
+b file
+b/a link:b
+a link:a
+layer
+a link:b
+a link:../a/b
+a/a/a dir
+b/b/b dir
+layer
+a link:../a/b
+b link:b/a
+= error
+case 292
+layer
+.wh..wh..opq file
+a link:../a/b
+a dir
+layer
+a file
+b link:/../a/b
+a/b/.wh.a file
+.wh.b file
+.wh.a file
+= a 1.0
+= b link:/../a/b
+case 293
+layer
+b/a/b hard:b/b
+a/a/a dir
+a link:a
+a/a/a dir
+layer
+a link:/../../b
+a link:b
+b link:/../a/b
+layer
+a dir
+= error
+case 294
+layer
+.wh..wh..opq file
+a/a/a link:../a/b
+b dir
+a/.wh.b file
+layer
+b hard:b/b/b
+b/b/a link:../a
+.wh..wh..opq file
+= error
+case 295
+layer
+b file
+.wh..wh..opq file
+a/a/.wh..wh..opq file
+layer
+b link:/../a/b
+b/.wh.b file
+b link:../../b
+.wh.a file
+.wh..wh..opq file
+= b link:../../b
+case 296
+layer
+a/.wh..wh..opq file
+.wh..wh..opq file
+.wh..wh..opq file
+.wh..wh..opq file
+case 297
+layer
+a hard:b
+a link:/b
+.wh.b file
+= error
+case 298
+layer
+a/a/b link:b/a
+b file
+.wh.a file
+a/b/.wh..wh..opq file
+a file
+layer
+b/.wh..wh..opq file
+a dir
+.wh..wh..opq file
+b file
+.wh..wh..opq file
+layer
+b dir
+.wh.b file
+b/a link:../a/b
+a/a/a link:b
+= a dir
+= b dir
+= b/a link:../a/b
+= a/a/a link:b
+case 299
+layer
+.wh.a file
+.wh.a file
+layer
+a hard:b/a/b
+a dir
+a dir
+b hard:b
+.wh..wh..opq file
+layer
+a link:../a
+a/b hard:a/b
+a/b/.wh.a file
+.wh.a file
+a link:a
+= error
+case 300
+layer
+b/b/.wh..wh..opq file
+b dir
+a link:b/a
+b file
+a dir
+layer
+b/a/.wh.a file
+b dir
+.wh..wh..opq file
+a dir
+layer
+b/b/a link:b
+b/a link:/../a
+b hard:b/b/a
+b/b/b dir
+b/b/a file
+= error
+case 301
+layer
+b dir
+a dir
+a/a/a link:../a/b
+a link:/a
+layer
+b/b/.wh.b file
+a/.wh..wh..opq file
+.wh.a file
+b link:../a
+.wh..wh..opq file
+layer
+a link:b
+.wh..wh..opq file
+b dir
+b link:../a
+b file
+= a link:b
+= b 2.4
+case 302
+layer
+b dir
+b dir
+b/b/a link:a
+layer
+a dir
+a dir
+a file
+layer
+.wh.a file
+b hard:b/b
+= error
+case 303
+layer
+a/b/b dir
+layer
+a link:b/a
+= a link:b/a
+case 304
+layer
+b file
+a dir
+.wh.b file
+layer
+.wh..wh..opq file
+case 305
+layer
+a dir
+a link:b
+.wh.b file
+a dir
+layer
+a link:/b/a
+a/.wh..wh..opq file
+a/b/.wh.b file
+a/b/b hard:a/b
+= error
+case 306
+layer
+a/.wh..wh..opq file
+a link:/a
+b dir
+layer
+.wh..wh..opq file
+b/a/.wh..wh..opq file
+layer
+b dir
+a/.wh.a file
+= b dir
+case 307
+layer
+a dir
+= a dir
+case 308
+layer
+a/b link:/b/a
+.wh.a file
+layer
+b dir
+layer
+a dir
+= a dir
+= b dir
+= a/b link:/b/a
+case 309
+layer
+b/a/.wh.b file
+.wh.b file
+b/a/a dir
+a link:b/a
+layer
+a link:a
+b dir
+layer
+b/b/b file
+.wh..wh..opq file
+b file
+b link:/b/a
+a file
+= a 2.4
+= b link:/b/a
+case 310
+layer
+a/a file
+layer
+a dir
+layer
+b link:b
+= a dir
+= b link:b
+= a/a 0.0
+case 311
+layer
+a/a/.wh.b file
+a/b file
+a/b/b dir
+b/b/.wh..wh..opq file
+layer
+b link:../../b
+b/b link:/b
+b file
+.wh..wh..opq file
+a link:/../../b
+= error
+case 312
+layer
+b/a file
+b dir
+b hard:b/b/a
+= error
+case 313
+layer
+b/a link:/../../b
+b link:../../b
+layer
+a hard:b/b
+b dir
+b/a/.wh.a file
+a/.wh.b file
+layer
+.wh..wh..opq file
+a link:../a/b
+.wh.b file
+a/a/a file
+a/b/b hard:b/b
+= error
+case 314
+layer
+b hard:b/b/a
+b hard:a/b/b
+a/a/.wh..wh..opq file
+layer
+b link:a
+a/b/a link:b/a
+a link:a
+b file
+= error
+case 315
+layer
+b/b/b hard:a
+b file
+layer
+b file
+a link:../a
+b/b dir
+layer
+a/a/b link:../a/b
+a link:../../b
+= error
+case 316
+layer
+b dir
+b file
+a/b dir
+a link:a
+layer
+.wh..wh..opq file
+a/b/.wh.b file
+layer
+b hard:b/a
+.wh.a file
+a/b file
+= error
+case 317
+layer
+a dir
+b/a dir
+layer
+b file
+a hard:a/a
+a dir
+a dir
+= error
+case 318
+layer
+.wh.a file
+b file
+.wh.a file
+b/b/a dir
+layer
+.wh..wh..opq file
+a/b/b file
+= error
+case 319
+layer
+b dir
+b dir
+b link:../a
+b link:b
+= b link:b
+case 320
+layer
+b/a/b link:../../b
+a/b/b link:/b/a
+a hard:b
+b dir
+b dir
+layer
+b dir
+a dir
+layer
+b link:../a/b
+a link:b/a
+.wh.b file
+b dir
+= error
+case 321
+layer
+a dir
+.wh..wh..opq file
+= a dir
+case 322
+layer
+b file
+b dir
+layer
+a/b/b dir
+b/b/b dir
+a/b/b dir
+= b dir
+= a/b/b dir
+= b/b/b dir
+case 323
+layer
+a link:/b
+b hard:b
+b/a dir
+a/b/a link:a
+layer
+a link:/b/a
+a dir
+b link:b/a
+a dir
+a link:b
+= error
+case 324
+layer
+.wh.a file
+a/b/.wh.a file
+b link:/../a
+a dir
+a/b dir
+layer
+.wh..wh..opq file
+.wh.a file
+b/b file
+layer
+b hard:a/a
+a link:/b/a
+b link:../a/b
+b/.wh.b file
+b dir
+= error
+case 325
+layer
+b dir
+b/b/b link:../../b
+b/a link:b
+layer
+a/b link:../a/b
+layer
+b link:b/a
+a dir
+.wh..wh..opq file
+b/a/.wh..wh..opq file
+= a dir
+= b link:b/a
+case 326
+layer
+.wh.a file
+.wh.b file
+b dir
+layer
+.wh..wh..opq file
+.wh.a file
+a link:/b/a
+layer
+a dir
+= a dir
+case 327
+layer
+.wh.a file
+a dir
+b dir
+layer
+.wh.a file
+layer
+a link:../../b
+a/b/a dir
+b link:b/a
+= a link:../../b
+= b link:b/a
+case 328
+layer
+.wh..wh..opq file
+b/a/b link:../a/b
+b dir
+b file
+layer
+a file
+a dir
+.wh..wh..opq file
+b/a hard:b
+b/b file
+= error
+case 329
+layer
+a file
+a link:b/a
+b hard:a/b
+.wh..wh..opq file
+.wh..wh..opq file
+= error
+case 330
+layer
+b/a/a link:b/a
+= b/a/a link:b/a
+case 331
+layer
+a link:/../a/b
+.wh..wh..opq file
+a/b/a link:../a/b
+a/.wh..wh..opq file
+= error
+case 332
+layer
+b dir
+b/b/b link:../../b
+layer
+b/b link:a
+= b dir
+= b/b link:a
+case 333
+layer
+b/b/a link:/a
+.wh..wh..opq file
+b/a/a hard:b/b/a
+= b/a/a link:/a
+= b/b/a link:/a
+case 334
+layer
+.wh.b file
+a link:/../a
+b/a/.wh..wh..opq file
+layer
+b hard:b
+a/a link:/../../b
+.wh.a file
+b link:../a
+layer
+b dir
+b/a link:/a
+.wh.b file
+a/a/.wh.b file
+a link:../../b
+= error
+case 335
+layer
+.wh.b file
+case 336
+layer
+.wh..wh..opq file
+a dir
+.wh..wh..opq file
+b/b/a hard:b/b/a
+a hard:b/a/b
+= error
+case 337
+layer
+b dir
+a/a/a dir
+b/b/a dir
+a dir
+layer
+b/b/.wh.b file
+b/a/b dir
+b link:../a/b
+a dir
+= a dir
+= b link:../a/b
+= a/a/a dir
+case 338
+layer
+b dir
+b/b/b file
+a/a/.wh..wh..opq file
+b file
+= b 0.3
+case 339
+layer
+b/a/.wh.a file
+layer
+b hard:b
+a/a/.wh.b file
+a hard:b/a/a
+layer
+b dir
+a/b/b file
+b file
+= error
+case 340
+layer
+a link:/b
+layer
+b link:b/a
+layer
+b/.wh.a file
+= a link:/b
+= b link:b/a
+case 341
+layer
+.wh.b file
+layer
+b link:b/a
+a link:a
+= a link:a
+= b link:b/a
+case 342
+layer
+a/b/b dir
+layer
+a/a/.wh.b file
+layer
+a link:b
+a dir
+a/.wh.a file
+= a dir
+case 343
+layer
+b/a link:a
+b/a/a dir
+b hard:b/b/b
+layer
+a/.wh.a file
+layer
+a/b/.wh.a file
+= error
+case 344
+layer
+.wh..wh..opq file
+layer
+.wh..wh..opq file
+a link:b
+b file
+b link:../a
+b/b file
+= error
+case 345
+layer
+a/a/a hard:a
+layer
+.wh.a file
+b dir
+a link:/../../b
+= error
+case 346
+layer
+b/a/a hard:a
+.wh..wh..opq file
+a dir
+a/b/.wh..wh..opq file
+= error
+case 347
+layer
+a/.wh.a file
+case 348
+layer
+b dir
+b link:../a/b
+b dir
+a/b/.wh.b file
+.wh..wh..opq file
+layer
+a dir
+b file
+b link:b
+a/a/a dir
+layer
+a file
+b dir
+b/.wh..wh..opq file
+= a 2.0
+= b dir
+case 349
+layer
+a/.wh.a file
+b dir
+.wh..wh..opq file
+b/b/b link:b
+a link:b/a
+= a link:b/a
+= b dir
+= b/b/b link:b
+case 350
+layer
+a/a/a link:a
+layer
+.wh..wh..opq file
+b/.wh..wh..opq file
+a/a/.wh..wh..opq file
+a dir
+layer
+a file
+a hard:a
+.wh..wh..opq file
+a/b/a file
+.wh..wh..opq file
+= error
+case 351
+layer
+b dir
+b/a file
+b dir
+layer
+b/a/a link:b
+a file
+b link:/../../b
+b/b/a dir
+a file
+layer
+a hard:a/a
+= error
+case 352
+layer
+a dir
+b hard:a/b/a
+a file
+b/b/b link:/b/a
+layer
+a hard:b
+a/a/.wh..wh..opq file
+b link:../a
+b dir
+.wh..wh..opq file
+= error
+case 353
+layer
+a link:/../a
+= a link:/../a
+case 354
+layer
+b file
+.wh.a file
+layer
+a dir
+a dir
+.wh.b file
+b/b/.wh..wh..opq file
+a link:b
+layer
+b dir
+b link:b/a
+b file
+a file
+= a 2.3
+= b 2.2
+case 355
+layer
+b/b/.wh.b file
+layer
+b link:../../b
+= b link:../../b
+case 356
+layer
+a link:b/a
+layer
+a dir
+b dir
+a dir
+layer
+.wh.a file
+a/b/.wh..wh..opq file
+= b dir
+case 357
+layer
+b dir
+a/.wh..wh..opq file
+layer
+b/a/.wh..wh..opq file
+a/a/b dir
+b dir
+layer
+a dir
+= a dir
+= b dir
+= a/a/b dir
+case 358
+layer
+a/b/a dir
+.wh..wh..opq file
+= a/b/a dir
+case 359
+layer
+b/.wh..wh..opq file
+b dir
+a link:../../b
+b/b link:../a
+layer
+a/a/b file
+b link:b/a
+.wh..wh..opq file
+a/b dir
+= b link:b/a
+= a/b dir
+= a/a/b 1.0
+case 360
+layer
+a/b/b file
+a/a/.wh..wh..opq file
+a/a/a file
+layer
+.wh.b file
+b file
+b file
+layer
+a dir
+.wh..wh..opq file
+= a dir
+case 361
+layer
+.wh.b file
+case 362
+layer
+.wh.b file
+b/b link:b/a
+b file
+a/b dir
+= b 0.2
+= a/b dir
+case 363
+layer
+.wh..wh..opq file
+b dir
+= b dir
+case 364
+layer
+a/a/.wh.b file
+case 365
+layer
+b/a dir
+layer
+a link:b/a
+= a link:b/a
+= b/a dir
+case 366
+layer
+a file
+a link:/a
+a dir
+a dir
+= a dir
+case 367
+layer
+.wh..wh..opq file
+b hard:b/a/a
+a link:../a
+= error
+case 368
+layer
+b link:/a
+a link:../a/b
+a link:../a/b
+= a link:../a/b
+= b link:/a
+case 369
+layer
+a dir
+b/b/a link:b/a
+b hard:b
+a/b/a link:../a
+= error
+case 370
+layer
+a/a/a link:../a
+a/b/a dir
+= a/a/a link:../a
+= a/b/a dir
+case 371
+layer
+a dir
+a dir
+b hard:a/a/a
+.wh..wh..opq file
+a/b dir
+layer
+.wh..wh..opq file
+a link:/../../b
+.wh.a file
+a dir
+= error
+case 372
+layer
+a dir
+a link:/b
+a file
+b link:a
+a link:b/a
+layer
+b/b/.wh..wh..opq file
+= a link:b/a
+= b link:a
+case 373
+layer
+b/b/b link:../../b
+a/b/a dir
+b/.wh..wh..opq file
+= a/b/a dir
+= b/b/b link:../../b
+case 374
+layer
+a/a/b link:b
+a/b link:../a/b
+b/.wh.a file
+b dir
+a hard:a/a/a
+layer
+a link:a
+.wh..wh..opq file
+a link:../a/b
+b link:../a/b
+a link:/../a
+layer
+a link:b/a
+.wh.a file
+b/.wh..wh..opq file
+a link:b/a
+= error
+case 375
+layer
+.wh..wh..opq file
+a link:../../b
+= a link:../../b
+case 376
+layer
+.wh..wh..opq file
+layer
+b file
+a dir
+a link:b
+= a link:b
+= b 1.0
+case 377
+layer
+a/a file
+b dir
+a dir
+.wh..wh..opq file
+layer
+b link:b
+b/b/b dir
+b dir
+= error
+case 378
+layer
+.wh..wh..opq file
+layer
+b link:/a
+b/a/b file
+a dir
+= a dir
+= b link:/a
+= a/a/b 1.1
+case 379
+layer
+a dir
+.wh..wh..opq file
+.wh.b file
+b file
+a dir
+= a dir
+= b 0.3
+case 380
+layer
+b dir
+= b dir
+case 381
+layer
+a/a/a dir
+layer
+b/b link:../a
+b dir
+a file
+b/b/.wh..wh..opq file
+a file
+= a 1.4
+= b dir
+= b/b link:../a
+case 382
+layer
+b dir
+.wh.b file
+b/.wh..wh..opq file
+layer
+a link:../../b
+b hard:b
+layer
+a file
+b dir
+= error
+case 383
+layer
+b/a link:../a
+a link:/../a/b
+layer
+b link:b
+layer
+b dir
+b dir
+b link:/../a/b
+= a link:/../a/b
+= b link:/../a/b
+case 384
+layer
+a link:b
+a/a/a dir
+b/b dir
+layer
+a/a/b dir
+.wh..wh..opq file
+a link:../a/b
+= a link:../a/b
+case 385
+layer
+a dir
+b/a dir
+.wh.b file
+layer
+.wh.b file
+b dir
+b/a/a dir
+.wh..wh..opq file
+b link:../../b
+= b link:../../b
+case 386
+layer
+b hard:a/b/b
+a hard:b/b/a
+b link:a
+layer
+b hard:a/a/b
+b/b/.wh.a file
+b file
+a/b/b dir
+a/a link:/../a/b
+= error
+case 387
+layer
+.wh.b file
+b link:b/a
+a link:b/a
+layer
+a link:../../b
+b hard:a/a/a
+b link:b/a
+= error
+case 388
+layer
+.wh..wh..opq file
+a/a/b dir
+layer
+a/b/a file
+layer
+.wh..wh..opq file
+case 389
+layer
+a file
+b dir
+a link:../a/b
+a link:/b/a
+layer
+b file
+b hard:a
+a file
+a dir
+= a dir
+= b link:/b/a
+case 390
+layer
+b/a/a link:b
+b file
+a link:/b
+= a link:/b
+= b 0.1
+case 391
+layer
+b file
+b link:b
+= b link:b
+case 392
+layer
+.wh.b file
+a link:../a
+a/.wh.a file
+b dir
+.wh.b file
+layer
+.wh..wh..opq file
+b link:/../a
+.wh.a file
+b dir
+= b dir
+case 393
+layer
+b link:/b/a
+.wh.a file
+b/b dir
+b link:b
+b/a/.wh.a file
+= error
+case 394
+layer
+.wh.a file
+a dir
+a hard:a/a/a
+a/a/.wh..wh..opq file
+layer
+b dir
+a/b/b dir
+layer
+a dir
+.wh..wh..opq file
+.wh.b file
+b/a file
+= error
+case 395
+layer
+a/a/a link:b/a
+b link:/../a/b
+b/a/a link:/../a
+b link:/../../b
+layer
+a file
+a/b/.wh.b file
+a link:/../a
+a/a file
+layer
+.wh..wh..opq file
+a link:a
+a dir
+a link:../a
+= error
+case 396
+layer
+a file
+a link:/../../b
+a/a/b link:../a/b
+.wh..wh..opq file
+layer
+a file
+b/a/.wh..wh..opq file
+.wh..wh..opq file
+layer
+b dir
+a link:b
+a dir
+a link:a
+a link:/../../b
+= a link:/../../b
+= b dir
+case 397
+layer
+b dir
+layer
+.wh.a file
+a link:../a
+b/b file
+a file
+.wh.a file
+layer
+.wh.a file
+a dir
+a link:/b/a
+a dir
+= a dir
+= b dir
+= b/b 1.2
+case 398
+layer
+a/a/b link:../a
+layer
+b file
+a link:../a/b
+a/a/.wh..wh..opq file
+b dir
+a/b/.wh..wh..opq file
+layer
+a/a/a dir
+b/a/.wh..wh..opq file
+b/b/a link:../a/b
+b file
+= error
+case 399
+layer
+.wh.a file
+a/a dir
+.wh.b file
+.wh..wh..opq file
+layer
+a/b/b link:a
+layer
+b dir
+b/.wh.b file
+a/a hard:a
+= error
+case 400
+layer
+b hard:b/a
+= error
+case 401
+layer
+b dir
+a dir
+a/b link:/a
+a/a/a link:../../b
+.wh.b file
+layer
+b dir
+layer
+.wh..wh..opq file
+.wh.a file
+a link:b/a
+= a link:b/a
+case 402
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+a/a/b file
+b file
+.wh..wh..opq file
+= b 0.3
+= a/a/b 0.2
+case 403
+layer
+b dir
+b file
+b hard:b/a/a
+a/a dir
+.wh..wh..opq file
+layer
+a hard:b/b/b
+b link:/b/a
+.wh.b file
+a hard:a
+.wh..wh..opq file
+= error
+case 404
+layer
+b link:../a/b
+b dir
+a file
+b/b/b dir
+b/b/b dir
+layer
+.wh.b file
+b/a/.wh..wh..opq file
+.wh.b file
+a dir
+= a dir
+case 405
+layer
+a/b dir
+layer
+a/a/.wh..wh..opq file
+= a/b dir
+case 406
+layer
+b file
+a dir
+layer
+b link:b
+a dir
+layer
+.wh..wh..opq file
+b link:/../a
+b/a dir
+.wh..wh..opq file
+= b link:/../a
+= a/a dir
+case 407
+layer
+a link:b
+a file
+b dir
+a/b/a hard:a
+a link:../a/b
+layer
+.wh..wh..opq file
+a/b/b hard:b/a
+a/b/.wh.a file
+a hard:a
+layer
+.wh.a file
+= error
+case 408
+layer
+.wh.a file
+case 409
+layer
+b dir
+b dir
+b dir
+.wh.a file
+layer
+a hard:a
+a link:../a/b
+= error
+case 410
+layer
+b link:../a/b
+b/.wh.b file
+b/a/.wh..wh..opq file
+.wh..wh..opq file
+layer
+a hard:b/a/b
+a link:b/a
+a dir
+a/a/a link:../a
+= error
+case 411
+layer
+.wh.a file
+a dir
+b/b/b link:a
+layer
+.wh.b file
+b link:a
+a link:../a
+a file
+.wh..wh..opq file
+= a 1.3
+= b link:a
+case 412
+layer
+b hard:a/b/b
+= error
+case 413
+layer
+.wh..wh..opq file
+a link:/b/a
+a/b/a link:../a
+layer
+a/b/a link:../a/b
+b hard:a
+layer
+a/b/a hard:b/a
+b/b/.wh.b file
+.wh.a file
+= error
+case 414
+layer
+.wh..wh..opq file
+a link:/../../b
+= a link:/../../b
+case 415
+layer
+b/a/b file
+= b/a/b 0.0
+case 416
+layer
+b/b/.wh.a file
+a/b/a hard:b/a
+a/b/a link:/b
+.wh..wh..opq file
+layer
+b link:b/a
+layer
+b link:../../b
+b dir
+= error
+case 417
+layer
+b/b/b dir
+b/b link:b/a
+layer
+b link:../../b
+a dir
+b/a/.wh.a file
+.wh..wh..opq file
+b/a/a dir
+= error
+case 418
+layer
+b/a/.wh..wh..opq file
+b link:../a
+= b link:../a
+case 419
+layer
+.wh..wh..opq file
+a file
+.wh.a file
+.wh.b file
+b link:/b/a
+layer
+.wh..wh..opq file
+a link:/../a/b
+a dir
+a hard:b/b
+= error
+case 420
+layer
+a file
+b/.wh..wh..opq file
+layer
+a link:../a
+.wh..wh..opq file
+.wh.a file
+.wh..wh..opq file
+layer
+a file
+.wh.b file
+= a 2.0
+case 421
+layer
+b/.wh.b file
+a/b/b link:/b/a
+b/a dir
+a/b/a link:../../b
+b/b/b file
+layer
+.wh.b file
+a link:b/a
+= a link:b/a
+case 422
+layer
+.wh.a file
+b/a/.wh.b file
+layer
+.wh..wh..opq file
+b dir
+a/b/a dir
+a link:b
+a/b dir
+layer
+a/a/b link:/../../b
+a/a/b hard:b/b/a
+= error
+case 423
+layer
+.wh.b file
+b dir
+a dir
+b dir
+b dir
+layer
+b dir
+.wh.b file
+a/b/a link:/../../b
+b/b dir
+layer
+a/.wh.b file
+a dir
+.wh.b file
+a link:a
+= a link:a
+case 424
+layer
+.wh..wh..opq file
+layer
+.wh.b file
+case 425
+layer
+.wh.b file
+a link:../a
+a/b/a file
+b/b/.wh..wh..opq file
+a hard:a/a/b
+layer
+.wh.a file
+b hard:a/a
+.wh.b file
+layer
+a dir
+= error
+case 426
+layer
+a/b/b link:a
+= a/b/b link:a
+case 427
+layer
+a/.wh..wh..opq file
+case 428
+layer
+a link:../../b
+b/b/.wh..wh..opq file
+b dir
+a file
+a file
+= a 0.4
+= b dir
+case 429
+layer
+b hard:a/a/b
+a/b/.wh..wh..opq file
+.wh..wh..opq file
+layer
+.wh.b file
+layer
+.wh.b file
+b hard:b/b/a
+a link:/a
+a link:../a
+.wh..wh..opq file
+= error
+case 430
+layer
+b/a/a dir
+b dir
+b file
+b dir
+= b dir
+case 431
+layer
+b/b link:b/a
+b dir
+b link:/a
+layer
+a/b/a dir
+.wh.a file
+b link:/b
+.wh.a file
+.wh..wh..opq file
+layer
+a/a link:/../a
+b dir
+= b dir
+= a/a link:/../a
+= a/b/a dir
+case 432
+layer
+.wh.a file
+a/a/b file
+a/b/.wh.a file
+layer
+b link:../a
+= b link:../a
+= a/a/b 0.1
+case 433
+layer
+a link:/../a
+b/a/b file
+b dir
+layer
+a link:../a
+b/a/.wh.a file
+.wh.b file
+layer
+a link:/../a/b
+a file
+a file
+.wh..wh..opq file
+a dir
+= a dir
+case 434
+layer
+a/a link:../../b
+.wh.b file
+a/a/a link:/../a/b
+b/b/a link:../a/b
+b/a link:../a
+= a/a link:../../b
+= b/a link:../a
+= b/b/a link:../a/b
+case 435
+layer
+a link:a
+a link:/b/a
+a/b/.wh..wh..opq file
+b file
+a/a/a dir
+layer
+b dir
+.wh.a file
+a dir
+a/b dir
+b/b/b dir
+= error
+case 436
+layer
+b/a/a dir
+b file
+b/.wh.b file
+.wh..wh..opq file
+layer
+a link:/b
+b dir
+layer
+a hard:a/a/a
+a link:../../b
+a file
+a dir
+= error
+case 437
+layer
+a link:/b/a
+a/b/a dir
+layer
+a/a/a dir
+a link:/b
+= a link:/b
+= b/a/a/a dir
+= b/a/b/a dir
+case 438
+layer
+.wh.b file
+a link:a
+b dir
+= a link:a
+= b dir
+case 439
+layer
+a file
+a/a/b hard:a/b
+.wh..wh..opq file
+b/b/.wh..wh..opq file
+= error
+case 440
+layer
+a/b/.wh.b file
+layer
+b hard:b
+.wh.b file
+.wh..wh..opq file
+= error
+case 441
+layer
+a/a/b dir
+a/b link:b/a
+a/b/a link:../a/b
+a dir
+b link:../a
+layer
+a/a/.wh.a file
+a dir
+b/.wh..wh..opq file
+.wh..wh..opq file
+layer
+b/a/b link:../a/b
+b link:../../b
+b link:a
+.wh.b file
+= error
+case 442
+layer
+a link:a
+b/b link:b
+b link:../a
+a dir
+a link:../a/b
+layer
+.wh.b file
+a/b/a hard:a/b/a
+a/a/b dir
+= error
+case 443
+layer
+a link:b/a
+a link:/b
+layer
+.wh.b file
+.wh..wh..opq file
+b link:/../a
+.wh..wh..opq file
+b link:../a/b
+layer
+b/a/b link:../a/b
+= b link:../a/b
+= a/b/a/b link:../a/b
+case 444
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+b/b/.wh..wh..opq file
+b link:b
+b dir
+= b dir
+case 445
+layer
+b hard:a/a/a
+.wh.b file
+b/b/.wh..wh..opq file
+.wh.b file
+.wh..wh..opq file
+layer
+b/.wh..wh..opq file
+.wh.b file
+a/a/a link:../a
+b dir
+= error
+case 446
+layer
+b/.wh.a file
+b/a dir
+.wh.a file
+.wh..wh..opq file
+b link:a
+layer
+a link:a
+= a link:a
+= b link:a
+case 447
+layer
+a/b/.wh.b file
+b dir
+.wh..wh..opq file
+a/.wh.b file
+b dir
+layer
+.wh.b file
+b link:/../a
+b dir
+b file
+= b 1.3
+case 448
+layer
+b dir
+a dir
+b file
+.wh..wh..opq file
+a file
+layer
+a link:../../b
+.wh..wh..opq file
+b/a/.wh.b file
+.wh..wh..opq file
+b/a/a dir
+layer
+b dir
+b/a hard:a
+= a link:../../b
+= b dir
+= b/a link:../../b
+case 449
+layer
+.wh..wh..opq file
+layer
+a dir
+b/a/.wh..wh..opq file
+= a dir
+case 450
+layer
+a link:a
+layer
+b/b/a dir
+a/.wh..wh..opq file
+a/a link:/../a
+.wh.a file
+= a/a link:/../a
+= b/b/a dir
+case 451
+layer
+.wh.b file
+b hard:b/a/b
+= error
+case 452
+layer
+b/a/.wh.b file
+.wh..wh..opq file
+.wh..wh..opq file
+.wh..wh..opq file
+b dir
+layer
+b dir
+b/b/a link:b/a
+b hard:a
+b dir
+layer
+b/b/b link:/../a/b
+= error
+case 453
+layer
+.wh.a file
+layer
+a link:/a
+layer
+b hard:a/a/a
+a/b/a dir
+a dir
+.wh..wh..opq file
+= error
+case 454
+layer
+.wh..wh..opq file
+layer
+a dir
+.wh..wh..opq file
+b hard:a/a
+b/.wh..wh..opq file
+layer
+.wh.a file
+.wh.b file
+.wh.b file
+a/b/.wh..wh..opq file
+= error
+case 455
+layer
+b hard:a/a
+a/b file
+.wh.a file
+.wh.a file
+a link:../a/b
+layer
+a hard:b/a/b
+b file
+a link:b/a
+a/b/.wh.b file
+layer
+a link:/../../b
+= error
+case 456
+layer
+.wh.a file
+b link:a
+b/a link:/../../b
+a/b/.wh.a file
+layer
+a link:../a/b
+a link:/../../b
+.wh..wh..opq file
+b hard:a/a
+b dir
+layer
+b/a link:/../../b
+b file
+a link:../a/b
+a hard:b/b/a
+.wh.b file
+= error
+case 457
+layer
+.wh..wh..opq file
+a file
+= a 0.1
+case 458
+layer
+b/.wh..wh..opq file
+a/b/b link:b/a
+layer
+a/b/.wh.a file
+.wh..wh..opq file
+b/a/.wh..wh..opq file
+layer
+b link:/../a
+.wh..wh..opq file
+a dir
+b link:/b
+= a dir
+= b link:/b
+case 459
+layer
+.wh.a file
+b link:/b/a
+a dir
+b link:../a
+layer
+b/.wh.a file
+.wh..wh..opq file
+case 460
+layer
+a dir
+b link:/../a
+b link:/../a
+.wh.b file
+= a dir
+= b link:/../a
+case 461
+layer
+b link:a
+b link:/../a/b
+layer
+b dir
+a link:a
+.wh.b file
+b/a/b dir
+.wh.b file
+= a link:a
+= b dir
+= b/a/b dir
+case 462
+layer
+b/b/b file
+a hard:a
+layer
+a dir
+a/a/b dir
+.wh.b file
+.wh.a file
+layer
+.wh..wh..opq file
+b dir
+a link:a
+= error
+case 463
+layer
+b dir
+b/b/b dir
+b link:../a/b
+a file
+b link:/a
+layer
+a link:b/a
+a file
+b/a/a link:../a
+.wh.b file
+layer
+b link:/../a/b
+b/a/b link:a
+= error
+case 464
+layer
+b dir
+a/a/.wh.b file
+b link:../a
+b dir
+layer
+b/b dir
+a file
+a link:../a
+b file
+= a link:../a
+= b 1.3
+case 465
+layer
+b/b/.wh..wh..opq file
+a link:../../b
+layer
+b dir
+.wh.a file
+b/b/.wh..wh..opq file
+layer
+b file
+a link:../a
+.wh..wh..opq file
+a dir
+.wh.b file
+= a dir
+= b 2.0
+case 466
+layer
+.wh..wh..opq file
+case 467
+layer
+a/b/.wh.b file
+a dir
+a dir
+layer
+a/.wh.a file
+= a dir
+case 468
+layer
+.wh.a file
+.wh.a file
+b/b/b file
+= b/b/b 0.2
+case 469
+layer
+.wh..wh..opq file
+a/b/b dir
+.wh..wh..opq file
+a/a/a hard:b
+layer
+a/.wh..wh..opq file
+.wh.a file
+b link:/a
+b dir
+.wh.a file
+= error
+case 470
+layer
+b dir
+b/a/a link:/../a
+a/a dir
+= b dir
+= a/a dir
+= b/a/a link:/../a
+case 471
+layer
+.wh.a file
+b dir
+layer
+a dir
+= a dir
+= b dir
+case 472
+layer
+a/b/b dir
+b hard:b/a
+layer
+.wh..wh..opq file
+layer
+.wh.a file
+= error
+case 473
+layer
+a link:/b
+layer
+.wh..wh..opq file
+a dir
+b/a file
+b file
+layer
+a/a/b file
+b/b dir
+a/a/.wh.b file
+.wh..wh..opq file
+= b/b dir
+= a/a/b 2.0
+case 474
+layer
+a/a/b link:../../b
+b/a dir
+.wh..wh..opq file
+= b/a dir
+= a/a/b link:../../b
+case 475
+layer
+a dir
+b link:/../a/b
+b/b/b dir
+a link:../a
+b hard:a/a/b
+layer
+.wh..wh..opq file
+b dir
+a/a dir
+a/b dir
+layer
+.wh.a file
+a link:../a/b
+= error
+case 476
+layer
+a/b dir
+b dir
+= b dir
+= a/b dir
+case 477
+layer
+a link:../../b
+b dir
+b/a link:/b
+b/b/.wh..wh..opq file
+b link:b
+= a link:../../b
+= b link:b
+case 478
+layer
+b/.wh.a file
+a/a hard:a/b/b
+layer
+a dir
+.wh.a file
+a link:../../b
+layer
+b/b dir
+a dir
+= error
+case 479
+layer
+b dir
+.wh..wh..opq file
+= b dir
+case 480
+layer
+b dir
+= b dir
+case 481
+layer
+a/a file
+b/a dir
+.wh..wh..opq file
+a link:/b/a
+.wh..wh..opq file
+= a link:/b/a
+= b/a dir
+case 482
+layer
+.wh.a file
+a link:../a
+a dir
+a/a/a file
+a dir
+layer
+b link:/../a/b
+a file
+a dir
+b hard:a/b/b
+layer
+b hard:b
+.wh..wh..opq file
+b link:/b/a
+= error
+case 483
+layer
+a dir
+a/b/a link:../a
+= a dir
+= a/b/a link:../a
+case 484
+layer
+b/a/a link:../../b
+b/a/.wh..wh..opq file
+.wh..wh..opq file
+a link:b
+layer
+.wh..wh..opq file
+layer
+a link:b
+b link:a
+a/a/a link:/../../b
+b file
+= error
+case 485
+layer
+a/b/a link:b/a
+b dir
+.wh.a file
+= b dir
+= a/b/a link:b/a
+case 486
+layer
+a dir
+a/a/.wh.b file
+b file
+.wh.b file
+.wh..wh..opq file
+= a dir
+= b 0.2
+case 487
+layer
+b link:a
+a dir
+.wh..wh..opq file
+layer
+a hard:a/a/b
+b/b/a link:../a/b
+layer
+a link:/../../b
+a file
+.wh..wh..opq file
+b/.wh..wh..opq file
+.wh.b file
+= error
+case 488
+layer
+.wh..wh..opq file
+b/b link:/a
+b hard:b/b/a
+layer
+a/b/b link:a
+b link:/b
+a/a/b file
+a/b/b dir
+a/a/a dir
+= error
+case 489
+layer
+a link:b
+a dir
+a dir
+layer
+b/b/.wh..wh..opq file
+a dir
+a dir
+b/b/a dir
+layer
+.wh..wh..opq file
+.wh.a file
+case 490
+layer
+b dir
+b dir
+a dir
+b link:a
+b/b/.wh.a file
+= a dir
+= b link:a
+case 491
+layer
+b/a/.wh..wh..opq file
+case 492
+layer
+.wh.a file
+a/a link:../a
+b link:a
+= b link:a
+= a/a link:../a
+case 493
+layer
+a hard:b
+.wh..wh..opq file
+.wh..wh..opq file
+layer
+a/a/.wh.b file
+b/a dir
+.wh.b file
+b dir
+.wh..wh..opq file
+= error
+case 494
+layer
+a dir
+b dir
+a dir
+a/b link:a
+a dir
+layer
+b dir
+b dir
+b link:../../b
+= a dir
+= b link:../../b
+= a/b link:a
+case 495
+layer
+a/a/a link:../a/b
+b/b/.wh.a file
+b link:/../a
+b dir
+b/.wh..wh..opq file
+= b dir
+= a/a/a link:../a/b
+case 496
+layer
+.wh.b file
+b/a/.wh.b file
+a file
+.wh..wh..opq file
+layer
+b/.wh.b file
+a dir
+.wh..wh..opq file
+b/a dir
+a link:/a
+= a link:/a
+= b/a dir
+case 497
+layer
+a dir
+b/a link:b/a
+a link:../a
+.wh.b file
+layer
+b link:b/a
+layer
+b link:b/a
+a link:b/a
+.wh.a file
+a dir
+b/a/a dir
+= error
+case 498
+layer
+.wh..wh..opq file
+b hard:a/a/a
+b dir
+= error
+case 499
+layer
+.wh..wh..opq file
+layer
+a link:b
+b/b/b link:../a
+a link:../a/b
+.wh..wh..opq file
+b/a/b file
+layer
+.wh.a file
+= b/a/b 1.4
+= b/b/b link:../a
+case 500
+layer
+.wh.a file
+b file
+.wh.b file
+layer
+b file
+a/b/b hard:b/b/b
+layer
+a dir
+a file
+b link:../../b
+= error
+case 501
+layer
+a dir
+= a dir
+case 502
+layer
+a dir
+a file
+a link:/../a
+b/a file
+layer
+.wh.a file
+= b/a 0.3
+case 503
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+.wh.b file
+a dir
+.wh..wh..opq file
+layer
+a/a/.wh.a file
+layer
+a/b/.wh.b file
+a/b/a hard:b
+.wh.a file
+.wh.b file
+a link:../a/b
+= error
+case 504
+layer
+b/a/.wh..wh..opq file
+.wh..wh..opq file
+b/b/.wh.a file
+layer
+a hard:a/a/b
+a file
+a dir
+a dir
+= error
+case 505
+layer
+b link:/a
+a hard:b
+layer
+.wh.b file
+.wh..wh..opq file
+b/b/a dir
+b/a link:b
+layer
+b hard:b
+b dir
+a hard:a/b
+= error
+case 506
+layer
+.wh.a file
+a hard:a/a/a
+b dir
+b link:b/a
+a link:/../a/b
+layer
+b link:/a
+layer
+b/.wh..wh..opq file
+= error
+case 507
+layer
+.wh..wh..opq file
+a/b/b dir
+a dir
+layer
+b dir
+= a dir
+= b dir
+= a/b/b dir
+case 508
+layer
+b/a link:a
+b/b dir
+a hard:b/b/b
+b link:b
+.wh..wh..opq file
+layer
+b dir
+a/b/.wh.a file
+b link:../../b
+layer
+b link:/b
+a file
+= error
+case 509
+layer
+b/a/.wh..wh..opq file
+.wh.b file
+b/a/.wh..wh..opq file
+layer
+.wh..wh..opq file
+a/b/a dir
+layer
+a link:../../b
+= a link:../../b
+case 510
+layer
+b/b/b link:b/a
+a dir
+a/b link:../a/b
+.wh..wh..opq file
+layer
+b/b/a dir
+a/b/b link:a
+a/a/a link:/b
+a link:../a/b
+= error
+case 511
+layer
+a/a link:/../../b
+a link:/a
+.wh..wh..opq file
+a dir
+= a dir
+case 512
+layer
+a/a link:/a
+layer
+.wh..wh..opq file
+b/a/.wh.a file
+a/b/a link:a
+a link:../a/b
+b/b/b link:/b/a
+= a link:../a/b
+= b/b/b link:/b/a
+case 513
+layer
+a/a/a link:a
+a/a link:../a/b
+a file
+a link:../a/b
+a/b file
+layer
+b/b/.wh..wh..opq file
+.wh.a file
+a file
+.wh..wh..opq file
+b link:../a/b
+= error
+case 514
+layer
+b link:../a/b
+b file
+b/a dir
+b link:b/a
+layer
+b link:../a
+b/a/.wh.b file
+layer
+a/b link:/../a/b
+b link:/a
+.wh..wh..opq file
+b hard:a
+b link:../a/b
+= error
+case 515
+layer
+b dir
+b dir
+layer
+.wh..wh..opq file
+b/b/a hard:a/a/b
+= error
+case 516
+layer
+a dir
+.wh..wh..opq file
+layer
+a dir
+= a dir
+case 517
+layer
+a/b hard:a/a
+layer
+a link:/../a
+a/b dir
+layer
+b dir
+a dir
+a/a link:../a
+a link:../a/b
+= error
+case 518
+layer
+b link:../a
+a dir
+a link:../a
+a dir
+a/a/a dir
+layer
+b dir
+a hard:b/a
+layer
+b/b dir
+a/a/.wh.a file
+a link:/b/a
+= error
+case 519
+layer
+b/b/.wh..wh..opq file
+b dir
+layer
+.wh..wh..opq file
+a link:/../a
+= a link:/../a
+case 520
+layer
+a file
+layer
+.wh..wh..opq file
+a/a/.wh.a file
+.wh.a file
+a dir
+b/.wh.a file
+layer
+b/a/b dir
+a/a/.wh..wh..opq file
+b/a dir
+a link:../a
+b dir
+= a link:../a
+= b dir
+= b/a dir
+= b/a/b dir
+case 521
+layer
+a/a/b dir
+a link:../../b
+a hard:b/a/a
+b/a/.wh.b file
+a hard:b/b/a
+= error
+case 522
+layer
+b link:/../../b
+.wh.a file
+a/a/a link:a
+a dir
+.wh..wh..opq file
+= a dir
+= b link:/../../b
+= a/a/a link:a
+case 523
+layer
+.wh.b file
+a link:b
+a/b hard:a/a
+layer
+a link:../a
+a file
+= error
+case 524
+layer
+.wh..wh..opq file
+b dir
+.wh.b file
+layer
+a/a/b file
+b/a dir
+= b dir
+= b/a dir
+= a/a/b 1.0
+case 525
+layer
+a dir
+b/a link:../a
+layer
+b hard:a/a/b
+b hard:b/b
+b dir
+a dir
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+= error
+case 526
+layer
+.wh..wh..opq file
+b link:b/a
+.wh.b file
+.wh.b file
+.wh..wh..opq file
+layer
+b dir
+.wh.a file
+.wh..wh..opq file
+.wh.b file
+layer
+b dir
+.wh..wh..opq file
+b/a/a hard:b
+= error
+case 527
+layer
+.wh..wh..opq file
+a hard:a/b/b
+b/a/a dir
+layer
+a hard:a
+a/.wh..wh..opq file
+a dir
+a/b/a dir
+a file
+layer
+b dir
+b/b/.wh.b file
+b hard:b/a
+= error
+case 528
+layer
+b link:../../b
+b link:/a
+a/b/.wh.b file
+a hard:b/b
+b/a/a dir
+layer
+a dir
+b dir
+a link:/b
+.wh..wh..opq file
+.wh.a file
+= error
+case 529
+layer
+a/.wh.a file
+layer
+.wh..wh..opq file
+b link:../../b
+= b link:../../b
+case 530
+layer
+a link:b/a
+b/a link:b
+.wh.b file
+b/b/a link:../a/b
+.wh.b file
+= a link:b/a
+= b/a link:b
+= b/b/a link:../a/b
+case 531
+layer
+.wh..wh..opq file
+b file
+b dir
+b/b/b link:../../b
+layer
+a/a dir
+= b dir
+= a/a dir
+= b/b/b link:../../b
+case 532
+layer
+a/a link:../../b
+.wh..wh..opq file
+= a/a link:../../b
+case 533
+layer
+b dir
+b dir
+a/.wh.b file
+= b dir
+case 534
+layer
+b dir
+a/a/.wh..wh..opq file
+b link:b/a
+b/b/a hard:a/b/a
+a link:../a/b
+layer
+b dir
+b link:a
+.wh.a file
+a/a file
+.wh.b file
+= error
+case 535
+layer
+a hard:b/b/a
+= error
+case 536
+layer
+.wh..wh..opq file
+b link:../a
+a/a/b link:/b
+b link:/b/a
+a/b link:/../a
+layer
+b link:b
+b/b/.wh.a file
+= b link:b
+= a/b link:/../a
+= a/a/b link:/b
+case 537
+layer
+b hard:a/a
+b/b file
+.wh.a file
+.wh..wh..opq file
+layer
+b link:/../../b
+layer
+a/b file
+a/b link:a
+a dir
+.wh.a file
+a/a/.wh.b file
+= error
+case 538
+layer
+b/b/b link:../a
+.wh..wh..opq file
+a link:../a/b
+a/b/.wh.b file
+= a link:../a/b
+= b/b/b link:../a
+case 539
+layer
+a file
+a hard:b
+.wh.a file
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+a/.wh.b file
+b/a/b dir
+b link:../a/b
+= error
+case 540
+layer
+b/b dir
+b link:/../a/b
+b/a/.wh..wh..opq file
+a/a/.wh.a file
+a dir
+layer
+b dir
+layer
+b/b/b dir
+.wh.a file
+b link:b/a
+= b link:b/a
+case 541
+layer
+b/b/b dir
+a/a/.wh.a file
+b/a/b dir
+b/a/b link:../a/b
+layer
+a link:../../b
+a/a/a link:b/a
+b/b/.wh.a file
+= a link:../../b
+= b/a/a link:b/a
+= b/a/b link:../a/b
+= b/b/b dir
+case 542
+layer
+.wh..wh..opq file
+layer
+b dir
+b hard:b/a/a
+b dir
+a link:../a
+= error
+case 543
+layer
+.wh..wh..opq file
+b link:../a
+a file
+b/a link:../a
+a/a/b link:../a/b
+layer
+a link:../a
+.wh.a file
+layer
+.wh.b file
+.wh.a file
+b/a/.wh..wh..opq file
+= error
+case 544
+layer
+b/a/b link:/../a/b
+a dir
+b hard:b/b/a
+.wh..wh..opq file
+layer
+b/a/a file
+.wh..wh..opq file
+.wh.b file
+a link:/../a
+= error
+case 545
+layer
+b/a/.wh.b file
+a dir
+a/b/b link:../a/b
+= a dir
+= a/b/b link:../a/b
+case 546
+layer
+b dir
+b file
+a file
+b dir
+a/b/b dir
+= error
+case 547
+layer
+a link:/../../b
+a/b/b link:../../b
+a dir
+= a dir
+= b/b/b link:../../b
+case 548
+layer
+b link:/../a
+a link:b/a
+.wh.b file
+b dir
+.wh.a file
+= a link:b/a
+= b dir
+case 549
+layer
+b dir
+a link:../a
+= a link:../a
+= b dir
+case 550
+layer
+.wh.a file
+layer
+b link:/../../b
+.wh.a file
+.wh..wh..opq file
+layer
+a link:b
+b/a/a dir
+a link:../a
+= error
+case 551
+layer
+a dir
+a/a dir
+a link:../a
+.wh..wh..opq file
+b link:b/a
+= a link:../a
+= b link:b/a
+case 552
+layer
+.wh.a file
+b link:/../../b
+.wh.a file
+a dir
+a dir
+= a dir
+= b link:/../../b
+case 553
+layer
+a dir
+a/a dir
+a link:/b
+.wh..wh..opq file
+a/b dir
+layer
+b dir
+= a link:/b
+= b dir
+= b/b dir
+case 554
+layer
+b dir
+b/a/b file
+b dir
+b/b/a link:../a/b
+layer
+a link:/../a/b
+b file
+layer
+a/a/.wh..wh..opq file
+.wh.a file
+b file
+b link:/../a
+= b link:/../a
+case 555
+layer
+b/a dir
+a/b link:/../a/b
+b hard:b/b/a
+b dir
+.wh..wh..opq file
+layer
+a/b dir
+a hard:a
+.wh..wh..opq file
+= error
+case 556
+layer
+a/.wh..wh..opq file
+.wh.a file
+layer
+b/b/b dir
+layer
+b link:/../a/b
+a dir
+a link:../../b
+a link:b/a
+b dir
+= a link:b/a
+= b dir
+case 557
+layer
+b link:a
+layer
+b hard:a
+= error
+case 558
+layer
+b/b/b link:a
+b link:../a/b
+.wh.b file
+layer
+a link:a
+a/.wh.b file
+b dir
+= a link:a
+= b dir
+case 559
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+a hard:a/a/b
+layer
+a dir
+b/a file
+layer
+a/a/.wh..wh..opq file
+a dir
+.wh..wh..opq file
+.wh.b file
+.wh.a file
+= error
+case 560
+layer
+a link:../../b
+.wh.a file
+.wh..wh..opq file
+a/b/a link:../a/b
+.wh..wh..opq file
+layer
+.wh..wh..opq file
+b/a/.wh..wh..opq file
+.wh.b file
+a/b/b hard:b
+.wh.a file
+layer
+b/.wh.a file
+b file
+= error
+case 561
+layer
+a/b/.wh.b file
+a/a/b link:b/a
+a dir
+layer
+.wh..wh..opq file
+a/b dir
+layer
+b dir
+a/b dir
+= b dir
+= a/b dir
+case 562
+layer
+b/a/a dir
+b file
+layer
+a/b/.wh.a file
+.wh..wh..opq file
+layer
+a/a/b link:b/a
+a hard:b/b/b
+b/.wh.a file
+.wh.b file
+a dir
+= error
+case 563
+layer
+a/.wh..wh..opq file
+a/b dir
+a/a link:../a
+layer
+b link:/a
+a dir
+a dir
+layer
+a/b link:b/a
+a link:a
+b dir
+b dir
+.wh.a file
+= a link:a
+= b dir
+case 564
+layer
+b/b/b dir
+a hard:b/b
+a hard:a
+= error
+case 565
+layer
+b link:a
+a dir
+a/a/a link:a
+b hard:a/b/a
+= error
+case 566
+layer
+.wh.b file
+layer
+a link:../a/b
+.wh.a file
+a hard:a
+.wh.a file
+layer
+a/.wh.b file
+.wh..wh..opq file
+b link:b/a
+b link:b
+= b link:b
+case 567
+layer
+a/b link:b/a
+a/a/b dir
+layer
+a link:/../../b
+a dir
+a/b/.wh..wh..opq file
+a hard:b/a/b
+layer
+a hard:b/a
+= error
+case 568
+layer
+a/b file
+= a/b 0.0
+case 569
+layer
+b/b/.wh.a file
+a file
+a file
+a/b hard:b/a/a
+.wh.b file
+layer
+a dir
+.wh..wh..opq file
+b dir
+b link:b
+= error
+case 570
+layer
+.wh..wh..opq file
+layer
+a/a/b link:/../a/b
+layer
+b link:../a
+a link:../a/b
+= a link:../a/b
+= b link:../a
+case 571
+layer
+b link:../a
+layer
+.wh..wh..opq file
+layer
+.wh.a file
+.wh..wh..opq file
+case 572
+layer
+b dir
+.wh..wh..opq file
+a/b/.wh..wh..opq file
+layer
+a/a hard:b/b
+a link:b
+b dir
+= error
+case 573
+layer
+a/a/b dir
+layer
+a dir
+b file
+.wh..wh..opq file
+a/a/a link:../../b
+a/b hard:a/a
+= error
+case 574
+layer
+a dir
+b hard:a
+a link:/../a/b
+layer
+b dir
+a dir
+b dir
+layer
+b/.wh.b file
+a/.wh.a file
+a/b/b dir
+= error
+case 575
+layer
+b link:../../b
+b/a link:/../a/b
+b/.wh..wh..opq file
+.wh.b file
+a link:../a/b
+= error
+case 576
+layer
+.wh..wh..opq file
+a link:../../b
+layer
+a/a/a dir
+.wh..wh..opq file
+a dir
+layer
+a dir
+= a dir
+= a/a/a dir
+case 577
+layer
+b link:../a/b
+a link:/../../b
+.wh.b file
+a dir
+layer
+b/b dir
+b file
+= a dir
+= b 1.1
+= a/b/b dir
+case 578
+layer
+b/.wh..wh..opq file
+.wh.b file
+a/a dir
+b dir
+b/.wh..wh..opq file
+= b dir
+= a/a dir
+case 579
+layer
+b/.wh..wh..opq file
+a/b file
+.wh.a file
+.wh.b file
+.wh.a file
+= a/b 0.1
+case 580
+layer
+a/b link:a
+.wh.b file
+b link:/../../b
+layer
+a hard:a
+.wh..wh..opq file
+a dir
+a/a/a link:/b
+b hard:b/b/b
+layer
+.wh..wh..opq file
+a hard:b
+= error
+case 581
+layer
+.wh.b file
+a hard:a/a/b
+layer
+b file
+b link:../../b
+b link:../a/b
+a/b/b dir
+= error
+case 582
+layer
+.wh.a file
+.wh..wh..opq file
+a/b/.wh..wh..opq file
+.wh..wh..opq file
+layer
+a dir
+.wh.b file
+layer
+b link:b
+a/.wh.b file
+.wh.a file
+b hard:b
+= b link:b
+case 583
+layer
+a dir
+a/b/a hard:b
+.wh..wh..opq file
+a dir
+a/b/a dir
+layer
+.wh.b file
+a/b dir
+.wh..wh..opq file
+a/b/a dir
+= error
+case 584
+layer
+b/b/b link:../a
+b dir
+.wh.b file
+layer
+a dir
+b file
+a/a/.wh..wh..opq file
+b/b/b file
+b/b/a link:../a/b
+= error
+case 585
+layer
+a hard:a/a/b
+b link:/a
+layer
+a/a/a dir
+a/.wh.a file
+a file
+.wh.a file
+b hard:b/b/b
+= error
+case 586
+layer
+.wh.a file
+a/a/.wh..wh..opq file
+b dir
+layer
+.wh.b file
+b hard:b/b/a
+.wh..wh..opq file
+a dir
+= error
+case 587
+layer
+.wh..wh..opq file
+a link:a
+layer
+b dir
+b/b/.wh.a file
+b/b/a file
+b link:../a/b
+b/b/b file
+= error
+case 588
+layer
+a/a/b file
+b/a/a hard:a/b
+.wh.a file
+a/.wh..wh..opq file
+.wh.b file
+layer
+a link:a
+a link:/../../b
+= error
+case 589
+layer
+a dir
+.wh.a file
+b hard:a/a/b
+a dir
+layer
+b link:/a
+b/a/a dir
+a/b/a dir
+= error
+case 590
+layer
+b dir
+layer
+b/.wh..wh..opq file
+b link:../../b
+a link:../a
+a/a link:../a
+a dir
+layer
+a hard:a/a/a
+b/.wh.a file
+a/.wh..wh..opq file
+a link:../../b
+= error
+case 591
+layer
+b dir
+a/a/b link:../../b
+a dir
+a dir
+= a dir
+= b dir
+= a/a/b link:../../b
+case 592
+layer
+b dir
+layer
+a link:b
+.wh.a file
+layer
+.wh..wh..opq file
+case 593
+layer
+b/b/a dir
+b/b dir
+b link:../a/b
+a dir
+a/b/a dir
+= a dir
+= b link:../a/b
+= a/b/a dir
+case 594
+layer
+.wh..wh..opq file
+a dir
+a dir
+b link:../a/b
+layer
+a link:../a/b
+b dir
+.wh.a file
+= a link:../a/b
+= b dir
+case 595
+layer
+a file
+a dir
+a/a/.wh.a file
+= a dir
+case 596
+layer
+.wh.b file
+.wh.b file
+b link:/../../b
+a hard:a/a
+layer
+b link:../a/b
+a dir
+a/b/b link:/b
+= error
+case 597
+layer
+.wh..wh..opq file
+case 598
+layer
+a file
+a/b/b link:../a
+b/b/a hard:a
+layer
+b link:a
+b/b/b dir
+.wh.a file
+b file
+layer
+b file
+b/a/.wh.b file
+a/b/.wh..wh..opq file
+a/b/a dir
+= error
+case 599
+layer
+a/b/.wh..wh..opq file
+case 600
+layer
+a link:/../a/b
+a/b/a hard:a/b/b
+.wh..wh..opq file
+layer
+b dir
+b link:b/a
+a/.wh..wh..opq file
+b hard:b/a
+= error
+case 601
+layer
+.wh..wh..opq file
+a link:../a
+a/a dir
+.wh.b file
+a dir
+layer
+a/b/.wh.b file
+layer
+a link:b/a
+b link:b
+.wh.b file
+= error
+case 602
+layer
+.wh..wh..opq file
+b/a/a link:b
+.wh..wh..opq file
+.wh.a file
+layer
+.wh.b file
+.wh.b file
+b/a link:../../b
+layer
+b link:../a
+a file
+b link:/../a
+a/b/.wh..wh..opq file
+b/a/b link:a
+= error
+case 603
+layer
+.wh.a file
+layer
+.wh.a file
+.wh.a file
+case 604
+layer
+.wh.b file
+a file
+b dir
+b dir
+layer
+b dir
+b dir
+= a 0.1
+= b dir
+case 605
+layer
+a dir
+a/.wh..wh..opq file
+.wh..wh..opq file
+a/b/.wh..wh..opq file
+layer
+b dir
+.wh..wh..opq file
+a dir
+= a dir
+= b dir
+case 606
+layer
+b link:b
+b link:/b
+.wh..wh..opq file
+a dir
+a/b/b link:a
+layer
+b/a/a hard:a/b/a
+= error
+case 607
+layer
+a/b/a dir
+b/a dir
+a dir
+.wh.b file
+.wh..wh..opq file
+= a dir
+= b/a dir
+= a/b/a dir
+case 608
+layer
+b/a/.wh..wh..opq file
+a link:/a
+a dir
+.wh..wh..opq file
+layer
+a/a/b dir
+a/a/b link:/b/a
+b link:a
+b/a/.wh..wh..opq file
+= a dir
+= b link:a
+= a/a/b link:/b/a
+case 609
+layer
+a/.wh..wh..opq file
+layer
+b hard:a/a/b
+layer
+b/a hard:a
+a file
+= error
+case 610
+layer
+.wh.a file
+b hard:a/a/a
+layer
+a/a dir
+a/b/.wh.a file
+b/a/b file
+a/a/a dir
+a/b/.wh.b file
+layer
+a/a/a dir
+.wh.b file
+.wh..wh..opq file
+b/b/b link:/../a
+a dir
+= error
+case 611
+layer
+a/a/.wh..wh..opq file
+.wh..wh..opq file
+a link:../a
+= a link:../a
+case 612
+layer
+b/b/a file
+layer
+b file
+.wh..wh..opq file
+b/b/a link:../a/b
+.wh.b file
+= error
+case 613
+layer
+a file
+a file
+.wh..wh..opq file
+layer
+a dir
+a link:../../b
+a link:b/a
+.wh.a file
+a link:b/a
+= a link:b/a
+case 614
+layer
+.wh..wh..opq file
+b/a dir
+b/b dir
+a/a dir
+layer
+a dir
+a dir
+b dir
+.wh..wh..opq file
+= a dir
+= b dir
+case 615
+layer
+b/b/b dir
+.wh.a file
+a dir
+b/b/b link:../a
+= a dir
+= b/b/b link:../a
+case 616
+layer
+a/a/.wh..wh..opq file
+b link:a
+a dir
+layer
+b/a/.wh.a file
+b/b/.wh.a file
+b hard:b
+b file
+= a dir
+= b 1.3
+case 617
+layer
+a/.wh..wh..opq file
+a/a/.wh.b file
+a dir
+b link:../a/b
+= a dir
+= b link:../a/b
+case 618
+layer
+b hard:a
+a/.wh.b file
+a link:../a/b
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+= error
+case 619
+layer
+.wh..wh..opq file
+case 620
+layer
+.wh..wh..opq file
+a/a/.wh..wh..opq file
+b link:../a/b
+a dir
+layer
+b hard:a/b/b
+b/a/a link:b/a
+a link:/../a
+a/b/b link:/../a/b
+layer
+.wh.b file
+.wh.b file
+.wh..wh..opq file
+b/a/b dir
+b dir
+= error
+case 621
+layer
+b file
+a dir
+a link:b/a
+b hard:b
+layer
+b/b/b dir
+a dir
+a dir
+a dir
+a/.wh.a file
+= error
+case 622
+layer
+b/a file
+b dir
+.wh.a file
+b dir
+b/b link:../../b
+= b dir
+= b/a 0.0
+= b/b link:../../b
+case 623
+layer
+a/b/a dir
+a/a/.wh..wh..opq file
+a link:a
+layer
+a/a/b hard:b
+a link:/../a/b
+layer
+a/a/b link:../a
+= error
+case 624
+layer
+b dir
+a dir
+a file
+layer
+b link:../a
+.wh.a file
+= b link:../a
+case 625
+layer
+.wh.b file
+a/b dir
+layer
+a/a/b link:../../b
+a link:../a/b
+= a link:../a/b
+case 626
+layer
+.wh.b file
+a/b/.wh.a file
+b/b/.wh..wh..opq file
+a file
+= a 0.3
+case 627
+layer
+b link:/b
+a/b/b file
+layer
+a/b/b dir
+a dir
+a/b/.wh..wh..opq file
+layer
+.wh.b file
+a/a hard:a/a
+= error
+case 628
+layer
+a file
+layer
+b/a/b link:/b
+b/a/a link:../../b
+.wh.a file
+a/.wh..wh..opq file
+a link:/../a
+= a link:/../a
+= b/a/a link:../../b
+= b/a/b link:/b
+case 629
+layer
+.wh..wh..opq file
+b link:../a/b
+.wh.b file
+b file
+b dir
+= b dir
+case 630
+layer
+b/a/.wh.a file
+case 631
+layer
+a link:../../b
+a dir
+= a dir
+case 632
+layer
+a file
+b file
+b file
+a hard:a/b
+layer
+b/b link:../a
+b/b/.wh..wh..opq file
+= error
+case 633
+layer
+b/a dir
+b dir
+b dir
+a/a/.wh..wh..opq file
+layer
+a dir
+.wh.b file
+= a dir
+case 634
+layer
+a hard:b/a
+a dir
+layer
+b link:../a/b
+a link:../a
+b link:/b
+.wh.b file
+= error
+case 635
+layer
+a link:b/a
+b link:b/a
+b dir
+b dir
+layer
+a link:/../../b
+b/a/a link:../a/b
+a/b/.wh.a file
+a dir
+layer
+.wh.b file
+b dir
+= a dir
+= b dir
+case 636
+layer
+b/a link:b
+.wh.a file
+b/b/b link:../../b
+layer
+a/b/b link:b/a
+b/b/a link:../a
+= b/a link:b
+= a/b/b link:b/a
+= b/b/a link:../a
+= b/b/b link:../../b
+case 637
+layer
+b/a dir
+.wh.b file
+= b/a dir
+case 638
+layer
+a/a/a dir
+.wh.b file
+a dir
+b dir
+a/a/.wh..wh..opq file
+layer
+b hard:a/b
+a/b/a link:../a/b
+= error
+case 639
+layer
+a/b/a link:/../../b
+layer
+b/a/a file
+a dir
+layer
+.wh..wh..opq file
+a/a/.wh..wh..opq file
+a dir
+.wh..wh..opq file
+= a dir
+case 640
+layer
+a dir
+a file
+b link:/a
+a link:/../../b
+layer
+.wh.b file
+.wh.a file
+layer
+.wh.a file
+a/.wh.a file
+.wh.a file
+case 641
+layer
+b file
+b link:../a/b
+layer
+b file
+a/b file
+a/a/a dir
+layer
+b/b/a file
+b dir
+b dir
+a/b/a link:/b/a
+a hard:a/a/b
+= error
+case 642
+layer
+a dir
+b/a/b dir
+b dir
+a link:../a/b
+.wh..wh..opq file
+layer
+a/a/a file
+a dir
+.wh.b file
+layer
+b/b hard:a/a
+a dir
+.wh..wh..opq file
+= error
+case 643
+layer
+a link:../../b
+a/b/a dir
+= a link:../../b
+= b/b/a dir
+case 644
+layer
+.wh.b file
+.wh.a file
+b link:/../a
+b link:../../b
+= b link:../../b
+case 645
+layer
+a file
+b dir
+.wh..wh..opq file
+layer
+.wh..wh..opq file
+a/.wh.b file
+b link:../a/b
+b hard:a/a
+b/b/.wh.a file
+layer
+b file
+b dir
+a dir
+b/a/b link:b/a
+a link:/b/a
+= error
+case 646
+layer
+a/a/.wh..wh..opq file
+a/a/a dir
+a/b file
+b/b/.wh.b file
+layer
+b link:/b/a
+b hard:a/a/a
+layer
+b/b hard:b/b/a
+b/a dir
+b/a/b dir
+.wh.a file
+= error
+case 647
+layer
+b dir
+b/a/a file
+layer
+b/b/b file
+b hard:b/a
+a link:/a
+b/b/a hard:a/b/a
+= error
+case 648
+layer
+.wh.b file
+a/a link:../a/b
+b/b link:/a
+b/a dir
+= a/a link:../a/b
+= b/a dir
+= b/b link:/a
+case 649
+layer
+a link:/b
+b/b link:b
+a dir
+= a dir
+= b/b link:b
+case 650
+layer
+a file
+= a 0.0
+case 651
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+b hard:a/a
+b dir
+layer
+a dir
+.wh.a file
+.wh.a file
+.wh.b file
+a/a/b link:b/a
+= error
+case 652
+layer
+a/a link:../a/b
+b/a/.wh.a file
+layer
+a link:b
+a hard:b/a
+a link:../a
+layer
+.wh..wh..opq file
+b dir
+= error
+case 653
+layer
+a dir
+.wh..wh..opq file
+a link:/b
+a hard:b/b
+b dir
+layer
+.wh..wh..opq file
+b/b/.wh.b file
+a link:../a/b
+= error
+case 654
+layer
+a link:/a
+a link:b
+.wh.b file
+a link:../a
+= a link:../a
+case 655
+layer
+b/a/.wh.b file
+layer
+.wh..wh..opq file
+layer
+b link:../../b
+a link:../../b
+= a link:../../b
+= b link:../../b
+case 656
+layer
+.wh..wh..opq file
+a/a dir
+b/b/b file
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+case 657
+layer
+b/a/b link:/a
+layer
+.wh.a file
+layer
+b/b/.wh.b file
+= b/a/b link:/a
+case 658
+layer
+a link:../a/b
+b link:/../a
+b/a link:a
+a/b file
+a/a/.wh..wh..opq file
+layer
+a link:/../../b
+a/b/.wh..wh..opq file
+a link:../../b
+.wh..wh..opq file
+layer
+a dir
+a dir
+.wh..wh..opq file
+= error
+case 659
+layer
+a dir
+b file
+layer
+a link:/b/a
+b file
+a hard:a
+b hard:a
+= a link:/b/a
+= b link:/b/a
+case 660
+layer
+b/.wh.a file
+.wh..wh..opq file
+case 661
+layer
+.wh..wh..opq file
+.wh.a file
+a dir
+a link:../../b
+b/a/.wh..wh..opq file
+= a link:../../b
+case 662
+layer
+a link:../a
+.wh.b file
+a/b/.wh..wh..opq file
+.wh..wh..opq file
+layer
+a dir
+b link:../../b
+a link:/b
+layer
+b link:/../a
+a dir
+a link:../../b
+= a link:../../b
+= b link:/../a
+case 663
+layer
+b/.wh..wh..opq file
+a dir
+a dir
+layer
+a dir
+b file
+b/b/b hard:a/b/b
+a/a dir
+= error
+case 664
+layer
+b dir
+a/.wh..wh..opq file
+a/a/b file
+layer
+b link:/../a
+a dir
+.wh..wh..opq file
+a dir
+layer
+b link:b
+= a dir
+= b link:b
+case 665
+layer
+b link:b
+a/a/b link:b
+.wh.a file
+= b link:b
+= a/a/b link:b
+case 666
+layer
+a/a/b link:b/a
+.wh..wh..opq file
+b/b/b link:a
+layer
+b/a link:../../b
+b dir
+a link:../../b
+= a link:../../b
+= b dir
+= b/a link:../../b
+= b/b/b link:a
+case 667
+layer
+b dir
+a link:/a
+layer
+a/b/b dir
+a link:../../b
+b/a link:b/a
+a dir
+= error
+case 668
+layer
+b link:/a
+b link:b
+.wh.b file
+layer
+b/a dir
+a hard:b/b/a
+b link:/../a/b
+a dir
+a dir
+= error
+case 669
+layer
+b link:/../a
+a/.wh..wh..opq file
+b hard:b/a/b
+a file
+layer
+b dir
+b link:/../a
+b/b dir
+.wh..wh..opq file
+layer
+a hard:a/a
+b dir
+b link:b/a
+a file
+a/a/a file
+= error
+case 670
+layer
+b link:/a
+b dir
+a/a file
+a dir
+layer
+a link:/b/a
+b link:/../a
+a/a/b link:a
+a/a dir
+= error
+case 671
+layer
+b file
+b dir
+b hard:b/b/a
+.wh..wh..opq file
+= error
+case 672
+layer
+b/a/b dir
+b/b/a link:/../a/b
+b file
+= b 0.2
+case 673
+layer
+.wh.a file
+case 674
+layer
+b dir
+layer
+a/a/b dir
+a/b link:../a/b
+layer
+a/a hard:b
+= error
+case 675
+layer
+a link:/b
+layer
+.wh.a file
+a/a/b dir
+b dir
+a link:../a/b
+a link:a
+= a link:a
+= b dir
+case 676
+layer
+b/.wh..wh..opq file
+b hard:b
+layer
+a dir
+b file
+b/b/.wh..wh..opq file
+a dir
+= error
+case 677
+layer
+a link:b/a
+b hard:a/b/a
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+.wh..wh..opq file
+a dir
+layer
+.wh..wh..opq file
+b/a/a dir
+= error
+case 678
+layer
+a file
+b/b/a link:/../a/b
+b/b/a hard:b/a/b
+layer
+.wh.a file
+b/.wh..wh..opq file
+= error
+case 679
+layer
+.wh..wh..opq file
+layer
+a/b link:a
+a/b dir
+layer
+.wh..wh..opq file
+b/b/.wh.b file
+a/a/a hard:a
+= error
+case 680
+layer
+b/a file
+a dir
+b/a/b dir
+layer
+a dir
+b hard:b/a/a
+.wh..wh..opq file
+b dir
+.wh.a file
+= error
+case 681
+layer
+b/b/a dir
+b hard:b
+b link:/b
+.wh.a file
+layer
+.wh.a file
+.wh..wh..opq file
+a link:/b/a
+b link:../a
+.wh.a file
+layer
+.wh.a file
+a/a file
+a dir
+a dir
+b/b/.wh..wh..opq file
+= error
+case 682
+layer
+a file
+= a 0.0
+case 683
+layer
+b link:../a/b
+a dir
+b hard:a/b/a
+a dir
+layer
+b/a hard:a/a/b
+a file
+a/.wh.a file
+= error
+case 684
+layer
+a link:../../b
+layer
+a dir
+a file
+.wh..wh..opq file
+a/b/b link:/a
+= error
+case 685
+layer
+a/a/b dir
+a link:b
+.wh..wh..opq file
+b/.wh..wh..opq file
+= a link:b
+case 686
+layer
+b hard:a/a/b
+= error
+case 687
+layer
+a/.wh.b file
+case 688
+layer
+b/b file
+layer
+a file
+layer
+.wh.a file
+.wh..wh..opq file
+b link:/../a/b
+= b link:/../a/b
+case 689
+layer
+a/b/.wh.b file
+a dir
+.wh.a file
+b dir
+a/a/a link:a
+layer
+b/b/.wh.a file
+a link:../../b
+= a link:../../b
+= b dir
+case 690
+layer
+b/a/.wh.a file
+a/b link:/../a
+a/a/.wh.b file
+.wh.b file
+a dir
+= a dir
+= a/b link:/../a
+case 691
+layer
+a/a/b dir
+.wh..wh..opq file
+layer
+b link:../a
+a link:../../b
+a hard:b/b
+.wh.b file
+= error
+case 692
+layer
+b link:a
+= b link:a
+case 693
+layer
+b/b link:b
+a dir
+.wh..wh..opq file
+a file
+a/b/.wh..wh..opq file
+= a 0.3
+= b/b link:b
+case 694
+layer
+b/b/.wh..wh..opq file
+b link:../a/b
+b dir
+b hard:b/a/b
+layer
+b/b/.wh.b file
+a file
+a file
+b dir
+b hard:b/a/a
+layer
+b dir
+b dir
+b/a/a dir
+= error
+case 695
+layer
+a/a/a dir
+.wh..wh..opq file
+.wh..wh..opq file
+= a/a/a dir
+case 696
+layer
+.wh..wh..opq file
+b/a/b dir
+b/b/b file
+layer
+a dir
+.wh.b file
+b file
+a file
+.wh.b file
+layer
+b/a link:../a
+a dir
+.wh..wh..opq file
+b hard:b/b
+.wh.b file
+= error
+case 697
+layer
+b/.wh..wh..opq file
+layer
+.wh.a file
+a/a/b dir
+layer
+b/a/b dir
+b dir
+b/a dir
+= b dir
+= b/a dir
+= a/a/b dir
+= b/a/b dir
+case 698
+layer
+.wh..wh..opq file
+layer
+b hard:b/b/a
+a/a/a link:../a
+b link:/b
+b link:b
+.wh..wh..opq file
+layer
+b hard:b
+= error
+case 699
+layer
+b link:/../a/b
+b dir
+.wh.a file
+a hard:a/a
+layer
+b/b/b link:/../../b
+a dir
+.wh..wh..opq file
+layer
+b dir
+a link:../../b
+.wh.b file
+= error
+case 700
+layer
+a/b link:../a/b
+a hard:b/a/a
+layer
+.wh.a file
+a file
+b/a/a dir
+layer
+b/b/a dir
+a dir
+.wh.b file
+b link:a
+= error
+case 701
+layer
+b dir
+.wh.b file
+= b dir
+case 702
+layer
+b/a/.wh..wh..opq file
+.wh.a file
+.wh..wh..opq file
+case 703
+layer
+b link:../../b
+b link:/b
+a dir
+layer
+b/a file
+layer
+a/a/.wh..wh..opq file
+a dir
+= error
+case 704
+layer
+.wh..wh..opq file
+case 705
+layer
+a file
+b/b dir
+a file
+layer
+.wh.b file
+b dir
+layer
+a link:../a/b
+a file
+= a 2.1
+= b dir
+case 706
+layer
+b link:b/a
+b/a/a dir
+layer
+a dir
+layer
+.wh..wh..opq file
+a/b link:../a/b
+b/a link:b
+a link:/../a
+= error
+case 707
+layer
+a hard:a/b/a
+= error
+case 708
+layer
+a hard:b/a/b
+= error
+case 709
+layer
+.wh.b file
+a link:/b/a
+b file
+b link:/../a
+a/b/b dir
+layer
+a/a dir
+b dir
+layer
+b/b link:../a
+.wh..wh..opq file
+= error
+case 710
+layer
+a link:../a/b
+b dir
+= a link:../a/b
+= b dir
+case 711
+layer
+a link:/a
+a dir
+a link:b
+a dir
+a link:../a
+layer
+.wh..wh..opq file
+layer
+b file
+.wh.a file
+= b 2.0
+case 712
+layer
+a dir
+.wh..wh..opq file
+b/b/.wh..wh..opq file
+layer
+a file
+b dir
+a/a/b link:../a/b
+layer
+b dir
+= error
+case 713
+layer
+b dir
+a/b dir
+b link:../a
+a dir
+a dir
+layer
+a link:../a/b
+a link:a
+layer
+a hard:b/b/b
+= error
+case 714
+layer
+b link:/../a/b
+.wh..wh..opq file
+a link:/b/a
+b link:b
+layer
+b/b link:a
+a/a hard:b/a
+a dir
+a/a/b dir
+a/a/a link:b
+= error
+case 715
+layer
+b dir
+a hard:a/a/a
+.wh..wh..opq file
+layer
+a link:/b
+.wh..wh..opq file
+.wh.a file
+a file
+b dir
+layer
+b link:../../b
+a dir
+= error
+case 716
+layer
+.wh.a file
+b/a/.wh.a file
+a hard:b
+layer
+b dir
+a hard:b/b/a
+b dir
+b dir
+a/b/a dir
+layer
+a link:../a
+.wh..wh..opq file
+= error
+case 717
+layer
+a/a/b file
+a/a/.wh.b file
+b file
+.wh.a file
+layer
+a/.wh..wh..opq file
+a/a file
+a file
+= a 1.2
+= b 0.2
+case 718
+layer
+.wh..wh..opq file
+layer
+b/b/a file
+b/b/a link:b/a
+= b/b/a link:b/a
+case 719
+layer
+a/a/b link:a
+a/a/.wh..wh..opq file
+b link:../../b
+a dir
+.wh.a file
+layer
+a dir
+.wh.a file
+a/b/b dir
+= a dir
+= b link:../../b
+= a/b/b dir
+case 720
+layer
+b/a hard:a/b/a
+b dir
+b link:/../a/b
+layer
+a/a/a link:/b
+.wh.a file
+.wh.b file
+.wh..wh..opq file
+b/a/a hard:a/b/b
+layer
+a link:b/a
+a link:/../a
+b link:../../b
+a dir
+= error
+case 721
+layer
+.wh..wh..opq file
+a/a/b link:../../b
+b hard:a
+a/.wh..wh..opq file
+layer
+.wh.b file
+.wh.b file
+= error
+case 722
+layer
+b hard:a
+layer
+a dir
+b/b/.wh.a file
+layer
+a dir
+b dir
+a dir
+.wh..wh..opq file
+a hard:a/b/a
+= error
+case 723
+layer
+.wh..wh..opq file
+case 724
+layer
+.wh..wh..opq file
+b/b/b file
+.wh..wh..opq file
+layer
+b file
+layer
+.wh..wh..opq file
+b/a/.wh..wh..opq file
+.wh..wh..opq file
+b dir
+a/b dir
+= b dir
+= a/b dir
+case 725
+layer
+b file
+.wh..wh..opq file
+= b 0.0
+case 726
+layer
+a dir
+.wh.a file
+b link:../a/b
+a file
+.wh..wh..opq file
+= a 0.3
+= b link:../a/b
+case 727
+layer
+b/a/b link:../../b
+a/a/b link:/b
+b/a dir
+layer
+b/b/.wh..wh..opq file
+.wh.a file
+a link:/../a
+.wh.b file
+.wh.a file
+layer
+.wh.b file
+.wh.a file
+case 728
+layer
+.wh.b file
+case 729
+layer
+b link:b
+.wh..wh..opq file
+b/a link:b
+layer
+b hard:b/a
+a/b/.wh..wh..opq file
+= error
+case 730
+layer
+a/b/.wh.b file
+b/.wh..wh..opq file
+a hard:b/a/b
+layer
+b dir
+= error
+case 731
+layer
+b/a/a link:b
+.wh.a file
+b/b/b link:/../../b
+layer
+.wh..wh..opq file
+a dir
+= a dir
+case 732
+layer
+b/a/a link:b
+b link:/b/a
+a link:/../../b
+a/a/b file
+= error
+case 733
+layer
+a link:../../b
+= a link:../../b
+case 734
+layer
+a file
+b dir
+.wh.b file
+b/.wh..wh..opq file
+layer
+.wh..wh..opq file
+a dir
+= a dir
+case 735
+layer
+b/a/b dir
+.wh.b file
+b/b/b link:/../../b
+= b/a/b dir
+= b/b/b link:/../../b
+case 736
+layer
+.wh..wh..opq file
+b/b/a link:/a
+b dir
+b dir
+a hard:b/a
+layer
+a/a/b dir
+= error
+case 737
+layer
+b/a/b link:/a
+.wh.a file
+a/b/a link:b/a
+= a/b/a link:b/a
+= b/a/b link:/a
+case 738
+layer
+a dir
+a link:/../a
+.wh.b file
+b dir
+a link:a
+layer
+a/b/.wh.a file
+b link:/b
+layer
+a dir
+= a dir
+= b link:/b
+case 739
+layer
+.wh..wh..opq file
+a dir
+= a dir
+case 740
+layer
+b dir
+b link:../a/b
+.wh.a file
+= b link:../a/b
+case 741
+layer
+b dir
+a/.wh..wh..opq file
+layer
+b link:b/a
+= b link:b/a
+case 742
+layer
+b link:/b
+a hard:a
+.wh..wh..opq file
+layer
+.wh..wh..opq file
+a/b/a link:../a
+b dir
+= error
+case 743
+layer
+a link:b
+b/a/.wh.b file
+.wh..wh..opq file
+layer
+b/a/b dir
+a file
+layer
+a link:/b/a
+b dir
+.wh..wh..opq file
+.wh..wh..opq file
+a link:a
+= a link:a
+= b dir
+case 744
+layer
+b/a/.wh..wh..opq file
+layer
+b link:/b/a
+b dir
+= b dir
+case 745
+layer
+a link:/../a
+b link:/b/a
+layer
+a dir
+.wh.b file
+b hard:a
+= error
+case 746
+layer
+.wh..wh..opq file
+.wh.a file
+b/a/b link:../../b
+a dir
+.wh..wh..opq file
+layer
+.wh.a file
+b dir
+b dir
+a dir
+= a dir
+= b dir
+= b/a/b link:../../b
+case 747
+layer
+a hard:b
+.wh.b file
+b dir
+.wh..wh..opq file
+layer
+a dir
+= error
+case 748
+layer
+b/b/.wh.b file
+.wh.a file
+layer
+b/a/.wh..wh..opq file
+b dir
+.wh..wh..opq file
+a/b dir
+= b dir
+= a/b dir
+case 749
+layer
+b dir
+.wh.a file
+.wh.b file
+b/.wh.b file
+a dir
+= a dir
+= b dir
+case 750
+layer
+.wh.a file
+b/a/b link:/../a
+.wh.b file
+.wh.a file
+= b/a/b link:/../a
+case 751
+layer
+b dir
+a link:/../a
+b/a/a dir
+a link:b/a
+b/a/.wh.a file
+layer
+b/b dir
+b dir
+a/b/b link:../a
+a file
+.wh..wh..opq file
+layer
+a link:../a
+= a link:../a
+= b dir
+= b/b dir
+case 752
+layer
+b link:../a/b
+a/b/a dir
+a link:/a
+a dir
+a/b/.wh.a file
+layer
+b file
+a dir
+b file
+.wh..wh..opq file
+= a dir
+= b 1.2
+case 753
+layer
+.wh.b file
+case 754
+layer
+b/b/b file
+= b/b/b 0.0
+case 755
+layer
+a dir
+.wh.b file
+a hard:a
+b dir
+.wh..wh..opq file
+= error
+case 756
+layer
+.wh.a file
+.wh.a file
+layer
+a link:/../a
+a/b file
+.wh..wh..opq file
+b dir
+a file
+layer
+.wh.b file
+= error
+case 757
+layer
+.wh..wh..opq file
+b link:../a
+a/b/.wh.b file
+.wh.a file
+layer
+a/b dir
+a file
+a/b link:b/a
+a/a/a link:a
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+= error
+case 758
+layer
+b/a/.wh.b file
+b link:../a
+b/a dir
+b file
+= b 0.3
+= a/a dir
+case 759
+layer
+a/a/a dir
+a dir
+a link:/a
+.wh.a file
+layer
+a file
+.wh..wh..opq file
+a/b/b dir
+= error
+case 760
+layer
+a hard:b/b
+b/a/.wh.b file
+b link:/../a/b
+= error
+case 761
+layer
+b link:/b
+layer
+.wh.b file
+a/b/.wh.a file
+.wh.b file
+.wh..wh..opq file
+case 762
+layer
+.wh.b file
+case 763
+layer
+a hard:b/a/b
+.wh.a file
+a dir
+.wh..wh..opq file
+a/b/.wh.a file
+= error
+case 764
+layer
+b/b/.wh..wh..opq file
+layer
+a dir
+b link:b
+b dir
+b file
+= a dir
+= b 1.3
+case 765
+layer
+a/.wh..wh..opq file
+case 766
+layer
+a link:a
+b dir
+b dir
+b dir
+= a link:a
+= b dir
+case 767
+layer
+a link:a
+layer
+b hard:a
+b link:b
+b dir
+a/b/.wh..wh..opq file
+layer
+.wh..wh..opq file
+case 768
+layer
+.wh.a file
+a/a/.wh.b file
+b dir
+a file
+a/b/.wh.a file
+layer
+.wh..wh..opq file
+b dir
+.wh..wh..opq file
+layer
+.wh..wh..opq file
+a link:/../../b
+.wh..wh..opq file
+b dir
+= a link:/../../b
+= b dir
+case 769
+layer
+b/b/a dir
+.wh.a file
+a dir
+a hard:a
+layer
+.wh..wh..opq file
+a hard:b/b/a
+a link:b
+b dir
+layer
+.wh..wh..opq file
+= error
+case 770
+layer
+a dir
+b/b/.wh..wh..opq file
+.wh.a file
+.wh..wh..opq file
+layer
+b/a/.wh..wh..opq file
+b/b/.wh..wh..opq file
+b/b/b dir
+layer
+.wh..wh..opq file
+a/b/b dir
+b/a link:b
+a/b/a dir
+.wh..wh..opq file
+= b/a link:b
+= a/b/a dir
+= a/b/b dir
+case 771
+layer
+b dir
+= b dir
+case 772
+layer
+a link:/../../b
+b/a dir
+b/b dir
+layer
+a hard:a/a/b
+a hard:a
+layer
+b file
+.wh..wh..opq file
+= error
+case 773
+layer
+.wh..wh..opq file
+b link:../a/b
+.wh.a file
+= b link:../a/b
+case 774
+layer
+b dir
+layer
+b/b/a file
+layer
+b/.wh.a file
+a link:/../a/b
+b link:../a
+= a link:/../a/b
+= b link:../a
+case 775
+layer
+a dir
+b/a/a file
+a dir
+.wh..wh..opq file
+layer
+.wh.b file
+b/b/.wh..wh..opq file
+a/b file
+.wh.b file
+b/.wh.b file
+= a dir
+= a/b 1.2
+case 776
+layer
+b/b dir
+b dir
+b dir
+layer
+b link:a
+b hard:b
+layer
+b link:a
+a/a/b link:/a
+b file
+a link:b/a
+a hard:b/a/a
+= error
+case 777
+layer
+.wh.b file
+a/b/a hard:b/b/b
+a/b/a link:b
+a dir
+= error
+case 778
+layer
+b/b/a hard:a/a/a
+= error
+case 779
+layer
+b hard:b
+b dir
+a/a/b dir
+a/b/a file
+layer
+b link:b
+b/b/b link:/../a
+= error
+case 780
+layer
+b/a/b dir
+b link:b
+b file
+b dir
+b link:../a
+layer
+.wh..wh..opq file
+a/a file
+.wh.a file
+a dir
+= a dir
+= a/a 1.1
+case 781
+layer
+.wh..wh..opq file
+b dir
+= b dir
+case 782
+layer
+a file
+a/b/a link:b/a
+b file
+a dir
+= error
+case 783
+layer
+a hard:a/a
+.wh.b file
+.wh.b file
+b dir
+b/b/.wh..wh..opq file
+= error
+case 784
+layer
+b/a/.wh.a file
+b file
+layer
+b file
+a hard:a/a
+b/a/b link:../a
+b link:/b/a
+b dir
+= error
+case 785
+layer
+b hard:b/b/b
+a file
+b dir
+b link:a
+layer
+.wh.b file
+.wh..wh..opq file
+layer
+a dir
+= error
+case 786
+layer
+.wh..wh..opq file
+b dir
+a dir
+b/.wh.b file
+= a dir
+= b dir
+case 787
+layer
+a file
+b link:../a/b
+a dir
+layer
+a link:/../../b
+.wh.b file
+a dir
+a link:../a
+= a link:../a
+case 788
+layer
+.wh.a file
+b dir
+a dir
+b/a link:a
+layer
+.wh.b file
+a/a file
+= a dir
+= a/a 1.1
+case 789
+layer
+a/a/b link:a
+a file
+b/.wh..wh..opq file
+a link:/../a/b
+layer
+b dir
+a link:../../b
+b link:/b
+b/b/b link:a
+.wh..wh..opq file
+layer
+.wh.a file
+= error
+case 790
+layer
+b link:../../b
+layer
+b/a/a dir
+= error
+case 791
+layer
+.wh.b file
+layer
+b link:b
+.wh.b file
+b dir
+b/b link:/b
+layer
+b dir
+a file
+b link:a
+.wh..wh..opq file
+b link:b/a
+= a 2.1
+= b link:b/a
+case 792
+layer
+a dir
+a/b/b dir
+layer
+.wh.b file
+b link:a
+b/b/a link:/b/a
+= a dir
+= b link:a
+= a/b/a link:/b/a
+= a/b/b dir
+case 793
+layer
+a link:a
+b dir
+layer
+b link:a
+.wh.a file
+= b link:a
+case 794
+layer
+a/b/.wh.b file
+a/a dir
+b link:b/a
+b dir
+= b dir
+= a/a dir
+case 795
+layer
+a link:/../a
+a dir
+a link:../../b
+.wh.b file
+layer
+.wh..wh..opq file
+case 796
+layer
+a/a/.wh..wh..opq file
+a/.wh.b file
+b dir
+.wh.a file
+layer
+b file
+a dir
+b/b file
+a dir
+layer
+a/b/b link:/a
+= error
+case 797
+layer
+a file
+layer
+a/b/a file
+b/b/b link:a
+= error
+case 798
+layer
+.wh.a file
+a/b/a file
+= a/b/a 0.1
+case 799
+layer
+a dir
+b/b link:b/a
+b hard:b
+b/.wh..wh..opq file
+= error
+case 800
+layer
+a hard:a
+layer
+b dir
+.wh..wh..opq file
+b dir
+a dir
+layer
+a dir
+b dir
+a/a/a link:../../b
+a dir
+= error
+case 801
+layer
+b dir
+.wh.a file
+b file
+= b 0.2
+case 802
+layer
+.wh..wh..opq file
+.wh.b file
+layer
+b/a hard:a/b
+a link:/../a
+.wh.b file
+b hard:b/a/a
+.wh.a file
+= error
+case 803
+layer
+b link:../a
+layer
+.wh.b file
+b hard:a/a
+b link:a
+a link:b/a
+a dir
+layer
+a/a file
+= error
+case 804
+layer
+b dir
+.wh.a file
+a/a/b link:/a
+.wh.a file
+layer
+a file
+layer
+a/b dir
+.wh..wh..opq file
+= a/b dir
+case 805
+layer
+.wh..wh..opq file
+a file
+b dir
+layer
+a link:/a
+.wh..wh..opq file
+b/a/b link:../a/b
+layer
+b/a link:a
+a/a dir
+b/a/a file
+.wh..wh..opq file
+b file
+= error
+case 806
+layer
+.wh..wh..opq file
+b link:../../b
+.wh.b file
+b dir
+= b dir
+case 807
+layer
+b/a/a file
+b link:/b
+a/b/a link:/../a
+a dir
+b link:../a/b
+layer
+.wh.a file
+.wh..wh..opq file
+a/.wh.a file
+layer
+a/a/.wh..wh..opq file
+b/b/b dir
+a link:../a
+= a link:../a
+= b/b/b dir
+case 808
+layer
+a/b/a dir
+= a/b/a dir
+case 809
+layer
+b link:b
+a link:/b
+layer
+b file
+.wh.a file
+a/.wh.b file
+.wh..wh..opq file
+layer
+a dir
+b dir
+.wh..wh..opq file
+= a dir
+= b dir
+case 810
+layer
+b hard:a/a
+b dir
+.wh.a file
+b/.wh.b file
+layer
+b file
+= error
+case 811
+layer
+a link:b/a
+b/a hard:b
+.wh..wh..opq file
+b/.wh..wh..opq file
+a file
+layer
+b file
+a hard:a/a/a
+.wh..wh..opq file
+.wh..wh..opq file
+= error
+case 812
+layer
+a link:../../b
+layer
+a/a/b file
+b link:../../b
+= a link:../../b
+= b link:../../b
+case 813
+layer
+a/b/b dir
+layer
+.wh..wh..opq file
+.wh.a file
+a hard:b
+layer
+b/b/.wh.a file
+= error
+case 814
+layer
+a/b/a dir
+a/b/.wh..wh..opq file
+a link:a
+a/b/.wh..wh..opq file
+.wh..wh..opq file
+layer
+a/.wh.b file
+a link:../../b
+b dir
+a link:../../b
+.wh.a file
+= a link:../../b
+= b dir
+case 815
+layer
+a dir
+.wh..wh..opq file
+a/b/b hard:b
+a dir
+.wh.b file
+= error
+case 816
+layer
+b dir
+a file
+.wh..wh..opq file
+= a 0.1
+= b dir
+case 817
+layer
+b/b link:/a
+a/b/.wh..wh..opq file
+b dir
+= b dir
+= b/b link:/a
+case 818
+layer
+b link:/b
+a/a/b dir
+b dir
+layer
+b file
+.wh..wh..opq file
+.wh..wh..opq file
+b dir
+b/a/b dir
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+case 819
+layer
+.wh..wh..opq file
+a dir
+a dir
+layer
+a link:a
+.wh.a file
+a/b/a dir
+b/a/a dir
+b dir
+layer
+b/b dir
+b/b/.wh..wh..opq file
+a file
+= error
+case 820
+layer
+.wh.b file
+case 821
+layer
+a dir
+a/a/a link:../../b
+a/a/a dir
+layer
+.wh..wh..opq file
+a/.wh.b file
+b/b/.wh.b file
+b/a link:../a/b
+layer
+.wh..wh..opq file
+a/b/a dir
+b dir
+a/a link:b/a
+b/a link:/../a/b
+= b dir
+= a/a link:b/a
+= b/a link:/../a/b
+= a/b/a dir
+case 822
+layer
+a dir
+b/b/.wh..wh..opq file
+layer
+a/b/b dir
+.wh.b file
+a link:../a/b
+b link:/b
+layer
+.wh.b file
+b dir
+= a link:../a/b
+= b dir
+case 823
+layer
+a link:b/a
+.wh.a file
+a/b/b link:/../a/b
+a/b/.wh..wh..opq file
+layer
+a/.wh.b file
+b/b/.wh.a file
+a/a link:b
+b/a/a file
+= a link:b/a
+= b/a/a 1.3
+case 824
+layer
+a dir
+.wh..wh..opq file
+.wh.b file
+b/a/a link:/../a
+layer
+b hard:b/a/b
+b/a/a dir
+b dir
+= error
+case 825
+layer
+b link:a
+layer
+a/a dir
+.wh.a file
+.wh.b file
+.wh.a file
+= a/a dir
+case 826
+layer
+b/a link:b/a
+.wh..wh..opq file
+a link:b
+= a link:b
+= b/a link:b/a
+case 827
+layer
+b dir
+b hard:b
+.wh..wh..opq file
+layer
+b/b/b dir
+.wh..wh..opq file
+a dir
+a/b/.wh.b file
+.wh..wh..opq file
+= error
+case 828
+layer
+b/b file
+.wh..wh..opq file
+a/a/.wh.a file
+= b/b 0.0
+case 829
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+b dir
+layer
+b dir
+a link:../a
+a/b/a link:a
+a/a/a link:/../a/b
+layer
+a/a/a hard:b/a/b
+= error
+case 830
+layer
+a/b/b link:/../../b
+b/b/.wh..wh..opq file
+.wh..wh..opq file
+b file
+a/b/a link:../../b
+layer
+b link:/../../b
+a file
+= a 1.1
+= b link:/../../b
+case 831
+layer
+a/a/.wh.b file
+.wh.b file
+b dir
+a/b/a file
+= b dir
+= a/b/a 0.3
+case 832
+layer
+a/.wh.b file
+layer
+.wh..wh..opq file
+.wh.a file
+.wh.b file
+b link:b/a
+layer
+b link:../../b
+.wh..wh..opq file
+a file
+= a 2.2
+= b link:../../b
+case 833
+layer
+a dir
+.wh..wh..opq file
+a/a/b dir
+b/a/.wh.a file
+= a dir
+= a/a/b dir
+case 834
+layer
+a/.wh.a file
+b dir
+layer
+b/.wh.a file
+.wh.b file
+b/a/.wh.b file
+b/b file
+a/.wh.b file
+= b/b 1.3
+case 835
+layer
+.wh.b file
+b link:a
+b/b/a link:a
+layer
+b/a dir
+a dir
+b link:b/a
+b dir
+= a dir
+= b dir
+= a/a dir
+= a/b/a link:a
+case 836
+layer
+b hard:a/b
+.wh..wh..opq file
+b link:../../b
+b dir
+layer
+a/b hard:a/b
+layer
+a/b/a link:../a/b
+.wh.b file
+b link:../a/b
+a dir
+b/a hard:a/a/a
+= error
+case 837
+layer
+a dir
+.wh.a file
+b dir
+b dir
+a link:b/a
+layer
+a file
+a dir
+.wh..wh..opq file
+a/a dir
+layer
+a link:../../b
+b/a/a dir
+b link:../../b
+= a link:../../b
+= b link:../../b
+case 838
+layer
+b/.wh..wh..opq file
+a/b/b dir
+b hard:a
+= error
+case 839
+layer
+.wh..wh..opq file
+b/a dir
+layer
+b link:../../b
+.wh.a file
+b/a hard:b/b
+a/b/a file
+b link:b
+layer
+a link:b
+b hard:a
+= error
+case 840
+layer
+a link:../a
+b dir
+a dir
+.wh.a file
+a/b/a dir
+layer
+a file
+b/a/.wh.b file
+a link:b/a
+.wh.b file
+layer
+.wh.b file
+= a link:b/a
+case 841
+layer
+a/b link:/b/a
+a dir
+.wh.a file
+a hard:a/a/a
+layer
+.wh.a file
+layer
+a/a/.wh..wh..opq file
+a/a/.wh.b file
+b link:../a/b
+= error
+case 842
+layer
+.wh..wh..opq file
+case 843
+layer
+a/b dir
+.wh.a file
+b dir
+layer
+b link:../a/b
+= b link:../a/b
+= a/b dir
+case 844
+layer
+.wh..wh..opq file
+.wh.b file
+a/a link:a
+b link:a
+= b link:a
+= a/a link:a
+case 845
+layer
+b hard:b
+a/b link:/b/a
+layer
+b/b/a dir
+.wh.a file
+= error
+case 846
+layer
+b dir
+.wh..wh..opq file
+.wh.a file
+a/a/a dir
+= b dir
+= a/a/a dir
+case 847
+layer
+b dir
+b/a/a dir
+a file
+a dir
+b dir
+layer
+a link:b/a
+b link:b
+b/b/.wh..wh..opq file
+.wh.b file
+.wh..wh..opq file
+layer
+b dir
+a link:../../b
+b file
+a/b hard:a/a
+a dir
+= error
+case 848
+layer
+b link:b/a
+.wh..wh..opq file
+b link:/../a
+= b link:/../a
+case 849
+layer
+a/b/a hard:b/b/a
+a dir
+= error
+case 850
+layer
+.wh.b file
+case 851
+layer
+b link:../a/b
+b file
+= b 0.1
+case 852
+layer
+b link:/b/a
+= b link:/b/a
+case 853
+layer
+a dir
+b dir
+b/a dir
+a file
+= a 0.3
+= b dir
+= b/a dir
+case 854
+layer
+b dir
+a link:/a
+b link:/../a
+.wh.a file
+layer
+a dir
+a/a/.wh.a file
+a/a link:b/a
+a/b dir
+b dir
+= a dir
+= b dir
+= a/a link:b/a
+= a/b dir
+case 855
+layer
+b dir
+a dir
+layer
+a dir
+b hard:b
+.wh..wh..opq file
+= error
+case 856
+layer
+a/.wh.b file
+.wh..wh..opq file
+b link:/b/a
+a link:/../a
+= a link:/../a
+= b link:/b/a
+case 857
+layer
+.wh..wh..opq file
+b link:/../a
+b hard:b/a
+a link:../../b
+b dir
+layer
+b link:../../b
+b file
+b file
+b/a file
+b link:../a
+layer
+.wh.a file
+a link:/a
+a dir
+b dir
+b link:b
+= error
+case 858
+layer
+a/.wh..wh..opq file
+.wh..wh..opq file
+a file
+a/a/.wh..wh..opq file
+b/a dir
+layer
+a dir
+a link:/a
+b/b link:b
+a/a link:../a
+b/b link:../../b
+layer
+a hard:b/a/b
+a link:/b/a
+.wh..wh..opq file
+= error
+case 859
+layer
+b dir
+layer
+.wh.b file
+b link:/b/a
+a/b/a link:b
+a/b link:../a
+a hard:a/a
+layer
+a/a/b file
+b link:/b/a
+a dir
+a dir
+.wh..wh..opq file
+= error
+case 860
+layer
+b/a/b link:b
+a link:a
+a link:/a
+a link:../a/b
+layer
+b hard:b
+b link:b
+a/b/b dir
+a dir
+layer
+b/a link:a
+.wh.a file
+.wh..wh..opq file
+b link:b/a
+a file
+= error
+case 861
+layer
+a hard:b/a/a
+a/b/.wh.a file
+b/a/.wh..wh..opq file
+b link:../a
+b hard:a/b/a
+layer
+a/.wh..wh..opq file
+b dir
+layer
+b/a link:b/a
+.wh..wh..opq file
+a link:/../a
+.wh.b file
+a file
+= error
+case 862
+layer
+.wh.b file
+a dir
+a dir
+a link:/b
+b link:../a/b
+= a link:/b
+= b link:../a/b
+case 863
+layer
+.wh.a file
+b link:b/a
+b/b/b hard:a
+layer
+b/a/.wh..wh..opq file
+a/b/b file
+b link:/b/a
+b/a/a hard:b/b/a
+layer
+b hard:b/b/a
+a file
+a/a/b file
+= error
+case 864
+layer
+.wh.a file
+a dir
+b file
+layer
+b/a hard:b/b/a
+layer
+b dir
+a/.wh.a file
+= error
+case 865
+layer
+b dir
+b hard:b/a/b
+= error
+case 866
+layer
+b file
+a link:b/a
+b link:/a
+.wh.a file
+b link:b/a
+= a link:b/a
+= b link:b/a
+case 867
+layer
+.wh..wh..opq file
+b dir
+a dir
+= a dir
+= b dir
+case 868
+layer
+.wh.b file
+a dir
+.wh.b file
+layer
+b/b/.wh..wh..opq file
+.wh.a file
+.wh.a file
+b/a/a file
+.wh.a file
+= b/a/a 1.3
+case 869
+layer
+.wh..wh..opq file
+b/b/.wh..wh..opq file
+a/b/b link:b/a
+a/a/a file
+b link:b/a
+layer
+.wh.a file
+.wh..wh..opq file
+case 870
+layer
+a link:b
+a link:/b/a
+= a link:/b/a
+case 871
+layer
+a/a hard:a/b/b
+b link:/b/a
+b/a/.wh..wh..opq file
+.wh..wh..opq file
+layer
+a link:a
+b hard:a/b/b
+b/b/a hard:b/a/b
+= error
+case 872
+layer
+.wh..wh..opq file
+b dir
+b/b/.wh.b file
+layer
+a hard:a/b
+b link:b
+= error
+case 873
+layer
+b/a/a link:/a
+layer
+.wh..wh..opq file
+b dir
+b/a/.wh.a file
+b link:../a/b
+layer
+b/b/b file
+b link:../a/b
+a link:/a
+b link:../a
+= a link:/a
+= b link:../a
+case 874
+layer
+b/a/.wh.a file
+layer
+b link:../a
+a link:b/a
+a/.wh.b file
+a link:../../b
+a hard:a/b
+layer
+a dir
+a/b/.wh.b file
+b file
+= error
+case 875
+layer
+b link:b
+b link:../a
+b/.wh.a file
+layer
+b link:../a/b
+a hard:b
+layer
+a dir
+= a dir
+= b link:../a/b
+case 876
+layer
+b hard:b/b/b
+layer
+.wh..wh..opq file
+a/a/b dir
+b link:/../a/b
+= error
+case 877
+layer
+b file
+.wh..wh..opq file
+layer
+a dir
+a/b/a dir
+= a dir
+= b 0.0
+= a/b/a dir
+case 878
+layer
+.wh.a file
+a file
+layer
+a dir
+b dir
+a/b hard:b
+b dir
+a/.wh..wh..opq file
+layer
+a/b/.wh..wh..opq file
+a link:../a/b
+b file
+= error
+case 879
+layer
+a link:b
+b dir
+a/a dir
+b link:b
+b/b dir
+layer
+.wh.b file
+.wh.a file
+= error
+case 880
+layer
+a link:/../a
+.wh..wh..opq file
+b/a/.wh..wh..opq file
+layer
+b link:/../../b
+b link:b/a
+layer
+a file
+= a 2.0
+= b link:b/a
+case 881
+layer
+a/a/b link:../a/b
+.wh.a file
+a hard:b
+.wh.a file
+layer
+a link:b
+.wh.a file
+b/b/.wh..wh..opq file
+a link:../a/b
+b dir
+= error
+case 882
+layer
+b dir
+a/b/b link:/../../b
+b/a/a dir
+layer
+a link:a
+a/b link:/b
+= error
+case 883
+layer
+a dir
+b/b dir
+a file
+a/b/b link:/../../b
+a dir
+layer
+b file
+.wh.a file
+a link:../a
+layer
+b dir
+a dir
+b dir
+b file
+.wh..wh..opq file
+= error
+case 884
+layer
+.wh.a file
+b link:b
+b link:../a
+layer
+b/a/a link:b
+b dir
+= b dir
+= a/a/a link:b
+case 885
+layer
+b link:../a/b
+.wh.b file
+.wh..wh..opq file
+.wh..wh..opq file
+a/b/.wh..wh..opq file
+layer
+b file
+= b 1.0
+case 886
+layer
+.wh.b file
+b link:b/a
+layer
+a link:../a/b
+a dir
+.wh.b file
+= a dir
+case 887
+layer
+.wh..wh..opq file
+b/.wh..wh..opq file
+b hard:b
+a/b/.wh.a file
+b link:/a
+layer
+.wh..wh..opq file
+b hard:a
+b/a/.wh.b file
+b link:a
+a link:/b/a
+= error
+case 888
+layer
+b file
+b link:/a
+layer
+b dir
+a link:/b/a
+a/.wh.a file
+.wh..wh..opq file
+b/a dir
+layer
+a link:a
+b dir
+a file
+b link:../a
+= a 2.2
+= b link:../a
+case 889
+layer
+a link:../a/b
+a/b/b link:b/a
+b link:../../b
+a dir
+b link:../a
+layer
+a/.wh..wh..opq file
+a dir
+layer
+a dir
+a dir
+a file
+= error
+case 890
+layer
+b hard:a/b
+= error
+case 891
+layer
+b link:b/a
+a hard:b/a/a
+a/a/.wh.a file
+b link:a
+layer
+b dir
+b/a hard:b/b/b
+a hard:b/b/a
+b/.wh.a file
+layer
+a/b/a dir
+b file
+b link:../a/b
+b/.wh..wh..opq file
+= error
+case 892
+layer
+a/b/a hard:a
+layer
+.wh..wh..opq file
+b hard:a
+a dir
+.wh.b file
+b file
+layer
+b link:/a
+= error
+case 893
+layer
+b hard:a
+b dir
+.wh.b file
+b/a dir
+a file
+= error
+case 894
+layer
+b/.wh..wh..opq file
+a/b link:../a/b
+b dir
+a dir
+= a dir
+= b dir
+= a/b link:../a/b
+case 895
+layer
+a dir
+b/b/b dir
+b link:b/a
+b/a/a dir
+.wh.b file
+layer
+.wh.a file
+a link:../../b
+b link:/a
+b dir
+a link:../a/b
+= error
+case 896
+layer
+b link:../../b
+b link:../a
+.wh.b file
+layer
+.wh..wh..opq file
+b link:b/a
+b dir
+b/b/a link:/b
+b/a/b dir
+layer
+.wh.a file
+a/.wh.a file
+b/b/b dir
+= b dir
+= b/a/b dir
+= b/b/a link:/b
+= b/b/b dir
+case 897
+layer
+a/a/a hard:a/a
+a file
+b/a dir
+.wh..wh..opq file
+layer
+a/b/.wh..wh..opq file
+b/b/b link:../a/b
+.wh.b file
+b/a dir
+= error
+case 898
+layer
+b/b/.wh..wh..opq file
+.wh.b file
+b link:b/a
+.wh.b file
+.wh..wh..opq file
+= b link:b/a
+case 899
+layer
+a/a link:b
+= a/a link:b
+case 900
+layer
+b dir
+a dir
+a link:a
+a/b/a link:b/a
+.wh.b file
+layer
+b hard:b
+layer
+.wh.b file
+b hard:a/a
+.wh..wh..opq file
+a hard:b
+.wh..wh..opq file
+= error
+case 901
+layer
+b dir
+= b dir
+case 902
+layer
+b/a link:a
+layer
+b dir
+layer
+a/b/.wh.a file
+a/a link:/b/a
+a link:../../b
+b/b link:/b/a
+b dir
+= a link:../../b
+= b dir
+= b/a link:a
+= b/b link:/b/a
+case 903
+layer
+.wh.a file
+b dir
+a dir
+a link:b/a
+layer
+b/b/b dir
+layer
+b file
+b dir
+= a link:b/a
+= b dir
+case 904
+layer
+a link:b/a
+.wh.a file
+= a link:b/a
+case 905
+layer
+.wh.b file
+layer
+.wh.a file
+b/b/.wh..wh..opq file
+case 906
+layer
+.wh..wh..opq file
+layer
+.wh..wh..opq file
+a/a/.wh.a file
+.wh.a file
+b dir
+a link:/a
+layer
+a dir
+= a dir
+= b dir
+case 907
+layer
+b/.wh..wh..opq file
+.wh..wh..opq file
+a/b/a dir
+a dir
+a link:../../b
+layer
+.wh.a file
+a dir
+= a dir
+case 908
+layer
+b link:/../a
+b/b/a dir
+.wh..wh..opq file
+a hard:b/a/b
+.wh..wh..opq file
+layer
+.wh.b file
+a/a/.wh..wh..opq file
+b/b/.wh.a file
+= error
+case 909
+layer
+b dir
+b hard:b/a/b
+b dir
+= error
+case 910
+layer
+b dir
+.wh..wh..opq file
+b/a/a link:b
+a/a dir
+layer
+a/b/b hard:b
+= error
+case 911
+layer
+a dir
+.wh..wh..opq file
+a/b link:b/a
+.wh..wh..opq file
+= a dir
+= a/b link:b/a
+case 912
+layer
+.wh..wh..opq file
+case 913
+layer
+b dir
+b file
+layer
+a link:/b/a
+a dir
+= a dir
+= b 0.1
+case 914
+layer
+a/a dir
+a dir
+b/b/.wh..wh..opq file
+.wh.b file
+= a dir
+= a/a dir
+case 915
+layer
+b hard:a/a
+b/a/b link:b
+a link:b
+layer
+a/a link:b
+layer
+a link:b
+.wh.b file
+= error
+case 916
+layer
+a link:b/a
+a/b dir
+a link:b/a
+a dir
+b link:../a
+layer
+a/b/a dir
+b/a/.wh.a file
+b link:../../b
+b/a/a file
+= error
+case 917
+layer
+a hard:b
+a dir
+a/b link:b
+= error
+case 918
+layer
+a dir
+layer
+b dir
+= a dir
+= b dir
+case 919
+layer
+.wh..wh..opq file
+a dir
+layer
+b/b/b dir
+a dir
+a link:../a
+b hard:a/a/b
+= error
+case 920
+layer
+a/a/.wh.a file
+b/a/b link:a
+= b/a/b link:a
+case 921
+layer
+a link:/b/a
+layer
+b/a/a link:../a
+= a link:/b/a
+= b/a/a link:../a
+case 922
+layer
+a link:a
+= a link:a
+case 923
+layer
+b/a dir
+.wh.b file
+a link:../a/b
+layer
+a/b file
+.wh..wh..opq file
+.wh..wh..opq file
+b/a/.wh.b file
+b dir
+= b dir
+= a/b 1.0
+case 924
+layer
+b/b/a dir
+a link:/a
+b/b/a link:b/a
+= a link:/a
+= b/b/a link:b/a
+case 925
+layer
+a/a dir
+layer
+b/b/b dir
+a link:b/a
+b dir
+a/b file
+b/a/b link:/a
+layer
+a/a/b hard:a
+a/a/.wh.b file
+= a link:b/a
+= b dir
+= b/a/b link:/a
+= b/b/b dir
+= b/a/a/b link:b/a
+case 926
+layer
+.wh..wh..opq file
+layer
+.wh.b file
+b dir
+b/a/.wh.a file
+a link:../a/b
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+case 927
+layer
+a dir
+.wh..wh..opq file
+a/b dir
+.wh..wh..opq file
+b/.wh..wh..opq file
+layer
+a/b/b hard:b/b/b
+b link:../a/b
+b/b/a dir
+a dir
+= error
+case 928
+layer
+.wh..wh..opq file
+a/.wh.a file
+a hard:a/b/b
+= error
+case 929
+layer
+.wh..wh..opq file
+layer
+a/b/a link:b
+a dir
+= a dir
+= a/b/a link:b
+case 930
+layer
+a/b dir
+a dir
+layer
+a/a dir
+a dir
+= a dir
+= a/a dir
+= a/b dir
+case 931
+layer
+.wh.b file
+case 932
+layer
+b file
+a dir
+.wh..wh..opq file
+a dir
+= a dir
+= b 0.0
+case 933
+layer
+b dir
+b/b/.wh..wh..opq file
+b hard:b/b/b
+.wh..wh..opq file
+layer
+a/a/b hard:a/a/b
+= error
+case 934
+layer
+a dir
+b/b/b hard:b/b
+a/b/b link:../a/b
+layer
+.wh..wh..opq file
+a/a/.wh..wh..opq file
+b hard:a
+layer
+b dir
+b link:../a
+.wh.b file
+a dir
+= error
+case 935
+layer
+a/a/a link:b/a
+b link:/b/a
+a link:../a/b
+b hard:a
+b link:../a/b
+layer
+b link:/b
+a/a/.wh..wh..opq file
+b dir
+b dir
+= a link:../a/b
+= b dir
+case 936
+layer
+b dir
+a link:../a/b
+b hard:b
+layer
+a dir
+.wh.b file
+layer
+b link:b/a
+a dir
+= error
+case 937
+layer
+a dir
+.wh..wh..opq file
+b link:b
+layer
+a hard:a/b/b
+.wh.a file
+b/b/.wh..wh..opq file
+a/b/b link:a
+b dir
+= error
+case 938
+layer
+.wh.a file
+b/a/b link:b
+layer
+b/.wh.b file
+.wh.b file
+b dir
+a link:/../a/b
+b/a link:b
+= a link:/../a/b
+= b dir
+= b/a link:b
+case 939
+layer
+a/a/a dir
+.wh.a file
+b hard:b/a
+a dir
+b/.wh.a file
+layer
+a file
+b link:../a/b
+b dir
+layer
+.wh..wh..opq file
+.wh..wh..opq file
+b/b/b file
+.wh.a file
+= error
+case 940
+layer
+.wh.b file
+layer
+b dir
+a hard:b/b/a
+.wh..wh..opq file
+b/b/a hard:a/a/a
+= error
+case 941
+layer
+a/a dir
+a/b/a link:b
+b/a/b link:a
+layer
+b dir
+a file
+layer
+a/b/a link:../a
+= error
+case 942
+layer
+a dir
+b/a/b link:../a/b
+b link:../a
+layer
+a/b/a file
+a link:../a/b
+layer
+.wh..wh..opq file
+a link:/../a
+a link:a
+b link:a
+= a link:a
+= b link:a
+case 943
+layer
+a/a/a file
+layer
+b/b/a hard:a/b
+.wh..wh..opq file
+layer
+b/b/b dir
+a/a/.wh.b file
+a link:a
+= error
+case 944
+layer
+b/a/b dir
+.wh..wh..opq file
+a/a/b dir
+layer
+a link:/../../b
+b/a/b dir
+= a link:/../../b
+= b/a/b dir
+case 945
+layer
+.wh.a file
+a file
+layer
+a/b link:b/a
+= error
+case 946
+layer
+.wh..wh..opq file
+case 947
+layer
+a hard:a
+b hard:b/b/a
+layer
+a file
+.wh..wh..opq file
+a/b file
+.wh..wh..opq file
+.wh.a file
+layer
+b hard:a/a/b
+a dir
+= error
+case 948
+layer
+.wh.a file
+a link:b/a
+b/a/a dir
+b/b/.wh..wh..opq file
+a dir
+= a dir
+= b/a/a dir
+case 949
+layer
+a dir
+a/b/a link:a
+b/.wh..wh..opq file
+a dir
+= a dir
+= a/b/a link:a
+case 950
+layer
+a link:a
+b/a/b link:../a
+a/a link:/../a
+layer
+.wh.b file
+a link:../../b
+.wh.b file
+b dir
+layer
+b link:../a
+b/b dir
+= error
+case 951
+layer
+.wh.b file
+b link:../a
+layer
+a/b dir
+= b link:../a
+= a/b dir
+case 952
+layer
+b dir
+a/a/b link:b
+b/a/b link:../a/b
+a/a/.wh.a file
+a/b/b link:../a/b
+= b dir
+= a/a/b link:b
+= a/b/b link:../a/b
+= b/a/b link:../a/b
+case 953
+layer
+b dir
+b link:b
+a link:../../b
+layer
+a dir
+b link:/b
+a link:/b/a
+layer
+b/b dir
+= error
+case 954
+layer
+.wh..wh..opq file
+b link:a
+a dir
+.wh..wh..opq file
+b/b link:/b
+layer
+.wh.b file
+a/b/a link:/../a/b
+b/a/a dir
+.wh.a file
+b hard:a/b/b
+layer
+a file
+b link:/../../b
+a/b/a link:../a/b
+a link:b
+a hard:a/b
+= error
+case 955
+layer
+.wh..wh..opq file
+a dir
+b file
+b file
+b/b/.wh.b file
+layer
+a/b/a dir
+a dir
+b dir
+= a dir
+= b dir
+= a/b/a dir
+case 956
+layer
+.wh..wh..opq file
+a/b link:../../b
+layer
+b/b/.wh..wh..opq file
+a hard:a/a/a
+layer
+.wh.a file
+.wh..wh..opq file
+b link:a
+b/a/b link:/a
+= error
+case 957
+layer
+a dir
+b dir
+.wh.b file
+= a dir
+= b dir
+case 958
+layer
+a dir
+b link:../a
+b link:../a/b
+a/a/b link:/../../b
+a hard:b/a/a
+layer
+b hard:b/a
+a link:/../../b
+b/b/b link:/b
+b dir
+= error
+case 959
+layer
+b link:../a/b
+b/b/.wh.b file
+b/a/b link:b/a
+layer
+b/b/b dir
+.wh..wh..opq file
+b dir
+layer
+b dir
+b/.wh..wh..opq file
+.wh..wh..opq file
+b dir
+a/a link:/../../b
+= b dir
+= a/a link:/../../b
+case 960
+layer
+.wh.a file
+a/b/.wh.b file
+layer
+b/a/b dir
+a dir
+b link:/../a
+= a dir
+= b link:/../a
+case 961
+layer
+b dir
+b link:../a/b
+b hard:a
+a/a link:../../b
+a/b dir
+layer
+b link:a
+b/a/a link:/../../b
+a/b/b link:../../b
+b file
+layer
+a/b dir
+a/a/.wh..wh..opq file
+b/a/a link:../a
+= error
+case 962
+layer
+b dir
+layer
+b dir
+b dir
+layer
+.wh..wh..opq file
+.wh.b file
+b link:/b/a
+b dir
+.wh..wh..opq file
+= b dir
+case 963
+layer
+b file
+layer
+a/b/b hard:b/b
+b hard:a
+.wh.b file
+.wh..wh..opq file
+layer
+b/a/b dir
+= error
+case 964
+layer
+a link:../a
+b link:../../b
+.wh..wh..opq file
+b hard:b/a/b
+= error
+case 965
+layer
+b/b hard:b/b
+a dir
+.wh..wh..opq file
+b/a/b file
+.wh..wh..opq file
+layer
+a/b/a dir
+a dir
+b dir
+a link:b/a
+b link:a
+layer
+a link:../a/b
+= error
+case 966
+layer
+.wh.b file
+.wh.a file
+case 967
+layer
+a/a link:b/a
+b dir
+a/a/b hard:a/a/a
+.wh.a file
+layer
+b/a file
+= error
+case 968
+layer
+a dir
+.wh.a file
+a dir
+layer
+b/a/b link:b/a
+= a dir
+= b/a/b link:b/a
+case 969
+layer
+a/b/a dir
+a/b/b file
+a/.wh..wh..opq file
+a dir
+b/a/b link:/b
+layer
+b link:../a/b
+.wh..wh..opq file
+.wh.b file
+layer
+.wh..wh..opq file
+a/b/a dir
+a/.wh.b file
+b link:../a
+= b link:../a
+= a/b/a dir
+case 970
+layer
+.wh.a file
+layer
+a link:b/a
+= a link:b/a
+case 971
+layer
+a file
+.wh.b file
+= a 0.0
+case 972
+layer
+a file
+layer
+a/a/.wh..wh..opq file
+a/b/a dir
+layer
+b link:b/a
+b/b/a dir
+b hard:b/a/b
+b/b/.wh..wh..opq file
+.wh..wh..opq file
+= error
+case 973
+layer
+b file
+.wh.b file
+layer
+b link:b/a
+b/a/b dir
+b link:b
+layer
+b dir
+.wh.b file
+a/b/b link:/a
+b dir
+a/b/.wh.b file
+= error
+case 974
+layer
+.wh.b file
+.wh.a file
+a file
+layer
+.wh..wh..opq file
+layer
+b/a hard:b
+= error
+case 975
+layer
+b file
+b dir
+.wh.b file
+a/a/.wh.a file
+.wh..wh..opq file
+= b dir
+case 976
+layer
+.wh..wh..opq file
+layer
+b/a/.wh..wh..opq file
+b/b/a link:../../b
+.wh..wh..opq file
+.wh..wh..opq file
+.wh.a file
+layer
+b link:/../../b
+b file
+b/b file
+= error
+case 977
+layer
+a/a/b dir
+a dir
+b/b/.wh..wh..opq file
+.wh.a file
+layer
+b link:a
+.wh.b file
+a/a/a hard:b/b/b
+layer
+a dir
+= error
+case 978
+layer
+b/b/a link:/../../b
+= b/b/a link:/../../b
+case 979
+layer
+.wh.a file
+a/b link:b
+layer
+.wh.b file
+b/a dir
+a dir
+a dir
+a link:../a
+layer
+b dir
+b hard:b/a/b
+= error
+case 980
+layer
+b/a/b dir
+b/b/.wh.b file
+a link:b
+= a link:b
+= b/a/b dir
+case 981
+layer
+b/.wh..wh..opq file
+.wh.b file
+layer
+a dir
+= a dir
+case 982
+layer
+.wh.a file
+.wh.a file
+b/.wh.b file
+.wh..wh..opq file
+layer
+a link:../a
+b dir
+.wh..wh..opq file
+b hard:a/a/b
+a link:b
+= error
+case 983
+layer
+.wh.b file
+b file
+a/b/b link:../../b
+.wh.a file
+= b 0.1
+= a/b/b link:../../b
+case 984
+layer
+b dir
+b dir
+a file
+a hard:b/a/b
+b dir
+layer
+b/a/.wh..wh..opq file
+b link:b/a
+layer
+b/a/b link:/../a
+= error
+case 985
+layer
+b link:../../b
+= b link:../../b
+case 986
+layer
+b/b/.wh..wh..opq file
+b file
+a/a/.wh.a file
+layer
+a dir
+.wh.b file
+a hard:b/a/a
+.wh.b file
+a dir
+layer
+b/b/.wh.a file
+.wh.b file
+b dir
+.wh..wh..opq file
+= error
+case 987
+layer
+b hard:b
+layer
+a hard:a
+b hard:b/a/a
+a hard:a/b
+b/a/b link:/b/a
+a dir
+= error
+case 988
+layer
+a/b/b link:/../a/b
+= a/b/b link:/../a/b
+case 989
+layer
+a link:../../b
+.wh..wh..opq file
+b dir
+b/a/b link:/a
+layer
+a dir
+b/a/b dir
+= a dir
+= b dir
+= b/a/b dir
+case 990
+layer
+b/b/a link:/a
+layer
+a hard:b/a/a
+b/a link:/b
+layer
+b/b link:../../b
+b file
+b dir
+b/.wh.b file
+= error
+case 991
+layer
+b/a/b link:b/a
+b dir
+layer
+b dir
+a/.wh..wh..opq file
+= b dir
+= b/a/b link:b/a
+case 992
+layer
+.wh.b file
+.wh.a file
+a/b/b link:a
+a hard:b/a
+layer
+b link:b/a
+.wh..wh..opq file
+b hard:b
+b/b link:/b
+layer
+a/a link:a
+a file
+b dir
+b/a dir
+a file
+= error
+case 993
+layer
+.wh..wh..opq file
+case 994
+layer
+b/a/.wh.a file
+layer
+a dir
+b link:b/a
+= a dir
+= b link:b/a
+case 995
+layer
+b link:/b
+.wh.a file
+layer
+a/b link:../a
+a hard:b
+= a link:/b
+= b link:/b
+case 996
+layer
+b/a/.wh..wh..opq file
+.wh.a file
+layer
+a dir
+a file
+a dir
+b/a/b dir
+.wh.a file
+= a dir
+= b/a/b dir
+case 997
+layer
+.wh..wh..opq file
+a link:/../a/b
+b/a/a link:b/a
+a dir
+= a dir
+= b/a/a link:b/a
+case 998
+layer
+b/.wh.a file
+a/b/b dir
+layer
+a/b/b file
+a link:b/a
+a hard:a/b
+.wh..wh..opq file
+b dir
+layer
+b file
+b/a hard:a/a/a
+b link:b
+.wh.b file
+= error
+case 999
+layer
+a/a/.wh.a file
+.wh..wh..opq file
+.wh.b file
+layer
+b dir
+.wh.b file
+a/.wh..wh..opq file
+b link:/../a
+= b link:/../a

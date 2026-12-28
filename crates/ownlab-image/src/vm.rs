@@ -269,25 +269,51 @@ mod tests {
         serde_json::from_str(json).unwrap()
     }
 
-    #[test]
-    fn a_disk_keeps_only_base_images_it_may_have() {
-        let dir = tempfile::tempdir().unwrap();
+    fn store(dir: &Path) -> ImageStore {
         let tools = crate::Tools {
             mkfs_erofs: "mkfs.erofs".into(),
             qemu_img: "qemu-img".into(),
         };
-        let store = ImageStore::new(dir.path(), tools);
-        let disk = dir.path().join("0.qcow2");
-        let backed_by = |base: &Path| {
-            let name = base.as_os_str().as_encoded_bytes();
-            let mut disk_data = b"QFI\xfb\0\0\0\x03".to_vec();
-            disk_data.extend(64u64.to_be_bytes());
-            disk_data.extend(u32::try_from(name.len()).unwrap().to_be_bytes());
-            disk_data.resize(64, 0);
-            disk_data.extend(name);
-            std::fs::write(&disk, disk_data).unwrap();
-        };
+        let store = ImageStore::new(dir, tools);
         std::fs::create_dir_all(store.vm_dir()).unwrap();
+        store
+    }
+
+    /// Make a disk whose header names `base`.
+    fn write_disk(disk: &Path, base: &Path) {
+        let name = base.as_os_str().as_encoded_bytes();
+        let mut data = b"QFI\xfb\0\0\0\x03".to_vec();
+        data.extend(64u64.to_be_bytes());
+        data.extend(u32::try_from(name.len()).unwrap().to_be_bytes());
+        data.resize(64, 0);
+        data.extend(name);
+        std::fs::write(disk, data).unwrap();
+    }
+
+    /// The model is `proofs/Ownlab/Disks.lean`.
+    #[test]
+    fn base_images_are_accepted_as_the_model_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let disk = dir.path().join("0.qcow2");
+        let at = |p: &str| p.replace('@', dir.path().to_str().unwrap());
+        for f in ["@/vm/a.img", "@/vm/b.img", "@/local.img", "@/secret"] {
+            std::fs::write(at(f), "").unwrap();
+        }
+        for line in include_str!("../testdata/disks.txt").lines().skip(2) {
+            let l: Vec<&str> = line.split(' ').collect();
+            write_disk(&disk, Path::new(&at(l[0])));
+            let got = store.vm_disk_base(&disk, &at(l[1])).is_ok();
+            assert_eq!(got.to_string(), l[3], "{line}");
+        }
+    }
+
+    #[test]
+    fn a_disk_keeps_only_base_images_it_may_have() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let disk = dir.path().join("0.qcow2");
+        let backed_by = |base: &Path| write_disk(&disk, base);
         let downloaded = store.downloaded("https://old");
         let local = dir.path().join("local.img");
         let secret = dir.path().join("secret");

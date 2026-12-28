@@ -25,17 +25,21 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-daemon/src/databases/backup.rs` | `Upkeep` (which are deleted), `Trash` (undoing a restore). Dumping and loading are PostgreSQL's |
 | `ownlab-daemon/src/databases/mod.rs` | `Apply` (what a database makes) |
 | `ownlab-daemon/src/grow.rs` | `Upkeep` |
-| `ownlab-daemon/src/instance.rs` | `Mounts` (volumes), `Vmm` (resuming). The order of boot and stop is only tested by hand, with real VMs |
+| `ownlab-daemon/src/housekeeping.rs` | `Images`. That it is told of all that is in use is tested |
+| `ownlab-daemon/src/instance.rs` | `Mounts` (volumes), `Vmm` (resuming), `Endings`. The order of boot and stop is only tested by hand, with real VMs |
 | `ownlab-daemon/src/logfile.rs` | `Logs` |
 | `ownlab-daemon/src/names.rs` | `Names` |
 | `ownlab-daemon/src/network.rs` | `Daemon`, `Published` |
 | `ownlab-daemon/src/policy.rs` | `Daemon`. Moving stores from before policies is tested |
 | `ownlab-daemon/src/reconcile.rs` | `Reconcile` |
+| `ownlab-daemon/src/registry.rs` | `Tokens`. Whether an image is in this registry is tested |
 | `ownlab-daemon/src/sched.rs` | `Reconcile` |
 | `ownlab-daemon/src/services.rs` | `Metadata`, `Names` |
 | `ownlab-daemon/src/snapshots.rs` | `Snapshots` |
 | `ownlab-daemon/src/store.rs` | `Store` |
+| `ownlab-daemon/src/tailscale.rs` | `Serve` (what is served, once it is known which relay is whose). Running tailscaled isn't covered |
 | `ownlab-daemon/src/tailscale/grants.rs` | `Grants`, `Tailnet` |
+| `ownlab-daemon/src/tailscale/localapi.rs` | `Serve`. The rest is tailscaled's API |
 | `ownlab-daemon/src/trash.rs` | `Trash` |
 | `ownlab-daemon/src/web/auth.rs` | `SignIn` |
 | `ownlab-daemon/src/web/clients.rs` | `Clients` |
@@ -43,6 +47,7 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-daemon/src/web/oauth.rs` | `SignIn` |
 | `ownlab-image/src/gc.rs` | `Images` |
 | `ownlab-image/src/layers.rs` | `Layers` |
+| `ownlab-image/src/vm.rs` | `Disks`. Making disks is up to `qemu-img` |
 | `ownlab-imds/src/server.rs` | `Metadata` |
 | `ownlab-net/src/dns.rs` | `Dns` |
 | `ownlab-net/src/firewall.rs` | `Firewall`, `Learned`, `Wire` |
@@ -74,11 +79,7 @@ These could have mistakes that no theorem rules out.
 | --- | --- |
 | `ownlab-daemon/src/inner.rs` | Starts everything, in an order that isn't proven. What it recovers is: `Trash`, `Reconcile` |
 | `ownlab-daemon/src/supervisor.rs` | Starts and stops processes, and opens the ports it is told to |
-| `ownlab-daemon/src/housekeeping.rs` | Tells `Images` what is in use. That the list is complete isn't proven |
 | `ownlab-daemon/src/paths.rs` | Reads the configuration |
-| `ownlab-daemon/src/registry.rs` | Looks up tokens, and tells whether an image is in this registry. Tested |
-| `ownlab-daemon/src/tailscale.rs` | Runs tailscaled, and says what it is to serve. That this is what was meant isn't proven |
-| `ownlab-daemon/src/tailscale/localapi.rs` | tailscaled's API |
 | `ownlab-daemon/src/tailscale/relay.rs` | Passes connections on. That they get to the right workload is tested |
 | `ownlab-daemon/src/drives.rs` | Asks ownlab OS |
 | `ownlab-daemon/src/drives_none.rs` | There are no drives |
@@ -109,7 +110,6 @@ These could have mistakes that no theorem rules out.
 | `ownlab-image/src/firmware.rs` | Which file that is |
 | `ownlab-image/src/kernel.rs` | Which file that is |
 | `ownlab-image/src/initrd.rs` | Makes the guest's initramfs. With a mistake in it nothing boots |
-| `ownlab-image/src/vm.rs` | Makes VMs' disks, and reads what they are based on. Tested |
 | `ownlab-image/src/lib.rs` | Types |
 | `ownlab-imds/src/signer.rs` | Signs tokens, with a library |
 | `ownlab-imds/src/lib.rs` | Types |

@@ -223,25 +223,14 @@ pub async fn run(d: Arc<Daemon>, project: Name, name: String, record: WorkloadRe
             inst.finished_at = Some(Instant::now());
             inst.console = None;
             inst.status.exit_code = exit_code;
-            let clean =
-                exit_code == Some(0) || (inst.stop_requested && error.is_none() && !inst.timed_out);
-            inst.status.state = if clean {
-                InstanceState::Exited
-            } else {
-                InstanceState::Failed
-            };
-            inst.run_id.clone().map(|id| {
-                let status = if inst.timed_out {
-                    RunStatus::TimedOut
-                } else if exit_code == Some(0) {
-                    RunStatus::Succeeded
-                } else if inst.stop_requested && error.is_none() {
-                    RunStatus::Cancelled
-                } else {
-                    RunStatus::Failed
-                };
-                (id, status)
-            })
+            let (state, run) = verdict(
+                exit_code,
+                error.is_some(),
+                inst.stop_requested,
+                inst.timed_out,
+            );
+            inst.status.state = state;
+            inst.run_id.clone().map(|id| (id, run))
         })
     };
     {
@@ -474,7 +463,7 @@ async fn boot_and_wait_inner(
             // The guest init reports an exit code before powering off; an
             // exit without one means the guest or the VMM died.
             let code = exit_code_from_serial(plan).await;
-            if crashed || (on_its_own && code.is_none()) {
+            if unexpected(crashed, on_its_own, code) {
                 bail!("{}", unexpected_exit(plan, status).await);
             }
             Ok(code)
@@ -483,6 +472,37 @@ async fn boot_and_wait_inner(
         // an error (or a signal) when the VMM fails or had to be killed.
         WorkloadKind::Vm => Ok(status.and_then(|s| s.code())),
     }
+}
+
+/// Whether a container ended otherwise than by its guest init powering off:
+/// by itself, without an exit code.
+fn unexpected(crashed: bool, on_its_own: bool, code: Option<i32>) -> bool {
+    crashed || (on_its_own && code.is_none())
+}
+
+/// What is said of an instance that ended, and of the run if it was one.
+fn verdict(
+    exit_code: Option<i32>,
+    error: bool,
+    stop_requested: bool,
+    timed_out: bool,
+) -> (InstanceState, RunStatus) {
+    let stopped = stop_requested && !error;
+    let state = if exit_code == Some(0) || (stopped && !timed_out) {
+        InstanceState::Exited
+    } else {
+        InstanceState::Failed
+    };
+    let run = if timed_out {
+        RunStatus::TimedOut
+    } else if exit_code == Some(0) {
+        RunStatus::Succeeded
+    } else if stopped {
+        RunStatus::Cancelled
+    } else {
+        RunStatus::Failed
+    };
+    (state, run)
 }
 
 /// Why a container ended although its guest init didn't power off.
@@ -1553,6 +1573,19 @@ fn start_console_hub(d: &Arc<Daemon>, plan: &Plan, socket: PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The model is `proofs/Ownlab/Endings.lean`.
+    #[test]
+    fn endings_are_judged_as_the_model_says() {
+        for line in include_str!("../testdata/endings.txt").lines().skip(2) {
+            let l: Vec<&str> = line.split(' ').collect();
+            let is = |i: usize| l[i] == "true";
+            let code = l[4].parse().ok();
+            let gone = unexpected(is(0), is(1), code);
+            let (state, run) = verdict(code.filter(|_| !gone), gone, is(2), is(3));
+            assert_eq!(format!("{state:?} {run:?}"), l[6..].join(" "), "{line}");
+        }
+    }
 
     /// The model is `proofs/Ownlab/Mounts.lean`.
     #[test]

@@ -17,7 +17,11 @@ import Ownlab.Listing
 import Ownlab.Published
 import Ownlab.Names
 import Ownlab.Metadata
+import Ownlab.Disks
+import Ownlab.Endings
 import Ownlab.Logs
+import Ownlab.Serve
+import Ownlab.Tokens
 import Ownlab.Mounts
 import Ownlab.RepoNames
 import Ownlab.SignIn
@@ -48,7 +52,7 @@ Run it with `just prove`, or in `proofs/`: `lake env lean --run Vectors.lean`.
 
 open Ownlab Nft Firewall
 
-deriving instance Inhabited for Clients.Url, Registry.Pattern, Registry.Op, Family, Proto, Policy.Access, Reconcile.Restart, Upkeep.Status
+deriving instance Inhabited for Serve.Mode, Clients.Url, Registry.Pattern, Registry.Op, Family, Proto, Policy.Access, Reconcile.Restart, Upkeep.Status
 
 /-! ## Making things up -/
 
@@ -2048,6 +2052,84 @@ def repoNameCases : Gen String := do
   return String.join ((fixed ++ random).map fun n =>
     s!"{n} = {RepoNames.repository n.toList} {RepoNames.tag n.toList}\n")
 
+/-! ## Endings, disks, tokens, and what is served -/
+
+/-- All there are: whether the guest crashed, ended by itself, was to stop, and ran out of
+time, and the exit code it gave. -/
+def endingCases : String :=
+  let both := [false, true]
+  String.join <| both.flatMap fun a => both.flatMap fun b => both.flatMap fun c =>
+    both.flatMap fun d => ([none, some 0, some 1, some 137] : List (Option Int)).map fun code =>
+      let (state, run) := Endings.verdict (Endings.container a b c d code)
+      let state := match state with | .exited => "Exited" | .failed => "Failed"
+      let run := match run with
+        | .succeeded => "Succeeded" | .failed => "Failed"
+        | .timedOut => "TimedOut" | .cancelled => "Cancelled"
+      s!"{a} {b} {c} {d} {opt toString code} = {state} {run}\n"
+
+/-- What the disk names, the workload's image, and whether it is accepted. `@` is where the
+images are. -/
+def diskCases : Gen String := do
+  let parts (s : String) : Disks.Path := Disks.path (s.splitOn "/")
+  let files := ["@/vm/a.img", "@/vm/b.img", "@/local.img", "@/secret"].map parts
+  let sources := ["https://new", "@/local.img", "@/vm/b.img", "@/./local.img"]
+  let mut out : List String := []
+  for _ in List.range 200 do
+    let mut named := "@"
+    for _ in List.range (← below 3) do
+      named := named ++ (← pick ["/", "/.", "/..", "/vm", "/vm"])
+    -- Out of the directory that `@` is, there is nothing known.
+    if (Disks.follow (parts named)).length = 0 then named := "@/vm"
+    named := named ++ (← pick ["/a.img", "/b.img", "/local.img", "/secret", "/gone.img", "/vm", ""])
+    let source ← pick sources
+    let from' := if source.startsWith "@" then some (parts source) else none
+    let ok := (Disks.base files (parts "@/vm") from' (parts named)).isSome
+    out := out ++ [s!"{named} {source} = {ok}"]
+  return "\n".intercalate out ++ "\n"
+
+/-- A secret, the tokens there are, with theirs and when they expire, and whose it is, at 5. -/
+def tokenCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 60 do
+    let mut l : List Tokens.Token := []
+    for (n, s) in [("ci", "s1"), ("dev", "s2"), ("old", "s3")] do
+      if ← chance 70 then l := l ++ [⟨n, s, ← sometimes 60 (return ← pick [3, 4, 6, 7])⟩]
+    let secret ← pick ["s1", "s2", "s3", "s4", "ci"]
+    let text (t : Tokens.Token) := s!"{t.name}:{t.secret}:{opt toString t.expires}"
+    let got := (Tokens.authenticate l 5 secret).map (·.name)
+    out := out ++ [s!"{secret} {if l.isEmpty then "none" else list text l} = {got.getD "none"}"]
+  return "\n".intercalate out ++ "\n"
+
+def serveCases : Gen String := do
+  let mut out : List String := []
+  let ports := [none, some 1, some 2, some 3]
+  for r in ports do for w in ports do for s in ports do
+    let l := Serve.mounts r w s
+    let asked := [(1, false), (1, true), (2, false), (2, true), (3, false)].map fun (p, v2) =>
+      match Serve.ask l p v2 with
+      | some .registry => "registry" | some .console => "console" | some .s3 => "s3" | none => "none"
+    let p := opt (toString (α := Nat))
+    out := out ++ [s!"node {p r} {p w} {p s} = {" ".intercalate asked}"]
+  let mode : Serve.Mode → String | .https => "https" | .http => "http" | .tcp => "tcp"
+  for _ in List.range 80 do
+    let mut l : List Serve.Service := []
+    for n in ["a", "b", "c"] do
+      if ← chance 70 then
+        let mut endpoints : List Serve.Endpoint := []
+        for p in [80, 443] do
+          if ← chance 70 then
+            endpoints := endpoints ++ [⟨← pick' [return .https, return .http, return .tcp], p, ← pick [80, 8080]⟩]
+        l := l ++ [⟨n, (← pick ["p", "q"], s!"w{n}"), endpoints⟩]
+    if l.isEmpty then continue
+    let text (s : Serve.Service) := s!"{s.name}@{s.owner.1}/{s.owner.2}[" ++
+      commas (s.endpoints.map fun e => s!"{mode e.mode}:{e.port}:{e.target}") ++ "]"
+    let answers := ["a", "b", "c"].flatMap fun n => [80, 443].map fun p =>
+      match Serve.served l n p with
+      | some (m, o, t) => s!"{mode m}:{o.1}/{o.2}:{t}"
+      | none => "none"
+    out := out ++ [s!"services {list text l} = {" ".intercalate answers}"]
+  return "\n".intercalate out ++ "\n"
+
 /-! ## Applying manifests -/
 
 /-- Lines of what there is, what is applied, and what that does: the plan, and then
@@ -2172,6 +2254,10 @@ def main : IO Unit := do
   write "ownlab-daemon" "holders" 46 holderCases
   write "ownlab-daemon" "logs" 47 logCases
   write "ownlab-registry" "names" 48 repoNameCases
+  write "ownlab-daemon" "endings" 49 (return endingCases)
+  write "ownlab-image" "disks" 50 diskCases
+  write "ownlab-daemon" "tokens" 51 tokenCases
+  write "ownlab-daemon" "serve" 52 serveCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

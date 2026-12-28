@@ -17,7 +17,11 @@ import Ownlab.Limiter
 import Ownlab.Listing
 import Ownlab.Loads
 import Ownlab.Metadata
+import Ownlab.Disks
+import Ownlab.Endings
 import Ownlab.Logs
+import Ownlab.Serve
+import Ownlab.Tokens
 import Ownlab.Mounts
 import Ownlab.RepoNames
 import Ownlab.Names
@@ -119,6 +123,10 @@ open Ownlab
   Images.running_stays Images.named_stays Images.no_dangling Images.base_stays Images.unreadable_stays Images.recent_stays Images.images_iff
   CloudInit.parts_combine CloudInit.both_kept CloudInit.mime_nested
   Store.load_save Store.others_kept Store.save_elsewhere Store.save_owned Store.replaced_forgotten Store.addRun_owned Store.updateRun_owned Store.updateWorkload_owned Store.emptied Store.scan_spec Store.range_spec
+  Endings.succeeded_iff Endings.crash_fails Endings.gone_fails Endings.agree
+  Disks.base_spec Disks.base_kept
+  Serve.ask_spec Serve.served_iff
+  Tokens.authenticate_iff
   Logs.capped Logs.tail_spec Logs.write_good
   Mounts.written_once Mounts.one_instance Mounts.ask_free
   RepoNames.component_plain RepoNames.tag_plain RepoNames.split_inj

@@ -98,17 +98,14 @@ impl Tailscale {
             return None;
         }
         let (registry_port, web_port) = (cfg.registry_tailnet_port(), cfg.web_tailnet_port());
-        let s3_port = cfg.s3_tailnet_port().filter(|port| {
-            let free = ![registry_port, web_port].contains(&Some(*port));
-            if !free {
-                tracing::warn!(
-                    port,
-                    "tailscale: S3 isn't served: its port is the console's or the registry's; \
-                     set another `s3_port`"
-                );
-            }
-            free
-        });
+        let s3_port = free_s3_port(registry_port, web_port, cfg.s3_tailnet_port());
+        if let (None, Some(port)) = (s3_port, cfg.s3_tailnet_port()) {
+            tracing::warn!(
+                port,
+                "tailscale: S3 isn't served: its port is the console's or the registry's; \
+                 set another `s3_port`"
+            );
+        }
         Some(Self {
             tailscaled: cfg.tools.tailscaled.clone(),
             api: localapi::LocalApi::new(&cfg.runtime_dir.join("tailscaled.sock")),
@@ -298,31 +295,7 @@ impl Tailscale {
         };
         let relays = self.relays.sync(&ports.collect(), &targets).await;
 
-        // The registry and the web console, on the node's own name (on one
-        // port, the registry keeps `/v2/`).
-        let mut mounts: Vec<(u16, &str, String)> = Vec::new();
-        if let Some(port) = self.registry_port {
-            // tailscaled strips the mount point before proxying, and joins
-            // what's left to the target's path.
-            let (mount, path) = if self.web_port == Some(port) {
-                ("/v2/", "/v2")
-            } else {
-                ("/", "")
-            };
-            mounts.push((
-                port,
-                mount,
-                format!("http://{}{path}", crate::registry::LISTEN),
-            ));
-        }
-        if let Some(port) = self.web_port {
-            mounts.push((port, "/", format!("http://{}", crate::web::LISTEN)));
-        }
-        // S3, for operators' clients: path-style requests on a port of its
-        // own (bucket names would clash with the console's paths).
-        if let Some(port) = self.s3_port {
-            mounts.push((port, "/", format!("http://{}", ownlab_net::S3_IP)));
-        }
+        let mounts = node_mounts(self.registry_port, self.web_port, self.s3_port);
         let mut config = json!({});
         let mut node_error = None;
         if !mounts.is_empty() {
@@ -490,6 +463,44 @@ impl Tailscale {
         let mut st = self.lock();
         st.error = Some(format!("{e:#}"));
     }
+}
+
+/// S3's port on the tailnet, unless something else is served there.
+fn free_s3_port(registry: Option<u16>, web: Option<u16>, s3: Option<u16>) -> Option<u16> {
+    s3.filter(|port| ![registry, web].contains(&Some(*port)))
+}
+
+/// What is served on the node's own name: ports, mount points, and where they
+/// lead. On one port with the console, the registry keeps `/v2/`.
+fn node_mounts(
+    registry: Option<u16>,
+    web: Option<u16>,
+    s3: Option<u16>,
+) -> Vec<(u16, &'static str, String)> {
+    let mut mounts = Vec::new();
+    if let Some(port) = registry {
+        // tailscaled strips the mount point before proxying, and joins
+        // what's left to the target's path.
+        let (mount, path) = if web == Some(port) {
+            ("/v2/", "/v2")
+        } else {
+            ("/", "")
+        };
+        mounts.push((
+            port,
+            mount,
+            format!("http://{}{path}", crate::registry::LISTEN),
+        ));
+    }
+    if let Some(port) = web {
+        mounts.push((port, "/", format!("http://{}", crate::web::LISTEN)));
+    }
+    // S3, for operators' clients: path-style requests on a port of its own
+    // (bucket names would clash with the console's paths).
+    if let Some(port) = s3 {
+        mounts.push((port, "/", format!("http://{}", ownlab_net::S3_IP)));
+    }
+    mounts
 }
 
 const NO_CERTS: &str =
@@ -736,6 +747,77 @@ pub async fn run(d: Arc<Daemon>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The model is `proofs/Ownlab/Serve.lean`.
+    #[test]
+    fn serves_as_the_model_says() {
+        for line in include_str!("../testdata/serve.txt").lines().skip(2) {
+            let (what, answers) = line.split_once(" = ").unwrap();
+            let l: Vec<&str> = what.split(' ').collect();
+            let mut got = Vec::new();
+            if l[0] == "node" {
+                let port = |s: &str| s.parse::<u16>().ok();
+                let (registry, web) = (port(l[1]), port(l[2]));
+                let s3 = free_s3_port(registry, web, port(l[3]));
+                let config = localapi::https_proxies("n", &node_mounts(registry, web, s3));
+                for (port, path) in [(1, "/"), (1, "/v2/"), (2, "/"), (2, "/v2/"), (3, "/")] {
+                    let handlers = &config["Web"][format!("n:{port}")]["Handlers"];
+                    let handler = [path, "/"].into_iter().find_map(|p| handlers.get(p));
+                    let to = handler.map_or("", |h| h["Proxy"].as_str().unwrap());
+                    let to = to.trim_start_matches("http://").trim_end_matches("/v2");
+                    let servers = [
+                        ("registry", crate::registry::LISTEN.to_string()),
+                        ("console", crate::web::LISTEN.to_string()),
+                        ("s3", ownlab_net::S3_IP.to_string()),
+                    ];
+                    let server = servers.iter().find(|(_, a)| a == to);
+                    got.push(server.map_or("none", |(name, _)| name).to_owned());
+                }
+            } else {
+                // Each endpoint's relay, as the address that has its number.
+                let mut targets = Vec::new();
+                let mut services = serde_json::Map::new();
+                for s in &l[1..] {
+                    let (name, owner) = s.split_once('@').unwrap();
+                    let (owner, endpoints) = owner.split_once('[').unwrap();
+                    let endpoints = endpoints.trim_end_matches(']').split(',');
+                    let endpoints: Vec<_> = endpoints
+                        .filter(|e| *e != "none")
+                        .map(|e| {
+                            let e: ownlab_api::net::ServiceEndpoint = e.parse().unwrap();
+                            targets.push(format!("{owner}:{}", e.target));
+                            let relay = u16::try_from(targets.len() - 1).unwrap();
+                            localapi::ServiceEndpoint {
+                                mode: e.mode,
+                                port: e.port,
+                                target: SocketAddr::from(([127, 0, 0, 1], relay)),
+                            }
+                        })
+                        .collect();
+                    services.insert(name.into(), localapi::service_config(name, &endpoints, &[]));
+                }
+                for name in ["a", "b", "c"] {
+                    for port in [80, 443] {
+                        let service = services.get(name).unwrap_or(&Value::Null);
+                        let tcp = &service["TCP"][port.to_string()];
+                        let web = &service["Web"][format!("{name}:{port}")]["Handlers"]["/"];
+                        let (mode, to) = if let Some(to) = tcp["TCPForward"].as_str() {
+                            ("tcp", to)
+                        } else if let Some(to) = web["Proxy"].as_str() {
+                            let https = tcp["HTTPS"] == true;
+                            (if https { "https" } else { "http" }, to)
+                        } else {
+                            got.push("none".into());
+                            continue;
+                        };
+                        let relay: usize = to.rsplit(':').next().unwrap().parse().unwrap();
+                        got.push(format!("{mode}:{}", targets[relay]));
+                    }
+                }
+            }
+            assert_eq!(got.join(" "), answers, "{line}");
+        }
+    }
 
     #[test]
     fn node_info_from_status() {

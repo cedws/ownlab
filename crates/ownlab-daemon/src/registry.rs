@@ -410,6 +410,38 @@ mod tests {
         }
     }
 
+    /// The model is `proofs/Ownlab/Tokens.lean`.
+    #[test]
+    fn tokens_are_taken_as_the_model_says() {
+        let now = OffsetDateTime::now_utc();
+        for line in include_str!("../testdata/tokens.txt").lines().skip(2) {
+            let (what, wanted) = line.split_once(" = ").unwrap();
+            let l: Vec<&str> = what.split(' ').collect();
+            let dir = tempfile::tempdir().unwrap();
+            let store = Store::open(&dir.path().join("db.redb")).unwrap();
+            for t in l[1..].iter().filter(|t| **t != "none") {
+                let f: Vec<&str> = t.split(':').collect();
+                let hours = f[2].parse().ok().map(time::Duration::hours);
+                let token = RegistryTokenRecord {
+                    name: f[0].parse().unwrap(),
+                    hash: ownlab_registry::hash_token(f[1]),
+                    push: true,
+                    repositories: Vec::new(),
+                    created_at: now,
+                    // The model's clock is at 5.
+                    expires_at: hours.map(|h| now + h - time::Duration::hours(5)),
+                };
+                assert!(store.add_registry_token(&token).unwrap());
+            }
+            let auth = TokenAuth {
+                store,
+                anonymous_pull: false,
+            };
+            let got = auth.authenticate("x", l[0]).map(|g| g.name);
+            assert_eq!(got.as_deref().unwrap_or("none"), wanted, "{line}");
+        }
+    }
+
     #[test]
     fn tokens_authenticate_until_they_expire() {
         let dir = tempfile::tempdir().unwrap();

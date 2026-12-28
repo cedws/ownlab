@@ -100,3 +100,71 @@ fn entries(dirs: &[PathBuf]) -> Result<Vec<PathBuf>> {
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `proofs/Ownlab/Images.lean` is about what this names.
+    #[tokio::test]
+    async fn everything_in_use_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = crate::inner::test_daemon(dir.path());
+        let project: ownlab_api::name::Name = "shop".parse().unwrap();
+        let spec = |name: &str, kind: &str, image: &str| {
+            let spec = serde_json::json!({ "name": name, "kind": kind, "image": image });
+            serde_json::from_value::<ownlab_api::resource::WorkloadSpec>(spec).unwrap()
+        };
+        let snapshot = |spec, digest: Option<&str>| crate::store::SnapshotRecord {
+            spec,
+            instance: "x-1".into(),
+            created_at: time::OffsetDateTime::UNIX_EPOCH,
+            volumes: Vec::new(),
+            image_digest: digest.map(Into::into),
+            host: String::new(),
+            addresses: Vec::new(),
+            bytes: 0,
+            temporary: false,
+        };
+        let mut p = crate::store::Project::default();
+        for w in [
+            spec("web", "container", "web:1"),
+            spec("vm", "vm", "/vm.img"),
+        ] {
+            let origin = ownlab_api::api::Origin::Cli;
+            let rec = crate::store::WorkloadRecord::new(w, origin);
+            p.workloads.insert(rec.spec.name.clone(), rec);
+        }
+        let old = snapshot(spec("web", "container", "web:0"), Some("sha256:old"));
+        p.snapshots.insert("s1".parse().unwrap(), old);
+        let old = snapshot(spec("vm", "vm", "https://old"), None);
+        p.snapshots.insert("s2".parse().unwrap(), old);
+        let none = crate::store::Project::default();
+        d.store.save_project(&project, &none, &p).unwrap();
+        {
+            // Of a workload that is gone, and still stopping.
+            let mut i = crate::network::test_instance("job-1", "gone", "job", true);
+            i.image_digest = Some("sha256:running".into());
+            d.rt().instances.insert("job-1".into(), i);
+        }
+        // Disks count even if no workload is known to have them.
+        let disks = [("shop", "vm", 0), ("shop", "vm", 1), ("other", "lost", 0)];
+        let disks = disks.map(|(p, w, slot)| d.cfg.vm_disk(p, w, slot));
+        for disk in &disks {
+            std::fs::create_dir_all(disk.parent().unwrap()).unwrap();
+            std::fs::write(disk, "").unwrap();
+        }
+
+        let used = in_use(&d).unwrap();
+        for image in ["web:1", "/vm.img", "web:0", "https://old"] {
+            assert!(used.images.contains(image), "{image}");
+        }
+        for digest in ["sha256:old", "sha256:running"] {
+            assert!(used.digests.contains(digest), "{digest}");
+        }
+        let saved = crate::snapshots::Files::of(&d, &project, &"s2".parse().unwrap()).vm_disk();
+        for disk in disks.iter().chain([&saved]) {
+            assert!(used.vm_disks.contains(disk), "{}", disk.display());
+        }
+    }
+}

@@ -91,6 +91,10 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Mounts.written_once`, `Mounts.one_instance` | A volume that is written to is mounted once in its project, and no two instances ever have it at once, however mounts are changed |
 | `Logs.capped`, `Logs.tail_spec` | An instance's logs take no more than twice their limit, and the end of what it printed is always there |
 | `RepoNames.component_plain`, `RepoNames.tag_plain`, `RepoNames.split_inj` | No name of a repository or a tag leads out of the registry's directory, or to its own files, and no two lead to the same place |
+| `Endings.succeeded_iff`, `Endings.crash_fails`, `Endings.gone_fails` | A run succeeded if and only if its workload exited with 0 in time, and its guest didn't crash. One that crashed, or was gone without a word, failed |
+| `Disks.base_spec`, `Disks.base_kept` | Whatever a VM's disk names as its base image, the VMM is given only downloaded images and the workload's own; and a VM keeps the one it has |
+| `Serve.ask_spec`, `Serve.served_iff` | On the tailnet, the registry, the console, and S3 are each found at their port, and a service leads to the workload that has it, and to no other |
+| `Tokens.authenticate_iff` | Only a registry token's own secret gets what it is for, until it expires |
 | `Snapshots.restore_spec`, `Snapshots.fork_spec` | Going back to a snapshot loses nothing, as what is in its volumes now goes to the trash; a fork shares no volume with what it was made from |
 | `Snapshots.step_ready` | A workload that is to start from a snapshot finds it, and each snapshot can be deleted once the replicas that are to have started from it |
 | `Vmm.adapt_spec`, `Vmm.queues_agree` | A VM brought back has the hardware its memory knows, but only the new instance's files, sockets, and TAPs, and is confined to them; its TAPs have as many queues as it opens |

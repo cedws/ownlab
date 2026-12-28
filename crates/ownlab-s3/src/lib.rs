@@ -450,9 +450,13 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
             Err(S3Error::bad("missing bucket"))
         };
     };
+    // Don't reveal which buckets exist to workloads without a grant.
+    if let Principal::Workload { grants, .. } = &ctx.principal
+        && !grants.iter().any(|g| g.bucket == bucket)
+    {
+        return Err(S3Error::denied(format!("no grant for bucket {bucket}")));
+    }
     if !s.backend.bucket_exists(&project, &bucket) {
-        // Don't reveal which buckets exist to workloads without a grant.
-        authorize(&ctx, false)?;
         return Err(S3Error::no_bucket());
     }
 
@@ -1567,6 +1571,270 @@ mod tests {
         let swapped = "uploadId=2&uploadId=1";
         assert!(accepted(&headers, swapped));
         assert_eq!(parse_query(query), parse_query(swapped));
+    }
+
+    /// The buckets `uploads` and `logs` of the project `shop`, and `uploads`
+    /// of `default`. The access key `AK` is whoever is given.
+    #[derive(Debug)]
+    struct Buckets(Principal);
+    impl Backend for Buckets {
+        fn credential(&self, access_key: &str) -> Option<Credential> {
+            (access_key == "AK").then(|| Credential {
+                secret: "secret".into(),
+                session_token: None,
+                principal: self.0.clone(),
+            })
+        }
+        fn bucket_exists(&self, project: &str, bucket: &str) -> bool {
+            self.buckets()
+                .contains(&(project.to_owned(), bucket.to_owned()))
+        }
+        fn buckets(&self) -> Vec<(String, String)> {
+            [
+                ("default", "uploads"),
+                ("shop", "logs"),
+                ("shop", "uploads"),
+            ]
+            .map(|(p, b)| (p.to_owned(), b.to_owned()))
+            .to_vec()
+        }
+    }
+
+    const BODY: &str = "<Delete><Object><Key>k</Key></Object></Delete>";
+
+    /// The status and body of the response to a request that `AK` signs, with
+    /// the body `BODY`.
+    async fn send(
+        principal: Principal,
+        store: &Store,
+        method: &str,
+        host: &str,
+        uri: &str,
+        copy_source: Option<&str>,
+    ) -> (StatusCode, String) {
+        let s = Arc::new(AppState {
+            backend: Arc::new(Buckets(principal)),
+            store: store.clone(),
+        });
+        let fmt = time::macros::format_description!("[year][month][day]T[hour][minute][second]Z");
+        let date = OffsetDateTime::now_utc().format(&fmt).unwrap();
+        let mut req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("host", host)
+            .header("x-amz-content-sha256", sigv4::UNSIGNED_PAYLOAD)
+            .header("x-amz-date", &date);
+        let mut signed = "host;x-amz-content-sha256;x-amz-date".to_owned();
+        if let Some(source) = copy_source {
+            req = req.header("x-amz-copy-source", source);
+            signed.push_str(";x-amz-copy-source");
+        }
+        let mut req = req.body(Body::from(BODY)).unwrap();
+        let authorization = |signature: &str| {
+            format!(
+                "AWS4-HMAC-SHA256 Credential=AK/{}/us-east-1/s3/aws4_request,\
+                 SignedHeaders={signed},Signature={signature}",
+                &date[..8]
+            )
+        };
+        let parts = sigv4::RequestParts {
+            method: req.method(),
+            path: req.uri().path(),
+            query: req.uri().query().unwrap_or_default(),
+            headers: req.headers(),
+        };
+        let auth = sigv4::parse_authorization(&authorization("")).unwrap();
+        let signature = sigv4::expected_signature(&auth, &parts, "secret").unwrap();
+        let value = HeaderValue::from_str(&authorization(&signature)).unwrap();
+        req.headers_mut().insert(header::AUTHORIZATION, value);
+        let peer = SocketAddr::from(([10, 80, 0, 2], 1));
+        let response = handle(State(s), ConnectInfo(peer), req).await;
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (status, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    fn etag(content: &str) -> String {
+        format!("\"{}\"", hex::encode(Md5::digest(content)))
+    }
+
+    /// Give a bucket the object `k` with the bucket's name in it, and no other.
+    async fn fill(store: &Store, bucket: &str) {
+        let (p, b) = bucket.split_once('/').unwrap();
+        for object in store.list(p, b, "", None, None, 100).await.unwrap().objects {
+            store.delete(p, b, &object.key).await.unwrap();
+        }
+        let (staged, mut file) = store.stage().await.unwrap();
+        file.write_all(bucket.as_bytes()).await.unwrap();
+        file.flush().await.unwrap();
+        let meta = store::ObjectMeta {
+            key: "k".into(),
+            size: bucket.len() as u64,
+            etag: etag(bucket),
+            content_type: "text/plain".into(),
+            last_modified: OffsetDateTime::now_utc(),
+            user_metadata: BTreeMap::new(),
+            data: None,
+        };
+        let done = store.commit(p, b, staged, &meta, Precondition::None).await;
+        assert!(done.unwrap());
+    }
+
+    /// The model is `proofs/Ownlab/Buckets.lean`.
+    #[tokio::test]
+    async fn requests_do_what_the_model_says() {
+        type Contents = BTreeMap<String, BTreeMap<String, String>>;
+        async fn contents(store: &Store) -> Contents {
+            let mut all = Contents::new();
+            for (p, b) in Buckets(Principal::Admin).buckets() {
+                let objects = store.list(&p, &b, "", None, None, 100).await.unwrap();
+                let objects = objects.objects.into_iter().map(|o| (o.key, o.etag));
+                all.insert(format!("{p}/{b}"), objects.collect());
+            }
+            all
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        for (p, b) in Buckets(Principal::Admin).buckets() {
+            store.create_bucket(&p, &b).await.unwrap();
+            fill(&store, &format!("{p}/{b}")).await;
+        }
+        let before = contents(&store).await;
+        let mut lines = include_str!("../testdata/buckets.txt").lines().skip(2);
+        while let Some(who) = lines.next() {
+            let who: Vec<&str> = who.split(' ').skip(1).collect();
+            let principal = if who == ["admin"] {
+                Principal::Admin
+            } else {
+                let grants = who[1..].iter().map(|g| {
+                    let (bucket, access) = g.split_once(':').unwrap();
+                    Grant {
+                        bucket: bucket.into(),
+                        read: access.contains('r'),
+                        write: access.contains('w'),
+                    }
+                });
+                Principal::Workload {
+                    project: who[0].into(),
+                    source: None,
+                    grants: grants.collect(),
+                }
+            };
+            let request = lines.next().unwrap();
+            let words: Vec<&str> = request.split(' ').collect();
+            let [method, host, uri, source] = words[..] else {
+                panic!("{request}")
+            };
+            let source = (source != "none").then_some(source);
+            let (status, body) = send(principal, &store, method, host, uri, source).await;
+
+            let answer = lines.next().unwrap();
+            let case = format!("{who:?} {request}: {answer}, but {status} {body}");
+            let words: Vec<&str> = answer.split(' ').collect();
+            let mut expected = before.clone();
+            // Whether what is asked for is there.
+            let found = |there: bool| {
+                assert_eq!(status.is_success(), there, "{case}");
+                if !there {
+                    assert_eq!(status, StatusCode::NOT_FOUND, "{case}");
+                    assert!(method == "HEAD" || body.contains("NoSuchKey"), "{case}");
+                }
+                there
+            };
+            match words[..] {
+                ["buckets", ref names @ ..] => {
+                    let listed = names.iter().filter(|n| !n.is_empty());
+                    let listed: Vec<_> = listed.map(|n| format!("<Name>{n}</Name>")).collect();
+                    let got = body.split("<Bucket>").skip(1).collect::<Vec<_>>();
+                    assert_eq!(got.len(), listed.len(), "{case}");
+                    for (got, name) in got.iter().zip(&listed) {
+                        assert!(got.starts_with(name), "{case}");
+                    }
+                }
+                ["refused", code] => {
+                    assert_eq!(status.as_str(), code, "{case}");
+                    if code == "404" && method != "HEAD" {
+                        assert!(body.contains("NoSuchBucket"), "{case}");
+                    }
+                }
+                ["does", bucket, _, "look"] => {
+                    assert_eq!(status, StatusCode::OK, "{case}");
+                    let etag = esc(&etag(bucket)).into_owned();
+                    assert!(method == "HEAD" || body.contains(&etag), "{case}");
+                }
+                ["does", bucket, key, "get"] => {
+                    if found(key == "k") && method == "GET" {
+                        assert_eq!(body, bucket, "{case}");
+                    }
+                }
+                ["does", bucket, key, "put"] => {
+                    found(true);
+                    let objects = expected.get_mut(bucket).unwrap();
+                    objects.insert(key.into(), etag(BODY));
+                }
+                ["does", bucket, key, "copy", src, src_key] => {
+                    if found(src_key == "k") {
+                        let objects = expected.get_mut(bucket).unwrap();
+                        objects.insert(key.into(), etag(src));
+                    }
+                }
+                ["does", bucket, key, "delete"] => {
+                    found(true);
+                    expected.get_mut(bucket).unwrap().remove(key);
+                }
+                ["does", bucket, _, "delete-many"] => {
+                    found(true);
+                    expected.get_mut(bucket).unwrap().remove("k");
+                }
+                ["does", _, _, "upload"] => {
+                    assert_ne!(status, StatusCode::FORBIDDEN, "{case}");
+                    assert!(!body.contains("NoSuchBucket"), "{case}");
+                }
+                _ => panic!("{answer}"),
+            }
+            assert_eq!(contents(&store).await, expected, "{case}");
+            for (bucket, objects) in &expected {
+                if objects != &before[bucket] {
+                    fill(&store, bucket).await;
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn buckets_without_a_grant_are_like_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let workload = || Principal::Workload {
+            project: "shop".into(),
+            source: None,
+            grants: Vec::new(),
+        };
+        for method in ["GET", "HEAD", "PUT", "DELETE", "POST", "PATCH"] {
+            for rest in ["", "/k", "?delete"] {
+                let ask = |bucket: &str| {
+                    let (uri, store) = (format!("/{bucket}{rest}"), &store);
+                    async move { send(workload(), store, method, "s3", &uri, None).await }
+                };
+                let (there, not) = (ask("uploads").await, ask("nothing").await);
+                assert_eq!(there.0, StatusCode::FORBIDDEN, "{method} {rest}");
+                assert_eq!(there.0, not.0, "{method} {rest}");
+                assert_eq!(there.1.replace("uploads", "nothing"), not.1);
+            }
+        }
+    }
+
+    /// The model is `proofs/Ownlab/Listing.lean`.
+    #[test]
+    fn ranges_match_the_model() {
+        for line in include_str!("../testdata/ranges.txt").lines().skip(2) {
+            let words: Vec<&str> = line.splitn(3, ' ').collect();
+            let got = parse_range(words[2], words[0].parse().unwrap());
+            let got = got.map_or("none".to_owned(), |(a, b)| format!("{a}-{b}"));
+            assert_eq!(got, words[1], "{line}");
+        }
     }
 
     #[derive(Debug)]

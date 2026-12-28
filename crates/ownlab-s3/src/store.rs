@@ -876,6 +876,48 @@ mod tests {
         assert!(store.upload_meta("p", "b", &id).await.is_none());
     }
 
+    /// The model is `proofs/Ownlab/Listing.lean`.
+    #[test]
+    fn listings_match_the_model() {
+        let text = |s: &str| match s {
+            "-" => String::new(),
+            s => String::from_utf8(hex::decode(s).unwrap()).unwrap(),
+        };
+        let maybe = |s: &str| (s != "none").then(|| text(s));
+        let texts = |s: &str| s.split_whitespace().map(text).collect::<Vec<_>>();
+        for line in include_str!("../testdata/listing.txt").lines().skip(2) {
+            let f: Vec<&str> = line.split('|').collect();
+            let index: Index = texts(f[0])
+                .into_iter()
+                .map(|key| {
+                    let meta = ObjectMeta {
+                        key: key.clone(),
+                        size: 0,
+                        etag: String::new(),
+                        content_type: String::new(),
+                        last_modified: OffsetDateTime::UNIX_EPOCH,
+                        user_metadata: BTreeMap::new(),
+                        data: None,
+                    };
+                    (key, meta)
+                })
+                .collect();
+            let (delimiter, after) = (maybe(f[2]), maybe(f[3]));
+            let page = list_index(
+                &index,
+                &text(f[1]),
+                delimiter.as_deref(),
+                after.as_deref(),
+                f[4].parse().unwrap(),
+            );
+            let keys: Vec<_> = page.objects.into_iter().map(|o| o.key).collect();
+            assert_eq!(keys, texts(f[5]), "{line}");
+            assert_eq!(page.common_prefixes, texts(f[6]), "{line}");
+            assert_eq!(page.truncated.to_string(), f[7], "{line}");
+            assert_eq!(page.next_marker, maybe(f[8]), "{line}");
+        }
+    }
+
     #[tokio::test]
     async fn listing_with_delimiter_and_pagination() {
         let dir = tempfile::tempdir().unwrap();

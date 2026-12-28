@@ -1,5 +1,6 @@
 import Lean.Elab.Command
 import Lean.Util.CollectAxioms
+import Ownlab.Buckets
 import Ownlab.Chunked
 import Ownlab.Daemon
 import Ownlab.Dns
@@ -10,6 +11,7 @@ import Ownlab.Learned
 import Ownlab.Limiter
 import Ownlab.Loads
 import Ownlab.PolicyText
+import Ownlab.Listing
 import Ownlab.Sigv4
 import Ownlab.Small
 
@@ -58,6 +60,8 @@ open Ownlab
   -- S3
   Sigv4.same_request Sigv4.keys_signed Sigv4.params_perm
   Chunked.signed_body Chunked.decode_write
+  Buckets.uses_allowed Buckets.hidden Buckets.visible_resolves Buckets.target_styles
+  Listing.full_spec Listing.page_spec Listing.pages_full Listing.parseRange_within
   -- Ranges and addresses
   Cidr.prefix_iff_interval Cidr.publicPart_public Cidr.publicPart_explicit
   Cidr.publicPart_disjoint Ranges.lookup_elements

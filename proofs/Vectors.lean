@@ -1,3 +1,4 @@
+import Ownlab.Buckets
 import Ownlab.Chunked
 import Ownlab.Daemon
 import Ownlab.Dns
@@ -7,6 +8,7 @@ import Ownlab.Learned
 import Ownlab.Limiter
 import Ownlab.Policy
 import Ownlab.PolicyText
+import Ownlab.Listing
 import Ownlab.Sigv4
 import Ownlab.Small
 import Ownlab.Wire
@@ -777,7 +779,9 @@ def chunkedCases : Gen String := do
       -- Chunks left out, repeated, or in another order.
       let whole := fun (p : Sigv4.Bytes × Sigv4.Bytes) =>
         Chunked.writeChunk (mac.map fun _ => p.2) p.1 ++ [13, 10]
-      let parts := (ss.map fun s => (s.data, standIn s)).map whole
+      let mut parts := (ss.map fun s => (s.data, standIn s)).map whole
+      -- Or one without a signature.
+      if ← chance 40 then parts := parts.set (← below parts.length) (Chunked.writeChunk none [1] ++ [13, 10])
       b := (← times (parts.length) (pick parts)).flatten ++ whole ([], last)
     | 4 => b := b.take (← below b.length) ++ b.drop (← below b.length)
     | _ =>
@@ -803,6 +807,105 @@ def chunkedCases : Gen String := do
         | some m => s!"{m.size} {(m.signature.map hexBytes).getD "-"}"]
   return "\n".intercalate out ++ "\n"
 
+def sometimes (n : Nat) (g : Gen α) : Gen (Option α) := do
+  if ← chance n then return some (← g) else return none
+
+def bucketText (b : Buckets.Bucket) : String := s!"{chars b.project}/{chars b.name}"
+
+deriving instance Inhabited for Buckets.Method
+
+def bucketCases : Gen String := do
+  let all : List Buckets.Bucket := [⟨"default".toList, "uploads".toList⟩, ⟨"shop".toList, "logs".toList⟩,
+    ⟨"shop".toList, "uploads".toList⟩]
+  let mut out : List String := []
+  for _ in List.range 1000 do
+    let project ← pick ["shop", "shop", "shop", "shop", "default", "other"]
+    let grants ← times (← pick [0, 1, 2, 3, 3, 4]) (return (⟨(← pick ["uploads", "uploads", "logs", "logs", "nothing", "shop.uploads"]).toList,
+      ← chance 70, ← chance 60⟩ : Buckets.Grant))
+    let grants := grants.filter fun g => g.read || g.write
+    let admin ← chance 25
+    let p : Buckets.Principal := if admin then .admin else .workload project.toList grants
+    let grantText (g : Buckets.Grant) :=
+      s!"{chars g.bucket}:{if g.read then "r" else ""}{if g.write then "w" else ""}"
+    let names := if admin then ["uploads", "nothing", "shop.uploads", "shop.logs", "default.uploads", "other.logs"]
+      else ["uploads", "uploads", "uploads", "logs", "logs", "logs", "nothing", "shop.uploads"]
+    let name ← pick names
+    let key ← pick ["", "/", "/k", "/k", "/k", "/k", "/k", "/k", "/d/k", "//k"]
+    let virtual ← chance 30
+    let port ← pick ["", ":9000"]
+    let noName ← chance 5
+    let r : Buckets.Request := {
+      method := ← pick [.get, .get, .head, .put, .put, .put, .delete, .post, .post, .other]
+      host := ((if virtual then name else "") ++
+        (← pick (if virtual then [".s3.ownlab.internal"]
+          else ["s3.ownlab.internal", "10.0.0.1", ".s3.ownlab.internal"])) ++ port).toList
+      path := (if virtual then "/" ++ (key.drop 1).toString
+        else if noName then "/" else "/" ++ name ++ key).toList
+      delete := ← chance 50
+      uploads := ← chance 10
+      uploadId := ← chance 10
+      partNumber := ← chance 50
+      copySource := ← sometimes 60 do
+        let source := (← pick ["", "/"]) ++ (← pick names) ++
+          (← pick ["/k", "/k", "/k", "/k?versionId=1/2", "//k", "", "/"])
+        return source.toList }
+    let method := match r.method with
+      | .get => "GET" | .head => "HEAD" | .put => "PUT" | .delete => "DELETE" | .post => "POST"
+      | .other => "PATCH"
+    let query := [(r.delete, "delete"), (r.uploads, "uploads"), (r.uploadId, "uploadId=x"),
+      (r.partNumber, "partNumber=1")].filterMap fun (b, q) => if b then some q else none
+    let key := (Buckets.target r.host r.path).2.map chars |>.getD "-"
+    let source : Option (PolicyText.Text × PolicyText.Text) := r.copySource.bind Buckets.copySource
+    let sourceKey := (source.map fun s => chars s.2).getD "-"
+    let answer := match Buckets.answer p all r with
+      | .buckets names => s!"buckets {list id (names.map chars)}"
+      | .refused .denied => "refused 403"
+      | .refused .noBucket => "refused 404"
+      | .refused .bad => "refused 400"
+      | .refused .unsupported => "refused 501"
+      | .does op b =>
+        let op := match op with
+          | .look => "look" | .get => "get" | .put => "put" | .delete => "delete"
+          | .deleteMany => "delete-many" | .upload => "upload"
+          | .copy src => s!"copy {bucketText src} {sourceKey}"
+        s!"does {bucketText b} {key} {op}"
+    out := out ++ [
+      s!"as {if admin then "admin" else list id (project :: grants.map grantText)}",
+      s!"{method} {chars r.host} {chars r.path}?{"&".intercalate query} {(r.copySource.map chars).getD "none"}",
+      answer]
+  return "\n".intercalate out ++ "\n"
+
+def listingCases : Gen String := do
+  let mut out : List String := []
+  let text (s : PolicyText.Text) := hexBytes (chars s).toUTF8.toList
+  let maybe (s : Option PolicyText.Text) := (s.map text).getD "none"
+  let key (n : Nat) := upTo n (pick ['a', 'b', '/', '/', '-', 'é', '𝄞'])
+  for _ in List.range 400 do
+    let keys ← times (← below 12) (key 5)
+    let index := ((keys.filter (· ≠ [])).mergeSort fun a b => decide (a ≤ b)).eraseDups
+    let near : Gen PolicyText.Text := do
+      let k ← pick ([] :: index)
+      return k.take (← below (k.length + 1)) ++ (← if ← chance 30 then key 2 else pure [])
+    let pre ← if ← chance 40 then near else pure []
+    let delimiter ← sometimes 70 (pick ["/".toList, "/".toList, "a/".toList, "//".toList, "é".toList])
+    let after ← sometimes 60 near
+    let max ← pick [0, 1, 2, 3, 100]
+    let p := Listing.page index pre delimiter after max
+    out := out ++ [s!"{list id (index.map text)}|{text pre}|{maybe delimiter}|{maybe after}|{max}|" ++
+      s!"{list id ((p.entries.filter (!·.2)).map (text ·.1))}|{list id ((p.entries.filter (·.2)).map (text ·.1))}|" ++
+      s!"{p.truncated}|{maybe p.next}"]
+  return "\n".intercalate out ++ "\n"
+
+def rangeCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 300 do
+    let number := pick ["", "", "0", "1", "3", "9", "10", "11", "+2", "x", "18446744073709551615", "18446744073709551616"]
+    let value := (← pick ["bytes=", "bytes=", "bytes=", "bytes=", "bytes=", "Bytes=", ""]) ++ (← number) ++
+      (← pick ["-", "-", "-", "-", "", "--", ",1-"]) ++ (← number)
+    let size ← pick [0, 1, 4, 10, 1000]
+    out := out ++ [s!"{size} {(Listing.parseRange value.toList size).elim "none" fun (a, b) => s!"{a}-{b}"} {value}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -825,6 +928,9 @@ def main : IO Unit := do
   write "ownlab-daemon" "grants" 11 grantsCases
   write "ownlab-s3" "canonical" 15 canonicalCases
   write "ownlab-s3" "chunked" 16 chunkedCases
+  write "ownlab-s3" "buckets" 17 bucketCases
+  write "ownlab-s3" "listing" 18 listingCases
+  write "ownlab-s3" "ranges" 19 rangeCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

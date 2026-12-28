@@ -186,4 +186,30 @@ mod tests {
         p[0] = 0x45;
         assert_eq!(Flow::of(Direction::In, &p), None);
     }
+
+    /// The model is `proofs/Ownlab/Dns.lean`.
+    #[test]
+    fn flows_match_the_model() {
+        for line in include_str!("../testdata/flow.txt").lines().skip(2) {
+            let (packet, expected) = line.split_once(" = ").unwrap();
+            let packet: Vec<u8> = (0..packet.len() / 2)
+                .map(|i| u8::from_str_radix(&packet[2 * i..2 * i + 2], 16).unwrap())
+                .collect();
+            let expected = (expected != "none").then(|| {
+                let words: Vec<&str> = expected.split(' ').collect();
+                let (proto, port) = words[2].split_once(':').unwrap();
+                Flow {
+                    direction: Direction::In,
+                    src: words[0].parse().unwrap(),
+                    dst: words[1].parse().unwrap(),
+                    proto: match proto {
+                        "tcp" => Proto::Tcp,
+                        _ => Proto::Udp,
+                    },
+                    port: port.parse().unwrap(),
+                }
+            });
+            assert_eq!(Flow::of(Direction::In, &packet), expected, "{line}");
+        }
+    }
 }

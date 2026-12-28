@@ -1,5 +1,6 @@
 import Ownlab.Cidr
 import Ownlab.Daemon
+import Ownlab.Dns
 import Ownlab.Firewall
 import Ownlab.FirewallProofs
 import Ownlab.FirewallSets

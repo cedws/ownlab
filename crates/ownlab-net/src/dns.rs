@@ -410,4 +410,72 @@ mod tests {
         assert!(parse_query(&r).is_err());
         assert!(parse_query(&[1, 2, 3]).is_err());
     }
+
+    fn hex(b: &[u8]) -> String {
+        use std::fmt::Write as _;
+        if b.is_empty() {
+            return "-".into();
+        }
+        b.iter().fold(String::new(), |mut s, b| {
+            let _ = write!(s, "{b:02x}");
+            s
+        })
+    }
+
+    fn unhex(s: &str) -> Vec<u8> {
+        if s == "-" {
+            return Vec::new();
+        }
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    /// The model is `proofs/Ownlab/Dns.lean`.
+    #[test]
+    fn messages_match_the_model() {
+        for line in include_str!("../testdata/dns.txt").lines().skip(2) {
+            let (input, expected) = line.split_once(" = ").unwrap();
+            let words: Vec<&str> = input.split(' ').collect();
+            let b = unhex(words[1]);
+            let got = match words[0] {
+                "query" => match parse_query(&b) {
+                    Err(_) => "none".to_owned(),
+                    Ok(q) => {
+                        // The model's name is bytes; the text has U+FFFD
+                        // for those that aren't UTF-8.
+                        let name = expected.split(' ').nth(4).expect("a query");
+                        assert_eq!(q.name, String::from_utf8_lossy(&unhex(name)), "{line}");
+                        let question = hex(&q.question);
+                        format!(
+                            "{} {} {} {} {name} {question}",
+                            q.id, q.flags, q.qtype, q.qclass
+                        )
+                    }
+                },
+                "response" => {
+                    let (rcode, ttl) = (words[2].parse().unwrap(), words[4].parse().unwrap());
+                    let addrs = words[5..].iter().filter(|a| !a.is_empty());
+                    let addrs: Vec<IpAddr> = addrs.map(|a| a.parse().unwrap()).collect();
+                    let q = parse_query(&b).unwrap();
+                    hex(&build_response(&q, rcode, words[3] == "true", &addrs, ttl))
+                }
+                "matches" => {
+                    is_response_to(&parse_query(&b).unwrap(), &unhex(words[2])).to_string()
+                }
+                "answers" => {
+                    let expected: Vec<(IpAddr, u32)> = expected
+                        .split_whitespace()
+                        .map(|a| a.split_once(',').unwrap())
+                        .map(|(a, ttl)| (a.parse().unwrap(), ttl.parse().unwrap()))
+                        .collect();
+                    assert_eq!(answer_addresses(&b), expected, "{line}");
+                    continue;
+                }
+                other => panic!("{other}"),
+            };
+            assert_eq!(got, expected, "{line}");
+        }
+    }
 }

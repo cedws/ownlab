@@ -1,4 +1,5 @@
 import Ownlab.Daemon
+import Ownlab.Dns
 import Ownlab.Grants
 import Ownlab.Ipam
 import Ownlab.Learned
@@ -494,6 +495,90 @@ def nameCases : Gen String := do
     return String.ofList (← times (1 + (← below 5)) (pick "ab19-zAZ_`{/:@".toList))
   return String.join ((fixed ++ random).map fun n => s!"{n} = {validName n.toList}\n")
 
+/-! ## Packets -/
+
+def hexBytes (b : Dns.Bytes) : String :=
+  if b.isEmpty then "-" else
+  String.join <| b.map fun x => String.ofList ((Nat.toDigits 16 (256 + x.toNat)).drop 1)
+
+/-- Damage: other bytes here and there, an end cut off, or something after it. -/
+def damage (b : Dns.Bytes) : Gen Dns.Bytes := do
+  let mut b := b
+  for _ in List.range (← below 3) do
+    b := b.set (← below (b.length + 1))
+      (UInt8.ofNat (← pick [0, 1, 2, 4, 12, 28, 46, 63, 64, 128, 191, 192, 255, ← below 256]))
+  if ← chance 25 then b := b.take (← below (b.length + 1))
+  if ← chance 10 then b := b ++ (← upTo 6 (return UInt8.ofNat (← below 256)))
+  return b
+
+def dnsName : Gen Dns.Bytes := do
+  let ls ← upTo 4 <| pick ["api", "API", "stripe", "com", "x", "a.b", "docker", "ownlab", "internal",
+    "é", String.ofList (List.replicate 63 'q'), String.ofList (List.replicate 64 'q')]
+  return ls.flatMap (fun l => UInt8.ofNat l.utf8ByteSize :: l.toUTF8.toList) ++ [0]
+
+def dnsQuery : Gen Dns.Bytes := do
+  let flags ← pick [0, 0x0100, 0x0100, 0x7920, 0x8000]
+  return Dns.be16 (← below 65536) ++ Dns.be16 flags ++ Dns.be16 (← pick [1, 1, 1, 1, 1, 0, 2]) ++
+    Dns.be16 0 ++ Dns.be16 0 ++ Dns.be16 0 ++ (← dnsName) ++ Dns.be16 (← pick [1, 1, 28, 28, 5]) ++
+    Dns.be16 (← pick [1, 1, 1, 3])
+
+/-- What an upstream server might say: names written out or not, and records of any
+type, with lengths that may be wrong. -/
+def dnsReply : Gen Dns.Bytes := do
+  let records ← upTo 4 do
+    -- The last isn't a pointer: lengths of 64 and over are reserved.
+    let name ← if ← chance 60 then pure [0xC0, 0x0C] else if ← chance 80 then dnsName else pure [0x80, 0x0C]
+    let (rtype, len) ← pick [(1, 4), (28, 16), (5, 7), (1, 16), (28, 4), (1, 4), (28, 16)]
+    let data ← times len (return UInt8.ofNat (← below 256))
+    let says ← if ← chance 90 then pure len else below 20
+    return name ++ Dns.be16 rtype ++ Dns.be16 1 ++ Dns.be32 (← below (2 ^ 32)) ++ Dns.be16 says ++ data
+  let qs ← upTo 2 (return (← dnsName) ++ Dns.be16 1 ++ Dns.be16 1)
+  let count ← if ← chance 90 then pure records.length else below 7
+  return Dns.be16 (← below 65536) ++ Dns.be16 0x8180 ++ Dns.be16 qs.length ++ Dns.be16 count ++
+    Dns.be32 0 ++ qs.flatten ++ records.flatten
+
+def dnsCases : Gen String := do
+  let mut out : List String := []
+  let addr (f : Family) (a : Nat) := if f == .v4 then ip4Text a else ip6Text a
+  let some' : Gen (Family × Nat) := do
+    if ← chance 50 then return (.v4, ← below (2 ^ 32)) else return (.v6, ← pick src6s)
+  for _ in List.range 150 do
+    let b ← dnsQuery
+    let b ← if ← chance 50 then damage b else pure b
+    out := out ++ [s!"query {hexBytes b} = " ++ match Dns.parseQuery b with
+      | none => "none"
+      | some q => s!"{q.id} {q.flags} {q.qtype} {q.qclass} {hexBytes (Dns.nameText q.labels)} {hexBytes q.question}"]
+    let some q := Dns.parseQuery b | continue
+    let rcode ← pick [0, 2, 3, 5]
+    let aa ← chance 50
+    let ttl ← pick [0, 5, 60, 2 ^ 32 - 1]
+    let addrs ← upTo 3 some'
+    let r := Dns.buildResponse q rcode aa addrs ttl
+    out := out ++ [s!"response {hexBytes b} {rcode} {aa} {ttl} {list (fun a => addr a.1 a.2) addrs} = {hexBytes r}"]
+    let mut r ← if ← chance 60 then damage r else pure r
+    if ← chance 30 then
+      -- Upper case where there was lower case.
+      r := r.take 12 ++ (r.drop 12).map fun b => if 97 ≤ b ∧ b ≤ 122 then b - 32 else b
+    out := out ++ [s!"matches {hexBytes b} {hexBytes r} = {Dns.isResponseTo q r}"]
+  for _ in List.range 200 do
+    let b ← dnsReply
+    let b ← if ← chance 40 then damage b else pure b
+    out := out ++ [s!"answers {hexBytes b} = " ++
+      list (fun r : Learned.Record => s!"{addr r.family r.dst},{r.ttl}") (Dns.answerAddresses b)]
+  return "\n".intercalate out ++ "\n"
+
+def flowCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 100 do
+    let byte : Gen UInt8 := return UInt8.ofNat (← below 256)
+    let p := Dns.packet (← byte) (← byte) (← byte) (← below 65536) (← pick [6, 6, 6, 17, 17, 0, 1, 58])
+      (← below 256) (← pick src6s) (← pick src6s) (← below 65536) (← pick ports) (← upTo 5 byte)
+    let p ← if ← chance 40 then damage p else pure p
+    out := out ++ [s!"{hexBytes p} = " ++ match Dns.flowOf p with
+      | none => "none"
+      | some f => s!"{ip6Text f.src} {ip6Text f.dst} {protoText f.proto}:{f.port}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -505,6 +590,8 @@ def main : IO Unit := do
   write "ownlab-net" "net" 2 netCases
   write "ownlab-net" "learned" 10 learnedCases
   write "ownlab-net" "limiter" 3 limiterCases
+  write "ownlab-net" "dns" 12 dnsCases
+  write "ownlab-net" "flow" 13 flowCases
   write "ownlab-nft" "ranges" 4 rangesCases
   write "ownlab-api" "policy" 5 (cases 60 policyCase)
   write "ownlab-api" "size" 6 sizeCases

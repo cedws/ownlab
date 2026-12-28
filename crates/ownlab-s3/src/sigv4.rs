@@ -1,7 +1,5 @@
 //! AWS Signature Version 4 verification (header-based).
 
-use std::collections::BTreeMap;
-
 use axum::http::{HeaderMap, Method};
 use hmac::{Hmac, KeyInit, Mac};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
@@ -110,45 +108,48 @@ pub struct RequestParts<'a> {
     pub headers: &'a HeaderMap,
 }
 
-/// Compute the expected signature for `req` signed with `secret`.
+/// The text of a request that is signed. `None` if it couldn't cover a
+/// signed header: if a value isn't text, or one of the headers that say what
+/// a request does is there twice, which is signed like one value with a comma.
+fn canonical_request(signed_headers: &[String], req: &RequestParts<'_>) -> Option<String> {
+    let payload_hash = match req.headers.get("x-amz-content-sha256") {
+        Some(v) => v.to_str().ok()?,
+        None => UNSIGNED_PAYLOAD,
+    };
+    let mut canonical_headers = String::new();
+    for name in signed_headers {
+        let values: Vec<String> = req
+            .headers
+            .get_all(name.as_str())
+            .iter()
+            .map(|v| v.to_str().ok().map(canonical_header_value))
+            .collect::<Option<_>>()?;
+        if values.len() > 1 && (name == "host" || name.starts_with("x-amz-")) {
+            return None;
+        }
+        canonical_headers.push_str(&format!("{name}:{}\n", values.join(",")));
+    }
+    let path = if req.path.is_empty() { "/" } else { req.path };
+    Some(format!(
+        "{}\n{}\n{}\n{}\n{}\n{}",
+        req.method.as_str(),
+        path,
+        canonical_query(req.query),
+        canonical_headers,
+        signed_headers.join(";"),
+        payload_hash
+    ))
+}
+
+/// Compute the expected signature for `req` signed with `secret`. `None`
+/// without a date, or if a signed header can't be covered.
 pub fn expected_signature(
     auth: &AuthHeader,
     req: &RequestParts<'_>,
     secret: &str,
 ) -> Option<String> {
     let amz_date = req.headers.get("x-amz-date")?.to_str().ok()?;
-    let payload_hash = req
-        .headers
-        .get("x-amz-content-sha256")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or(UNSIGNED_PAYLOAD);
-
-    let mut values: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for name in &auth.signed_headers {
-        let vals = req
-            .headers
-            .get_all(name.as_str())
-            .iter()
-            .filter_map(|v| v.to_str().ok())
-            .map(canonical_header_value)
-            .collect();
-        values.insert(name.as_str(), vals);
-    }
-    let mut canonical_headers = String::new();
-    for name in &auth.signed_headers {
-        canonical_headers.push_str(&format!("{name}:{}\n", values[name.as_str()].join(",")));
-    }
-
-    let path = if req.path.is_empty() { "/" } else { req.path };
-    let canonical_request = format!(
-        "{}\n{}\n{}\n{}\n{}\n{}",
-        req.method.as_str(),
-        path,
-        canonical_query(req.query),
-        canonical_headers,
-        auth.signed_headers.join(";"),
-        payload_hash
-    );
+    let canonical_request = canonical_request(&auth.signed_headers, req)?;
     let scope = format!(
         "{}/{}/{}/aws4_request",
         auth.date, auth.region, auth.service
@@ -273,10 +274,14 @@ impl ChunkSigner {
 /// `x-amz-content-sha256` ties it to the body.
 pub const REQUIRED_SIGNED_HEADERS: [&str; 2] = ["host", "x-amz-content-sha256"];
 
-/// The first required header missing from `SignedHeaders`, if any.
-pub fn missing_signed_header(auth: &AuthHeader) -> Option<&'static str> {
+/// The first header missing from `SignedHeaders`, if any: a required one, or
+/// one of the request's `x-amz-*` headers. They change what a request does
+/// (`x-amz-copy-source`), so AWS requires all of them, too.
+pub fn missing_signed_header<'a>(auth: &AuthHeader, headers: &'a HeaderMap) -> Option<&'a str> {
+    let amz = headers.keys().map(axum::http::HeaderName::as_str);
     REQUIRED_SIGNED_HEADERS
         .into_iter()
+        .chain(amz.filter(|h| h.starts_with("x-amz-")))
         .find(|h| !auth.signed_headers.iter().any(|s| s == h))
 }
 
@@ -320,7 +325,7 @@ mod tests {
         assert!(signatures_match(&sig, &auth.signature));
         assert!(!signatures_match(&sig, &"0".repeat(64)));
         assert!(!signatures_match(&sig, "short"));
-        assert_eq!(missing_signed_header(&auth), None);
+        assert_eq!(missing_signed_header(&auth, &headers), None);
     }
 
     #[test]
@@ -330,12 +335,24 @@ mod tests {
              SignedHeaders=x-amz-content-sha256;x-amz-date,Signature=00",
         )
         .unwrap();
-        assert_eq!(missing_signed_header(&auth), Some("host"));
+        let mut headers = HeaderMap::new();
+        assert_eq!(missing_signed_header(&auth, &headers), Some("host"));
         let auth = AuthHeader {
             signed_headers: vec!["host".into(), "x-amz-date".into()],
             ..auth
         };
-        assert_eq!(missing_signed_header(&auth), Some("x-amz-content-sha256"));
+        assert_eq!(
+            missing_signed_header(&auth, &headers),
+            Some("x-amz-content-sha256")
+        );
+        let auth = AuthHeader {
+            signed_headers: vec!["host".into(), "x-amz-content-sha256".into()],
+            ..auth
+        };
+        headers.insert("range", HeaderValue::from_static("bytes=0-9"));
+        assert_eq!(missing_signed_header(&auth, &headers), None);
+        headers.insert("x-amz-meta-k", HeaderValue::from_static("v"));
+        assert_eq!(missing_signed_header(&auth, &headers), Some("x-amz-meta-k"));
     }
 
     #[test]

@@ -213,15 +213,20 @@ struct Ctx {
     signer: Option<sigv4::ChunkSigner>,
 }
 
+/// A request's parameters. Of one that is given more than once, the last in
+/// order of value counts: the signature doesn't cover the order they are in.
 fn parse_query(raw: &str) -> BTreeMap<String, String> {
-    raw.split('&')
+    let mut pairs: Vec<(String, String)> = raw
+        .split('&')
         .filter(|p| !p.is_empty())
         .map(|p| {
             let (k, v) = p.split_once('=').unwrap_or((p, ""));
             let dec = |s: &str| percent_decode_str(s).decode_utf8_lossy().into_owned();
             (dec(k), dec(v))
         })
-        .collect()
+        .collect();
+    pairs.sort();
+    pairs.into_iter().collect()
 }
 
 fn peer_v4(addr: SocketAddr) -> Option<Ipv4Addr> {
@@ -244,7 +249,7 @@ fn authenticate(
         .and_then(|v| v.to_str().ok())
         .and_then(sigv4::parse_authorization)
         .ok_or_else(|| S3Error::denied("requests must be signed with AWS Signature Version 4"))?;
-    if let Some(h) = sigv4::missing_signed_header(&auth) {
+    if let Some(h) = sigv4::missing_signed_header(&auth, headers) {
         return Err(S3Error::denied(format!("the {h} header must be signed")));
     }
     let cred = s.backend.credential(&auth.access_key).ok_or_else(|| {
@@ -261,8 +266,9 @@ fn authenticate(
         query,
         headers,
     };
-    let expected = sigv4::expected_signature(&auth, &req, &cred.secret)
-        .ok_or_else(|| S3Error::denied("missing x-amz-date"))?;
+    let expected = sigv4::expected_signature(&auth, &req, &cred.secret).ok_or_else(|| {
+        S3Error::denied("missing x-amz-date, or a signed header is repeated or not text")
+    })?;
     if !sigv4::signatures_match(&expected, &auth.signature) {
         return Err(S3Error::new(
             StatusCode::FORBIDDEN,
@@ -1445,6 +1451,122 @@ mod tests {
 
         assert!(parse_xml::<DeleteRequest>("<Delete><Object>").is_err());
         assert_eq!(esc("<a&'\">"), "&lt;a&amp;&apos;&quot;&gt;");
+    }
+
+    /// One credential, `AK`, of the operator.
+    #[derive(Debug)]
+    struct OneKey;
+    impl Backend for OneKey {
+        fn credential(&self, access_key: &str) -> Option<Credential> {
+            (access_key == "AK").then(|| Credential {
+                secret: "secret".into(),
+                session_token: None,
+                principal: Principal::Admin,
+            })
+        }
+        fn bucket_exists(&self, _: &str, _: &str) -> bool {
+            true
+        }
+        fn buckets(&self) -> Vec<(String, String)> {
+            Vec::new()
+        }
+    }
+
+    /// Whoever sees a signed request must not be able to make another one
+    /// of it that does something else.
+    #[test]
+    fn signatures_cover_what_a_request_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = AppState {
+            backend: Arc::new(OneKey),
+            store: Store::open(dir.path()).unwrap(),
+        };
+        let now = OffsetDateTime::now_utc();
+        let fmt = time::macros::format_description!("[year][month][day]T[hour][minute][second]Z");
+        let date = now.format(&fmt).unwrap();
+        let mut headers = HeaderMap::new();
+        for (name, value) in [
+            ("host", "uploads.s3.ownlab.internal"),
+            ("x-amz-content-sha256", sigv4::UNSIGNED_PAYLOAD),
+            ("x-amz-date", &date),
+        ] {
+            headers.insert(name, HeaderValue::from_str(value).unwrap());
+        }
+        let authorization = |signature: &str| {
+            format!(
+                "AWS4-HMAC-SHA256 Credential=AK/{}/us-east-1/s3/aws4_request,\
+                 SignedHeaders=host;x-amz-content-sha256;x-amz-date,Signature={signature}",
+                &date[..8]
+            )
+        };
+        let (path, query) = ("/shop/key", "uploadId=1&uploadId=2");
+        let signature = sigv4::expected_signature(
+            &sigv4::parse_authorization(&authorization("")).unwrap(),
+            &sigv4::RequestParts {
+                method: &Method::PUT,
+                path,
+                query,
+                headers: &headers,
+            },
+            "secret",
+        )
+        .unwrap();
+        headers.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_str(&authorization(&signature)).unwrap(),
+        );
+        let accepted = |headers: &HeaderMap, query: &str| {
+            let peer = SocketAddr::from(([10, 80, 0, 2], 1));
+            authenticate(&s, peer, &Method::PUT, path, query, headers).is_ok()
+        };
+        assert!(accepted(&headers, query));
+        assert_eq!(
+            target(&headers, path).unwrap().0.as_deref(),
+            Some("uploads")
+        );
+
+        // A `Host` that isn't text, before the one that was signed: the
+        // bucket would be read from the path.
+        let mut other = HeaderMap::new();
+        other.append("host", HeaderValue::from_bytes(b"\xff").unwrap());
+        for (name, value) in &headers {
+            other.append(name, value.clone());
+        }
+        assert_eq!(target(&other, path).unwrap().0.as_deref(), Some("shop"));
+        assert!(!accepted(&other, query), "another bucket");
+
+        // A copy of an object in place of the body.
+        let mut other = headers.clone();
+        other.insert("x-amz-copy-source", HeaderValue::from_static("/b/k"));
+        assert!(!accepted(&other, query), "a copy");
+
+        // A value split at its comma, of which only the first part is read.
+        let mut one = HeaderMap::new();
+        one.insert("x-amz-copy-source", HeaderValue::from_static("/b/k,l"));
+        let mut two = HeaderMap::new();
+        two.append("x-amz-copy-source", HeaderValue::from_static("/b/k"));
+        two.append("x-amz-copy-source", HeaderValue::from_static("l"));
+        one.insert("x-amz-date", HeaderValue::from_static("20130524T000000Z"));
+        two.insert("x-amz-date", HeaderValue::from_static("20130524T000000Z"));
+        let sign = |headers: &HeaderMap| {
+            let mut auth = sigv4::parse_authorization(&authorization("")).unwrap();
+            auth.signed_headers = vec!["x-amz-copy-source".into()];
+            let req = sigv4::RequestParts {
+                method: &Method::PUT,
+                path,
+                query,
+                headers,
+            };
+            sigv4::expected_signature(&auth, &req, "secret")
+        };
+        assert!(sign(&one).is_some());
+        assert_eq!(sign(&two), None);
+
+        // Parameters in another order are signed the same, so they have to
+        // mean the same.
+        let swapped = "uploadId=2&uploadId=1";
+        assert!(accepted(&headers, swapped));
+        assert_eq!(parse_query(query), parse_query(swapped));
     }
 
     #[derive(Debug)]

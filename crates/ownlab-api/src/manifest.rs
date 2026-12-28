@@ -6,6 +6,7 @@
 //! exist, rules are consistent). Checks that need host state, such as image
 //! availability or subnet overlaps, happen in the daemon.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bytesize::ByteSize;
@@ -157,7 +158,8 @@ impl Manifest {
 
         let workloads: BTreeMap<&Name, &WorkloadSpec> =
             self.workloads.iter().map(|w| (&w.name, w)).collect();
-        let mut volume_users: BTreeMap<&Name, &Name> = BTreeMap::new();
+        // Who mounts each volume, and whether only to read.
+        let mut volume_users: BTreeMap<&Name, (&Name, bool)> = BTreeMap::new();
         let mut host_ports: BTreeMap<_, &Name> = BTreeMap::new();
         let mut services: BTreeMap<&Name, &Name> = BTreeMap::new();
 
@@ -175,16 +177,35 @@ impl Manifest {
                         &format!("mounts[{i}]"),
                         format!("unknown volume `{}`", m.volume),
                     );
-                } else if let Some(other) = volume_users.insert(&m.volume, &w.name)
-                    && other != &w.name
-                {
-                    err(
-                        &format!("mounts[{i}]"),
-                        format!(
-                            "volume `{}` is already mounted by workload `{other}`",
-                            m.volume
-                        ),
-                    );
+                    continue;
+                }
+                match volume_users.entry(&m.volume) {
+                    Entry::Vacant(e) => {
+                        e.insert((&w.name, m.read_only));
+                    }
+                    Entry::Occupied(e) => {
+                        let (other, read_only) = *e.get();
+                        if other != &w.name {
+                            err(
+                                &format!("mounts[{i}]"),
+                                format!(
+                                    "volume `{}` is already mounted by workload `{other}`",
+                                    m.volume
+                                ),
+                            );
+                        } else if !(read_only && m.read_only) {
+                            // Each mount is a disk: two that write to one
+                            // filesystem break it.
+                            err(
+                                &format!("mounts[{i}]"),
+                                format!(
+                                    "volume `{}` is mounted twice; that needs every mount of \
+                                     it to be read-only",
+                                    m.volume
+                                ),
+                            );
+                        }
+                    }
                 }
             }
             for s in w.granted_secrets() {
@@ -682,6 +703,32 @@ mod tests {
         let reader = "[[workload]]\nname = \"app\"\nkind = \"container\"\nimage = \"x\"\n\
                       [workload.env]\nDB = { secret = \"db-url\" }\n";
         assert!(Manifest::from_toml(&format!("{}\n{reader}", src(""))).is_ok());
+    }
+
+    /// The model is `proofs/Ownlab/Mounts.lean`.
+    #[test]
+    fn mounts_are_checked_as_the_model_says() {
+        for line in include_str!("../testdata/mounts.txt").lines().skip(2) {
+            let (mounts, valid) = line.split_once(" = ").unwrap();
+            let mut m = Manifest::empty("p".parse().unwrap());
+            for v in ["a", "b", "c"] {
+                let v = serde_json::json!({ "name": v, "size": "1GiB" });
+                m.volumes.push(serde_json::from_value(v).unwrap());
+            }
+            for (i, mount) in mounts.split(' ').enumerate() {
+                let f: Vec<&str> = mount.split(':').collect();
+                if m.workloads.last().is_none_or(|w| w.name.as_str() != f[0]) {
+                    let w = serde_json::json!({ "name": f[0], "kind": "container", "image": "x" });
+                    m.workloads.push(serde_json::from_value(w).unwrap());
+                }
+                let mount = serde_json::json!({
+                    "volume": f[1], "path": format!("/{i}"), "read_only": f[2] == "ro",
+                });
+                let w = m.workloads.last_mut().unwrap();
+                w.mounts.push(serde_json::from_value(mount).unwrap());
+            }
+            assert_eq!(m.validate().is_ok(), valid == "true", "{line}");
+        }
     }
 
     #[test]

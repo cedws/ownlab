@@ -17,6 +17,9 @@ import Ownlab.Limiter
 import Ownlab.Listing
 import Ownlab.Loads
 import Ownlab.Metadata
+import Ownlab.Logs
+import Ownlab.Mounts
+import Ownlab.RepoNames
 import Ownlab.Names
 import Ownlab.PolicyText
 import Ownlab.Published
@@ -116,4 +119,7 @@ open Ownlab
   Images.running_stays Images.named_stays Images.no_dangling Images.base_stays Images.unreadable_stays Images.recent_stays Images.images_iff
   CloudInit.parts_combine CloudInit.both_kept CloudInit.mime_nested
   Store.load_save Store.others_kept Store.save_elsewhere Store.save_owned Store.replaced_forgotten Store.addRun_owned Store.updateRun_owned Store.updateWorkload_owned Store.emptied Store.scan_spec Store.range_spec
+  Logs.capped Logs.tail_spec Logs.write_good
+  Mounts.written_once Mounts.one_instance Mounts.ask_free
+  RepoNames.component_plain RepoNames.tag_plain RepoNames.split_inj
   Renewal.request_works Renewal.request_good Renewal.restart_good Renewal.later_good Renewal.issued_good

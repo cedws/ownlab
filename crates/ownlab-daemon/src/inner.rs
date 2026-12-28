@@ -526,12 +526,16 @@ fn gc_vm_dirs(d: &Daemon) {
     };
     for project_dir in projects.flatten() {
         let project = project_dir.file_name().to_string_lossy().into_owned();
-        let workloads = project
-            .parse()
-            .ok()
-            .and_then(|p| d.store.load_project(&p).ok())
-            .map(|p| p.workloads.clone())
-            .unwrap_or_default();
+        let workloads = match project.parse().map(|p| d.store.load_project(&p)) {
+            Ok(Ok(p)) => p.workloads.clone(),
+            // What it has isn't known, so nothing is known to be left over.
+            Ok(Err(e)) => {
+                tracing::warn!(%project, "leaving its VMs' disks: {e:#}");
+                continue;
+            }
+            // Not a project's name.
+            Err(_) => std::collections::BTreeMap::default(),
+        };
         for dir in std::fs::read_dir(project_dir.path())
             .into_iter()
             .flatten()

@@ -1028,9 +1028,9 @@ async fn place_image(
     // At its size in the snapshot, which is the one the guest knows; it
     // grows, if it has to, once the guest runs.
     let path = volumes.path(project, name);
-    tokio::fs::rename(copy, &path)
-        .await
-        .with_context(|| format!("putting {} in place", path.display()))?;
+    // Not in the background, where it would go on without the lock if this
+    // instance is stopped.
+    std::fs::rename(copy, &path).with_context(|| format!("putting {} in place", path.display()))?;
     Ok(path)
 }
 
@@ -1043,18 +1043,7 @@ const RELEASE_WAIT: Duration = VM_STOP_GRACE.saturating_add(Duration::from_secs(
 async fn wait_for_volume(d: &Daemon, plan: &Plan, volume: &Name) -> Result<()> {
     let deadline = Instant::now() + RELEASE_WAIT;
     loop {
-        let holder = {
-            let rt = d.rt();
-            rt.instances
-                .values()
-                .find(|o| {
-                    o.live()
-                        && o.status.name != plan.name
-                        && o.status.project == plan.project
-                        && o.volumes.contains(volume)
-                })
-                .map(|o| (o.status.name.clone(), o.stop_requested))
-        };
+        let holder = volume_holder(&d.rt(), &plan.project, &plan.name, volume);
         match holder {
             None => return Ok(()),
             Some((other, true)) if Instant::now() < deadline => {
@@ -1064,6 +1053,22 @@ async fn wait_for_volume(d: &Daemon, plan: &Plan, volume: &Name) -> Result<()> {
             Some((other, _)) => bail!("volume `{volume}` is in use by instance {other}"),
         }
     }
+}
+
+/// Another instance than `me` that has `volume`, or is about to, and whether it
+/// is stopping. One that isn't goes first.
+fn volume_holder(
+    rt: &crate::daemon::Runtime,
+    project: &Name,
+    me: &str,
+    volume: &Name,
+) -> Option<(String, bool)> {
+    rt.instances
+        .values()
+        .filter(|o| o.live() && o.status.name != me && o.status.project == *project)
+        .filter(|o| o.volumes.contains(volume))
+        .map(|o| (o.status.name.clone(), o.stop_requested))
+        .min_by_key(|(_, stopping)| *stopping)
 }
 
 /// A container that goes on from a snapshot, as this instance.
@@ -1548,6 +1553,37 @@ fn start_console_hub(d: &Arc<Daemon>, plan: &Plan, socket: PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The model is `proofs/Ownlab/Mounts.lean`.
+    #[test]
+    fn volumes_are_shared_as_the_model_says() {
+        for line in include_str!("../testdata/holders.txt").lines().skip(2) {
+            let l: Vec<&str> = line.split(' ').collect();
+            let mut rt = crate::daemon::Runtime::default();
+            for (i, inst) in l[1..l.len() - 2].iter().enumerate() {
+                let f: Vec<&str> = inst.split(':').collect();
+                let name = if f[0] == "me" {
+                    "me".into()
+                } else {
+                    format!("i{i}")
+                };
+                let project = if f[0] == "elsewhere" { "q" } else { "p" };
+                let mut i = crate::network::test_instance(&name, project, "w", false);
+                i.finished = f[1] == "finished";
+                i.stop_requested = f[1] == "stopping";
+                let volumes = f[2].split(',').filter(|v| *v != "none");
+                i.volumes = volumes.map(|v| v.parse().unwrap()).collect();
+                rt.instances.insert(name, i);
+            }
+            let holder = volume_holder(&rt, &"p".parse().unwrap(), "me", &l[0].parse().unwrap());
+            let got = match holder {
+                None => "free",
+                Some((_, true)) => "wait",
+                Some((_, false)) => "taken",
+            };
+            assert_eq!(got, l[l.len() - 1], "{line}");
+        }
+    }
 
     #[tokio::test]
     async fn instance_ids_stay_with_the_disk() {

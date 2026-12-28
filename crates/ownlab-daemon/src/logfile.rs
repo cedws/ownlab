@@ -71,10 +71,13 @@ fn rotated(path: &Path) -> PathBuf {
 
 /// The last 64 KiB of a log, across its rotation; empty if there is none.
 pub async fn tail(path: &Path) -> String {
-    const TAIL: u64 = 64 * 1024;
+    String::from_utf8_lossy(&last(path, 64 * 1024).await).into_owned()
+}
+
+async fn last(path: &Path, bytes: u64) -> Vec<u8> {
     let mut out = Vec::new();
     for p in [path, &rotated(path)] {
-        let room = TAIL - out.len() as u64;
+        let room = bytes - out.len() as u64;
         let Ok(mut f) = tokio::fs::File::open(p).await else {
             continue;
         };
@@ -85,7 +88,7 @@ pub async fn tail(path: &Path) -> String {
             out.splice(0..0, part);
         }
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
 }
 
 /// A FIFO the VMM writes an instance's output to, copied into a
@@ -176,6 +179,36 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "klmnopq");
         assert_eq!(tail(&path).await, "abcdefghijklmnopq");
         assert_eq!(tail(&dir.path().join("none")).await, "");
+    }
+
+    /// The model is `proofs/Ownlab/Logs.lean`.
+    #[tokio::test]
+    async fn logs_are_kept_as_the_model_says() {
+        let bytes = |s: &str| {
+            if s == "-" {
+                Vec::new()
+            } else {
+                s.as_bytes().to_vec()
+            }
+        };
+        for line in include_str!("../testdata/logs.txt").lines().skip(2) {
+            let l: Vec<&str> = line.split(' ').collect();
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("console.log");
+            let mut log = CappedLog::new(path.clone(), l[0].parse().unwrap());
+            for data in l[2].split(',') {
+                if data == "restart" {
+                    log = CappedLog::new(path.clone(), l[0].parse().unwrap());
+                } else {
+                    log.write(&bytes(data)).await.unwrap();
+                }
+            }
+            let read = |p: &Path| std::fs::read(p).unwrap_or_default();
+            assert_eq!(read(&path), bytes(l[3]), "{line}");
+            assert_eq!(read(&rotated(&path)), bytes(l[4]), "{line}");
+            let end = last(&path, l[1].parse().unwrap()).await;
+            assert_eq!(end, bytes(l[5]), "{line}");
+        }
     }
 
     #[tokio::test]

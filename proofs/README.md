@@ -88,6 +88,9 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Registry.no_leak`, `Registry.route_path` | A registry token can't get at what is only in repositories it isn't for, by knowing its digest or by mounting it; a request is about the repository it names |
 | `Upkeep.newer_left`, `Upkeep.outdated_only` | For each good backup that is pruned, as many newer good ones are left as are to be kept, at least one, however many failed since; backups taken by hand stay |
 | `Upkeep.never_shrinks`, `Upkeep.outgrown_spec` | A volume never gets smaller, whatever sizes it is given in whatever order |
+| `Mounts.written_once`, `Mounts.one_instance` | A volume that is written to is mounted once in its project, and no two instances ever have it at once, however mounts are changed |
+| `Logs.capped`, `Logs.tail_spec` | An instance's logs take no more than twice their limit, and the end of what it printed is always there |
+| `RepoNames.component_plain`, `RepoNames.tag_plain`, `RepoNames.split_inj` | No name of a repository or a tag leads out of the registry's directory, or to its own files, and no two lead to the same place |
 | `Snapshots.restore_spec`, `Snapshots.fork_spec` | Going back to a snapshot loses nothing, as what is in its volumes now goes to the trash; a fork shares no volume with what it was made from |
 | `Snapshots.step_ready` | A workload that is to start from a snapshot finds it, and each snapshot can be deleted once the replicas that are to have started from it |
 | `Vmm.adapt_spec`, `Vmm.queues_agree` | A VM brought back has the hardware its memory knows, but only the new instance's files, sockets, and TAPs, and is confined to them; its TAPs have as many queues as it opens |
@@ -147,6 +150,8 @@ there depends on anything but Lean's standard axioms.
 
 ## What is not covered
 
+[COVERAGE.md](COVERAGE.md) goes through every source file. In short:
+
 - cloud-hypervisor and the guests' kernel: only what the VMM is told to make is
   modelled (`Vmm.lean`), not what it does.
 - That Tailscale says the truth about a device. What is made of it is covered.
@@ -155,6 +160,8 @@ there depends on anything but Lean's standard axioms.
 - The MCP server's tools. Each is a request to the daemon's API as whoever calls
   it, so what `Web.lean` and `SignIn.lean` say of those holds for tools, too.
 - The command line, the web console's pages, and what is only shown.
+- That the daemon's parts are put together right: how it starts, and in which order an
+  instance is booted and stopped.
 
 ## Findings
 
@@ -343,3 +350,23 @@ between, the server went on with the old volume, which was in the trash by then,
 backup was loaded into that. `Trash.rollBack_safe` takes it that nobody else has the
 volume. The server is now stopped for as long as its volume is replaced, which is tested,
 but not part of a model.
+
+**A stopped instance could overwrite the disk of the next one.** Starting from a snapshot
+copies its disks. An instance that was stopped meanwhile was gone at once, but the copying
+went on: into the same file as that of the next instance, and then into the place of its
+volume, VM disk, or scratch disk, which may have been from another snapshot. Copies that
+nobody waits for any more don't go anywhere now. This is tested, but not part of a model.
+
+**A volume could be mounted twice by one workload.** Only mounts of two workloads were
+compared. Each mount is a disk of the VM, and two that write to one filesystem break it.
+cloud-hypervisor locks its disks, which should have kept such a VM from starting at all.
+It is refused now, unless all mounts are read-only (`Mounts.written_once`).
+
+**An image could be damaged for good.** A container image that was just built wasn't synced
+to disk before it was taken to be there. After a power failure it could have been empty,
+and would have been used like that for as long as anything named it. This, and the next,
+were found by reading, and not seen to happen.
+
+**An instance could get the name of a running one.** Names end in five random characters,
+and nobody looked whether one was taken. The new instance would have replaced the other in
+the daemon's books, whose VM went on running (`Mounts.Step.start` asks for a free name).

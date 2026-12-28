@@ -356,7 +356,13 @@ impl Daemon {
         restarts: u32,
         cfg: &Config,
     ) -> Result<String> {
-        let name = format!("{}-{}", spec.name, random_suffix());
+        let name = loop {
+            let name = format!("{}-{}", spec.name, random_suffix());
+            // Of any project: directories and sockets are called like it.
+            if !rt.instances.contains_key(&name) {
+                break name;
+            }
+        };
         // A VM keeps its MAC and addresses across restarts: the guest's
         // network configuration is written once, on first boot.
         let lease = match (spec.kind, slot) {

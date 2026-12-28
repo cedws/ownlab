@@ -17,6 +17,9 @@ import Ownlab.Listing
 import Ownlab.Published
 import Ownlab.Names
 import Ownlab.Metadata
+import Ownlab.Logs
+import Ownlab.Mounts
+import Ownlab.RepoNames
 import Ownlab.SignIn
 import Ownlab.Uplink
 import Ownlab.Upkeep
@@ -1977,6 +1980,74 @@ def renewalCases : Gen String := do
           s!"{if ok then "ok" else "failed"} {(w.daemon.next - first) / 2}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## Mounts, logs, names in the registry -/
+
+def mountCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 150 do
+    let mut mounts : List Mounts.Mount := []
+    for w in ["x", "y", "z"] do
+      for _ in List.range (← below 3) do
+        mounts := mounts ++ [⟨w, ← pick ["a", "b", "c"], ← chance 60⟩]
+    if mounts.isEmpty then continue
+    let text (m : Mounts.Mount) := s!"{m.workload}:{m.volume}:{if m.readOnly then "ro" else "rw"}"
+    out := out ++ [s!"{list text mounts} = {Mounts.valid mounts}"]
+  return "\n".intercalate out ++ "\n"
+
+/-- Who asks for which volume: `me`, among others of the project and of another one. -/
+def holderCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 150 do
+    let mut insts : List (String × Mounts.Inst) := []
+    for who in ["me", "here", "here", "here", "elsewhere"] do
+      let mut volumes : List String := []
+      for v in ["a", "b", "c"] do
+        if ← chance 35 then volumes := volumes ++ [v]
+      let state ← below 3
+      insts := insts ++ [(who, ⟨volumes, state != 0, state == 1⟩)]
+    let others := (insts.filter (·.1 == "here")).map (·.2)
+    let answer := match Mounts.ask others "a" with
+      | .free => "free" | .wait => "wait" | .taken => "taken"
+    let text (i : String × Mounts.Inst) :=
+      let state := if !i.2.live then "finished" else if i.2.stopping then "stopping" else "up"
+      s!"{i.1}:{state}:{commas i.2.volumes}"
+    out := out ++ [s!"a {list text insts} = {answer}"]
+  return "\n".intercalate out ++ "\n"
+
+/-- The limit, how much of the end is read, what is written (`restart`: by a daemon that
+finds the files there), and what is in both files and read then. -/
+def logCases : Gen String := do
+  let mut out : List String := []
+  let letters := "abcdefghijklmnopqrstuvwxyz".toList
+  for _ in List.range 120 do
+    let max := 1 + (← below 9)
+    let n ← below 12
+    let mut l : Logs.Log Char := ⟨[], []⟩
+    let mut said : List String := []
+    let mut next := 0
+    for _ in List.range (1 + (← below 6)) do
+      if ← chance 15 then
+        said := said ++ ["restart"]
+        continue
+      let length ← below 14
+      let data := (List.range length).map fun i => letters[(next + i) % 26]!
+      next := next + length
+      l := Logs.write max l data
+      said := said ++ [if data.isEmpty then "-" else chars data]
+    let text (d : List Char) := if d.isEmpty then "-" else chars d
+    out := out ++ [s!"{max} {n} {",".intercalate said} {text l.now} {text l.before} {text (Logs.tail n l)}"]
+  return "\n".intercalate out ++ "\n"
+
+def repoNameCases : Gen String := do
+  let long (n : Nat) := String.ofList (List.replicate n 'a')
+  let fixed := ["", "a", "a/b", "/a", "a/", "a//b", "..", "a/../b", "a/_manifests", "a/_layers/sha256",
+    ".partial", "a.b", "a..b", "a_b", "a__b", "a___b", "a--b", "a-.b", "a._b", "-a", "a-", "Ab",
+    long 128, long 129, long 255, long 256, long 127 ++ "/" ++ long 127, long 127 ++ "/" ++ long 128]
+  let random ← times 200 do
+    return String.ofList (← times (1 + (← below 7)) (pick "aab19zZ__..--/:é".toList))
+  return String.join ((fixed ++ random).map fun n =>
+    s!"{n} = {RepoNames.repository n.toList} {RepoNames.tag n.toList}\n")
+
 /-! ## Applying manifests -/
 
 /-- Lines of what there is, what is applied, and what that does: the plan, and then
@@ -2097,6 +2168,10 @@ def main : IO Unit := do
   write "ownlab-daemon" "cloudinit" 42 cloudInitCases
   write "ownlab-daemon" "store" 43 storeCases
   write "ownlab-client" "renewal" 44 renewalCases
+  write "ownlab-api" "mounts" 45 mountCases
+  write "ownlab-daemon" "holders" 46 holderCases
+  write "ownlab-daemon" "logs" 47 logCases
+  write "ownlab-registry" "names" 48 repoNameCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

@@ -20,6 +20,9 @@ import Ownlab.Limiter
 import Ownlab.Listing
 import Ownlab.Loads
 import Ownlab.Metadata
+import Ownlab.Logs
+import Ownlab.Mounts
+import Ownlab.RepoNames
 import Ownlab.Names
 import Ownlab.Nft
 import Ownlab.Policy

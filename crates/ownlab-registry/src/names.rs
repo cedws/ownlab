@@ -170,6 +170,16 @@ pub fn split_image(image: &str) -> Option<(Option<&str>, &str, Reference)> {
 mod tests {
     use super::*;
 
+    /// The model is `proofs/Ownlab/RepoNames.lean`.
+    #[test]
+    fn names_are_valid_as_the_model_says() {
+        for line in include_str!("../testdata/names.txt").lines().skip(2) {
+            let (name, valid) = line.rsplit_once(" = ").unwrap();
+            let got = format!("{} {}", valid_repository(name), valid_tag(name));
+            assert_eq!(got, valid, "{line}");
+        }
+    }
+
     #[test]
     fn repositories() {
         for ok in ["a", "app", "team/app", "a.b/c_d/e__f/g--h", "x1/2y"] {

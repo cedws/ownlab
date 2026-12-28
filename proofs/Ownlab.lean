@@ -26,6 +26,7 @@ import Ownlab.Sigv4
 import Ownlab.Small
 import Ownlab.Storage
 import Ownlab.Trash
+import Ownlab.Upkeep
 import Ownlab.Uplink
 import Ownlab.Web
 import Ownlab.Wire

@@ -113,7 +113,7 @@ impl Instance {
     }
 }
 
-/// Scheduler bookkeeping per job workload.
+/// Scheduler bookkeeping per job workload, or database with backups.
 #[derive(Debug, Clone)]
 pub struct JobState {
     /// The schedule/timezone the next run was computed from.

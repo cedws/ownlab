@@ -34,7 +34,7 @@ use time::OffsetDateTime;
 
 use super::exec;
 use crate::api::{ConflictError, NotFoundError};
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, JobState};
 use crate::store::Project;
 
 /// What a backup's directory holds, in `backup.json`.
@@ -164,7 +164,7 @@ async fn take(d: &Arc<Daemon>, mut b: BackupView, spec: &DatabaseSpec) -> Backup
     let final_dir = dir(d, &b.project, &b.id);
     let partial = final_dir.with_extension("partial");
     match dump(d, &b, spec, &partial).await {
-        Ok(contents) => match tokio::fs::rename(&partial, &final_dir).await {
+        Ok(contents) => match put_in_place(&partial, &final_dir).await {
             Ok(()) => {
                 b.status = BackupStatus::Succeeded;
                 b.bytes = dir_size(&final_dir);
@@ -211,6 +211,14 @@ async fn take(d: &Arc<Daemon>, mut b: BackupView, spec: &DatabaseSpec) -> Backup
         prune(d, &b.project, &b.database, spec);
     }
     b
+}
+
+async fn put_in_place(partial: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    tokio::fs::rename(partial, to).await?;
+    match to.parent() {
+        Some(parent) => sync(parent).await,
+        None => Ok(()),
+    }
 }
 
 /// Dump every database of the server into `to`.
@@ -284,8 +292,18 @@ async fn dump(
             file,
         });
     }
-    tokio::fs::write(to.join(CONTENTS), serde_json::to_vec_pretty(&contents)?).await?;
+    let path = to.join(CONTENTS);
+    tokio::fs::write(&path, serde_json::to_vec_pretty(&contents)?).await?;
+    // Older backups are deleted once this one is recorded: it has to be on
+    // disk by then.
+    sync(&path).await?;
+    sync(to).await?;
     Ok(contents)
+}
+
+/// Have what was written to a file, or the names in a directory, on disk.
+async fn sync(path: &std::path::Path) -> std::io::Result<()> {
+    tokio::fs::File::open(path).await?.sync_all().await
 }
 
 fn dir_size(path: &std::path::Path) -> u64 {
@@ -298,29 +316,29 @@ fn dir_size(path: &std::path::Path) -> u64 {
         .sum()
 }
 
-/// Keep the newest `keep` scheduled backups of a database (and a few
-/// failed ones, for the record).
-fn prune(d: &Daemon, project: &Name, db: &Name, spec: &DatabaseSpec) {
-    let keep = spec.backup.as_ref().map_or(7, |b| b.keep.max(1)) as usize;
-    let Ok(all) = d.store.backups(project) else {
-        return;
-    };
+/// The scheduled backups of a database that are to go: all but the newest
+/// `keep` that succeeded and a few that failed, for the record.
+fn outdated<'a>(all: &'a [BackupView], db: &Name, keep: usize) -> Vec<&'a BackupView> {
     let scheduled = |status: BackupStatus| {
-        let mut v: Vec<&BackupView> = all
-            .iter()
-            .filter(|b| {
-                b.database == *db && b.trigger == BackupTrigger::Schedule && b.status == status
-            })
+        let of_db = all.iter().filter(|b| b.database == *db);
+        let mut v: Vec<&BackupView> = of_db
+            .filter(|b| b.trigger == BackupTrigger::Schedule && b.status == status)
             .collect();
         v.sort_by_key(|b| std::cmp::Reverse(b.started_at));
         v
     };
-    let old: Vec<&BackupView> = scheduled(BackupStatus::Succeeded)
-        .into_iter()
-        .skip(keep)
-        .chain(scheduled(BackupStatus::Failed).into_iter().skip(5))
-        .collect();
-    for b in old {
+    let succeeded = scheduled(BackupStatus::Succeeded).into_iter();
+    let failed = scheduled(BackupStatus::Failed).into_iter();
+    succeeded.skip(keep.max(1)).chain(failed.skip(5)).collect()
+}
+
+/// Delete the [`outdated`] ones.
+fn prune(d: &Daemon, project: &Name, db: &Name, spec: &DatabaseSpec) {
+    let keep = spec.backup.as_ref().map_or(7, |b| b.keep) as usize;
+    let Ok(all) = d.store.backups(project) else {
+        return;
+    };
+    for b in outdated(&all, db, keep) {
         if let Err(e) = delete_files(d, b) {
             tracing::warn!(id = %b.id, "deleting an old backup: {e:#}");
             continue;
@@ -395,22 +413,19 @@ pub fn schedule(d: &Arc<Daemon>, projects: &BTreeMap<Name, Arc<Project>>) {
                 policy.schedule,
                 policy.timezone.as_deref().unwrap_or_default()
             );
-            let next =
-                || ownlab_sched::next_after(&policy.schedule, policy.timezone.as_deref(), now).ok();
-            let due = d.dbs.with(project, name, |s| match &s.next_backup {
-                Some((k, at)) if *k == key => {
-                    if *at > now {
-                        return false;
-                    }
-                    s.next_backup = next().map(|n| (key.clone(), n));
-                    true
-                }
-                _ => {
-                    s.next_backup = next().map(|n| (key.clone(), n));
-                    false
-                }
+            let due = d.dbs.with(project, name, |s| {
+                let known = s.next_backup.as_ref().filter(|job| job.key == key);
+                let due = crate::sched::due_at(known, now)?;
+                let timezone = policy.timezone.as_deref();
+                s.next_backup = Some(JobState {
+                    key,
+                    since: now,
+                    next: ownlab_sched::next_after(&policy.schedule, timezone, now)
+                        .unwrap_or(i64::MAX),
+                });
+                Some(due)
             });
-            if !due {
+            if due != Some(true) {
                 continue;
             }
             let d = d.clone();
@@ -1044,6 +1059,38 @@ pub fn archive(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The model is `proofs/Ownlab/Upkeep.lean`.
+    #[test]
+    fn old_backups_are_pruned_as_the_model_says() {
+        let backup = |text: &str| {
+            let b: Vec<&str> = text.split('/').collect();
+            let json = |s: &str| serde_json::Value::String(s.to_owned());
+            BackupView {
+                id: b[0].to_owned(),
+                project: "p".parse().unwrap(),
+                database: b[1].parse().unwrap(),
+                trigger: serde_json::from_value(json(b[2])).unwrap(),
+                status: serde_json::from_value(json(b[3])).unwrap(),
+                started_at: OffsetDateTime::from_unix_timestamp(b[4].parse().unwrap()).unwrap(),
+                finished_at: None,
+                bytes: 0,
+                databases: Vec::new(),
+                server_version: None,
+                error: None,
+            }
+        };
+        let vectors = include_str!("../../testdata/upkeep.txt").lines();
+        for line in vectors.filter(|l| l.starts_with("backups ")) {
+            let l: Vec<&str> = line.split(' ').collect();
+            let all = l[1].split(',').filter(|b| *b != "none").map(backup);
+            let all: Vec<BackupView> = all.collect();
+            let got = outdated(&all, &"a".parse().unwrap(), l[2].parse().unwrap());
+            let got: Vec<&str> = got.iter().map(|b| b.id.as_str()).collect();
+            let expected = l[3].split(',').filter(|b| *b != "none");
+            assert_eq!(got, expected.collect::<Vec<_>>(), "{line}");
+        }
+    }
 
     #[test]
     fn ids_sort_by_time() {

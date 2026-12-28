@@ -47,7 +47,7 @@ const CLOCK_SLACK: i64 = 60;
 
 /// Whether a job is due (`Some(true)`), or its schedule is new, or the clock
 /// was set back, so when it runs next is to be found out (`Some(false)`).
-fn due_at(job: Option<&JobState>, now: i64) -> Option<bool> {
+pub fn due_at(job: Option<&JobState>, now: i64) -> Option<bool> {
     match job {
         Some(job) if job.next <= now => Some(true),
         Some(job) if now >= job.since.saturating_sub(CLOCK_SLACK) => None,

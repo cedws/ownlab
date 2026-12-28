@@ -13,6 +13,7 @@ import Ownlab.Published
 import Ownlab.Names
 import Ownlab.SignIn
 import Ownlab.Uplink
+import Ownlab.Upkeep
 import Ownlab.Sigv4
 import Ownlab.Storage
 import Ownlab.Reconcile
@@ -32,7 +33,7 @@ Run it with `just prove`, or in `proofs/`: `lake env lean --run Vectors.lean`.
 
 open Ownlab Nft Firewall
 
-deriving instance Inhabited for Family, Proto, Policy.Access, Reconcile.Restart
+deriving instance Inhabited for Family, Proto, Policy.Access, Reconcile.Restart, Upkeep.Status
 
 /-! ## Making things up -/
 
@@ -1451,6 +1452,30 @@ def jobCases : Gen String := do
       commas ((Reconcile.outdated runs keep).map (·.1))]
   return "\n".intercalate out ++ "\n"
 
+/-! ## Old backups, and volumes that grow -/
+
+def upkeepCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 150 do
+    let all ← (List.range (← below 14)).mapM fun n => do
+      let b : Upkeep.Backup := {
+        id := s!"b{n}"
+        db := ← pick ["a", "a", "a", "b"]
+        scheduled := ← chance 85
+        status := ← pick [.succeeded, .succeeded, .failed, .failed, .failed, .running]
+        started := ← below 20 }
+      return b
+    let keep ← below 5
+    let text (b : Upkeep.Backup) := s!"{b.id}/{b.db}/{if b.scheduled then "schedule" else "manual"}/" ++
+      s!"{match b.status with | .running => "running" | .succeeded => "succeeded" | .failed => "failed"}/{b.started}"
+    out := out ++ [s!"backups {commas (all.map text)} {keep} " ++
+      commas ((Upkeep.outdated all "a" keep).map (·.id))]
+  for _ in List.range 100 do
+    let disk := 512 * (← pick [0, 1, 8, 16])
+    let wanted := disk + (← pick [0, 1, 511, 512, 513, 5000]) - (← pick [0, 0, 1, 512, 600])
+    out := out ++ [s!"grow {disk} {wanted} {some' toString (Upkeep.outgrown disk wanted)}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -1486,6 +1511,7 @@ def main : IO Unit := do
   write "ownlab-daemon" "trash" 27 trashCases
   write "ownlab-daemon" "reconcile" 28 reconcileCases
   write "ownlab-daemon" "jobs" 29 jobCases
+  write "ownlab-daemon" "upkeep" 30 upkeepCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

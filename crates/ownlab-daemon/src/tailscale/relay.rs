@@ -4,12 +4,12 @@
 //! have several replicas, whose addresses change as they restart. So each
 //! (workload, port) gets a listener on the namespace's loopback, which the
 //! serve configuration points at, and which passes connections on to the
-//! workload's running instances in turn. Instances can't reach the
+//! workload's running instances in turn. They are looked up for each
+//! connection: once one stops, its address may be another workload's. Instances can't reach the
 //! namespace's loopback.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ownlab_api::name::Name;
@@ -19,6 +19,9 @@ use tokio::task::JoinHandle;
 /// (project, workload, port inside the workload).
 pub type Key = (Name, Name, u16);
 
+/// Finds the addresses that connections for a key go to now.
+pub type Targets = Arc<dyn Fn(&Key) -> Vec<SocketAddr> + Send + Sync>;
+
 #[derive(Debug, Default)]
 pub struct Relays {
     relays: Mutex<BTreeMap<Key, Relay>>,
@@ -27,7 +30,6 @@ pub struct Relays {
 #[derive(Debug)]
 struct Relay {
     addr: SocketAddr,
-    targets: Arc<Mutex<Vec<SocketAddr>>>,
     task: JoinHandle<()>,
 }
 
@@ -41,14 +43,12 @@ impl Drop for Relay {
 impl Relays {
     /// Keep a relay for each key in `want`, passing connections to its
     /// targets, and close the rest. Returns each relay's address.
-    pub async fn sync(&self, want: BTreeMap<Key, Vec<SocketAddr>>) -> BTreeMap<Key, SocketAddr> {
+    pub async fn sync(&self, want: &BTreeSet<Key>, targets: &Targets) -> BTreeMap<Key, SocketAddr> {
         let missing: Vec<Key> = {
             let mut relays = self.lock();
-            relays.retain(|k, _| want.contains_key(k));
-            want.keys()
-                .filter(|k| !relays.contains_key(*k))
-                .cloned()
-                .collect()
+            relays.retain(|k, _| want.contains(k));
+            let missing = want.iter().filter(|k| !relays.contains_key(*k));
+            missing.cloned().collect()
         };
         for key in missing {
             match TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await {
@@ -56,16 +56,8 @@ impl Relays {
                     let Ok(addr) = listener.local_addr() else {
                         continue;
                     };
-                    let targets = Arc::new(Mutex::new(Vec::new()));
-                    let task = tokio::spawn(accept(listener, targets.clone()));
-                    self.lock().insert(
-                        key,
-                        Relay {
-                            addr,
-                            targets,
-                            task,
-                        },
-                    );
+                    let task = tokio::spawn(accept(listener, key.clone(), targets.clone()));
+                    self.lock().insert(key, Relay { addr, task });
                 }
                 Err(e) => tracing::warn!(
                     "tailscale: relay for {}/{} port {}: {e}",
@@ -76,13 +68,7 @@ impl Relays {
             }
         }
         let relays = self.lock();
-        want.into_iter()
-            .filter_map(|(key, targets)| {
-                let relay = relays.get(&key)?;
-                *relay.targets.lock().unwrap_or_else(PoisonError::into_inner) = targets;
-                Some((key, relay.addr))
-            })
-            .collect()
+        relays.iter().map(|(k, r)| (k.clone(), r.addr)).collect()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<Key, Relay>> {
@@ -90,8 +76,8 @@ impl Relays {
     }
 }
 
-async fn accept(listener: TcpListener, targets: Arc<Mutex<Vec<SocketAddr>>>) {
-    let next = Arc::new(AtomicUsize::new(0));
+async fn accept(listener: TcpListener, key: Key, targets: Targets) {
+    let mut next = 0_usize;
     loop {
         let mut conn = match listener.accept().await {
             Ok((conn, _)) => conn,
@@ -102,14 +88,13 @@ async fn accept(listener: TcpListener, targets: Arc<Mutex<Vec<SocketAddr>>>) {
                 continue;
             }
         };
-        let target = {
-            let targets = targets.lock().unwrap_or_else(PoisonError::into_inner);
-            if targets.is_empty() {
-                // No instance running: tailscaled answers HTTP with 502.
-                continue;
-            }
-            targets[next.fetch_add(1, Ordering::Relaxed) % targets.len()]
-        };
+        let targets = targets(&key);
+        if targets.is_empty() {
+            // No instance running: tailscaled answers HTTP with 502.
+            continue;
+        }
+        let target = targets[next % targets.len()];
+        next = next.wrapping_add(1);
         tokio::spawn(async move {
             match TcpStream::connect(target).await {
                 Ok(mut tcp) => {
@@ -152,24 +137,30 @@ mod tests {
     #[tokio::test]
     async fn relays_to_targets_in_turn_and_keeps_addresses() {
         let (a, b) = (server(b"a").await, server(b"b").await);
+        let to = Arc::new(Mutex::new(vec![a, b]));
+        let targets: Targets = {
+            let to = to.clone();
+            Arc::new(move |_| to.lock().unwrap().clone())
+        };
         let relays = Relays::default();
-        let got = relays.sync(BTreeMap::from([(key(80), vec![a, b])])).await;
-        let addr = got[&key(80)];
+        let want = BTreeSet::from([key(80)]);
+        let addr = relays.sync(&want, &targets).await[&key(80)];
         let mut seen = vec![fetch(addr).await, fetch(addr).await];
         seen.sort();
         assert_eq!(seen, [b"a".to_vec(), b"b".to_vec()]);
+        assert_eq!(relays.sync(&want, &targets).await[&key(80)], addr);
 
-        // New targets, same listener.
-        let got = relays.sync(BTreeMap::from([(key(80), vec![b])])).await;
-        assert_eq!(got[&key(80)], addr);
+        // An instance that is gone gets nothing more, from now on.
+        *to.lock().unwrap() = vec![b];
+        assert_eq!(fetch(addr).await, b"b");
         assert_eq!(fetch(addr).await, b"b");
 
         // No targets: connections are closed.
-        relays.sync(BTreeMap::from([(key(80), vec![])])).await;
+        to.lock().unwrap().clear();
         assert_eq!(fetch(addr).await, b"");
 
         // Gone from `want`: closed.
-        relays.sync(BTreeMap::new()).await;
+        relays.sync(&BTreeSet::new(), &targets).await;
         tokio::task::yield_now().await;
         assert!(relays.lock().is_empty());
     }

@@ -282,9 +282,21 @@ impl Tailscale {
 
     /// Bring tailscaled's serve configuration and advertised Services in
     /// line with the registry's settings and the workloads.
-    async fn sync_serve(&self, d: &Daemon, node: &NodeInfo, applied: &mut Applied) {
+    async fn sync_serve(&self, d: &Arc<Daemon>, node: &NodeInfo, applied: &mut Applied) {
         let wanted = wanted_services(d);
-        let relays = self.relays.sync(relay_targets(&wanted)).await;
+        let ports = wanted.iter().flat_map(|w| {
+            let endpoints = w.spec.endpoints.iter();
+            endpoints.map(|e| (w.project.clone(), w.workload.clone(), e.target))
+        });
+        let targets: relay::Targets = {
+            let d = Arc::downgrade(d);
+            Arc::new(move |(project, workload, port)| {
+                let ips = d.upgrade().map(|d| running_at(&d, project, workload));
+                let ips = ips.into_iter().flatten();
+                ips.map(|ip| SocketAddr::new(ip, *port)).collect()
+            })
+        };
+        let relays = self.relays.sync(&ports.collect(), &targets).await;
 
         // The registry and the web console, on the node's own name (on one
         // port, the registry keeps `/v2/`).
@@ -384,7 +396,7 @@ impl Tailscale {
                 workload: w.workload.to_string(),
                 dns_name,
                 endpoints: w.spec.endpoints.iter().map(ToString::to_string).collect(),
-                instances: w.targets.len(),
+                instances: running_at(d, &w.project, &w.workload).len(),
                 error,
             });
         }
@@ -559,8 +571,6 @@ struct WantedService {
     project: Name,
     workload: Name,
     spec: ServiceSpec,
-    /// Its running instances' addresses (on their first network).
-    targets: Vec<IpAddr>,
 }
 
 fn wanted_services(d: &Daemon) -> Vec<WantedService> {
@@ -572,40 +582,22 @@ fn wanted_services(d: &Daemon) -> Vec<WantedService> {
                     project: project.clone(),
                     workload: w.spec.name.clone(),
                     spec: spec.clone(),
-                    targets: Vec::new(),
                 });
             }
         }
     }
-    let rt = d.rt();
-    for w in &mut out {
-        w.targets = rt
-            .instances
-            .values()
-            .filter(|i| {
-                i.belongs_to(&w.project, &w.workload) && i.status.state == InstanceState::Running
-            })
-            .filter_map(|i| i.nets.first().map(|n| IpAddr::V4(n.ip)))
-            .collect();
-    }
     out
 }
 
-/// A relay for each port of each Service's workload, to its instances.
-fn relay_targets(wanted: &[WantedService]) -> BTreeMap<relay::Key, Vec<SocketAddr>> {
-    let mut out = BTreeMap::new();
-    for w in wanted {
-        for e in &w.spec.endpoints {
-            out.insert(
-                (w.project.clone(), w.workload.clone(), e.target),
-                w.targets
-                    .iter()
-                    .map(|ip| SocketAddr::new(*ip, e.target))
-                    .collect(),
-            );
-        }
-    }
-    out
+/// The addresses of a workload's running instances (on their first network).
+fn running_at(d: &Daemon, project: &Name, workload: &Name) -> Vec<IpAddr> {
+    let rt = d.rt();
+    let running = rt.instances.values().filter(|i| {
+        i.belongs_to(project, workload) && i.status.state == InstanceState::Running && i.live()
+    });
+    running
+        .filter_map(|i| i.nets.first().map(|n| IpAddr::V4(n.ip)))
+        .collect()
 }
 
 fn strings(routes: &[IpNet]) -> Vec<String> {

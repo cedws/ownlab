@@ -68,7 +68,7 @@ pub struct DbState {
     /// Being restored: clients are cut off and the daemon stays away.
     pub maintenance: bool,
     /// The schedule key and the next scheduled backup (unix seconds).
-    pub next_backup: Option<(String, i64)>,
+    pub next_backup: Option<crate::daemon::JobState>,
     /// The instance whose superuser password was last checked.
     pub password_checked: Option<String>,
 }
@@ -510,7 +510,7 @@ pub fn view(
         (
             s.version.clone(),
             s.busy,
-            s.next_backup.as_ref().map(|(_, t)| *t),
+            s.next_backup.as_ref().map(|job| job.next),
             s.error.clone(),
         )
     });

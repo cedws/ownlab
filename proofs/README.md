@@ -72,6 +72,8 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Reconcile.done_once`, `Reconcile.comes_back`, `Reconcile.mark_done` | A replica that ran to completion doesn't run again, and after a restart of the daemon all others do |
 | `Reconcile.runs_iff`, `Reconcile.clock_back` | A job runs if and only if its schedule had it run since the scheduler last looked, also after the clock was wrong |
 | `Reconcile.outdated_spec` | Pruning a job's history keeps its newest runs and those that still run |
+| `Upkeep.newer_left`, `Upkeep.outdated_only` | For each good backup that is pruned, as many newer good ones are left as are to be kept, at least one, however many failed since; backups taken by hand stay |
+| `Upkeep.never_shrinks`, `Upkeep.outgrown_spec` | A volume never gets smaller, whatever sizes it is given in whatever order |
 | `SignIn.access_was_approved` | An access token gives what someone signed in to the console approved, no more, for an hour at most, only while the passkey they had is registered, and to the API or to MCP but not both |
 | `SignIn.authorize_approves`, `Web.within_iff` | Only a session of the console approves, and nothing that wasn't asked for |
 | `SignIn.reuse_ends`, `SignIn.used_spends` | A refresh token that is used again ends the access it was for, however old it is |
@@ -122,7 +124,7 @@ there depends on anything but Lean's standard axioms.
 
 ## What is not covered
 
-What Tailscale says about a device, how the relay reads requests, backups and drives, the MCP server's tools and
+What Tailscale says about a device, how the relay reads requests, drives, the MCP server's tools and
 what clients publish about themselves, and the virtual machine monitor.
 
 ## Findings
@@ -224,3 +226,14 @@ its name at once would have taken for its own. They read it under the lock now.
 
 **A clock that had been ahead kept jobs from running.** The next run was worked out
 from the wrong time. Until the clock got there, no job ran (`Reconcile.clock_back`).
+
+**Older backups were deleted before the new one was safe.** The contents of a
+backup's `backup.json`, its directory and its name weren't synced to disk. With
+`keep = 1`, losing power after a backup could have left neither it nor the one
+before. `Upkeep.newer_left` assumes that a backup that succeeded is there.
+
+**A stopped workload's address went on being served on the tailnet.** The relay
+behind a Tailscale Service was told every few seconds where its workload's instances
+are, and while tailscaled didn't answer, not at all. Addresses are given out again
+at once, the lowest first, so another project's workload could be sent what was
+meant for one that had just stopped. The relay now looks for each connection.

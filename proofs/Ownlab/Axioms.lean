@@ -20,6 +20,7 @@ import Ownlab.Sigv4
 import Ownlab.Small
 import Ownlab.Storage
 import Ownlab.Trash
+import Ownlab.Upkeep
 import Ownlab.Uplink
 import Ownlab.Web
 
@@ -90,3 +91,4 @@ open Ownlab
   Uplink.resolve_safe Uplink.forbidden4_iff
   Trash.step_effect Trash.effects_all Trash.recovered Trash.delete_safe Trash.create_safe Trash.restore_safe Trash.rollBack_safe Trash.purge_safe Trash.attached
   Reconcile.start_free Reconcile.one_at_a_time Reconcile.finishing Reconcile.gets_there Reconcile.none_left Reconcile.mark_done Reconcile.done_once Reconcile.comes_back Reconcile.backs_off Reconcile.runs_iff Reconcile.new_waits Reconcile.clock_back Reconcile.outdated_spec
+  Upkeep.outdated_only Upkeep.newer_left Upkeep.never_shrinks Upkeep.outgrown_spec

@@ -189,39 +189,59 @@ mod tests {
     use super::*;
     use crate::store::VolumeRecord;
 
-    #[test]
-    fn volumes_outgrow_their_disks_once_per_size() {
+    /// A project with a volume `data` of this size.
+    fn project(bytes: u64) -> Project {
         let name: Name = "data".parse().unwrap();
-        let mut project = Project::default();
-        let mut set = |bytes| {
-            let spec = VolumeSpec {
+        let rec = VolumeRecord {
+            spec: VolumeSpec {
                 name: name.clone(),
                 size: ByteSize::b(bytes),
                 drive: None,
-            };
-            let rec = VolumeRecord {
-                spec,
-                origin: Origin::Cli,
-                database: None,
-            };
-            project.volumes.insert(name.clone(), rec);
-            project.clone()
+            },
+            origin: Origin::Cli,
+            database: None,
         };
+        let mut project = Project::default();
+        project.volumes.insert(name, rec);
+        project
+    }
+
+    fn attached(size: u64) -> BTreeMap<Name, VolumeDisk> {
         let disk = VolumeDisk {
             serial: "ownlab-vol-0".into(),
             path: "/volumes/p/data.ext4".into(),
-            size: 4096,
+            size,
         };
-        let mut attached = BTreeMap::from([(name.clone(), disk)]);
+        BTreeMap::from([("data".parse().unwrap(), disk)])
+    }
 
-        assert_eq!(outgrown(&mut attached, &set(4096)), []);
+    /// The model is `proofs/Ownlab/Upkeep.lean`.
+    #[test]
+    fn volumes_grow_as_the_model_says() {
+        let vectors = include_str!("../testdata/upkeep.txt").lines();
+        for line in vectors.filter(|l| l.starts_with("grow ")) {
+            let l: Vec<&str> = line.split(' ').collect();
+            let mut attached = attached(l[1].parse().unwrap());
+            let project = project(l[2].parse().unwrap());
+            let mut grown = || outgrown(&mut attached, &project).first().map(|g| g.1.size);
+            assert_eq!(grown(), l[3].parse().ok(), "{line}");
+            assert_eq!(grown(), None, "{line}: once");
+        }
+    }
+
+    #[test]
+    fn volumes_outgrow_their_disks_once_per_size() {
+        let name: Name = "data".parse().unwrap();
+        let mut attached = attached(4096);
+
+        assert_eq!(outgrown(&mut attached, &project(4096)), []);
         // Whole sectors.
-        let grown = outgrown(&mut attached, &set(8000));
+        let grown = outgrown(&mut attached, &project(8000));
         assert_eq!(grown.len(), 1);
         assert_eq!(grown[0].1.size, 8192);
-        assert_eq!(outgrown(&mut attached, &set(8000)), []);
+        assert_eq!(outgrown(&mut attached, &project(8000)), []);
         // Never smaller, and nothing for a volume that is gone.
-        assert_eq!(outgrown(&mut attached, &set(4096)), []);
+        assert_eq!(outgrown(&mut attached, &project(4096)), []);
         assert_eq!(outgrown(&mut attached, &Project::default()), []);
         assert_eq!(attached[&name].size, 8192);
     }

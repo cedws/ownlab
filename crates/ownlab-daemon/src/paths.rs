@@ -201,7 +201,7 @@ impl Settings {
 }
 
 impl Tools {
-    fn find(t: &ToolSettings) -> Self {
+    pub fn find(t: &ToolSettings) -> Self {
         Self {
             cloud_hypervisor: tool(t.cloud_hypervisor.as_ref(), &["cloud-hypervisor"]),
             mkfs_erofs: tool(t.mkfs_erofs.as_ref(), &["mkfs.erofs"]),

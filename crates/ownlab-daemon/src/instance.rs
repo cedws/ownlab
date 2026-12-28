@@ -928,32 +928,18 @@ async fn attach_volumes(
     vm: &mut VmSpec,
     from: Option<&Start>,
 ) -> Result<Vec<GuestMount>> {
-    let project = d.store.load_project(&plan.project)?;
     let mut mounts = Vec::new();
     for (i, m) in plan.spec.mounts.iter().enumerate() {
-        let rec = project
-            .volumes
-            .get(&m.volume)
-            .with_context(|| format!("volume `{}` does not exist", m.volume))?;
         wait_for_volume(d, plan, &m.volume).await?;
-        let volumes = d.volumes_on(rec.spec.drive.as_ref())?;
-        let (project, name) = (plan.project.as_str(), m.volume.as_str());
-        let path = match from {
-            // At its size in the snapshot, which is the one the guest
-            // knows; it grows, if it has to, once the guest runs.
+        let saved = match from {
             Some(from) => {
                 let saved = from.record.spec.mounts.get(i);
                 let saved = saved.context("the snapshot has other volumes")?;
-                let path = volumes.path(project, name);
-                ownlab_storage::place_copy(&from.files.volume(&saved.volume), &path).await?;
-                path
+                Some(from.files.volume(&saved.volume))
             }
-            None => {
-                volumes
-                    .ensure(project, name, rec.spec.size.as_u64())
-                    .await?
-            }
+            None => None,
         };
+        let path = volume_image(d, plan, &m.volume, saved.as_deref()).await?;
         let serial = format!("ownlab-vol-{i}");
         let direct = !m.read_only && ownlab_vmm::direct_io_supported(&path);
         if !m.read_only {
@@ -980,6 +966,72 @@ async fn attach_volumes(
         });
     }
     Ok(mounts)
+}
+
+/// The image of a volume, made if there is none yet, or anew from the `saved`
+/// one.
+async fn volume_image(
+    d: &Daemon,
+    plan: &Plan,
+    volume: &Name,
+    saved: Option<&Path>,
+) -> Result<PathBuf> {
+    // Copying can take a while, so it is done before anything is locked.
+    let copy = match saved {
+        Some(saved) => {
+            let p = d.store.load_project(&plan.project)?;
+            let rec = p
+                .volumes
+                .get(volume)
+                .with_context(|| format!("volume `{volume}` does not exist"))?;
+            let to = d
+                .volumes_on(rec.spec.drive.as_ref())?
+                .path(plan.project.as_str(), volume.as_str())
+                .with_extension("copy");
+            ownlab_storage::place_copy(saved, &to).await?;
+            Some(to)
+        }
+        None => None,
+    };
+
+    let image = place_image(d, plan, volume, copy.as_deref()).await;
+    if let (Err(_), Some(copy)) = (&image, copy) {
+        let _ = tokio::fs::remove_file(copy).await;
+    }
+    image
+}
+
+/// Put the `copy` in the volume's place, or see that there is an image.
+///
+/// Nothing is put there once the volume or its workload has been deleted:
+/// another volume of that name would get it.
+async fn place_image(
+    d: &Daemon,
+    plan: &Plan,
+    volume: &Name,
+    copy: Option<&Path>,
+) -> Result<PathBuf> {
+    let _guard = d.write_lock.lock().await;
+    let project = crate::trash::out_of_the_way(d, &plan.project, volume).await?;
+    if d.rt().instances.get(&plan.name).is_none_or(|i| i.orphaned) {
+        bail!("the workload was deleted");
+    }
+    let rec = project
+        .volumes
+        .get(volume)
+        .with_context(|| format!("volume `{volume}` does not exist"))?;
+    let volumes = d.volumes_on(rec.spec.drive.as_ref())?;
+    let (project, name) = (plan.project.as_str(), volume.as_str());
+    let Some(copy) = copy else {
+        return volumes.ensure(project, name, rec.spec.size.as_u64()).await;
+    };
+    // At its size in the snapshot, which is the one the guest knows; it
+    // grows, if it has to, once the guest runs.
+    let path = volumes.path(project, name);
+    tokio::fs::rename(copy, &path)
+        .await
+        .with_context(|| format!("putting {} in place", path.display()))?;
+    Ok(path)
 }
 
 /// Longer than a stopping instance takes to release its resources.

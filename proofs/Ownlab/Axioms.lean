@@ -18,6 +18,7 @@ import Ownlab.SignIn
 import Ownlab.Sigv4
 import Ownlab.Small
 import Ownlab.Storage
+import Ownlab.Trash
 import Ownlab.Uplink
 import Ownlab.Web
 
@@ -86,3 +87,4 @@ open Ownlab
   backoff_bounds exact_value exact_unit path_unique dns_unique
   Names.answer_own_project Names.answer_finds Names.forwarded Names.tailnet_hidden
   Uplink.resolve_safe Uplink.forbidden4_iff
+  Trash.step_effect Trash.effects_all Trash.recovered Trash.delete_safe Trash.create_safe Trash.restore_safe Trash.rollBack_safe Trash.purge_safe Trash.attached

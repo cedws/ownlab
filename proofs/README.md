@@ -62,6 +62,11 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Storage.reachable_whole` | No object is ever without its data, or with that of another |
 | `Storage.condition_sound` | A conditional write happens exactly if what is there meets the condition |
 | `Storage.complete_spec` | An upload in parts becomes the parts that the client names, in order, each the one with the ETag it gives |
+| `Trash.step_effect`, `Trash.effects_all` | However requests about volumes and buckets follow each other, and wherever the daemon stops, nobody gets the data of another |
+| `Trash.delete_safe`, `Trash.restore_safe`, `Trash.rollBack_safe` | Deleting, restoring, and undoing a database's restore lose nothing, wherever they are cut short: the data is still where it was, or where it was to go |
+| `Trash.create_safe`, `Trash.attached` | What is new is empty, and an instance gets a volume with that volume's own data |
+| `Trash.recovered` | After a restart every entry of the trash has its data there |
+| `Trash.purge_safe` | Purging deletes the data of that entry only |
 | `SignIn.access_was_approved` | An access token gives what someone signed in to the console approved, no more, for an hour at most, only while the passkey they had is registered, and to the API or to MCP but not both |
 | `SignIn.authorize_approves`, `Web.within_iff` | Only a session of the console approves, and nothing that wasn't asked for |
 | `SignIn.reuse_ends`, `SignIn.used_spends` | A refresh token that is used again ends the access it was for, however old it is |
@@ -99,7 +104,10 @@ there depends on anything but Lean's standard axioms.
   can't be guessed, and no two have the same hash. What takes a lock is taken to
   happen at once.
 - **Renaming and removing files is atomic and lasts in order**, for
-  `Storage.*`, and every write gets a file name of its own (a random UUID).
+  `Storage.*` and `Trash.*`, and every write gets a file name of its own (a random UUID).
+- **What holds the store's write lock is alone** (`Trash.*`), and who writes to a
+  file goes on writing to it when it is renamed. `cargo test` stops the real
+  requests wherever they wait for something.
 - **Rules are loaded when something changes.** The theorems are about the rules
   for the state at hand, not about the moments until `refresh` has loaded them.
 - **No instance has a link-local address** (`World.Routable`): they are all from
@@ -107,7 +115,7 @@ there depends on anything but Lean's standard axioms.
 
 ## What is not covered
 
-What Tailscale says about a device, how the relay reads requests, storage and databases, the daemon's
+What Tailscale says about a device, how the relay reads requests, backups and drives, the daemon's
 reconciling, the MCP server's tools and what clients publish about themselves, and the virtual machine monitor.
 
 ## Findings
@@ -180,3 +188,15 @@ use this, but nothing in ownlab prevented it (`Web.session_same_origin`).
 **A passkey could outlive `ownlab web reset`.** If one was being registered in a
 session at the very moment of the reset, it could be added right after. Now the
 session is looked at again when the passkey is added.
+
+**A new volume could get the data of a deleted one.** Deleting changes the record
+first and then moves the data. If the daemon stopped in between, it moved the data
+at its next start, but not if there was a new volume of that name, as when a
+snapshot or a database's backup is restored. That then had the old data, and the
+trash had none. The same happened if the data couldn't be moved, such as when its
+drive was gone for a moment, and a volume of that name was made before a restart.
+Restoring under another name that was cut short left data that nothing referred to,
+for the next volume of that name. And a workload that was deleted while an instance
+of it started could leave such data, too. The entries now say where their data may
+still be, and nothing else gets that place before it is moved (`Trash.create_safe`,
+`Trash.attached`).

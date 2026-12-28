@@ -134,45 +134,19 @@ fn load_prefix6(cfg: &Config) -> Result<ipnet::Ipv6Net> {
     Ok(prefix)
 }
 
-async fn main(cfg: Config) -> Result<bool> {
-    for dir in [
-        cfg.keys_dir(),
-        cfg.images_dir(),
-        cfg.volumes_dir(),
-        cfg.buckets_dir(),
-        cfg.scratch_dir(),
-    ] {
-        std::fs::create_dir_all(dir)?;
-    }
-    // Instances don't survive a restart: clear leftovers.
-    let _ = std::fs::remove_dir_all(cfg.runtime_dir.join("instances"));
-    // Forwarded guest sockets of instances that no longer run.
-    let _ = std::fs::remove_dir_all(cfg.runtime_dir.join("sockets"));
-    let _ = std::fs::remove_dir_all(cfg.scratch_dir());
-    std::fs::create_dir_all(cfg.scratch_dir())?;
-    let _ = std::fs::remove_dir_all(cfg.snapshots_dir().join(".staging"));
-
-    let links = ownlab_net::links::Links::new()?;
-    links.init().await.context("setting up the namespace")?;
-    links.delete_all_taps().await?;
-    let firewall = ownlab_net::firewall::Firewall::new().context("connecting to nf_tables")?;
-    firewall
-        .apply(&ownlab_net::firewall::Policy::default())
-        .await
-        .context("installing firewall rules")?;
-    // Everything that reaches the host network goes through the relay:
-    // start it before anything needs it.
-    ownlab_net::egress::start(ownlab_net::uplink::Uplink::new(cfg.uplink_socket()), &links)
-        .await
-        .context("starting the egress relay")?;
-
-    let initrd = build_initrd(&cfg).await;
+/// The daemon, with what it keeps on disk.
+pub fn open(
+    cfg: Config,
+    links: ownlab_net::links::Links,
+    firewall: ownlab_net::firewall::Firewall,
+    initrd: Option<std::path::PathBuf>,
+) -> Result<Arc<Daemon>> {
     let signer =
         ownlab_imds::Signer::load_or_create(&cfg.keys_dir().join("identity.key"), &cfg.issuer())?;
     let store = Store::open(&cfg.database())?;
     let (publish, _) = tokio::sync::watch::channel(crate::daemon::PublishMap::new());
 
-    let d = Arc::new(Daemon {
+    Ok(Arc::new(Daemon {
         images: ownlab_image::ImageStore::new(
             cfg.images_dir(),
             ownlab_image::Tools {
@@ -209,7 +183,64 @@ async fn main(cfg: Config) -> Result<bool> {
         store,
         cfg,
         dbs: crate::databases::Runtime::default(),
-    });
+    }))
+}
+
+/// A daemon that keeps things in `dir`, for tests of what doesn't start
+/// instances.
+#[cfg(test)]
+pub fn test_daemon(dir: &std::path::Path) -> Arc<Daemon> {
+    let cfg = Config {
+        data_dir: dir.join("data"),
+        runtime_dir: dir.join("run"),
+        config_file: dir.join("config.toml"),
+        socket: dir.join("sock"),
+        settings: crate::paths::Settings::default(),
+        tools: crate::paths::Tools::find(&crate::paths::ToolSettings::default()),
+        unprivileged_port_start: 1024,
+    };
+    for dir in [cfg.keys_dir(), cfg.volumes_dir(), cfg.buckets_dir()] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let links = ownlab_net::links::Links::new().unwrap();
+    let firewall = ownlab_net::firewall::Firewall::new().unwrap();
+    open(cfg, links, firewall, None).unwrap()
+}
+
+async fn main(cfg: Config) -> Result<bool> {
+    for dir in [
+        cfg.keys_dir(),
+        cfg.images_dir(),
+        cfg.volumes_dir(),
+        cfg.buckets_dir(),
+        cfg.scratch_dir(),
+    ] {
+        std::fs::create_dir_all(dir)?;
+    }
+    // Instances don't survive a restart: clear leftovers.
+    let _ = std::fs::remove_dir_all(cfg.runtime_dir.join("instances"));
+    // Forwarded guest sockets of instances that no longer run.
+    let _ = std::fs::remove_dir_all(cfg.runtime_dir.join("sockets"));
+    let _ = std::fs::remove_dir_all(cfg.scratch_dir());
+    std::fs::create_dir_all(cfg.scratch_dir())?;
+    let _ = std::fs::remove_dir_all(cfg.snapshots_dir().join(".staging"));
+
+    let links = ownlab_net::links::Links::new()?;
+    links.init().await.context("setting up the namespace")?;
+    links.delete_all_taps().await?;
+    let firewall = ownlab_net::firewall::Firewall::new().context("connecting to nf_tables")?;
+    firewall
+        .apply(&ownlab_net::firewall::Policy::default())
+        .await
+        .context("installing firewall rules")?;
+    // Everything that reaches the host network goes through the relay:
+    // start it before anything needs it.
+    ownlab_net::egress::start(ownlab_net::uplink::Uplink::new(cfg.uplink_socket()), &links)
+        .await
+        .context("starting the egress relay")?;
+
+    let initrd = build_initrd(&cfg).await;
+    let d = open(cfg, links, firewall, initrd)?;
     crate::sched::recover(&d)?;
     crate::databases::backup::recover(&d)?;
     assign_subnets6(&d).await;

@@ -581,9 +581,16 @@ pub async fn roll_back(d: &Arc<Daemon>, project: &Name, db: &Name) -> Result<()>
     }
     let _guard = d.write_lock.lock().await;
     let old = d.store.load_project(project)?;
-    let mut new = Project::clone(&old);
-    if let Some(id) = restoring(&old) {
-        // Data first: until the records are saved this can be done again.
+    let mut marked = Project::clone(&old);
+    let undone = restoring(&old);
+    if let Some(rec) = undone.as_ref().and_then(|id| marked.trash.get_mut(id)) {
+        // Nothing uses the place before the records are saved, too; until
+        // then this can be done again.
+        rec.at = Some(db.clone());
+        d.store.save_project(project, &old, &marked)?;
+    }
+    let mut new = Project::clone(&marked);
+    if let Some(id) = undone {
         let drive = old.databases.get(db).and_then(|r| r.spec.drive.as_ref());
         d.volumes_on(drive)?
             .put_back(project.as_str(), &id, db.as_str())
@@ -600,7 +607,7 @@ pub async fn roll_back(d: &Arc<Daemon>, project: &Name, db: &Name) -> Result<()>
     if let Some(w) = new.workloads.get_mut(db) {
         w.stopped = false;
     }
-    d.commit(project, &old, new).await?;
+    d.commit(project, &marked, new).await?;
     Ok(())
 }
 

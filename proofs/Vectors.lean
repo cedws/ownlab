@@ -16,6 +16,7 @@ import Ownlab.Uplink
 import Ownlab.Sigv4
 import Ownlab.Storage
 import Ownlab.Small
+import Ownlab.Trash
 import Ownlab.Wire
 
 /-!
@@ -1333,6 +1334,64 @@ def uplinkCases : Gen String := do
       some' (fun t => s!"{uplinkText t.1} {t.2}") target]
   return "\n".intercalate out ++ "\n"
 
+/-! ## The trash -/
+
+def trashCases : Gen String := do
+  let mut out : List String := []
+  let places := ["v:a", "v:b", "b:a", "b:b"]
+  let ids := List.range 24
+  let data (d : Option Trash.Data) := match d with | some d => toString d | none => "-"
+  for k in List.range 50 do
+    out := out ++ [s!"case {k}"]
+    let mut w := Trash.World.empty
+    -- The names that entries had, and what they are.
+    let mut names : List (Trash.Id × Trash.Place) := []
+    for n in ids do
+      let state (names : List (Trash.Id × Trash.Place)) (w : Trash.World) :=
+        ",".intercalate (places.map fun p =>
+          s!"{p}={if w.live p then "live" else "none"}={data (w.disk (.at p))}") ++ " " ++
+        ",".intercalate ((names.map fun (i, p) => (toString i, i, p)).mergeSort
+            (fun a b => decide (a.1 ≤ b.1)) |>.filterMap fun (_, i, p) =>
+          (w.trash i).map fun at_ => s!"{i}/{p}/{at_.getD "-"}/{data (w.disk (.trash i))}")
+      let p ← pick places
+      let live := places.filter w.live
+      let entries := names.filter fun (i, _) => (w.trash i).isSome
+      let i ← pick (entries.map (·.1) ++ (if entries.isEmpty then [999] else []))
+      -- An entry is restored as what it was.
+      let kind := ((names.lookup i).getD "v:a").take 2
+      let to ← pick (places.filter fun p => p.take 2 == kind)
+      let op ← pick ["create", "create", "create", "write", "write", "write", "write", "delete",
+        "delete", "delete", "replace", "restore", "restore", "restore", "purge"]
+      let held := live.filter fun p => ids.any fun i => w.trash i == some (some p)
+      let q ← if ¬held.isEmpty ∧ (← chance 60) then pick held
+        else if live.isEmpty then pure p else pick live
+      let (line, steps) :=
+        if op == "create" ∧ !w.live p then (s!"create {p}", Trash.create ids w p)
+        else if live.isEmpty then ("", [])
+        else if op == "write" then
+          (s!"write {q} {n}", (if q.startsWith "v" then Trash.makeWay ids w q else []) ++ [.write q n])
+        else if op == "delete" then (s!"delete {q} {n}", Trash.delete ids w q n false)
+        else if op == "replace" ∧ q.startsWith "v" then
+          (s!"replace {q} {n}", Trash.delete ids w q n true)
+        else if entries.isEmpty then ("", [])
+        else if op == "restore" then
+          (s!"restore {i} {to} {if w.live to then "exists" else "ok"}", Trash.restore ids w i to)
+        else if op == "purge" then (s!"purge {i}", Trash.purge w i)
+        else ("", [])
+      if line == "" then continue
+      if op == "delete" ∨ op == "replace" then names := (n, q) :: names
+      if (← chance 45) ∧ 1 < steps.length then
+        w := Trash.run w (steps.take (1 + (← below (steps.length - 1))))
+        out := out ++ [s!"crash {state names w}"]
+        -- Some requests can come before what is left over is seen to: as when moving it failed.
+        if ← chance 60 then
+          w := Trash.run w (Trash.recover ids w)
+          out := out ++ ["recover", s!"left {state names w}"]
+      else
+        w := Trash.run w steps
+        out := out ++ [line, s!"left {state names w}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -1365,6 +1424,7 @@ def main : IO Unit := do
   write "ownlab-daemon" "sign_in" 24 signInCases
   write "ownlab-daemon" "names" 25 answerCases
   write "ownlab-net" "uplink" 26 uplinkCases
+  write "ownlab-daemon" "trash" 27 trashCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

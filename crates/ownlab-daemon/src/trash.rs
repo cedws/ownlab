@@ -8,9 +8,12 @@
 //! of its own.
 //!
 //! The record changes first, then the data moves, both under the store's
-//! write lock. A crash between the two leaves a trash entry whose data is
-//! still where a live resource's would be; [`recover`] finishes the move at
-//! the next start, before anything can attach it.
+//! write lock. Until it has, the entry says in whose place its data is
+//! ([`TrashRecord::at`]): a crash between the two, or a failure to move it,
+//! leaves it there, and nothing else gets that place before it is moved after
+//! all. That is tried when something needs the place, and by [`recover`] at
+//! the next start, before anything can attach it. Restoring says the same in
+//! advance, so that a crash takes the data back to the trash.
 
 use std::sync::Arc;
 
@@ -88,31 +91,53 @@ pub fn take_removed(old: &Project, new: &mut Project, by: Origin) {
 /// Add an entry to `p`'s trash. Returns its id.
 fn put(p: &mut Project, resource: TrashedResource, by: Origin) -> String {
     let id = new_id(p);
+    let resource_name = resource.name().clone();
     p.trash.insert(
         id.clone(),
         TrashRecord {
             resource,
             deleted_at: OffsetDateTime::now_utc(),
             deleted_by: by,
+            at: Some(resource_name),
         },
     );
     id
 }
 
-/// Move a just-trashed resource's data into the trash.
-pub async fn move_data(d: &Daemon, project: &Name, id: &str, rec: &TrashRecord) -> Result<()> {
+/// Where the data of a live volume (by its drive) or bucket is.
+#[derive(Debug, PartialEq, Eq)]
+enum Place<'a> {
+    Volume(Option<&'a Name>, &'a Name),
+    Bucket(&'a Name),
+}
+
+impl<'a> Place<'a> {
+    fn of(resource: &'a TrashedResource, name: &'a Name) -> Self {
+        match resource {
+            TrashedResource::Volume(v) => Self::Volume(v.drive.as_ref(), name),
+            TrashedResource::Bucket(_) => Self::Bucket(name),
+        }
+    }
+
+    /// The place an entry's data still has, or may have.
+    fn held_by(rec: &'a TrashRecord) -> Option<Self> {
+        Some(Self::of(&rec.resource, rec.at.as_ref()?))
+    }
+}
+
+/// Move an entry's data into the trash, from where [`TrashRecord::at`] says.
+/// It may be there already.
+async fn move_data(d: &Daemon, project: &Name, id: &str, rec: &TrashRecord) -> Result<()> {
+    let Some(at) = &rec.at else {
+        return Ok(());
+    };
     let p = project.as_str();
     match &rec.resource {
         TrashedResource::Volume(v) => match d.volumes_on(v.drive.as_ref()) {
-            Ok(volumes) => volumes.trash(p, v.name.as_str(), id).await,
-            // `recover` does it once the drive is back, which takes a
-            // restart. Until then no volume of that name can be made there.
-            Err(e) => {
-                tracing::warn!(%project, %id, "leaving the data of volume `{}` where it is: {e:#}", v.name);
-                Ok(())
-            }
+            Ok(volumes) => volumes.trash(p, at.as_str(), id).await,
+            Err(e) => Err(e),
         },
-        TrashedResource::Bucket(b) => d.objects.trash_bucket(p, b.name.as_str(), id).await,
+        TrashedResource::Bucket(_) => d.objects.trash_bucket(p, at.as_str(), id).await,
     }
     .with_context(|| {
         format!(
@@ -122,6 +147,107 @@ pub async fn move_data(d: &Daemon, project: &Name, id: &str, rec: &TrashRecord) 
             rec.resource.name()
         )
     })
+}
+
+/// Move what is in one of `places` to the trash after all. Fails if it can't
+/// be. The caller saves `p`.
+async fn make_way(
+    d: &Daemon,
+    project: &Name,
+    p: &mut Project,
+    places: impl Fn(&Place) -> bool,
+) -> Result<()> {
+    for (id, rec) in &mut p.trash {
+        if Place::held_by(rec).is_some_and(|at| places(&at)) {
+            move_data(d, project, id, rec).await?;
+            rec.at = None;
+        }
+    }
+    Ok(())
+}
+
+/// Before `old` becomes `new`: what is added gets a place without anything
+/// from before in it, and what is deleted has its place to itself.
+pub async fn make_way_for(
+    d: &Daemon,
+    project: &Name,
+    old: &Project,
+    new: &mut Project,
+) -> Result<()> {
+    let volumes = new.volumes.iter();
+    let volumes = volumes.filter(|(n, _)| !old.volumes.contains_key(*n));
+    let volumes: Vec<_> = volumes
+        .map(|(n, v)| (n.clone(), v.spec.drive.clone()))
+        .collect();
+    let buckets = new.buckets.keys();
+    let buckets: Vec<Name> = buckets
+        .filter(|n| !old.buckets.contains_key(*n))
+        .cloned()
+        .collect();
+    let (before, added): (Vec<_>, Vec<_>) = std::mem::take(&mut new.trash)
+        .into_iter()
+        .partition(|(id, _)| old.trash.contains_key(id));
+    new.trash = before.into_iter().collect();
+    let done = make_way(d, project, new, |at| {
+        added
+            .iter()
+            .any(|(_, r)| Place::held_by(r).as_ref() == Some(at))
+            || match at {
+                Place::Volume(drive, name) => volumes
+                    .iter()
+                    .any(|(n, on)| n == *name && on.as_ref() == *drive),
+                Place::Bucket(name) => buckets.contains(name),
+            }
+    })
+    .await;
+    new.trash.extend(added);
+    done
+}
+
+/// After `old` became `new`: move the data of what was deleted.
+pub async fn move_new(d: &Daemon, project: &Name, old: &Project, new: &mut Project) -> Result<()> {
+    let saved = Project::clone(new);
+    let mut result = Ok(());
+    for (id, rec) in &mut new.trash {
+        if old.trash.contains_key(id) {
+            continue;
+        }
+        if matches!(rec.resource, TrashedResource::Volume(_)) {
+            // Its instances go on writing to it until they have stopped.
+            for i in d.rt().instances.values_mut() {
+                if i.live()
+                    && i.status.project == *project
+                    && i.volumes.contains(rec.resource.name())
+                {
+                    i.trashed.push(id.clone());
+                }
+            }
+        }
+        match move_data(d, project, id, rec).await {
+            Ok(()) => rec.at = None,
+            Err(e) => result = result.and(Err(e)),
+        }
+    }
+    if *new != saved {
+        d.store.save_project(project, &saved, new)?;
+    }
+    result
+}
+
+/// The project, once nothing deleted is in the place of its volume `name`.
+/// The caller holds `write_lock`.
+pub async fn out_of_the_way(d: &Daemon, project: &Name, name: &Name) -> Result<Arc<Project>> {
+    let old = d.store.load_project(project)?;
+    let Some(volume) = old.volumes.get(name) else {
+        return Ok(old);
+    };
+    let place = Place::Volume(volume.spec.drive.as_ref(), name);
+    let mut new = Project::clone(&old);
+    make_way(d, project, &mut new, |at| *at == place).await?;
+    if new != *old {
+        d.store.save_project(project, &old, &new)?;
+    }
+    Ok(Arc::new(new))
 }
 
 /// Soft-delete a volume or bucket: `check` runs on the project first and
@@ -173,17 +299,43 @@ pub async fn restore(
     refuse_if_restoring(&old, id)?;
     let name = as_name.unwrap_or_else(|| rec.resource.name().clone());
     let kind = rec.resource.kind();
-    let mut new = Project::clone(&old);
-    new.trash.remove(id);
     let taken = match &rec.resource {
-        TrashedResource::Volume(_) => new.volumes.contains_key(&name),
-        TrashedResource::Bucket(_) => new.buckets.contains_key(&name),
+        TrashedResource::Volume(_) => old.volumes.contains_key(&name),
+        TrashedResource::Bucket(_) => old.buckets.contains_key(&name),
     };
     if taken {
         anyhow::bail!(ConflictError(format!(
             "{kind} `{name}` already exists; restore under another name"
         )));
     }
+    // An instance of the same volume waits for the one before to let go of
+    // it, but that goes by its name.
+    let writing = d
+        .rt()
+        .instances
+        .values()
+        .find(|i| i.live() && i.trashed.iter().any(|t| t == id) && !i.volumes.contains(&name))
+        .map(|i| i.status.name.clone());
+    if let Some(instance) = writing {
+        anyhow::bail!(ConflictError(format!(
+            "{instance} still uses this volume, and is stopping; try again shortly, or \
+             restore it as `{}`",
+            rec.resource.name()
+        )));
+    }
+
+    // Its data will be in the place of `name`: unless the rest gets done, too,
+    // it goes back from there.
+    let mut marked = Project::clone(&old);
+    let target = Place::of(&rec.resource, &name);
+    make_way(d, project, &mut marked, |at| *at == target).await?;
+    if let Some(r) = marked.trash.get_mut(id) {
+        move_data(d, project, id, r).await?;
+        r.at = Some(name.clone());
+    }
+    d.store.save_project(project, &old, &marked)?;
+    let mut new = Project::clone(&marked);
+    new.trash.remove(id);
     match rec.resource.clone() {
         TrashedResource::Volume(mut spec) => {
             spec.name = name.clone();
@@ -208,25 +360,23 @@ pub async fn restore(
         }
     }
 
-    // Data first: if the record can't be saved, the data goes back.
-    let p = project.as_str();
-    match &rec.resource {
-        TrashedResource::Volume(v) => match d.volumes_on(v.drive.as_ref()) {
-            Ok(volumes) => volumes.restore(p, id, name.as_str()).await,
-            Err(e) => Err(e),
-        },
-        TrashedResource::Bucket(_) => d.objects.restore_bucket(p, id, name.as_str()).await,
-    }
-    .with_context(|| format!("restoring the data of {kind} `{name}`"))?;
-    if let Err(e) = d.commit(project, &old, new).await {
-        let back = match &rec.resource {
+    let done = async {
+        let p = project.as_str();
+        match &rec.resource {
             TrashedResource::Volume(v) => match d.volumes_on(v.drive.as_ref()) {
-                Ok(volumes) => volumes.trash(p, name.as_str(), id).await,
+                Ok(volumes) => volumes.restore(p, id, name.as_str()).await,
                 Err(e) => Err(e),
             },
-            TrashedResource::Bucket(_) => d.objects.trash_bucket(p, name.as_str(), id).await,
-        };
-        if let Err(back) = back {
+            TrashedResource::Bucket(_) => d.objects.restore_bucket(p, id, name.as_str()).await,
+        }
+        .with_context(|| format!("restoring the data of {kind} `{name}`"))?;
+        d.commit(project, &marked, new).await.map(drop)
+    }
+    .await;
+    if let Err(e) = done {
+        let mut undone = Project::clone(&marked);
+        let undo = make_way(d, project, &mut undone, |at| *at == target).await;
+        if let Err(back) = undo.and_then(|()| d.store.save_project(project, &marked, &undone)) {
             tracing::error!(%project, %id, "moving restored data back to the trash: {back:#}");
         }
         return Err(e);
@@ -244,27 +394,38 @@ pub async fn purge(d: &Arc<Daemon>, project: &Name, id: &str) -> Result<TrashRec
         .ok_or_else(|| NotFoundError(format!("trash entry `{id}`")))?
         .clone();
     refuse_if_restoring(&old, id)?;
+    let p = project.as_str();
+    let volumes = match &rec.resource {
+        TrashedResource::Volume(v) => match d.volumes_on(v.drive.as_ref()) {
+            Ok(volumes) => Some(volumes),
+            Err(e) => {
+                let known = v.drive.as_ref().is_none_or(crate::drives::is_known);
+                anyhow::ensure!(!known, ConflictError(format!("{e:#}")));
+                // It is gone with its drive.
+                None
+            }
+        },
+        TrashedResource::Bucket(_) => None,
+    };
+    let is_bucket = matches!(rec.resource, TrashedResource::Bucket(_));
+    let mut settled = Project::clone(&old);
+    if (volumes.is_some() || is_bucket)
+        && let Some(r) = settled.trash.get_mut(id)
+    {
+        move_data(d, project, id, r).await?;
+        r.at = None;
+        d.store.save_project(project, &old, &settled)?;
+    }
     // Data first: a crash in between leaves an entry without data, which
     // purging again clears, rather than data nothing refers to.
-    let p = project.as_str();
-    match &rec.resource {
-        TrashedResource::Volume(v) => match d.volumes_on(v.drive.as_ref()) {
-            Ok(volumes) => volumes.purge(p, id).await,
-            // It is gone with its drive.
-            Err(_)
-                if v.drive
-                    .as_ref()
-                    .is_some_and(|d| !crate::drives::is_known(d)) =>
-            {
-                Ok(())
-            }
-            Err(e) => Err(anyhow::anyhow!(ConflictError(format!("{e:#}")))),
-        },
-        TrashedResource::Bucket(_) => d.objects.purge_bucket(p, id).await,
-    }?;
-    let mut new = Project::clone(&old);
+    if let Some(volumes) = volumes {
+        volumes.purge(p, id).await?;
+    } else if is_bucket {
+        d.objects.purge_bucket(p, id).await?;
+    }
+    let mut new = Project::clone(&settled);
     new.trash.remove(id);
-    d.commit(project, &old, new).await?;
+    d.commit(project, &settled, new).await?;
     tracing::info!(
         %project,
         %id,
@@ -292,37 +453,438 @@ pub async fn view(d: &Daemon, project: &Name, id: &str, rec: &TrashRecord) -> Tr
     }
 }
 
-/// Finish moves into the trash that a crash cut short: data of a trash
-/// entry still at the live location, with no live resource of that name to
-/// own it, belongs in the trash. Runs before any instance starts.
+/// Finish moves into the trash that a crash cut short, or that failed. Runs
+/// before any instance starts.
 pub async fn recover(d: &Daemon) {
-    for (project, p) in d.store.all().unwrap_or_default() {
-        for (id, rec) in &p.trash {
-            let name = rec.resource.name();
-            let ps = project.as_str();
-            let stranded = match &rec.resource {
-                TrashedResource::Volume(v) => {
-                    d.volumes_on(v.drive.as_ref()).is_ok_and(|volumes| {
-                        // One of the same name may be on another drive.
-                        p.volumes
-                            .get(name)
-                            .is_none_or(|live| live.spec.drive != v.drive)
-                            && !volumes.trash_path(ps, id).exists()
-                            && volumes.exists(ps, name.as_str())
-                    })
-                }
-                TrashedResource::Bucket(_) => {
-                    !p.buckets.contains_key(name)
-                        && !d.objects.trashed_exists(ps, id).await
-                        && d.objects.bucket_exists(ps, name.as_str()).await
-                }
-            };
-            if !stranded {
-                continue;
+    for (project, old) in d.store.all().unwrap_or_default() {
+        let mut new = Project::clone(&old);
+        for (id, rec) in &mut new.trash {
+            if rec.at.is_none() && stranded(d, &project, &old, id, rec).await {
+                rec.at = Some(rec.resource.name().clone());
             }
-            tracing::info!(%project, %id, "moving the data of trashed {} `{name}` to the trash", rec.resource.kind());
-            if let Err(e) = move_data(d, &project, id, rec).await {
-                tracing::error!(%project, %id, "{e:#}");
+            let Some(at) = &rec.at else {
+                continue;
+            };
+            tracing::info!(%project, %id, "moving the data of trashed {} `{at}` to the trash", rec.resource.kind());
+            match move_data(d, &project, id, rec).await {
+                Ok(()) => rec.at = None,
+                Err(e) => tracing::error!(%project, %id, "{e:#}"),
+            }
+        }
+        if new != *old
+            && let Err(e) = d.store.save_project(&project, &old, &new)
+        {
+            tracing::error!(%project, "{e:#}");
+        }
+    }
+}
+
+/// Whether the data of an entry from before there was [`TrashRecord::at`] is
+/// still in its old place: there is some, and no live resource of that name
+/// to own it.
+async fn stranded(d: &Daemon, project: &Name, p: &Project, id: &str, rec: &TrashRecord) -> bool {
+    let (name, project) = (rec.resource.name(), project.as_str());
+    // What is there may be another entry's.
+    let place = Place::of(&rec.resource, name);
+    let mut held = p.trash.values().filter_map(Place::held_by);
+    if held.any(|at| at == place) {
+        return false;
+    }
+    match &rec.resource {
+        TrashedResource::Volume(v) => {
+            // One of the same name may be on another drive.
+            let live = p.volumes.get(name);
+            live.is_none_or(|live| live.spec.drive != v.drive)
+                && match d.volumes_on(v.drive.as_ref()) {
+                    Ok(volumes) => {
+                        !volumes.trash_path(project, id).exists()
+                            && volumes.exists(project, name.as_str())
+                    }
+                    // It may be, if the drive is connected again.
+                    Err(_) => v.drive.as_ref().is_some_and(crate::drives::is_known),
+                }
+        }
+        TrashedResource::Bucket(_) => {
+            !p.buckets.contains_key(name)
+                && !d.objects.trashed_exists(project, id).await
+                && d.objects.bucket_exists(project, name.as_str()).await
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use ownlab_api::resource::{BucketSpec, VolumeSpec};
+
+    use super::*;
+
+    /// A place as the test vectors have it: `v:<volume>` or `b:<bucket>`.
+    fn resource(place: &str) -> TrashedResource {
+        let (kind, name) = place.split_once(':').unwrap();
+        let name: Name = name.parse().unwrap();
+        if kind == "v" {
+            let spec = serde_json::json!({ "name": name, "size": "16Mi" });
+            TrashedResource::Volume(serde_json::from_value::<VolumeSpec>(spec).unwrap())
+        } else {
+            let spec = serde_json::json!({ "name": name });
+            TrashedResource::Bucket(serde_json::from_value::<BucketSpec>(spec).unwrap())
+        }
+    }
+
+    fn insert(p: &mut Project, place: &str) {
+        let origin = Origin::Cli;
+        match resource(place) {
+            TrashedResource::Volume(spec) => {
+                let (name, database) = (spec.name.clone(), None);
+                let rec = VolumeRecord {
+                    spec,
+                    origin,
+                    database,
+                };
+                assert!(p.volumes.insert(name, rec).is_none());
+            }
+            TrashedResource::Bucket(spec) => {
+                let rec = BucketRecord { spec, origin };
+                assert!(p.buckets.insert(rec.spec.name.clone(), rec).is_none());
+            }
+        }
+    }
+
+    struct World {
+        d: Arc<Daemon>,
+        project: Name,
+        /// The ids of the entries that the vectors have numbers for.
+        ids: std::collections::BTreeMap<String, String>,
+        _dir: tempfile::TempDir,
+    }
+
+    impl World {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let d = crate::inner::test_daemon(dir.path());
+            Self {
+                d,
+                project: "p".parse().unwrap(),
+                ids: std::collections::BTreeMap::new(),
+                _dir: dir,
+            }
+        }
+
+        fn load(&self) -> Arc<Project> {
+            self.d.store.load_project(&self.project).unwrap()
+        }
+
+        /// The file that says what is in the volume or bucket at `place`.
+        fn file(&self, place: &str) -> PathBuf {
+            let (kind, name) = place.split_once(':').unwrap();
+            if kind == "v" {
+                self.d.own_volumes.path("p", name)
+            } else {
+                self.d.cfg.buckets_dir().join("p").join(name).join("is")
+            }
+        }
+
+        fn trash_file(&self, kind: &str, id: &str) -> PathBuf {
+            if kind == "v" {
+                self.d.own_volumes.trash_path("p", id)
+            } else {
+                self.d
+                    .cfg
+                    .buckets_dir()
+                    .join(".trash/p")
+                    .join(id)
+                    .join("is")
+            }
+        }
+
+        fn write(&self, file: PathBuf, data: &str) {
+            if data != "-" {
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(file, data).unwrap();
+            }
+        }
+
+        /// `<live>;<entries>`, as in the vectors: `<place>=<data>` for each
+        /// place, live or not, and `<entry>/<name>/<at>/<data>`.
+        fn state(&self) -> String {
+            let read = |f: PathBuf| std::fs::read_to_string(f).unwrap_or_else(|_| "-".into());
+            let p = self.load();
+            let places = ["v:a", "v:b", "b:a", "b:b"].map(|place| {
+                let (kind, name) = place.split_once(':').unwrap();
+                let live = if kind == "v" {
+                    p.volumes.keys().any(|n| n.as_str() == name)
+                } else {
+                    p.buckets.keys().any(|n| n.as_str() == name)
+                };
+                let live = if live { "live" } else { "none" };
+                format!("{place}={live}={}", read(self.file(place)))
+            });
+            let entries = self.ids.iter().filter_map(|(n, id)| {
+                let rec = p.trash.get(id)?;
+                let kind = &rec.resource.kind()[..1];
+                let at = rec.at.as_ref();
+                let at = at.map_or_else(|| "-".into(), |at| format!("{kind}:{at}"));
+                let data = read(self.trash_file(kind, id));
+                Some(format!("{n}/{kind}:{}/{at}/{data}", rec.resource.name()))
+            });
+            let entries: Vec<String> = entries.collect();
+            assert_eq!(entries.len(), p.trash.len());
+            format!("{} {}", places.join(","), entries.join(","))
+        }
+
+        /// What a daemon that was stopped half-way leaves.
+        fn set(&mut self, places: &str, entries: &str) {
+            for dir in [self.d.cfg.volumes_dir(), self.d.cfg.buckets_dir()] {
+                for e in std::fs::read_dir(dir).unwrap() {
+                    std::fs::remove_dir_all(e.unwrap().path()).unwrap();
+                }
+            }
+            let old = self.load();
+            let mut new = Project::default();
+            for place in places.split(',') {
+                let w: Vec<&str> = place.split('=').collect();
+                if w[1] == "live" {
+                    insert(&mut new, w[0]);
+                }
+                self.write(self.file(w[0]), w[2]);
+            }
+            self.ids.clear();
+            for entry in entries.split(',').filter(|e| !e.is_empty()) {
+                let w: Vec<&str> = entry.split('/').collect();
+                let id = format!("t{}", w[0]);
+                let rec = TrashRecord {
+                    resource: resource(w[1]),
+                    deleted_at: OffsetDateTime::UNIX_EPOCH,
+                    deleted_by: Origin::Cli,
+                    at: w[2].split_once(':').map(|(_, n)| n.parse().unwrap()),
+                };
+                self.write(self.trash_file(&w[1][..1], &id), w[3]);
+                new.trash.insert(id.clone(), rec);
+                self.ids.insert(w[0].to_owned(), id);
+            }
+            self.d
+                .store
+                .save_project(&self.project, &old, &new)
+                .unwrap();
+        }
+    }
+
+    /// Whose data is whose, without the entries' ids.
+    fn owned(w: &World) -> Vec<String> {
+        let p = w.load();
+        assert!(p.trash.values().all(|r| r.at.is_none()));
+        let read = |f: PathBuf| std::fs::read_to_string(f).unwrap_or_else(|_| "-".into());
+        let volumes = p.volumes.keys().map(|n| format!("v:{n}"));
+        let live = volumes.chain(p.buckets.keys().map(|n| format!("b:{n}")));
+        let live = live.map(|place| format!("{place}={}", read(w.file(&place))));
+        let trash = p.trash.iter().map(|(id, r)| {
+            let kind = &r.resource.kind()[..1];
+            format!("trash={}", read(w.trash_file(kind, id)))
+        });
+        live.chain(trash).collect()
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        let mut rt = tokio::runtime::Builder::new_current_thread();
+        rt.enable_all().build().unwrap()
+    }
+
+    /// Stops requests at each point where they wait for something, as when
+    /// the daemon is killed.
+    #[test]
+    fn requests_that_are_cut_short_lose_nothing() {
+        for op in ["delete", "replace", "restore", "purge"] {
+            for kind in ["v", "b"] {
+                if (op, kind) == ("replace", "b") {
+                    continue;
+                }
+                let (place, other) = (format!("{kind}:a"), format!("{kind}:b"));
+                let mut seen = std::collections::BTreeSet::new();
+                for stop in 0.. {
+                    // As many of its files as were begun are done with before
+                    // the runtime is gone.
+                    let rt = runtime();
+                    let mut w = rt.block_on(async { World::new() });
+                    let trashed = matches!(op, "restore" | "purge");
+                    if trashed {
+                        w.set(&format!("{other}=live=2"), &format!("1/{place}/-/1"));
+                    } else {
+                        w.set(&format!("{place}=live=1,{other}=live=2"), "");
+                    }
+                    let (d, project) = (w.d.clone(), w.project.clone());
+                    let name: Name = "a".parse().unwrap();
+                    let to: Name = "c".parse().unwrap();
+                    let volume = if kind == "v" {
+                        Kind::Volume
+                    } else {
+                        Kind::Bucket
+                    };
+                    let request = async {
+                        match op {
+                            "restore" => {
+                                restore(&d, &project, "t1", Some(to)).await.unwrap();
+                            }
+                            "purge" => {
+                                purge(&d, &project, "t1").await.unwrap();
+                            }
+                            _ => {
+                                let done = d.mutate(&project, |p| {
+                                    take(p, volume, &name, Origin::Cli)?;
+                                    if op == "replace" {
+                                        insert(p, &place);
+                                    }
+                                    Ok(())
+                                });
+                                done.await.unwrap();
+                            }
+                        }
+                    };
+                    let done = rt.block_on(async {
+                        let mut request = std::pin::pin!(request);
+                        let mut polls = 0;
+                        std::future::poll_fn(|cx| {
+                            if request.as_mut().poll(cx).is_ready() {
+                                return std::task::Poll::Ready(true);
+                            }
+                            polls += 1;
+                            if polls > stop {
+                                return std::task::Poll::Ready(false);
+                            }
+                            std::task::Poll::Pending
+                        })
+                        .await
+                    });
+                    drop(rt);
+
+                    runtime().block_on(recover(&d));
+                    seen.insert(owned(&w));
+                    if done {
+                        break;
+                    }
+                }
+                let (a, b) = (format!("{place}=1"), format!("{other}=2"));
+                let (new, renamed) = (format!("{place}=-"), format!("{kind}:c=1"));
+                let trash = "trash=1".to_owned();
+                let (before, after) = match op {
+                    "delete" => (vec![a, b.clone()], vec![b, trash]),
+                    "replace" => (vec![a, b.clone()], vec![new, b, trash]),
+                    "restore" => (vec![b.clone(), trash], vec![b, renamed]),
+                    // The data goes before the entry.
+                    _ => {
+                        seen.remove(&vec![b.clone(), "trash=-".to_owned()]);
+                        (vec![b.clone(), trash], vec![b])
+                    }
+                };
+                assert!(seen.remove(&after), "{op} {kind}");
+                seen.remove(&before);
+                assert!(seen.is_empty(), "{op} {kind}: {seen:?}");
+            }
+        }
+    }
+
+    /// Wherever undoing a restore was cut short, it is done in the end, and
+    /// what the database had before isn't lost.
+    #[tokio::test]
+    async fn a_database_gets_its_previous_data_back() {
+        for stopped_at in ["nothing", "mark", "moved"] {
+            let w = World::new();
+            let (d, project) = (w.d.clone(), w.project.clone());
+            let db: Name = "a".parse().unwrap();
+            let spec = serde_json::json!({ "name": db, "engine": "postgres" });
+            let origin = Origin::Cli;
+            let rec = serde_json::json!({ "spec": spec, "origin": origin });
+            let rec: DatabaseRecord = serde_json::from_value(rec).unwrap();
+            let done = d.mutate(&project, |p| {
+                p.databases.insert(db.clone(), rec);
+                Ok(())
+            });
+            done.await.unwrap();
+            w.write(w.file("v:a"), "before");
+            let done = d.mutate(&project, |p| {
+                let id = take(p, Kind::Volume, &db, origin)?;
+                p.databases.get_mut(&db).unwrap().restoring = Some(id.clone());
+                Ok(id)
+            });
+            let id = done.await.unwrap();
+            w.write(w.file("v:a"), "half");
+
+            if stopped_at != "nothing" {
+                let old = w.load();
+                let mut new = Project::clone(&old);
+                new.trash.get_mut(&id).unwrap().at = Some(db.clone());
+                d.store.save_project(&project, &old, &new).unwrap();
+            }
+            if stopped_at == "moved" {
+                std::fs::rename(w.trash_file("v", &id), w.file("v:a")).unwrap();
+            }
+            recover(&d).await;
+            crate::databases::backup::recover_restores(&d)
+                .await
+                .unwrap();
+
+            let p = w.load();
+            assert!(p.trash.is_empty() && p.databases[&db].restoring.is_none());
+            let now = std::fs::read_to_string(w.file("v:a")).unwrap();
+            assert_eq!(now, "before", "stopped at {stopped_at}");
+        }
+    }
+
+    /// The model is `proofs/Ownlab/Trash.lean`.
+    #[tokio::test]
+    async fn data_stays_with_its_owner_as_the_model_says() {
+        let cases = include_str!("../testdata/trash.txt").split("case ").skip(1);
+        for case in cases {
+            let mut w = World::new();
+            let (d, project) = (w.d.clone(), w.project.clone());
+            for line in case.lines().skip(1) {
+                let l: Vec<&str> = line.split(' ').collect();
+                let name = |place: &str| -> Name { place[2..].parse().unwrap() };
+                match l[0] {
+                    "create" => {
+                        let done = d.mutate(&project, |p| {
+                            insert(p, l[1]);
+                            Ok(())
+                        });
+                        done.await.unwrap();
+                    }
+                    "write" => {
+                        if l[1].starts_with('v') {
+                            let _guard = d.write_lock.lock().await;
+                            out_of_the_way(&d, &project, &name(l[1])).await.unwrap();
+                        }
+                        w.write(w.file(l[1]), l[2]);
+                    }
+                    "delete" | "replace" => {
+                        let kind = if l[1].starts_with('v') {
+                            Kind::Volume
+                        } else {
+                            Kind::Bucket
+                        };
+                        let done = d.mutate(&project, |p| {
+                            let id = take(p, kind, &name(l[1]), Origin::Cli)?;
+                            if l[0] == "replace" {
+                                insert(p, l[1]);
+                            }
+                            Ok(id)
+                        });
+                        w.ids.insert(l[2].to_owned(), done.await.unwrap());
+                    }
+                    "restore" => {
+                        let done = restore(&d, &project, &w.ids[l[1]], Some(name(l[2]))).await;
+                        assert_eq!(done.is_ok(), l[3] == "ok", "{line} in case {case}");
+                    }
+                    "purge" => {
+                        purge(&d, &project, &w.ids[l[1]]).await.unwrap();
+                    }
+                    "crash" => w.set(l[1], l[2]),
+                    "recover" => recover(&d).await,
+                    "left" => {
+                        assert_eq!(w.state(), l[1..].join(" "), "in case {case}");
+                    }
+                    _ => panic!("{line}"),
+                }
             }
         }
     }

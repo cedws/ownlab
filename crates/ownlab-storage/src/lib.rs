@@ -220,9 +220,13 @@ impl VolumeStore {
     }
 
     /// Move a volume's image to the trash. A volume that was never attached
-    /// has no image yet; that is not an error.
+    /// has no image yet; that is not an error. Nor is it if the image was
+    /// moved before: then whatever is at `name` is something else.
     pub async fn trash(&self, project: &str, name: &str, id: &str) -> Result<()> {
         let to = self.trash_path(project, id);
+        if to.exists() {
+            return Ok(());
+        }
         if let Some(parent) = to.parent() {
             tokio::fs::create_dir_all(parent).await?;
         }
@@ -269,7 +273,13 @@ pub fn allocated(path: &Path) -> u64 {
 
 async fn rename_if_present(from: &Path, to: &Path) -> Result<()> {
     match tokio::fs::rename(from, to).await {
-        Ok(()) => Ok(()),
+        // What is recorded once it was moved mustn't be on disk before.
+        Ok(()) => {
+            for dir in [to.parent(), from.parent()].into_iter().flatten() {
+                tokio::fs::File::open(dir).await?.sync_all().await?;
+            }
+            Ok(())
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && !from.exists() => Ok(()),
         Err(e) => Err(e).with_context(|| format!("moving {} to {}", from.display(), to.display())),
     }

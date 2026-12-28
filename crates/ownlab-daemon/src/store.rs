@@ -73,6 +73,11 @@ pub struct TrashRecord {
     #[serde(with = "time::serde::rfc3339")]
     pub deleted_at: OffsetDateTime,
     pub deleted_by: Origin,
+    /// The name of the live resource in whose place its data still is, or is
+    /// about to be again. Until this is cleared nothing else may use that
+    /// place (see [`crate::trash`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Name>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

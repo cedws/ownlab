@@ -184,6 +184,10 @@ fn plan<'a>(
 
 /// Recompute and apply firewall rules and published ports.
 pub async fn refresh(d: &Daemon) {
+    // Tests leave the firewall of the machine that they run on alone.
+    if cfg!(test) {
+        return;
+    }
     let _guard = d.net_lock.lock().await;
     match compute(d) {
         Ok((policy, publish)) => {
@@ -240,6 +244,7 @@ pub fn test_instance(name: &str, project: &str, workload: &str, orphaned: bool) 
         cid: 3,
         image_digest: None,
         volumes: Vec::new(),
+        trashed: Vec::new(),
         volume_disks: BTreeMap::new(),
         stop_requested: orphaned,
         orphaned,

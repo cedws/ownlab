@@ -238,6 +238,14 @@ fn totals(index: &Index) -> (u64, u64) {
     (index.len() as u64, index.values().map(|m| m.size).sum())
 }
 
+/// Have the renaming of what is at these paths on disk.
+fn sync_parents(root: &Dir, paths: [&Path; 2]) -> Result<()> {
+    for dir in paths.into_iter().filter_map(Path::parent) {
+        root.open(dir)?.sync_all()?;
+    }
+    Ok(())
+}
+
 /// Create a new, empty staging file.
 fn stage_sync(root: &Arc<Dir>) -> Result<(Staged, cap_std::fs::File)> {
     root.create_dir_all(STAGING)?;
@@ -323,17 +331,22 @@ impl Store {
         .await
     }
 
-    /// Move a bucket and its objects to the trash, as `id`.
+    /// Move a bucket and its objects to the trash, as `id`, unless that was
+    /// done before: then whatever is at `bucket` is something else.
     pub async fn trash_bucket(&self, project: &str, bucket: &str, id: &str) -> Result<()> {
         let (from, to) = (bucket_path(project, bucket), trash_path(project, id));
         self.locked(move |root, indexes| {
+            if root.exists(&to) {
+                return Ok(());
+            }
             indexes.remove(&from.join("objects"));
             if let Some(parent) = to.parent() {
                 root.create_dir_all(parent)?;
             }
             match root.rename(&from, root, &to) {
                 Err(e) if is_not_found(&e) && !root.exists(&from) => Ok(()),
-                r => Ok(r?),
+                Err(e) => Err(e.into()),
+                Ok(()) => sync_parents(root, [&from, &to]),
             }
         })
         .await
@@ -355,7 +368,8 @@ impl Store {
                     root.create_dir_all(to.join("uploads"))?;
                     Ok(())
                 }
-                r => Ok(r?),
+                Err(e) => Err(e.into()),
+                Ok(()) => sync_parents(root, [&from, &to]),
             }
         })
         .await

@@ -76,6 +76,8 @@ pub struct Instance {
     pub image_digest: Option<String>,
     /// Volumes in use (for exclusivity).
     pub volumes: Vec<Name>,
+    /// Trash entries with volumes that it was using when they were deleted.
+    pub trashed: Vec<String>,
     /// The disks of those it may write to, once attached.
     pub volume_disks: BTreeMap<Name, crate::grow::VolumeDisk>,
     pub stop_requested: bool,
@@ -451,6 +453,7 @@ impl Daemon {
                 cid,
                 image_digest: None,
                 volumes: spec.mounts.iter().map(|m| m.volume.clone()).collect(),
+                trashed: Vec::new(),
                 volume_disks: BTreeMap::new(),
                 stop_requested: false,
                 orphaned: false,
@@ -500,6 +503,7 @@ impl Daemon {
     ) -> Result<Project> {
         self.normalize(project, &mut new)?;
         self.check_change(project, old, &new)?;
+        crate::trash::make_way_for(self, project, old, &mut new).await?;
         for name in new.buckets.keys().filter(|n| !old.buckets.contains_key(*n)) {
             self.objects
                 .create_bucket(project.as_str(), name.as_str())
@@ -517,14 +521,7 @@ impl Daemon {
                 self.workload_deleted(project, name);
             }
         }
-        let mut result = Ok(());
-        for (id, rec) in &new.trash {
-            if !old.trash.contains_key(id)
-                && let Err(e) = crate::trash::move_data(self, project, id, rec).await
-            {
-                result = result.and(Err(e));
-            }
-        }
+        let result = crate::trash::move_new(self, project, old, &mut new).await;
         self.reconcile.notify_one();
         crate::network::refresh(self).await;
         result?;

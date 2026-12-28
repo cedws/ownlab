@@ -99,16 +99,52 @@ pub struct WorkloadRecord {
     /// Bumped whenever the spec changes; instances of older generations are
     /// replaced.
     pub generation: u64,
-    /// The generation whose instances ran to completion and are not to be
-    /// restarted (so a one-off doesn't run again after a daemon restart).
+    /// The replicas that ran to completion and are not to be restarted (so a
+    /// one-off doesn't run again after a daemon restart).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub completed: Option<u64>,
+    pub completed: Option<Completed>,
     /// The database whose server this is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub database: Option<Name>,
     /// The snapshot its next instances start from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume: Option<Resume>,
+}
+
+/// Which replica slots of a generation have run to completion.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(from = "SavedCompleted")]
+pub struct Completed {
+    pub generation: u64,
+    /// All of them, if it isn't known which.
+    pub slots: Option<BTreeSet<u32>>,
+}
+
+/// It used to be only the generation.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SavedCompleted {
+    All(u64),
+    Slots {
+        generation: u64,
+        slots: Option<BTreeSet<u32>>,
+    },
+}
+
+impl From<SavedCompleted> for Completed {
+    fn from(saved: SavedCompleted) -> Self {
+        let (generation, slots) = match saved {
+            SavedCompleted::All(generation) => (generation, None),
+            SavedCompleted::Slots { generation, slots } => (generation, slots),
+        };
+        Self { generation, slots }
+    }
+}
+
+impl Completed {
+    pub fn is(&self, generation: u64, slot: u32) -> bool {
+        self.generation == generation && self.slots.as_ref().is_none_or(|s| s.contains(&slot))
+    }
 }
 
 /// Which replica slots are still to start from a snapshot. A slot leaves
@@ -154,6 +190,12 @@ impl WorkloadRecord {
             database: None,
             resume: None,
         }
+    }
+
+    /// Whether no replica is to run (again).
+    pub fn is_completed(&self) -> bool {
+        let completed = self.completed.as_ref();
+        completed.is_some_and(|c| (0..self.spec.replicas).all(|s| c.is(self.generation, s)))
     }
 
     /// Give the workload a new spec. Its instances are replaced (a new
@@ -520,15 +562,29 @@ impl Store {
         Ok(())
     }
 
-    /// Record that a workload generation ran to completion.
-    pub fn mark_completed(&self, project: &Name, workload: &Name, generation: u64) -> Result<()> {
+    /// Record that a replica of a workload's generation ran to completion.
+    pub fn mark_completed(
+        &self,
+        project: &Name,
+        workload: &Name,
+        generation: u64,
+        slot: u32,
+    ) -> Result<()> {
         let k = key("workload", project.as_str(), workload.as_str());
         self.write(|table| {
             let current = table.get(k.as_str())?.map(|v| v.value().to_owned());
             if let Some(v) = current {
                 let mut rec: WorkloadRecord = serde_json::from_str(&v)?;
                 if rec.generation == generation {
-                    rec.completed = Some(generation);
+                    let completed = rec.completed.filter(|c| c.generation == generation);
+                    let mut completed = completed.unwrap_or(Completed {
+                        generation,
+                        slots: Some(BTreeSet::new()),
+                    });
+                    if let Some(slots) = &mut completed.slots {
+                        slots.insert(slot);
+                    }
+                    rec.completed = Some(completed);
                     let v = serde_json::to_string(&rec)?;
                     table.insert(k.as_str(), v.as_str())?;
                 }

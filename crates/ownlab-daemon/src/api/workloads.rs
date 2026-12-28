@@ -20,7 +20,7 @@ pub(super) fn view(d: &Daemon, project: &Name, rec: &WorkloadRecord) -> Workload
         project: project.clone(),
         spec: rec.spec.clone(),
         stopped: rec.stopped,
-        completed: rec.completed == Some(rec.generation),
+        completed: rec.is_completed(),
         origin: rec.origin,
         database: rec.database.clone(),
         instances: d.instances_of(project, &rec.spec.name),
@@ -230,16 +230,17 @@ pub(super) async fn start_workload(
         w.completed = None;
         // Where a snapshot can't be started from, this is the way out.
         w.resume = None;
+        // Forget finished service instances so the reconciler starts fresh
+        // ones.
+        d.rt().instances.retain(|_, i| {
+            !(i.finished
+                && i.run_id.is_none()
+                && i.status.project == project
+                && i.status.workload == wname)
+        });
         Ok(())
     })
     .await?;
-    // Forget finished service instances so the reconciler starts fresh ones.
-    d.rt().instances.retain(|_, i| {
-        !(i.finished
-            && i.run_id.is_none()
-            && i.status.project == project
-            && i.status.workload == wname)
-    });
     d.reconcile.notify_one();
     Ok(StatusCode::NO_CONTENT)
 }

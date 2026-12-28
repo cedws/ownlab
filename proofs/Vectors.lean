@@ -15,6 +15,7 @@ import Ownlab.SignIn
 import Ownlab.Uplink
 import Ownlab.Sigv4
 import Ownlab.Storage
+import Ownlab.Reconcile
 import Ownlab.Small
 import Ownlab.Trash
 import Ownlab.Wire
@@ -31,7 +32,7 @@ Run it with `just prove`, or in `proofs/`: `lake env lean --run Vectors.lean`.
 
 open Ownlab Nft Firewall
 
-deriving instance Inhabited for Family, Proto, Policy.Access
+deriving instance Inhabited for Family, Proto, Policy.Access, Reconcile.Restart
 
 /-! ## Making things up -/
 
@@ -1392,6 +1393,64 @@ def trashCases : Gen String := do
         out := out ++ [line, s!"left {state names w}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## Which instances run -/
+
+def reconcileCases : Gen String := do
+  let mut out : List String := []
+  for k in List.range 400 do
+    let replicas ← pick [1, 1, 2, 3]
+    let completed ← pick' [pure none, pure none, pure (some (2, none)),
+      return some (← pick [1, 2, 2, 2], some (← pick [[], [0], [1], [0, 2]]))]
+    let w : Reconcile.Workload := {
+      gen := 2, replicas, completed
+      stopped := ← chance 12
+      job := ← chance 12
+      restart := ← pick [.always, .onFailure, .onFailure, .never] }
+    let now := 1000
+    let l ← (List.range (← below 5)).mapM fun n => do
+      let i : Reconcile.Inst := {
+        name := s!"i{n}"
+        slot := ← pick [some 0, some 0, some 1, some 2, some 3]
+        gen := ← pick [1, 2, 2, 2, 2]
+        live := ← chance 35
+        stopRequested := ← chance 25
+        timedOut := ← chance 15
+        ok := ← chance 40
+        restarts := ← pick [0, 0, 1, 2, 5, 6, 40]
+        finishedAt := ← pick [940, 941, 968, 969, 996, 997, 998, 999, 1000] }
+      return i
+    let (stop, forget) := Reconcile.excess w l
+    out := out ++ [s!"case {k}",
+      s!"workload {w.gen} {w.replicas} {w.stopped} {w.job} " ++
+        (match w.restart with | .always => "always" | .onFailure => "on-failure" | .never => "never") ++
+        s!" {some' (fun (g, l) => s!"{g}/{match l with | none => "all" | some l => commas (l.map toString)}") w.completed}"]
+    out := out ++ l.map fun i =>
+      s!"instance {i.name} {some' toString i.slot} {i.gen} {i.live} {i.stopRequested} {i.timedOut} " ++
+        s!"{i.ok} {i.restarts} {i.finishedAt}"
+    out := out ++ [s!"now {now}", s!"stop {commas (stop.map (·.name))}",
+      s!"forget {commas (forget.map (·.name))}"]
+    out := out ++ (List.range w.desired).map fun s =>
+      s!"slot {s} " ++ match Reconcile.slotAction w s l now with
+        | .keep => "keep" | .stop i => s!"stop {i.name}" | .start r => s!"start {r}"
+        | .complete i => s!"complete {i.name}"
+  return "\n".intercalate out ++ "\n"
+
+def jobCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 300 do
+    let since := 1000
+    let next ← pick [some 1001, some 1060, some 2000, none]
+    let job ← pick [none, some ⟨since, next⟩, some ⟨since, next⟩, some ⟨since, next⟩]
+    let now ← pick [0, 939, 940, 941, 1000, 1001, 1059, 1060, 1061, 1999, 2000, 2001, 5000]
+    let jobText := some' (fun (j : Reconcile.Job) => s!"{j.since}/{some' toString j.next}") job
+    out := out ++ [s!"due {jobText} {now} {some' toString (Reconcile.dueAt job now)}"]
+  for _ in List.range 100 do
+    let runs ← (List.range (← below 8)).mapM fun n => return (s!"r{n}", ← chance 30)
+    let keep ← below 6
+    out := out ++ [s!"runs {commas (runs.map fun (r, live) => if live then r ++ "*" else r)} {keep} " ++
+      commas ((Reconcile.outdated runs keep).map (·.1))]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -1425,6 +1484,8 @@ def main : IO Unit := do
   write "ownlab-daemon" "names" 25 answerCases
   write "ownlab-net" "uplink" 26 uplinkCases
   write "ownlab-daemon" "trash" 27 trashCases
+  write "ownlab-daemon" "reconcile" 28 reconcileCases
+  write "ownlab-daemon" "jobs" 29 jobCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

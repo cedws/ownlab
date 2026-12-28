@@ -14,6 +14,7 @@ import Ownlab.Loads
 import Ownlab.Names
 import Ownlab.PolicyText
 import Ownlab.Published
+import Ownlab.Reconcile
 import Ownlab.SignIn
 import Ownlab.Sigv4
 import Ownlab.Small
@@ -88,3 +89,4 @@ open Ownlab
   Names.answer_own_project Names.answer_finds Names.forwarded Names.tailnet_hidden
   Uplink.resolve_safe Uplink.forbidden4_iff
   Trash.step_effect Trash.effects_all Trash.recovered Trash.delete_safe Trash.create_safe Trash.restore_safe Trash.rollBack_safe Trash.purge_safe Trash.attached
+  Reconcile.start_free Reconcile.one_at_a_time Reconcile.finishing Reconcile.gets_there Reconcile.none_left Reconcile.mark_done Reconcile.done_once Reconcile.comes_back Reconcile.backs_off Reconcile.runs_iff Reconcile.new_waits Reconcile.clock_back Reconcile.outdated_spec

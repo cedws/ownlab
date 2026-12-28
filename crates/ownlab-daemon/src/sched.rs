@@ -41,11 +41,32 @@ fn schedule_key(spec: &ownlab_api::resource::WorkloadSpec) -> String {
     )
 }
 
+/// How far the clock may go back without schedules being looked at anew:
+/// they are by the minute.
+const CLOCK_SLACK: i64 = 60;
+
+/// Whether a job is due (`Some(true)`), or its schedule is new, or the clock
+/// was set back, so when it runs next is to be found out (`Some(false)`).
+fn due_at(job: Option<&JobState>, now: i64) -> Option<bool> {
+    match job {
+        Some(job) if job.next <= now => Some(true),
+        Some(job) if now >= job.since.saturating_sub(CLOCK_SLACK) => None,
+        _ => Some(false),
+    }
+}
+
+/// Which of a job's runs, oldest first, are to be forgotten: all but the
+/// newest `keep`, and none that is still running.
+fn outdated(runs: &[JobRun], keep: usize) -> impl Iterator<Item = &JobRun> {
+    let old = &runs[..runs.len().saturating_sub(keep.max(1))];
+    old.iter().filter(|r| r.status != RunStatus::Running)
+}
+
 fn tick(d: &Arc<Daemon>) -> Result<()> {
     let now = OffsetDateTime::now_utc().unix_timestamp();
     let mut due = Vec::new();
+    let projects = d.store.all()?;
     {
-        let projects = d.store.all()?;
         let mut rt = d.rt();
         rt.jobs.retain(|(p, w), _| {
             projects
@@ -63,16 +84,21 @@ fn tick(d: &Arc<Daemon>) -> Result<()> {
             let key = (project.clone(), w.spec.name.clone());
             let skey = schedule_key(&w.spec);
             let known = rt.jobs.get(&key).filter(|js| js.key == skey);
-            if known.is_some_and(|js| js.next > now) {
+            let Some(run) = due_at(known, now) else {
                 continue;
-            }
-            if known.is_some() && !w.stopped {
+            };
+            if run && !w.stopped {
                 due.push(key.clone());
             }
             // A schedule that never runs (again) mustn't hold up the others.
             let next = ownlab_sched::next_after(schedule, w.spec.timezone.as_deref(), now)
                 .unwrap_or(i64::MAX);
-            rt.jobs.insert(key, JobState { key: skey, next });
+            let job = JobState {
+                key: skey,
+                since: now,
+                next,
+            };
+            rt.jobs.insert(key, job);
         }
     }
     for (project, workload) in due {
@@ -97,15 +123,6 @@ pub fn start_run(
     workload: &Name,
     trigger: RunTrigger,
 ) -> Result<JobRun> {
-    let proj = d.store.load_project(project)?;
-    let w = proj
-        .workloads
-        .get(workload)
-        .with_context(|| format!("workload `{workload}` not found"))?
-        .clone();
-    if !w.spec.is_job() {
-        bail!("`{workload}` is not a scheduled workload");
-    }
     let mut run = JobRun {
         id: uuid::Uuid::now_v7().to_string(),
         project: project.clone(),
@@ -120,15 +137,25 @@ pub fn start_run(
 
     // Check the concurrency policy and create the instance under one lock,
     // so two triggers at once can't both pass a `forbid` check.
-    let started = {
+    let (w, started) = {
         let mut rt = d.rt();
+        // Read while nobody can disown instances, as when reconciling.
+        let proj = d.store.load_project(project)?;
+        let w = proj
+            .workloads
+            .get(workload)
+            .with_context(|| format!("workload `{workload}` not found"))?
+            .clone();
+        if !w.spec.is_job() {
+            bail!("`{workload}` is not a scheduled workload");
+        }
         let running: Vec<String> = rt
             .instances
             .values()
             .filter(|i| i.live() && i.belongs_to(project, workload))
             .map(|i| i.status.name.clone())
             .collect();
-        if !running.is_empty() && w.spec.concurrency == ConcurrencyPolicy::Forbid {
+        let started = if !running.is_empty() && w.spec.concurrency == ConcurrencyPolicy::Forbid {
             None
         } else {
             let name = Daemon::new_instance(
@@ -148,7 +175,8 @@ pub fn start_run(
                 Vec::new()
             };
             Some((name, replaced))
-        }
+        };
+        (w, started)
     };
     let Some((name, replaced)) = started else {
         run.status = RunStatus::Skipped;
@@ -206,17 +234,11 @@ pub fn finish_run(
 
 /// Keep the newest `history` runs (and their instances' records).
 fn prune_history(d: &Daemon, project: &Name, workload: &Name, history: Option<u32>) {
-    let keep = history.map_or(DEFAULT_HISTORY, |h| h as usize).max(1);
+    let keep = history.map_or(DEFAULT_HISTORY, |h| h as usize);
     let Ok(runs) = d.store.runs(project, workload) else {
         return;
     };
-    if runs.len() <= keep {
-        return;
-    }
-    for run in &runs[..runs.len() - keep] {
-        if run.status == RunStatus::Running {
-            continue;
-        }
+    for run in outdated(&runs, keep) {
         let _ = d.store.delete_run(run);
         let Some(inst) = &run.instance else {
             continue;
@@ -247,4 +269,48 @@ pub fn recover(d: &Daemon) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The model is `proofs/Ownlab/Reconcile.lean`.
+    #[test]
+    fn jobs_are_treated_as_the_model_says() {
+        for line in include_str!("../testdata/jobs.txt").lines().skip(2) {
+            let l: Vec<&str> = line.split(' ').collect();
+            if l[0] == "due" {
+                let job = l[1].split_once('/').map(|(since, next)| JobState {
+                    key: String::new(),
+                    since: since.parse().unwrap(),
+                    next: next.parse().unwrap_or(i64::MAX),
+                });
+                let got = due_at(job.as_ref(), l[2].parse().unwrap());
+                assert_eq!(got, l[3].parse().ok(), "{line}");
+                continue;
+            }
+            let runs = l[1].split(',').filter(|r| *r != "none");
+            let runs = runs.map(|r| JobRun {
+                id: r.trim_end_matches('*').to_owned(),
+                project: "p".parse().unwrap(),
+                workload: "w".parse().unwrap(),
+                instance: None,
+                trigger: RunTrigger::Schedule,
+                status: if r.ends_with('*') {
+                    RunStatus::Running
+                } else {
+                    RunStatus::Succeeded
+                },
+                started_at: OffsetDateTime::UNIX_EPOCH,
+                finished_at: None,
+                exit_code: None,
+            });
+            let runs: Vec<JobRun> = runs.collect();
+            let got = outdated(&runs, l[2].parse().unwrap()).map(|r| r.id.as_str());
+            let got: Vec<&str> = got.collect();
+            let expected = l[3].split(',').filter(|r| *r != "none");
+            assert_eq!(got, expected.collect::<Vec<_>>(), "{line}");
+        }
+    }
 }

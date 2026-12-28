@@ -118,6 +118,8 @@ impl Instance {
 pub struct JobState {
     /// The schedule/timezone the next run was computed from.
     pub key: String,
+    /// When that was.
+    pub since: i64,
     pub next: i64,
 }
 

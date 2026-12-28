@@ -1,0 +1,3356 @@
+# Test vectors: reconcile
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+case 0
+workload 2 1 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 1
+workload 2 1 false false always none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 2
+workload 2 2 false true never 2/0
+instance i0 3 2 true false false true 2 968
+instance i1 1 2 false false false false 40 968
+now 1000
+stop i0
+forget i1
+case 3
+workload 2 2 false false never 2/all
+instance i0 1 2 true false false true 0 1000
+instance i1 1 2 false false false true 0 940
+instance i2 2 2 false true false true 0 941
+now 1000
+stop none
+forget i2
+slot 0 keep
+slot 1 keep
+case 4
+workload 2 1 true false on-failure none
+instance i0 0 2 false false false false 1 998
+now 1000
+stop none
+forget none
+case 5
+workload 2 1 false false never none
+instance i0 1 2 false false true false 6 969
+now 1000
+stop none
+forget i0
+slot 0 start 0
+case 6
+workload 2 3 false true never none
+instance i0 1 1 true true false true 1 1000
+instance i1 2 2 false true false false 0 997
+instance i2 2 2 true false false true 5 996
+instance i3 3 1 false true false false 0 968
+now 1000
+stop i0,i2
+forget i1,i3
+case 7
+workload 2 1 false false on-failure 1/0
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 8
+workload 2 2 false false on-failure none
+instance i0 3 2 true true false false 2 941
+instance i1 1 2 true false false false 6 999
+instance i2 2 2 true false true false 5 969
+now 1000
+stop i0,i2
+forget none
+slot 0 start 0
+slot 1 keep
+case 9
+workload 2 2 false false never 2/all
+instance i0 0 2 false true false false 1 998
+instance i1 2 2 false true false false 0 1000
+instance i2 1 2 true false true false 6 997
+now 1000
+stop none
+forget i1
+slot 0 start 0
+slot 1 keep
+case 10
+workload 2 1 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 11
+workload 2 3 false false never 1/none
+instance i0 1 2 false false false false 1 969
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 complete i0
+slot 2 start 0
+case 12
+workload 2 2 false false never none
+instance i0 3 2 true false false true 0 997
+instance i1 0 2 true true false true 1 1000
+instance i2 2 2 false true false false 0 969
+instance i3 0 2 true false false false 6 969
+now 1000
+stop i0
+forget i2
+slot 0 keep
+slot 1 start 0
+case 13
+workload 2 1 false false on-failure 2/all
+instance i0 1 2 true true false true 0 997
+instance i1 0 2 false true false true 5 999
+instance i2 0 2 true false false false 1 996
+instance i3 0 2 false false true true 6 969
+now 1000
+stop i0
+forget none
+slot 0 keep
+case 14
+workload 2 1 false false on-failure 2/all
+instance i0 0 2 false true false true 6 999
+instance i1 0 2 true false false false 0 969
+now 1000
+stop none
+forget none
+slot 0 keep
+case 15
+workload 2 2 false false always 2/all
+instance i0 3 2 true true false true 0 968
+now 1000
+stop i0
+forget none
+slot 0 keep
+slot 1 keep
+case 16
+workload 2 3 false false never none
+instance i0 0 2 true false false false 6 940
+instance i1 1 2 false false false false 5 997
+instance i2 1 1 false false false true 6 968
+instance i3 3 1 false false false false 0 1000
+now 1000
+stop none
+forget i3
+slot 0 keep
+slot 1 complete i1
+slot 2 start 0
+case 17
+workload 2 2 false false never 2/all
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+case 18
+workload 2 1 true false never none
+instance i0 3 2 false false false false 2 999
+instance i1 3 1 false false false false 0 940
+now 1000
+stop none
+forget none
+case 19
+workload 2 3 false true on-failure none
+instance i0 0 2 false false false true 2 968
+now 1000
+stop none
+forget i0
+case 20
+workload 2 1 true false on-failure none
+instance i0 0 2 true false false true 40 999
+instance i1 1 2 false false false true 6 968
+instance i2 3 2 true false false false 2 996
+now 1000
+stop i0,i2
+forget none
+case 21
+workload 2 1 false false never 2/0,2
+now 1000
+stop none
+forget none
+slot 0 keep
+case 22
+workload 2 3 false true never none
+now 1000
+stop none
+forget none
+case 23
+workload 2 1 false false on-failure none
+instance i0 0 2 false true false false 5 940
+instance i1 3 1 false false false false 0 1000
+instance i2 2 2 false true false false 0 999
+instance i3 2 2 false false false false 2 997
+now 1000
+stop none
+forget i1,i2,i3
+slot 0 start 0
+case 24
+workload 2 3 false true on-failure none
+instance i0 0 2 false false false true 0 998
+instance i1 2 2 false false false false 5 999
+now 1000
+stop none
+forget i0,i1
+case 25
+workload 2 3 true false on-failure none
+instance i0 0 2 false false false true 0 1000
+now 1000
+stop none
+forget none
+case 26
+workload 2 1 false false always 1/1
+instance i0 0 2 false false false true 1 996
+now 1000
+stop none
+forget none
+slot 0 start 2
+case 27
+workload 2 2 false false always 2/all
+instance i0 1 2 false false false true 1 940
+instance i1 2 1 true false false true 2 998
+instance i2 2 2 false false false true 0 996
+now 1000
+stop i1
+forget i2
+slot 0 keep
+slot 1 start 2
+case 28
+workload 2 2 false false on-failure 2/all
+instance i0 0 2 false false false true 1 998
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+case 29
+workload 2 1 false false never 2/1
+instance i0 0 2 false false true false 2 940
+now 1000
+stop none
+forget none
+slot 0 complete i0
+case 30
+workload 2 3 false false on-failure none
+instance i0 0 2 true true true true 0 940
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 start 0
+slot 2 start 0
+case 31
+workload 2 1 false false always none
+instance i0 0 2 false true false false 2 940
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 32
+workload 2 2 false true never none
+now 1000
+stop none
+forget none
+case 33
+workload 2 1 false false always none
+instance i0 2 2 false false false false 0 941
+instance i1 3 2 false true true true 1 941
+now 1000
+stop none
+forget i0,i1
+slot 0 start 0
+case 34
+workload 2 2 false false always none
+instance i0 3 2 true true false false 0 969
+now 1000
+stop i0
+forget none
+slot 0 start 0
+slot 1 start 0
+case 35
+workload 2 1 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 36
+workload 2 1 false false on-failure 2/none
+instance i0 0 2 false true false false 40 997
+instance i1 2 2 false true false false 5 997
+instance i2 2 2 false false false false 2 968
+instance i3 3 2 true false false true 2 1000
+now 1000
+stop i3
+forget i1,i2
+slot 0 start 0
+case 37
+workload 2 2 false false on-failure 2/all
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+case 38
+workload 2 1 true false on-failure 2/all
+instance i0 1 1 true false false false 40 968
+now 1000
+stop i0
+forget none
+case 39
+workload 2 1 false false on-failure none
+instance i0 3 2 false true false true 0 999
+instance i1 0 2 true false false true 40 1000
+instance i2 1 1 false false false true 0 999
+now 1000
+stop none
+forget i0,i2
+slot 0 keep
+case 40
+workload 2 1 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 41
+workload 2 2 false false on-failure none
+instance i0 0 2 false false false true 5 968
+instance i1 1 2 false false false false 0 941
+instance i2 3 1 true false false true 0 1000
+now 1000
+stop i2
+forget none
+slot 0 complete i0
+slot 1 start 1
+case 42
+workload 2 1 false false always none
+instance i0 1 1 true false false false 5 968
+now 1000
+stop i0
+forget none
+slot 0 start 0
+case 43
+workload 2 1 true false never 1/none
+now 1000
+stop none
+forget none
+case 44
+workload 2 2 false false always 2/all
+instance i0 0 2 false false false true 1 940
+now 1000
+stop none
+forget none
+slot 0 start 2
+slot 1 keep
+case 45
+workload 2 1 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 46
+workload 2 1 false false on-failure 2/all
+instance i0 3 2 false false false false 0 998
+instance i1 0 2 false false false false 40 998
+instance i2 3 1 false false false false 6 997
+now 1000
+stop none
+forget i0,i2
+slot 0 keep
+case 47
+workload 2 1 false false on-failure 2/all
+instance i0 3 2 false false false false 40 940
+instance i1 0 2 false true false false 0 969
+instance i2 0 2 false false true false 1 997
+instance i3 2 2 false false false false 5 999
+now 1000
+stop none
+forget i0,i3
+slot 0 start 2
+case 48
+workload 2 1 false false never 2/none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 49
+workload 2 2 false false never none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 50
+workload 2 1 true false on-failure 2/none
+instance i0 0 2 false false false false 6 941
+instance i1 0 1 false false false false 0 941
+instance i2 3 2 false true false false 2 969
+now 1000
+stop none
+forget none
+case 51
+workload 2 3 false false always none
+instance i0 0 2 true true false true 6 997
+instance i1 2 2 false false false false 1 968
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 start 0
+slot 2 start 2
+case 52
+workload 2 2 false false on-failure none
+instance i0 3 2 false false true false 0 940
+instance i1 3 2 true false false true 0 1000
+instance i2 1 2 true false false true 1 997
+now 1000
+stop i1
+forget i0
+slot 0 start 0
+slot 1 keep
+case 53
+workload 2 2 false false never 2/all
+instance i0 3 2 true false false false 0 996
+instance i1 2 2 true false false true 5 999
+now 1000
+stop i0,i1
+forget none
+slot 0 keep
+slot 1 keep
+case 54
+workload 2 1 false false on-failure 2/0,2
+now 1000
+stop none
+forget none
+slot 0 keep
+case 55
+workload 2 2 false true on-failure none
+now 1000
+stop none
+forget none
+case 56
+workload 2 2 false false never none
+instance i0 0 2 false false false false 5 940
+now 1000
+stop none
+forget none
+slot 0 complete i0
+slot 1 start 0
+case 57
+workload 2 1 false false never 2/0,2
+instance i0 0 2 false false false false 40 941
+instance i1 0 2 false false false true 0 941
+instance i2 2 1 false true false false 0 999
+instance i3 1 1 false false false false 6 969
+now 1000
+stop none
+forget i2,i3
+slot 0 keep
+case 58
+workload 2 1 false false on-failure none
+instance i0 1 2 false false false false 40 997
+instance i1 3 2 false false false false 0 941
+instance i2 0 2 true false false false 6 941
+instance i3 3 2 true true true true 0 998
+now 1000
+stop i3
+forget i0,i1
+slot 0 keep
+case 59
+workload 2 1 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 60
+workload 2 2 false false on-failure 2/all
+instance i0 0 2 false false false false 0 996
+instance i1 1 2 false true true false 0 997
+instance i2 0 2 true false false false 1 968
+instance i3 3 1 true false false true 6 968
+now 1000
+stop i3
+forget none
+slot 0 keep
+slot 1 start 1
+case 61
+workload 2 2 false false never 2/all
+instance i0 0 2 false false true false 6 999
+instance i1 0 2 true true false true 0 999
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+case 62
+workload 2 3 false false never none
+instance i0 2 2 true false false false 2 998
+instance i1 0 1 false false false false 40 1000
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 keep
+case 63
+workload 2 1 false false always none
+instance i0 3 2 false false false true 0 941
+now 1000
+stop none
+forget i0
+slot 0 start 0
+case 64
+workload 2 1 false true always 2/all
+instance i0 0 2 false true false true 0 968
+now 1000
+stop none
+forget i0
+case 65
+workload 2 3 true false on-failure 2/1
+instance i0 2 2 false false false false 0 1000
+instance i1 2 2 false false false false 6 940
+instance i2 1 2 true true false true 6 1000
+now 1000
+stop i2
+forget none
+case 66
+workload 2 2 false false on-failure none
+instance i0 0 1 false true false false 0 940
+instance i1 2 2 true true false true 0 998
+instance i2 1 1 false false false true 0 998
+now 1000
+stop i1
+forget none
+slot 0 start 0
+slot 1 start 0
+case 67
+workload 2 2 false false on-failure none
+instance i0 1 2 false false false false 0 968
+instance i1 0 2 false false true false 5 998
+instance i2 2 2 false false false false 5 968
+now 1000
+stop none
+forget i2
+slot 0 keep
+slot 1 start 1
+case 68
+workload 2 2 false false always 2/none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 69
+workload 2 2 false false never none
+instance i0 0 2 false false false true 6 969
+instance i1 3 2 true true false false 2 940
+instance i2 2 2 true false true true 40 969
+now 1000
+stop i1,i2
+forget none
+slot 0 complete i0
+slot 1 start 0
+case 70
+workload 2 2 false false always 2/all
+instance i0 2 2 false false false false 40 999
+now 1000
+stop none
+forget i0
+slot 0 keep
+slot 1 keep
+case 71
+workload 2 1 false false always 2/all
+now 1000
+stop none
+forget none
+slot 0 keep
+case 72
+workload 2 1 false false never 2/all
+instance i0 2 1 false false false true 1 969
+instance i1 0 1 false true true false 2 998
+now 1000
+stop none
+forget i0
+slot 0 start 0
+case 73
+workload 2 2 false true on-failure none
+instance i0 2 2 true true false false 0 999
+instance i1 0 2 false true false false 0 996
+instance i2 1 2 true true false false 5 941
+instance i3 1 2 false false false false 2 997
+now 1000
+stop i0,i2
+forget i1,i3
+case 74
+workload 2 1 false false always none
+instance i0 3 2 false false true false 5 1000
+now 1000
+stop none
+forget i0
+slot 0 start 0
+case 75
+workload 2 3 false false always 2/0
+instance i0 2 2 true false false true 5 998
+instance i1 3 2 true false true false 40 996
+instance i2 0 1 false false false true 2 996
+now 1000
+stop i1
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 keep
+case 76
+workload 2 2 true false on-failure 2/all
+instance i0 0 2 true true false false 6 969
+instance i1 0 2 true false false true 2 940
+instance i2 3 2 false true false false 40 968
+instance i3 2 2 false true false false 40 998
+now 1000
+stop i0,i1
+forget none
+case 77
+workload 2 1 false false always 2/none
+instance i0 1 2 true false false true 6 968
+instance i1 0 2 false false false true 5 1000
+instance i2 0 2 false true false true 0 997
+instance i3 0 2 false false false true 1 968
+now 1000
+stop i0
+forget none
+slot 0 keep
+case 78
+workload 2 1 false false never 1/0,2
+instance i0 0 1 true false false false 0 997
+instance i1 1 2 true false false false 40 996
+now 1000
+stop i1
+forget none
+slot 0 stop i0
+case 79
+workload 2 1 false false on-failure none
+instance i0 0 1 false true false false 0 999
+instance i1 3 2 false false false false 6 996
+instance i2 2 2 false true false false 5 999
+now 1000
+stop none
+forget i1,i2
+slot 0 start 0
+case 80
+workload 2 1 true true on-failure 2/1
+now 1000
+stop none
+forget none
+case 81
+workload 2 3 false false always none
+instance i0 0 2 true false false false 0 940
+instance i1 0 2 false true false true 0 998
+instance i2 3 2 true true false false 5 1000
+instance i3 0 2 false false false true 40 1000
+now 1000
+stop i2
+forget none
+slot 0 keep
+slot 1 start 0
+slot 2 start 0
+case 82
+workload 2 1 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 83
+workload 2 1 false false on-failure none
+instance i0 0 2 false false false false 40 999
+instance i1 1 2 true false false true 40 999
+now 1000
+stop i1
+forget none
+slot 0 keep
+case 84
+workload 2 1 false false never 2/all
+instance i0 3 2 true true false false 2 997
+instance i1 2 2 true true false false 0 941
+instance i2 0 2 true true false true 2 996
+now 1000
+stop i0,i1
+forget none
+slot 0 keep
+case 85
+workload 2 3 false false on-failure none
+instance i0 0 2 false false false false 5 969
+instance i1 0 2 true false false true 0 997
+instance i2 0 2 false false false true 2 996
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 start 0
+slot 2 start 0
+case 86
+workload 2 2 false true always 2/all
+instance i0 0 2 false false false true 6 998
+instance i1 2 2 false false false true 6 999
+now 1000
+stop none
+forget i0,i1
+case 87
+workload 2 3 true false on-failure none
+instance i0 0 2 true false false true 0 941
+instance i1 0 2 true false true false 0 969
+instance i2 2 1 false true false false 5 997
+now 1000
+stop i0,i1
+forget none
+case 88
+workload 2 3 true false always none
+instance i0 2 2 false false false false 6 998
+now 1000
+stop none
+forget none
+case 89
+workload 2 3 true false on-failure none
+instance i0 0 2 false false false false 1 968
+instance i1 0 2 false true false true 40 940
+instance i2 2 2 true false false false 1 1000
+instance i3 0 2 false true false true 2 968
+now 1000
+stop i2
+forget none
+case 90
+workload 2 2 false false always 2/none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 91
+workload 2 1 false true always 2/all
+now 1000
+stop none
+forget none
+case 92
+workload 2 2 false true never 2/0
+now 1000
+stop none
+forget none
+case 93
+workload 2 2 false false on-failure 1/none
+instance i0 0 1 false true false true 6 968
+instance i1 1 2 false false false true 6 996
+instance i2 0 2 false true false false 5 997
+instance i3 2 1 false false false true 5 940
+now 1000
+stop none
+forget i3
+slot 0 start 0
+slot 1 complete i1
+case 94
+workload 2 1 false true always 2/0,2
+instance i0 3 1 false false false false 40 941
+now 1000
+stop none
+forget i0
+case 95
+workload 2 1 false true never 2/none
+instance i0 0 2 true false false true 0 1000
+instance i1 1 2 false false false false 6 1000
+now 1000
+stop i0
+forget i1
+case 96
+workload 2 1 false false always none
+instance i0 0 2 false false false false 1 941
+now 1000
+stop none
+forget none
+slot 0 start 2
+case 97
+workload 2 2 false false always none
+instance i0 1 2 false false true false 1 998
+instance i1 0 2 true true false true 40 968
+instance i2 0 2 false false false false 40 940
+instance i3 3 2 false false true false 0 969
+now 1000
+stop none
+forget i3
+slot 0 keep
+slot 1 start 2
+case 98
+workload 2 3 false false on-failure 2/all
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 keep
+case 99
+workload 2 2 false false never 2/all
+instance i0 1 2 true true false false 2 999
+instance i1 3 2 true false false false 6 940
+instance i2 0 2 true false false true 1 940
+instance i3 1 2 false false false true 5 940
+now 1000
+stop i1
+forget none
+slot 0 keep
+slot 1 keep
+case 100
+workload 2 1 false false on-failure none
+instance i0 1 2 false false false false 0 998
+instance i1 3 2 false false false false 40 999
+now 1000
+stop none
+forget i0,i1
+slot 0 start 0
+case 101
+workload 2 1 false false never none
+instance i0 0 1 false false false false 2 968
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 102
+workload 2 1 false false on-failure none
+instance i0 3 2 false true false false 0 1000
+now 1000
+stop none
+forget i0
+slot 0 start 0
+case 103
+workload 2 1 false false never none
+instance i0 2 2 true false false true 0 969
+instance i1 2 1 true false false false 6 997
+instance i2 0 2 true false false false 2 999
+now 1000
+stop i0,i1
+forget none
+slot 0 keep
+case 104
+workload 2 1 false false on-failure 2/all
+now 1000
+stop none
+forget none
+slot 0 keep
+case 105
+workload 2 3 true true on-failure 2/none
+instance i0 1 1 false true true true 0 969
+instance i1 0 2 false false false true 1 940
+instance i2 1 1 false false false true 0 998
+instance i3 3 2 false false false true 1 941
+now 1000
+stop none
+forget none
+case 106
+workload 2 3 false false always 2/all
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 keep
+case 107
+workload 2 1 true true on-failure none
+instance i0 1 2 false true false false 6 999
+instance i1 0 2 true false false true 0 941
+instance i2 3 2 false false true false 5 997
+now 1000
+stop i1
+forget none
+case 108
+workload 2 2 false false never none
+instance i0 3 2 false true false true 0 998
+now 1000
+stop none
+forget i0
+slot 0 start 0
+slot 1 start 0
+case 109
+workload 2 3 false false never 2/none
+instance i0 0 2 true false false false 0 968
+instance i1 1 2 true false false true 2 1000
+instance i2 0 2 false false true false 5 998
+instance i3 0 2 false true false false 40 941
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 start 0
+case 110
+workload 2 1 false false always none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 111
+workload 2 1 false true never none
+instance i0 0 2 false false false false 6 998
+instance i1 1 2 false false false true 6 996
+instance i2 0 1 true false false true 5 996
+now 1000
+stop i2
+forget i0,i1
+case 112
+workload 2 1 true false never none
+instance i0 0 2 true true false true 1 996
+instance i1 0 2 false true false false 0 941
+now 1000
+stop i0
+forget none
+case 113
+workload 2 1 false false never 2/0
+instance i0 1 2 false false false true 0 999
+instance i1 1 1 false false false false 2 996
+now 1000
+stop none
+forget i0,i1
+slot 0 keep
+case 114
+workload 2 2 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 115
+workload 2 2 false true never none
+instance i0 3 2 true false false true 6 999
+instance i1 1 2 true false true true 1 999
+instance i2 2 2 true true false false 40 996
+instance i3 0 2 true true false true 5 996
+now 1000
+stop i0,i1,i2,i3
+forget none
+case 116
+workload 2 3 true true never none
+instance i0 0 2 true false false true 6 968
+instance i1 0 2 false false false false 40 969
+instance i2 2 2 true false false true 40 941
+now 1000
+stop i0,i2
+forget none
+case 117
+workload 2 2 false false on-failure 2/all
+instance i0 1 2 true false false true 0 969
+instance i1 2 2 false false true false 1 996
+now 1000
+stop none
+forget i1
+slot 0 keep
+slot 1 keep
+case 118
+workload 2 3 true false always 2/1
+instance i0 0 2 true false true true 40 997
+instance i1 2 2 false false false true 40 997
+instance i2 0 2 true true false false 2 968
+instance i3 1 2 false false false false 5 968
+now 1000
+stop i0,i2
+forget none
+case 119
+workload 2 1 false false on-failure none
+instance i0 1 2 true false false true 40 999
+instance i1 2 1 false false false false 0 969
+now 1000
+stop i0
+forget i1
+slot 0 start 0
+case 120
+workload 2 1 false false always none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 121
+workload 2 1 false false always 2/all
+instance i0 3 1 false false false true 40 1000
+instance i1 0 2 false true true true 1 940
+instance i2 2 2 false false false false 0 968
+now 1000
+stop none
+forget i0,i2
+slot 0 start 2
+case 122
+workload 2 1 true false on-failure none
+instance i0 3 2 false true false true 40 999
+instance i1 0 2 false true false true 1 968
+instance i2 2 2 false false false false 0 1000
+instance i3 1 2 true false false true 0 997
+now 1000
+stop i3
+forget none
+case 123
+workload 2 2 false false always none
+instance i0 0 2 false true false false 1 968
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 124
+workload 2 3 false false always none
+instance i0 2 1 true true false false 0 996
+instance i1 1 2 true false false true 5 940
+instance i2 0 2 false true false true 1 969
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 keep
+slot 2 stop i0
+case 125
+workload 2 2 false false never none
+instance i0 1 2 false true false true 6 996
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 126
+workload 2 1 false false on-failure 2/0,2
+now 1000
+stop none
+forget none
+slot 0 keep
+case 127
+workload 2 1 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 128
+workload 2 2 false false on-failure none
+instance i0 1 2 false false false true 1 941
+instance i1 0 2 false false false false 6 1000
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 complete i0
+case 129
+workload 2 1 false false on-failure none
+instance i0 3 2 false false false false 40 940
+instance i1 1 2 false false false false 40 940
+now 1000
+stop none
+forget i0,i1
+slot 0 start 0
+case 130
+workload 2 1 true false on-failure none
+instance i0 1 1 false false false true 0 998
+now 1000
+stop none
+forget none
+case 131
+workload 2 1 false false always 1/1
+instance i0 2 1 true false false false 2 969
+instance i1 2 1 false true true true 40 999
+instance i2 0 1 true false false false 0 998
+now 1000
+stop i0
+forget i1
+slot 0 stop i2
+case 132
+workload 2 2 false false never none
+instance i0 2 2 true false false false 2 941
+instance i1 2 2 false false true false 40 997
+instance i2 2 2 false false true true 0 1000
+instance i3 3 2 false false false false 0 940
+now 1000
+stop i0
+forget i1,i2,i3
+slot 0 start 0
+slot 1 start 0
+case 133
+workload 2 1 false false always 2/all
+instance i0 3 2 false true false false 6 1000
+instance i1 0 2 false false false false 5 997
+instance i2 0 2 true false true false 5 941
+instance i3 2 2 false false false false 5 996
+now 1000
+stop none
+forget i0,i3
+slot 0 keep
+case 134
+workload 2 1 false true on-failure none
+now 1000
+stop none
+forget none
+case 135
+workload 2 1 false false never 2/1
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 136
+workload 2 2 false false never 2/all
+instance i0 0 2 true false false false 2 968
+instance i1 0 2 false false false false 5 940
+instance i2 0 2 false true true false 2 996
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+case 137
+workload 2 2 false false always none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 138
+workload 2 2 false false always 1/1
+instance i0 0 2 true false false true 40 998
+instance i1 3 2 false true false false 2 1000
+instance i2 1 1 false true false false 0 996
+now 1000
+stop none
+forget i1
+slot 0 keep
+slot 1 start 0
+case 139
+workload 2 2 false false on-failure 2/all
+instance i0 0 2 true false false true 1 968
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+case 140
+workload 2 2 false false on-failure 2/0
+instance i0 2 2 true false false false 40 999
+instance i1 2 2 true false false false 5 941
+instance i2 0 2 true false false true 0 998
+now 1000
+stop i0,i1
+forget none
+slot 0 keep
+slot 1 start 0
+case 141
+workload 2 1 true false on-failure 2/1
+instance i0 0 2 false true false true 1 940
+instance i1 0 2 false true false false 0 940
+instance i2 0 2 true false false false 0 968
+now 1000
+stop i2
+forget none
+case 142
+workload 2 2 false false never none
+instance i0 0 2 false false false false 0 969
+now 1000
+stop none
+forget none
+slot 0 complete i0
+slot 1 start 0
+case 143
+workload 2 2 false false never 2/none
+instance i0 0 2 false true false true 2 998
+instance i1 2 2 false false false false 5 1000
+now 1000
+stop none
+forget i1
+slot 0 start 0
+slot 1 start 0
+case 144
+workload 2 2 false false always none
+instance i0 0 2 false false false false 40 941
+instance i1 0 2 true false false true 5 968
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 start 0
+case 145
+workload 2 3 false false on-failure none
+instance i0 1 2 true false false true 40 969
+instance i1 0 2 true false true false 6 968
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 start 0
+case 146
+workload 2 1 false false always none
+instance i0 0 2 false false false false 6 996
+now 1000
+stop none
+forget none
+slot 0 keep
+case 147
+workload 2 1 false false never 2/all
+instance i0 2 2 false false false true 2 969
+now 1000
+stop none
+forget i0
+slot 0 keep
+case 148
+workload 2 2 false false always 2/none
+instance i0 3 1 true false false true 1 941
+instance i1 3 2 false false false true 1 940
+instance i2 0 2 false false false false 1 998
+now 1000
+stop i0
+forget i1
+slot 0 start 2
+slot 1 start 0
+case 149
+workload 2 1 false true never 1/none
+instance i0 2 2 false true false true 1 969
+instance i1 2 2 true false false false 0 940
+instance i2 3 1 false true false true 2 969
+instance i3 0 2 true true false false 0 998
+now 1000
+stop i1,i3
+forget i0,i2
+case 150
+workload 2 2 false false on-failure none
+instance i0 1 2 false true false true 5 997
+instance i1 0 2 false false false false 0 969
+now 1000
+stop none
+forget none
+slot 0 start 1
+slot 1 start 0
+case 151
+workload 2 3 false true on-failure 2/0
+now 1000
+stop none
+forget none
+case 152
+workload 2 2 false false never none
+instance i0 1 2 false false false false 40 997
+instance i1 0 1 false false true false 40 940
+instance i2 1 2 true true false false 0 968
+instance i3 2 2 true false false true 40 968
+now 1000
+stop i3
+forget none
+slot 0 start 0
+slot 1 keep
+case 153
+workload 2 1 false true never 2/all
+instance i0 2 2 true false false false 0 997
+instance i1 0 1 false true false false 0 996
+now 1000
+stop i0
+forget i1
+case 154
+workload 2 1 false false never 2/0,2
+instance i0 3 1 false true false false 0 999
+instance i1 1 2 false false false false 0 997
+instance i2 1 2 true false true false 0 1000
+now 1000
+stop i2
+forget i0,i1
+slot 0 keep
+case 155
+workload 2 3 false false never 2/0
+instance i0 0 2 false false false false 2 940
+instance i1 2 2 false false false false 1 941
+instance i2 3 2 true false true false 0 940
+instance i3 0 2 true true false false 40 997
+now 1000
+stop i2
+forget none
+slot 0 keep
+slot 1 start 0
+slot 2 complete i1
+case 156
+workload 2 2 false false on-failure 2/all
+instance i0 2 1 true false false false 0 1000
+instance i1 1 2 false true false false 40 969
+now 1000
+stop i0
+forget none
+slot 0 keep
+slot 1 start 0
+case 157
+workload 2 1 false false never none
+instance i0 0 2 false false false false 0 969
+now 1000
+stop none
+forget none
+slot 0 complete i0
+case 158
+workload 2 2 false false never 2/all
+instance i0 2 2 true false false true 6 968
+instance i1 0 2 false false false false 2 968
+instance i2 0 2 false false false false 0 996
+instance i3 2 2 false false false true 5 996
+now 1000
+stop i0
+forget i3
+slot 0 keep
+slot 1 keep
+case 159
+workload 2 1 false false always none
+instance i0 3 2 false false true true 2 997
+instance i1 0 2 false true false true 0 998
+instance i2 0 2 false true false true 1 941
+now 1000
+stop none
+forget i0
+slot 0 start 0
+case 160
+workload 2 1 false false on-failure 1/0
+instance i0 0 2 false false false false 0 996
+instance i1 2 2 false false false false 6 998
+instance i2 2 2 false true false false 0 968
+now 1000
+stop none
+forget i1,i2
+slot 0 start 1
+case 161
+workload 2 3 false false never none
+instance i0 2 2 false false true false 5 998
+instance i1 0 2 false false false false 6 999
+instance i2 1 2 false true false false 0 999
+now 1000
+stop none
+forget none
+slot 0 complete i1
+slot 1 start 0
+slot 2 complete i0
+case 162
+workload 2 3 false true never 1/1
+instance i0 2 2 false false false false 5 940
+instance i1 3 1 false false false false 1 969
+instance i2 1 2 false true false false 2 997
+instance i3 2 2 false false false false 2 999
+now 1000
+stop none
+forget i0,i1,i2,i3
+case 163
+workload 2 1 false false always none
+instance i0 3 1 false false false true 2 997
+instance i1 0 2 false false false false 1 969
+now 1000
+stop none
+forget i0
+slot 0 start 2
+case 164
+workload 2 1 false false on-failure none
+instance i0 3 2 false false true false 1 999
+instance i1 2 2 true false false false 1 999
+instance i2 2 1 true false false false 5 996
+now 1000
+stop i1,i2
+forget i0
+slot 0 start 0
+case 165
+workload 2 1 false true on-failure 2/none
+instance i0 0 2 true false false false 0 996
+instance i1 0 2 true false false false 2 969
+instance i2 0 2 false false false false 0 996
+instance i3 1 2 false false false true 40 998
+now 1000
+stop i0,i1
+forget i2,i3
+case 166
+workload 2 1 false false on-failure 2/0
+instance i0 0 2 false false true false 40 940
+instance i1 3 2 false false false false 0 968
+instance i2 2 1 false true false false 0 1000
+now 1000
+stop none
+forget i1,i2
+slot 0 start 41
+case 167
+workload 2 3 false true always 2/all
+instance i0 0 2 true false false true 6 999
+instance i1 0 2 true false true true 6 996
+now 1000
+stop i0,i1
+forget none
+case 168
+workload 2 2 false false on-failure 2/0
+instance i0 1 2 false false false true 0 998
+instance i1 2 2 true false false false 6 999
+instance i2 0 2 false false false false 40 997
+instance i3 1 2 true true false true 40 940
+now 1000
+stop i1
+forget none
+slot 0 keep
+slot 1 keep
+case 169
+workload 2 1 false false always 1/1
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 170
+workload 2 3 false false always 1/1
+instance i0 1 2 false false false false 1 940
+instance i1 0 2 false false false false 0 997
+now 1000
+stop none
+forget none
+slot 0 start 1
+slot 1 start 2
+slot 2 start 0
+case 171
+workload 2 1 false false never 2/all
+instance i0 0 2 false false false false 6 969
+now 1000
+stop none
+forget none
+slot 0 keep
+case 172
+workload 2 3 false false on-failure none
+instance i0 0 2 true false true false 0 941
+instance i1 0 1 false false false false 40 999
+instance i2 3 2 false false false true 2 996
+now 1000
+stop none
+forget i2
+slot 0 keep
+slot 1 start 0
+slot 2 start 0
+case 173
+workload 2 3 false false on-failure none
+instance i0 2 1 true false false false 5 941
+instance i1 2 2 false false false false 1 969
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 stop i0
+case 174
+workload 2 1 false false always 1/none
+instance i0 2 2 true true false false 1 1000
+instance i1 3 2 true false false true 2 1000
+now 1000
+stop i0,i1
+forget none
+slot 0 start 0
+case 175
+workload 2 3 false false on-failure none
+instance i0 1 2 false false false false 40 969
+instance i1 0 2 true false false true 6 997
+instance i2 2 2 false false false true 0 968
+instance i3 3 1 false false false false 0 969
+now 1000
+stop none
+forget i3
+slot 0 keep
+slot 1 keep
+slot 2 complete i2
+case 176
+workload 2 2 false false never none
+instance i0 1 2 true true false true 1 997
+instance i1 1 2 true true true true 0 969
+instance i2 0 2 false false false false 40 999
+instance i3 0 2 false true false false 6 969
+now 1000
+stop none
+forget none
+slot 0 complete i2
+slot 1 keep
+case 177
+workload 2 1 false false always 2/all
+instance i0 0 2 false false false false 2 999
+now 1000
+stop none
+forget none
+slot 0 keep
+case 178
+workload 2 3 false false on-failure none
+instance i0 3 2 true false false true 1 1000
+instance i1 0 1 false false false false 2 996
+instance i2 0 2 true false false true 5 1000
+now 1000
+stop i0
+forget none
+slot 0 keep
+slot 1 start 0
+slot 2 start 0
+case 179
+workload 2 1 false false always 2/all
+instance i0 0 2 false true true true 0 998
+instance i1 3 2 false false false false 0 941
+now 1000
+stop none
+forget i1
+slot 0 start 1
+case 180
+workload 2 2 false false on-failure none
+instance i0 0 2 false true false true 0 998
+instance i1 1 2 false false false false 1 968
+instance i2 1 2 false true false false 0 998
+instance i3 2 1 false false false false 0 997
+now 1000
+stop none
+forget i3
+slot 0 start 0
+slot 1 start 0
+case 181
+workload 2 1 false false on-failure 2/all
+instance i0 2 2 false false false false 5 941
+instance i1 2 2 true false false false 1 999
+instance i2 2 2 false false false false 40 998
+now 1000
+stop i1
+forget i0,i2
+slot 0 keep
+case 182
+workload 2 1 false false on-failure 1/0
+instance i0 0 2 true false false false 0 941
+instance i1 2 1 false false false false 1 999
+instance i2 3 2 false false false true 0 941
+instance i3 2 2 true false false false 6 997
+now 1000
+stop i3
+forget i1,i2
+slot 0 keep
+case 183
+workload 2 1 false true always 2/all
+instance i0 3 1 true false false false 5 997
+instance i1 3 1 true false false false 6 1000
+instance i2 0 2 false false false false 1 996
+now 1000
+stop i0,i1
+forget i2
+case 184
+workload 2 1 false true on-failure 2/all
+now 1000
+stop none
+forget none
+case 185
+workload 2 3 false false never 2/0
+instance i0 0 2 false false false false 0 969
+instance i1 3 2 false false false true 5 996
+instance i2 0 2 false false true false 6 996
+now 1000
+stop none
+forget i1
+slot 0 keep
+slot 1 start 0
+slot 2 start 0
+case 186
+workload 2 1 false false always none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 187
+workload 2 1 false false always 2/0
+now 1000
+stop none
+forget none
+slot 0 keep
+case 188
+workload 2 3 false false on-failure none
+instance i0 2 2 true false true true 6 996
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 keep
+case 189
+workload 2 3 false false always 2/all
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 keep
+case 190
+workload 2 3 false false on-failure none
+instance i0 0 1 false false true true 2 997
+instance i1 1 2 false false false false 40 996
+instance i2 0 2 true true false false 0 997
+instance i3 3 2 true false false false 0 969
+now 1000
+stop i3
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 start 0
+case 191
+workload 2 2 false false never none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 192
+workload 2 1 false false on-failure 1/0
+instance i0 3 2 true false true true 1 940
+instance i1 0 2 false true false false 0 969
+instance i2 1 1 true true false true 2 998
+instance i3 0 1 false false false false 2 969
+now 1000
+stop i0,i2
+forget none
+slot 0 start 0
+case 193
+workload 2 1 false false on-failure 2/all
+instance i0 2 2 false false true true 0 999
+instance i1 3 2 false false false true 0 941
+instance i2 0 2 true false false false 1 969
+instance i3 2 2 false false false false 2 997
+now 1000
+stop none
+forget i0,i1,i3
+slot 0 keep
+case 194
+workload 2 3 false false on-failure 2/all
+instance i0 1 2 false false false false 0 997
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 start 1
+slot 2 keep
+case 195
+workload 2 2 false false on-failure 2/all
+instance i0 3 1 true true false true 0 941
+instance i1 2 2 true false true false 2 1000
+now 1000
+stop i0,i1
+forget none
+slot 0 keep
+slot 1 keep
+case 196
+workload 2 2 true false on-failure 2/all
+instance i0 0 2 false false false true 40 941
+now 1000
+stop none
+forget none
+case 197
+workload 2 3 true false on-failure none
+instance i0 2 1 false false false false 0 998
+instance i1 3 2 false false false false 0 969
+now 1000
+stop none
+forget none
+case 198
+workload 2 1 false false on-failure 2/1
+instance i0 1 1 false false false false 0 941
+instance i1 0 2 false false false true 2 940
+instance i2 0 2 false false false true 5 1000
+instance i3 0 1 true false false false 1 1000
+now 1000
+stop none
+forget i0
+slot 0 stop i3
+case 199
+workload 2 1 false true never 2/none
+now 1000
+stop none
+forget none
+case 200
+workload 2 3 false false on-failure 2/none
+instance i0 0 2 true true false false 6 997
+instance i1 0 1 false false false false 1 941
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 start 0
+slot 2 start 0
+case 201
+workload 2 3 false true on-failure none
+instance i0 3 2 false false true false 2 998
+instance i1 2 2 true true false false 1 998
+instance i2 0 2 false false false true 40 998
+instance i3 0 2 false false false true 40 998
+now 1000
+stop i1
+forget i0,i2,i3
+case 202
+workload 2 2 false false never 1/0
+instance i0 3 2 false true false true 0 968
+instance i1 0 2 false true false false 6 999
+now 1000
+stop none
+forget i0
+slot 0 start 0
+slot 1 start 0
+case 203
+workload 2 2 false false on-failure none
+instance i0 3 2 false false false false 5 998
+instance i1 3 2 false true true true 0 968
+now 1000
+stop none
+forget i0,i1
+slot 0 start 0
+slot 1 start 0
+case 204
+workload 2 2 false false never 2/all
+instance i0 2 1 false false false true 0 1000
+now 1000
+stop none
+forget i0
+slot 0 keep
+slot 1 keep
+case 205
+workload 2 1 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 206
+workload 2 2 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 207
+workload 2 2 false true always 2/all
+instance i0 2 2 true false true true 2 941
+now 1000
+stop i0
+forget none
+case 208
+workload 2 3 false false on-failure none
+instance i0 1 2 false true false false 2 968
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 start 0
+case 209
+workload 2 3 false false on-failure none
+instance i0 3 2 false false false false 40 940
+instance i1 1 2 false true false true 5 969
+now 1000
+stop none
+forget i0
+slot 0 start 0
+slot 1 start 0
+slot 2 start 0
+case 210
+workload 2 1 false false on-failure none
+instance i0 1 2 false false false false 1 998
+now 1000
+stop none
+forget i0
+slot 0 start 0
+case 211
+workload 2 3 false false on-failure 2/all
+instance i0 1 2 true false false false 5 940
+instance i1 0 2 false false false false 2 1000
+instance i2 3 2 true false false true 0 999
+instance i3 3 1 true true false false 6 998
+now 1000
+stop i2,i3
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 keep
+case 212
+workload 2 2 false false on-failure none
+instance i0 0 1 false false false false 0 999
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 213
+workload 2 2 false false always 2/0
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 start 0
+case 214
+workload 2 3 false false on-failure 2/all
+instance i0 3 2 false false false true 5 999
+now 1000
+stop none
+forget i0
+slot 0 keep
+slot 1 keep
+slot 2 keep
+case 215
+workload 2 2 true false never 2/all
+instance i0 0 2 false false true true 6 1000
+instance i1 2 1 false false false true 2 940
+instance i2 1 2 true true false false 2 998
+now 1000
+stop i2
+forget none
+case 216
+workload 2 2 false false always none
+instance i0 0 1 false false false false 6 940
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 217
+workload 2 1 false false always 2/0,2
+instance i0 1 2 false false false false 2 940
+instance i1 0 2 true true false true 0 998
+instance i2 0 2 false false false false 40 997
+instance i3 1 2 true true false true 1 969
+now 1000
+stop i3
+forget i0
+slot 0 keep
+case 218
+workload 2 1 false false never 2/0,2
+instance i0 0 2 true false false false 0 999
+now 1000
+stop none
+forget none
+slot 0 keep
+case 219
+workload 2 3 false true always 2/0,2
+instance i0 0 2 false true false true 40 968
+instance i1 3 1 true false false false 2 940
+instance i2 0 2 false true true true 6 969
+instance i3 3 1 true false false true 6 941
+now 1000
+stop i1,i3
+forget i0,i2
+case 220
+workload 2 3 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 start 0
+case 221
+workload 2 3 false false on-failure 2/all
+instance i0 0 2 false false false false 40 968
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 keep
+case 222
+workload 2 1 false true never 2/none
+now 1000
+stop none
+forget none
+case 223
+workload 2 1 false false on-failure 2/all
+instance i0 3 1 false false false false 5 1000
+instance i1 0 1 true false false true 6 998
+instance i2 3 2 false false false false 5 999
+instance i3 3 2 false false false true 5 997
+now 1000
+stop none
+forget i0,i2,i3
+slot 0 stop i1
+case 224
+workload 2 1 false false on-failure 2/all
+instance i0 2 2 false false false true 1 1000
+instance i1 0 2 false false false false 6 940
+instance i2 1 2 false false false false 5 968
+instance i3 0 2 false false false false 0 997
+now 1000
+stop none
+forget i0,i2
+slot 0 start 1
+case 225
+workload 2 3 false false on-failure 2/1
+instance i0 1 2 false false false true 6 1000
+instance i1 2 1 true false false true 0 997
+instance i2 0 1 false true false true 1 940
+instance i3 0 2 true true true false 6 999
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 stop i1
+case 226
+workload 2 1 false false always 2/all
+instance i0 2 2 false true false false 1 997
+instance i1 3 2 true true false true 0 999
+instance i2 0 1 false false false false 40 941
+now 1000
+stop i1
+forget i0
+slot 0 start 0
+case 227
+workload 2 2 false false always none
+instance i0 2 2 true true false false 5 997
+instance i1 0 2 false true false true 1 996
+instance i2 0 1 false true false true 40 999
+instance i3 2 2 true false false true 0 941
+now 1000
+stop i0,i3
+forget none
+slot 0 start 0
+slot 1 start 0
+case 228
+workload 2 1 false false on-failure 2/0,2
+instance i0 0 2 false true false true 5 968
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 229
+workload 2 2 false false on-failure 1/0
+instance i0 2 2 false false false true 6 996
+instance i1 3 2 false true false false 2 968
+now 1000
+stop none
+forget i0,i1
+slot 0 start 0
+slot 1 start 0
+case 230
+workload 2 2 false false always 2/all
+instance i0 0 2 false true true false 1 941
+instance i1 0 2 false false false false 1 997
+now 1000
+stop none
+forget none
+slot 0 start 2
+slot 1 keep
+case 231
+workload 2 1 false false on-failure none
+instance i0 1 2 false true false true 2 968
+instance i1 0 1 true false true false 1 998
+instance i2 0 2 false false false true 5 968
+instance i3 1 2 false false false false 6 997
+now 1000
+stop none
+forget i0,i3
+slot 0 stop i1
+case 232
+workload 2 2 false false on-failure none
+instance i0 1 2 false false true true 1 997
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 complete i0
+case 233
+workload 2 1 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 234
+workload 2 1 true false always none
+instance i0 2 2 true false false true 0 941
+instance i1 3 2 true true false false 0 940
+instance i2 0 2 false true false false 5 997
+instance i3 3 1 true true false false 6 968
+now 1000
+stop i0,i1,i3
+forget none
+case 235
+workload 2 2 false false on-failure none
+instance i0 0 1 false true false false 1 968
+instance i1 2 1 false true false false 0 941
+instance i2 0 2 true true false false 1 999
+now 1000
+stop none
+forget i1
+slot 0 keep
+slot 1 start 0
+case 236
+workload 2 1 false false never 2/all
+instance i0 1 2 true false true false 6 999
+instance i1 2 2 false false false false 2 969
+instance i2 0 2 true false true true 6 969
+instance i3 3 2 false false false false 1 1000
+now 1000
+stop i0
+forget i1,i3
+slot 0 keep
+case 237
+workload 2 3 false false never none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 start 0
+case 238
+workload 2 3 false false on-failure none
+instance i0 2 2 false false false false 2 940
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 start 3
+case 239
+workload 2 1 false false on-failure 2/0,2
+instance i0 1 1 false false false false 0 997
+instance i1 3 2 false false false true 0 996
+now 1000
+stop none
+forget i0,i1
+slot 0 keep
+case 240
+workload 2 1 false false always 2/all
+instance i0 3 2 false false false false 0 997
+now 1000
+stop none
+forget i0
+slot 0 keep
+case 241
+workload 2 3 false false on-failure 2/all
+instance i0 0 1 false true true true 0 997
+instance i1 3 2 false true false true 6 940
+instance i2 0 2 false true false false 2 999
+now 1000
+stop none
+forget i1
+slot 0 start 0
+slot 1 keep
+slot 2 keep
+case 242
+workload 2 1 false false never 2/all
+instance i0 0 2 false true false false 40 969
+instance i1 3 2 false true false true 6 969
+instance i2 0 2 false false false true 2 999
+now 1000
+stop none
+forget i1
+slot 0 keep
+case 243
+workload 2 1 false false never 2/0,2
+instance i0 2 2 false true true true 0 940
+instance i1 3 1 false false false true 0 996
+instance i2 1 2 false false false true 5 969
+instance i3 0 2 true true true false 1 968
+now 1000
+stop none
+forget i0,i1,i2
+slot 0 keep
+case 244
+workload 2 1 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 245
+workload 2 1 false false on-failure 1/0
+instance i0 0 2 false false false true 6 999
+instance i1 1 2 true false false true 1 941
+now 1000
+stop i1
+forget none
+slot 0 complete i0
+case 246
+workload 2 1 false false always none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 247
+workload 2 3 false false always none
+instance i0 0 2 true true false true 40 999
+instance i1 3 2 false false false false 2 997
+now 1000
+stop none
+forget i1
+slot 0 keep
+slot 1 start 0
+slot 2 start 0
+case 248
+workload 2 2 false false on-failure none
+instance i0 1 2 true false false true 0 996
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 keep
+case 249
+workload 2 2 false false always 2/all
+instance i0 3 2 true false false false 0 940
+instance i1 3 1 true true false true 0 940
+instance i2 0 1 false false true false 0 996
+now 1000
+stop i0,i1
+forget none
+slot 0 start 0
+slot 1 keep
+case 250
+workload 2 2 false true always 2/all
+instance i0 2 2 false true false true 40 998
+now 1000
+stop none
+forget i0
+case 251
+workload 2 1 false false on-failure 2/all
+instance i0 0 2 true true false false 2 998
+instance i1 1 1 false false false false 40 968
+now 1000
+stop none
+forget i1
+slot 0 keep
+case 252
+workload 2 1 false false on-failure 2/all
+instance i0 0 1 false false false true 1 968
+instance i1 3 1 false false false true 6 940
+now 1000
+stop none
+forget i1
+slot 0 start 0
+case 253
+workload 2 1 false false on-failure 2/none
+instance i0 2 2 false false false true 2 968
+instance i1 3 2 false false false false 5 998
+instance i2 1 2 false false false false 2 941
+instance i3 0 2 false false false false 40 968
+now 1000
+stop none
+forget i0,i1,i2
+slot 0 keep
+case 254
+workload 2 3 false false on-failure 2/0,2
+instance i0 3 1 false false false false 1 940
+instance i1 0 1 false false false false 0 999
+now 1000
+stop none
+forget i0
+slot 0 start 0
+slot 1 start 0
+slot 2 keep
+case 255
+workload 2 1 false false always none
+instance i0 1 2 true false false false 0 968
+now 1000
+stop i0
+forget none
+slot 0 start 0
+case 256
+workload 2 1 false false on-failure 2/none
+instance i0 3 1 false false true false 1 1000
+instance i1 3 2 false false false false 5 996
+instance i2 3 1 false false false true 0 968
+now 1000
+stop none
+forget i0,i1,i2
+slot 0 start 0
+case 257
+workload 2 1 false true on-failure 2/all
+instance i0 3 2 false false true true 2 1000
+instance i1 1 2 false false false false 0 999
+instance i2 1 1 false true false false 0 968
+now 1000
+stop none
+forget i0,i1,i2
+case 258
+workload 2 3 true true never 2/1
+instance i0 2 2 false false false true 0 941
+instance i1 2 2 true false true true 0 968
+now 1000
+stop i1
+forget none
+case 259
+workload 2 1 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 260
+workload 2 3 true true on-failure 2/all
+instance i0 2 2 false false false false 0 996
+instance i1 0 1 false false false true 0 940
+instance i2 0 2 true false false true 0 997
+now 1000
+stop i2
+forget none
+case 261
+workload 2 2 false false never none
+instance i0 0 2 false true false false 0 1000
+instance i1 1 2 false true false false 0 998
+instance i2 0 2 false false false true 6 998
+instance i3 3 2 false false false true 0 940
+now 1000
+stop none
+forget i3
+slot 0 start 0
+slot 1 start 0
+case 262
+workload 2 3 false false on-failure 1/1
+instance i0 3 1 false true false true 0 941
+instance i1 3 1 false true false false 40 998
+instance i2 1 2 false true false false 40 1000
+now 1000
+stop none
+forget i0,i1
+slot 0 start 0
+slot 1 start 0
+slot 2 start 0
+case 263
+workload 2 3 false false never none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 start 0
+case 264
+workload 2 3 false false always 2/all
+instance i0 1 2 false false false false 5 969
+instance i1 0 2 true false false true 6 1000
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 keep
+case 265
+workload 2 1 false false always none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 266
+workload 2 1 false false on-failure none
+instance i0 3 2 true false false false 40 1000
+now 1000
+stop i0
+forget none
+slot 0 start 0
+case 267
+workload 2 2 false true always 2/1
+instance i0 1 1 false true false true 2 1000
+instance i1 2 1 true false false false 2 941
+instance i2 0 2 false false false true 0 941
+instance i3 0 2 false false false false 5 998
+now 1000
+stop i1
+forget i0,i2,i3
+case 268
+workload 2 1 false false never none
+instance i0 2 2 true false false true 0 940
+now 1000
+stop i0
+forget none
+slot 0 start 0
+case 269
+workload 2 3 false false on-failure none
+instance i0 3 2 false false false true 5 1000
+instance i1 2 2 true false false false 1 999
+instance i2 0 1 false true false false 0 997
+now 1000
+stop none
+forget i0
+slot 0 start 0
+slot 1 start 0
+slot 2 keep
+case 270
+workload 2 2 false false on-failure 2/all
+instance i0 2 2 true false false false 2 997
+now 1000
+stop i0
+forget none
+slot 0 keep
+slot 1 keep
+case 271
+workload 2 3 true false always none
+instance i0 2 2 true true false true 1 940
+instance i1 0 2 true true false false 2 1000
+instance i2 2 2 false false false false 6 999
+instance i3 2 2 false false false false 1 968
+now 1000
+stop i0,i1
+forget none
+case 272
+workload 2 1 false false on-failure 2/all
+instance i0 1 2 true false false false 6 941
+now 1000
+stop i0
+forget none
+slot 0 keep
+case 273
+workload 2 1 false false never none
+instance i0 2 1 false false false false 5 1000
+instance i1 1 2 false false false false 2 997
+instance i2 2 2 false false false false 0 969
+now 1000
+stop none
+forget i0,i1,i2
+slot 0 start 0
+case 274
+workload 2 1 false false on-failure none
+instance i0 0 1 true true false true 1 941
+instance i1 0 2 true true false true 0 940
+instance i2 0 2 false true false true 2 1000
+now 1000
+stop none
+forget none
+slot 0 stop i0
+case 275
+workload 2 1 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 276
+workload 2 3 false false on-failure 2/all
+instance i0 0 2 true true false true 0 940
+instance i1 2 2 true false false true 40 998
+instance i2 0 1 false false false true 40 941
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 keep
+case 277
+workload 2 2 false false on-failure 1/1
+instance i0 0 2 false true false true 6 969
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 278
+workload 2 2 false false on-failure 2/all
+instance i0 0 2 false true false true 40 997
+instance i1 0 2 true false false false 40 996
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+case 279
+workload 2 3 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 start 0
+case 280
+workload 2 3 true false never none
+instance i0 0 2 false false true true 0 969
+instance i1 0 2 false true false true 0 998
+now 1000
+stop none
+forget none
+case 281
+workload 2 3 false true never none
+instance i0 0 2 false false false true 0 999
+instance i1 0 2 false false false false 0 940
+now 1000
+stop none
+forget i0,i1
+case 282
+workload 2 1 false false always 2/all
+instance i0 1 2 false false false true 6 969
+instance i1 2 2 false false false false 1 969
+now 1000
+stop none
+forget i0,i1
+slot 0 keep
+case 283
+workload 2 3 false false always none
+instance i0 0 2 true false false false 40 940
+instance i1 3 2 false false false false 40 999
+now 1000
+stop none
+forget i1
+slot 0 keep
+slot 1 start 0
+slot 2 start 0
+case 284
+workload 2 3 false false always 2/0,2
+instance i0 2 1 false false false true 0 968
+instance i1 0 2 false false true false 6 940
+now 1000
+stop none
+forget none
+slot 0 start 7
+slot 1 start 0
+slot 2 start 0
+case 285
+workload 2 1 true false always none
+instance i0 0 1 true true true false 5 940
+now 1000
+stop i0
+forget none
+case 286
+workload 2 1 false false never none
+instance i0 2 2 false false false false 2 999
+instance i1 3 2 false false false true 5 940
+now 1000
+stop none
+forget i0,i1
+slot 0 start 0
+case 287
+workload 2 3 false false on-failure 2/none
+instance i0 0 2 false false false false 1 999
+instance i1 1 2 true false false false 40 941
+instance i2 0 2 true true false false 6 968
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 start 0
+case 288
+workload 2 1 false false on-failure 2/all
+instance i0 3 1 true false false true 40 940
+instance i1 0 2 true true false true 5 998
+instance i2 0 2 false false false true 0 968
+instance i3 1 2 false false false true 0 1000
+now 1000
+stop i0
+forget i3
+slot 0 keep
+case 289
+workload 2 2 false false never none
+instance i0 0 1 false true false true 2 940
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 290
+workload 2 1 false false on-failure none
+instance i0 0 2 false false true false 0 999
+now 1000
+stop none
+forget none
+slot 0 start 1
+case 291
+workload 2 1 false false never 1/1
+instance i0 3 1 false false false false 1 998
+now 1000
+stop none
+forget i0
+slot 0 start 0
+case 292
+workload 2 1 true false never none
+instance i0 1 2 false true false true 5 996
+instance i1 0 1 false false true true 0 969
+now 1000
+stop none
+forget none
+case 293
+workload 2 3 false false on-failure none
+instance i0 2 2 false false false true 0 941
+instance i1 1 2 false true true false 2 1000
+instance i2 0 2 true true false false 0 968
+instance i3 3 2 false false false false 0 941
+now 1000
+stop none
+forget i3
+slot 0 keep
+slot 1 keep
+slot 2 complete i0
+case 294
+workload 2 2 false false on-failure none
+instance i0 3 2 false false false false 6 969
+instance i1 3 2 false false false true 6 997
+instance i2 1 2 true false true false 40 969
+instance i3 2 1 true false false true 40 999
+now 1000
+stop i3
+forget i0,i1
+slot 0 start 0
+slot 1 keep
+case 295
+workload 2 1 false false always none
+instance i0 3 2 false true false false 1 969
+instance i1 0 1 false true false false 40 941
+now 1000
+stop none
+forget i0
+slot 0 start 0
+case 296
+workload 2 3 false false never none
+instance i0 3 2 false false false true 0 997
+instance i1 0 2 true false false true 2 999
+instance i2 3 2 false true false false 40 999
+instance i3 0 2 true false false false 0 941
+now 1000
+stop none
+forget i0,i2
+slot 0 keep
+slot 1 start 0
+slot 2 start 0
+case 297
+workload 2 1 true false on-failure none
+instance i0 0 1 false true true false 1 969
+instance i1 1 2 false true true true 0 997
+instance i2 0 2 false true false true 1 996
+instance i3 3 2 false false false false 1 996
+now 1000
+stop none
+forget none
+case 298
+workload 2 3 false false on-failure none
+instance i0 0 2 false false false true 40 940
+instance i1 0 2 false false true false 0 941
+instance i2 1 2 true false false false 5 997
+now 1000
+stop none
+forget none
+slot 0 start 1
+slot 1 keep
+slot 2 start 0
+case 299
+workload 2 1 false false on-failure 2/0
+instance i0 2 2 true false false false 5 969
+instance i1 0 2 false true false false 0 941
+now 1000
+stop i0
+forget none
+slot 0 start 0
+case 300
+workload 2 3 false false never none
+instance i0 3 2 false false false false 5 941
+instance i1 3 2 true false false true 2 1000
+instance i2 0 2 true false false true 2 999
+instance i3 0 2 false true true false 0 968
+now 1000
+stop i1
+forget i0
+slot 0 keep
+slot 1 start 0
+slot 2 start 0
+case 301
+workload 2 1 false false never 2/all
+instance i0 2 1 true true false false 40 996
+instance i1 0 2 false false true true 0 996
+instance i2 3 2 true false false false 5 998
+now 1000
+stop i0,i2
+forget none
+slot 0 keep
+case 302
+workload 2 2 true false on-failure 2/none
+instance i0 1 1 true true true false 0 941
+now 1000
+stop i0
+forget none
+case 303
+workload 2 2 false false never 2/none
+instance i0 0 1 false true false false 0 969
+instance i1 1 2 false true false true 0 1000
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 304
+workload 2 1 false false on-failure 2/all
+now 1000
+stop none
+forget none
+slot 0 keep
+case 305
+workload 2 1 false false never 2/0
+instance i0 0 2 false false false false 0 998
+instance i1 0 2 false false false false 40 969
+now 1000
+stop none
+forget none
+slot 0 keep
+case 306
+workload 2 1 false false always none
+instance i0 1 2 false false false false 1 999
+instance i1 0 2 false true false false 6 998
+instance i2 3 2 false false false false 0 969
+now 1000
+stop none
+forget i0,i2
+slot 0 start 0
+case 307
+workload 2 3 false false on-failure 2/all
+instance i0 0 1 true false false false 2 1000
+instance i1 3 1 false true false true 6 999
+instance i2 0 2 false true true false 5 997
+instance i3 1 2 false false false false 40 1000
+now 1000
+stop none
+forget i1
+slot 0 stop i0
+slot 1 keep
+slot 2 keep
+case 308
+workload 2 3 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 start 0
+case 309
+workload 2 1 false false never 2/all
+instance i0 3 2 true true true false 6 998
+instance i1 3 2 false false false true 1 998
+instance i2 3 2 false false true false 0 969
+now 1000
+stop i0
+forget i1,i2
+slot 0 keep
+case 310
+workload 2 3 true true never none
+instance i0 3 2 false true false true 40 969
+instance i1 0 2 false false false true 1 940
+now 1000
+stop none
+forget none
+case 311
+workload 2 2 false false on-failure 2/none
+instance i0 0 2 false true false false 1 940
+instance i1 1 2 false false false false 40 940
+instance i2 0 2 true false false false 5 940
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 start 41
+case 312
+workload 2 1 true true never none
+instance i0 3 1 true false true false 1 1000
+now 1000
+stop i0
+forget none
+case 313
+workload 2 1 false false on-failure 2/none
+instance i0 0 2 false false false true 5 997
+instance i1 3 2 false false false false 6 998
+instance i2 0 2 true false false false 0 998
+instance i3 2 1 true false false true 1 1000
+now 1000
+stop i3
+forget i1
+slot 0 keep
+case 314
+workload 2 2 false false never none
+instance i0 0 2 false false false false 1 996
+now 1000
+stop none
+forget none
+slot 0 complete i0
+slot 1 start 0
+case 315
+workload 2 1 true false never none
+instance i0 1 2 false true false true 40 969
+instance i1 3 1 false true false false 0 968
+instance i2 2 2 true false false false 2 941
+instance i3 3 2 false false false false 0 940
+now 1000
+stop i2
+forget none
+case 316
+workload 2 1 false false never 2/all
+instance i0 3 1 true false false true 0 997
+instance i1 0 2 false false false true 40 969
+now 1000
+stop i0
+forget none
+slot 0 keep
+case 317
+workload 2 2 false false on-failure 2/all
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+case 318
+workload 2 2 false false always 2/0
+instance i0 3 1 false false false false 0 997
+instance i1 0 2 true true false false 6 997
+instance i2 2 2 true false false true 1 968
+instance i3 2 2 true false false true 5 940
+now 1000
+stop i2,i3
+forget i0
+slot 0 keep
+slot 1 start 0
+case 319
+workload 2 1 false false always none
+instance i0 0 2 true false false false 5 968
+now 1000
+stop none
+forget none
+slot 0 keep
+case 320
+workload 2 1 false false on-failure 2/0
+instance i0 2 2 false false false false 1 940
+instance i1 1 2 false false false false 0 996
+now 1000
+stop none
+forget i0,i1
+slot 0 keep
+case 321
+workload 2 3 false false never 2/1
+instance i0 3 2 false true false false 6 998
+instance i1 0 2 true false false false 1 940
+instance i2 0 2 false false false false 1 968
+now 1000
+stop none
+forget i0
+slot 0 keep
+slot 1 keep
+slot 2 start 0
+case 322
+workload 2 1 true false always 2/none
+instance i0 0 1 true false true true 0 996
+instance i1 0 2 true true true false 6 941
+now 1000
+stop i0,i1
+forget none
+case 323
+workload 2 2 false false never none
+instance i0 3 2 false true false true 0 996
+instance i1 0 2 false true false true 1 997
+now 1000
+stop none
+forget i0
+slot 0 start 0
+slot 1 start 0
+case 324
+workload 2 3 false false never none
+instance i0 0 2 false true false true 0 998
+instance i1 0 2 true false false true 0 940
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 start 0
+slot 2 start 0
+case 325
+workload 2 1 false false always none
+instance i0 0 2 false false true true 5 968
+instance i1 2 2 false true false false 0 968
+instance i2 0 1 false false false true 0 999
+instance i3 2 2 false false false true 1 996
+now 1000
+stop none
+forget i1,i3
+slot 0 start 0
+case 326
+workload 2 1 false false on-failure none
+instance i0 2 1 true false false true 2 940
+instance i1 3 2 false false false false 5 969
+now 1000
+stop i0
+forget i1
+slot 0 start 0
+case 327
+workload 2 1 true false always none
+instance i0 1 2 true false false false 1 997
+instance i1 3 2 true false false true 0 940
+instance i2 0 1 true false false false 1 997
+now 1000
+stop i0,i1,i2
+forget none
+case 328
+workload 2 3 false false on-failure none
+instance i0 0 1 false false false false 40 968
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 start 0
+case 329
+workload 2 2 false false always none
+instance i0 0 2 false false false true 1 999
+instance i1 0 2 true true false false 1 999
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 start 0
+case 330
+workload 2 1 false false on-failure none
+instance i0 0 2 false false true true 40 969
+instance i1 1 1 false false false true 6 999
+instance i2 2 2 false false false true 40 940
+now 1000
+stop none
+forget i1,i2
+slot 0 complete i0
+case 331
+workload 2 1 false false always 2/0,2
+instance i0 3 2 false false false false 2 998
+instance i1 1 2 false false true false 0 998
+instance i2 0 2 true false false false 0 998
+instance i3 1 1 false false false false 1 999
+now 1000
+stop none
+forget i0,i1,i3
+slot 0 keep
+case 332
+workload 2 1 true false always 2/all
+instance i0 0 2 false false false false 6 941
+instance i1 0 2 false false true false 40 1000
+instance i2 2 2 false false false false 1 940
+instance i3 0 2 true true false false 2 1000
+now 1000
+stop i3
+forget none
+case 333
+workload 2 3 false false always 2/0
+instance i0 2 2 true true false true 0 968
+instance i1 0 2 false false false true 2 997
+instance i2 0 1 true false false false 0 999
+instance i3 1 1 false true false false 0 968
+now 1000
+stop none
+forget none
+slot 0 stop i2
+slot 1 start 0
+slot 2 keep
+case 334
+workload 2 3 false false never 2/1
+instance i0 0 2 true false false false 40 999
+instance i1 3 1 false false false true 1 969
+instance i2 1 2 false false false true 0 969
+now 1000
+stop none
+forget i1
+slot 0 keep
+slot 1 keep
+slot 2 start 0
+case 335
+workload 2 1 false false on-failure none
+instance i0 0 2 true false false false 5 1000
+instance i1 0 2 false false false false 2 998
+instance i2 1 2 true false false true 0 940
+now 1000
+stop i2
+forget none
+slot 0 keep
+case 336
+workload 2 2 true false on-failure none
+now 1000
+stop none
+forget none
+case 337
+workload 2 3 false false on-failure 2/0
+instance i0 1 2 false false false false 0 996
+instance i1 3 2 false true true false 2 998
+instance i2 0 2 false false false false 0 940
+instance i3 0 2 true false false true 5 996
+now 1000
+stop none
+forget i1
+slot 0 keep
+slot 1 start 1
+slot 2 start 0
+case 338
+workload 2 1 false false always none
+instance i0 2 2 false false false false 6 996
+instance i1 2 2 false false true true 40 969
+now 1000
+stop none
+forget i0,i1
+slot 0 start 0
+case 339
+workload 2 3 false false on-failure 2/0
+instance i0 0 2 false false false true 5 968
+instance i1 1 2 false false false false 1 1000
+instance i2 0 2 false false true false 0 996
+instance i3 2 1 false false true true 0 998
+now 1000
+stop none
+forget none
+slot 0 start 1
+slot 1 keep
+slot 2 start 0
+case 340
+workload 2 2 false false on-failure 1/0
+instance i0 3 1 false true false true 40 968
+instance i1 1 2 true false false false 2 969
+now 1000
+stop none
+forget i0
+slot 0 start 0
+slot 1 keep
+case 341
+workload 2 3 false false never 1/0,2
+instance i0 0 1 false true true true 1 969
+instance i1 1 2 false false false true 2 997
+instance i2 1 2 true false false false 0 997
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 keep
+slot 2 start 0
+case 342
+workload 2 3 false false always none
+instance i0 0 2 false false false true 0 941
+now 1000
+stop none
+forget none
+slot 0 start 1
+slot 1 start 0
+slot 2 start 0
+case 343
+workload 2 2 false true never 1/0,2
+instance i0 1 2 true true false true 40 1000
+now 1000
+stop i0
+forget none
+case 344
+workload 2 3 false false on-failure 2/1
+instance i0 0 2 false false false true 40 940
+now 1000
+stop none
+forget none
+slot 0 complete i0
+slot 1 keep
+slot 2 start 0
+case 345
+workload 2 1 false true never 2/0,2
+instance i0 1 2 false true false false 5 940
+instance i1 3 2 false false false true 5 940
+instance i2 1 2 false false false false 2 997
+now 1000
+stop none
+forget i0,i1,i2
+case 346
+workload 2 1 true false on-failure none
+now 1000
+stop none
+forget none
+case 347
+workload 2 2 false false never 2/all
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+case 348
+workload 2 1 false false never 2/all
+now 1000
+stop none
+forget none
+slot 0 keep
+case 349
+workload 2 3 false false on-failure 2/0,2
+instance i0 1 2 true false false false 5 940
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 keep
+case 350
+workload 2 2 false false always none
+instance i0 0 1 false false false false 5 968
+instance i1 3 2 false false true true 5 968
+now 1000
+stop none
+forget i1
+slot 0 start 0
+slot 1 start 0
+case 351
+workload 2 1 false false always none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 352
+workload 2 1 true false on-failure 2/all
+instance i0 0 1 false true false false 6 941
+instance i1 3 2 true false false false 5 941
+instance i2 2 2 false false true false 0 968
+instance i3 2 2 true false false true 5 940
+now 1000
+stop i1,i3
+forget none
+case 353
+workload 2 1 false true never 2/all
+instance i0 1 2 false true false true 2 1000
+instance i1 1 2 true true false false 0 969
+instance i2 3 2 false false false false 2 968
+instance i3 2 2 false false false true 2 969
+now 1000
+stop i1
+forget i0,i2,i3
+case 354
+workload 2 1 false true on-failure none
+now 1000
+stop none
+forget none
+case 355
+workload 2 1 false false never 2/0
+instance i0 3 2 false false false true 6 996
+instance i1 0 2 false true true false 40 968
+instance i2 0 1 true false false true 2 940
+instance i3 3 2 false false false false 6 969
+now 1000
+stop none
+forget i0,i3
+slot 0 stop i2
+case 356
+workload 2 1 false false on-failure 2/0
+instance i0 2 2 false false false true 6 1000
+instance i1 1 2 false true false false 5 941
+now 1000
+stop none
+forget i0,i1
+slot 0 keep
+case 357
+workload 2 1 false false on-failure 2/all
+instance i0 2 2 true false true false 1 941
+instance i1 0 2 false true false false 2 1000
+instance i2 0 2 false true true false 6 968
+now 1000
+stop i0
+forget none
+slot 0 start 0
+case 358
+workload 2 1 false false on-failure 2/none
+instance i0 3 2 false false true false 0 940
+instance i1 3 2 false false false false 0 998
+now 1000
+stop none
+forget i0,i1
+slot 0 start 0
+case 359
+workload 2 2 false false on-failure 2/all
+instance i0 1 2 false false false true 0 996
+instance i1 3 2 true true false false 40 996
+instance i2 3 1 false false false true 0 969
+instance i3 3 2 false false false false 1 941
+now 1000
+stop i1
+forget i2,i3
+slot 0 keep
+slot 1 keep
+case 360
+workload 2 1 false true always none
+now 1000
+stop none
+forget none
+case 361
+workload 2 1 false false never none
+instance i0 3 2 false false false true 6 940
+now 1000
+stop none
+forget i0
+slot 0 start 0
+case 362
+workload 2 1 false false never 2/all
+instance i0 0 2 false false false false 1 996
+instance i1 0 2 true true false true 2 998
+instance i2 0 2 false false false true 1 969
+now 1000
+stop none
+forget none
+slot 0 keep
+case 363
+workload 2 3 false false on-failure none
+instance i0 3 2 false true false true 0 969
+instance i1 1 1 false false false true 5 999
+instance i2 1 2 false true false true 5 999
+instance i3 1 1 false false false false 1 997
+now 1000
+stop none
+forget i0
+slot 0 start 0
+slot 1 start 0
+slot 2 start 0
+case 364
+workload 2 1 false false on-failure 2/1
+instance i0 0 2 false false true false 5 968
+instance i1 0 2 false false false false 40 941
+now 1000
+stop none
+forget none
+slot 0 start 6
+case 365
+workload 2 1 false false on-failure 1/0,2
+instance i0 0 2 false false false true 0 968
+instance i1 3 2 false false true false 40 997
+now 1000
+stop none
+forget i1
+slot 0 complete i0
+case 366
+workload 2 1 false true never none
+instance i0 0 1 true false false true 2 1000
+instance i1 0 1 false false false false 40 940
+instance i2 3 2 false false false false 5 999
+now 1000
+stop i0
+forget i1,i2
+case 367
+workload 2 1 false true on-failure none
+instance i0 2 2 true false true true 1 998
+instance i1 0 1 false true false true 0 1000
+instance i2 0 2 false false false false 0 997
+instance i3 0 2 false false false false 5 996
+now 1000
+stop i0
+forget i1,i2,i3
+case 368
+workload 2 1 false false on-failure 2/all
+instance i0 2 1 true true false false 0 997
+instance i1 0 2 false false true false 2 1000
+instance i2 0 2 true false true true 0 996
+now 1000
+stop i0
+forget none
+slot 0 keep
+case 369
+workload 2 2 true false never 2/all
+now 1000
+stop none
+forget none
+case 370
+workload 2 2 false false on-failure 2/1
+instance i0 0 2 false false false true 40 968
+instance i1 0 2 true false false true 6 968
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+case 371
+workload 2 2 false false never none
+instance i0 3 1 false false false false 40 940
+instance i1 0 2 false false true false 2 941
+now 1000
+stop none
+forget i0
+slot 0 complete i1
+slot 1 start 0
+case 372
+workload 2 1 false false always none
+instance i0 3 2 false false false true 0 968
+now 1000
+stop none
+forget i0
+slot 0 start 0
+case 373
+workload 2 1 false false always 2/0
+now 1000
+stop none
+forget none
+slot 0 keep
+case 374
+workload 2 1 false false on-failure none
+instance i0 2 1 false true true true 6 998
+instance i1 2 2 true true false false 5 996
+now 1000
+stop i1
+forget i0
+slot 0 start 0
+case 375
+workload 2 2 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 376
+workload 2 1 false false on-failure 2/1
+instance i0 1 2 true false false false 1 999
+instance i1 2 2 true true false true 5 969
+instance i2 0 2 false false false true 1 996
+instance i3 1 2 true true false false 40 997
+now 1000
+stop i0,i1,i3
+forget none
+slot 0 complete i2
+case 377
+workload 2 1 false false on-failure 2/all
+instance i0 0 2 false false true true 6 1000
+instance i1 2 2 false true false false 0 969
+instance i2 3 1 false false false true 6 998
+now 1000
+stop none
+forget i1,i2
+slot 0 keep
+case 378
+workload 2 1 false false always 2/all
+instance i0 3 1 false false false false 5 969
+instance i1 1 2 false false true false 2 941
+instance i2 3 1 false true true true 5 969
+now 1000
+stop none
+forget i0,i1,i2
+slot 0 keep
+case 379
+workload 2 3 false false on-failure 2/0,2
+instance i0 1 2 true true false true 0 941
+instance i1 1 2 true false false true 40 940
+instance i2 1 2 true false false false 5 996
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 keep
+case 380
+workload 2 3 false false on-failure 2/all
+instance i0 1 2 true true true true 0 1000
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 keep
+slot 2 keep
+case 381
+workload 2 2 false false never 2/none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 382
+workload 2 1 false true always 2/0
+instance i0 1 2 false false false false 40 1000
+instance i1 0 2 true false true false 0 997
+instance i2 1 2 false false false false 2 997
+instance i3 0 2 true true false true 1 941
+now 1000
+stop i1,i3
+forget i0,i2
+case 383
+workload 2 1 false true on-failure 2/1
+instance i0 0 2 true false false false 5 968
+instance i1 1 2 false false true false 0 997
+instance i2 2 1 false false false false 0 997
+now 1000
+stop i0
+forget i1,i2
+case 384
+workload 2 1 true false always 2/1
+instance i0 1 2 false false false false 0 997
+now 1000
+stop none
+forget none
+case 385
+workload 2 2 false false on-failure none
+instance i0 1 1 true true false true 2 997
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 stop i0
+case 386
+workload 2 3 false false on-failure 2/1
+instance i0 3 2 true false false false 2 941
+instance i1 2 2 false false false true 6 968
+instance i2 1 2 false false true false 0 969
+now 1000
+stop i0
+forget none
+slot 0 start 0
+slot 1 start 1
+slot 2 complete i1
+case 387
+workload 2 2 true false never none
+instance i0 0 2 false false false false 0 968
+instance i1 2 2 false false false true 2 968
+instance i2 1 1 false true false true 6 997
+now 1000
+stop none
+forget none
+case 388
+workload 2 1 false false never none
+now 1000
+stop none
+forget none
+slot 0 start 0
+case 389
+workload 2 2 false false on-failure none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+case 390
+workload 2 1 false false never none
+instance i0 3 2 false false false true 6 941
+now 1000
+stop none
+forget i0
+slot 0 start 0
+case 391
+workload 2 1 false false on-failure 2/1
+instance i0 1 2 false false false true 40 941
+instance i1 2 2 true false false true 6 968
+instance i2 3 2 true false true true 6 941
+instance i3 0 2 true false false false 5 940
+now 1000
+stop i1,i2
+forget i0
+slot 0 keep
+case 392
+workload 2 3 false false always 2/none
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 start 0
+case 393
+workload 2 3 false false never none
+instance i0 2 2 false false true false 0 969
+now 1000
+stop none
+forget none
+slot 0 start 0
+slot 1 start 0
+slot 2 complete i0
+case 394
+workload 2 3 false false on-failure 2/0,2
+instance i0 1 1 false false false true 40 968
+instance i1 0 2 true true false true 0 997
+now 1000
+stop none
+forget none
+slot 0 keep
+slot 1 start 0
+slot 2 keep
+case 395
+workload 2 2 false false on-failure 2/none
+instance i0 0 2 false false false true 6 996
+now 1000
+stop none
+forget none
+slot 0 complete i0
+slot 1 start 0
+case 396
+workload 2 1 false false on-failure 2/0,2
+instance i0 3 2 true false false false 40 940
+instance i1 1 2 true true false false 0 998
+instance i2 1 2 false true false true 6 940
+instance i3 2 2 true false false false 2 998
+now 1000
+stop i0,i1,i3
+forget i2
+slot 0 keep
+case 397
+workload 2 1 false false always none
+instance i0 0 2 false false false false 5 968
+instance i1 2 2 false true false false 40 940
+now 1000
+stop none
+forget i1
+slot 0 start 6
+case 398
+workload 2 2 true false never none
+instance i0 2 2 false false false false 40 1000
+now 1000
+stop none
+forget none
+case 399
+workload 2 1 true false always 1/0
+instance i0 1 2 true false false false 1 968
+instance i1 3 2 false true false false 5 997
+instance i2 0 2 true true false false 2 998
+now 1000
+stop i0,i2
+forget none

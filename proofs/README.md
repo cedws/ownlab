@@ -67,6 +67,11 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Trash.create_safe`, `Trash.attached` | What is new is empty, and an instance gets a volume with that volume's own data |
 | `Trash.recovered` | After a restart every entry of the trash has its data there |
 | `Trash.purge_safe` | Purging deletes the data of that entry only |
+| `Reconcile.one_at_a_time`, `Reconcile.start_free` | No two instances of one replica ever run at once |
+| `Reconcile.gets_there`, `Reconcile.none_left` | Whatever was changed: once those that a pass asked to stop have stopped, the next one leaves an instance for each replica that doesn't rest, of the workload as it is now, and no other |
+| `Reconcile.done_once`, `Reconcile.comes_back`, `Reconcile.mark_done` | A replica that ran to completion doesn't run again, and after a restart of the daemon all others do |
+| `Reconcile.runs_iff`, `Reconcile.clock_back` | A job runs if and only if its schedule had it run since the scheduler last looked, also after the clock was wrong |
+| `Reconcile.outdated_spec` | Pruning a job's history keeps its newest runs and those that still run |
 | `SignIn.access_was_approved` | An access token gives what someone signed in to the console approved, no more, for an hour at most, only while the passkey they had is registered, and to the API or to MCP but not both |
 | `SignIn.authorize_approves`, `Web.within_iff` | Only a session of the console approves, and nothing that wasn't asked for |
 | `SignIn.reuse_ends`, `SignIn.used_spends` | A refresh token that is used again ends the access it was for, however old it is |
@@ -108,6 +113,8 @@ there depends on anything but Lean's standard axioms.
 - **What holds the store's write lock is alone** (`Trash.*`), and who writes to a
   file goes on writing to it when it is renamed. `cargo test` stops the real
   requests wherever they wait for something.
+- **Instances can be started and do stop** for `Reconcile.gets_there`, and the cron
+  library finds the next time on a schedule for `Reconcile.runs_iff`.
 - **Rules are loaded when something changes.** The theorems are about the rules
   for the state at hand, not about the moments until `refresh` has loaded them.
 - **No instance has a link-local address** (`World.Routable`): they are all from
@@ -115,8 +122,8 @@ there depends on anything but Lean's standard axioms.
 
 ## What is not covered
 
-What Tailscale says about a device, how the relay reads requests, backups and drives, the daemon's
-reconciling, the MCP server's tools and what clients publish about themselves, and the virtual machine monitor.
+What Tailscale says about a device, how the relay reads requests, backups and drives, the MCP server's tools and
+what clients publish about themselves, and the virtual machine monitor.
 
 ## Findings
 
@@ -200,3 +207,20 @@ for the next volume of that name. And a workload that was deleted while an insta
 of it started could leave such data, too. The entries now say where their data may
 still be, and nothing else gets that place before it is moved (`Trash.create_safe`,
 `Trash.attached`).
+
+**A service that became a job went on running.** Giving a workload a schedule left
+its instances running for good, next to its runs. With `concurrency: forbid` there
+weren't any runs, as something was still running (`Reconcile.none_left`).
+
+**One replica that was done kept the others from coming back.** It was remembered of
+a whole workload that it had run to completion. If one replica of three exited with
+0 under `restart: on-failure`, the other two weren't started again after a restart
+of the daemon (`Reconcile.mark_done`, `Reconcile.comes_back`).
+
+**A deleted workload could be started once more.** The reconciler and the scheduler
+read what is wanted, and then took the lock under which instances are disowned. A
+workload that was deleted in between got a new instance, which one made anew under
+its name at once would have taken for its own. They read it under the lock now.
+
+**A clock that had been ahead kept jobs from running.** The next run was worked out
+from the wrong time. Until the clock got there, no job ran (`Reconcile.clock_back`).

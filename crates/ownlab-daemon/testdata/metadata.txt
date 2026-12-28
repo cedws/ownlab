@@ -1,0 +1,1560 @@
+# Test vectors: metadata
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+case 0
+value shop token shop-token
+workload shop web key a/read,b/write
+value blog key blog-key
+value blog token blog-token
+workload blog web none a/read,b/write
+workload blog db none a/read
+instance db-0 blog db finished 0.0.0.1
+instance web-1 blog web up 0.0.0.2
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 0 none
+session web-1 0 none
+session gone 5 none
+case 1
+value shop key shop-key
+value shop token shop-token
+workload shop web token c/read-write
+workload shop db none b/write,c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web key,token b/write
+workload blog db none a/read,b/write,c/read-write
+instance db-0 blog db finished 0.0.0.1
+instance db-1 blog db up 0.0.0.2,0.0.0.102
+instance web-2 shop web up 0.0.0.3,0.0.0.103
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.102 key none
+secret 0.0.0.102 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token shop-token
+secret 0.0.0.103 key none
+secret 0.0.0.103 token shop-token
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 none
+session db-1 0 none
+session web-2 5 shop c/read-write
+session gone 0 none
+case 2
+value shop key shop-key
+value shop token shop-token
+workload shop web token b/write
+workload shop db token b/write,c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web key,token b/write,c/read-write
+workload blog db key,token c/read-write
+instance db-0 shop db up 0.0.0.1,0.0.0.101
+instance db-1 shop db up 0.0.0.2,0.0.0.102
+instance web-2 blog web orphaned 0.0.0.3
+instance web-3 shop web up 0.0.0.4
+instance db-4 blog db up 0.0.0.5
+secret 0.0.0.1 key none
+secret 0.0.0.1 token shop-token
+secret 0.0.0.101 key none
+secret 0.0.0.101 token shop-token
+secret 0.0.0.2 key none
+secret 0.0.0.2 token shop-token
+secret 0.0.0.102 key none
+secret 0.0.0.102 token shop-token
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token shop-token
+secret 0.0.0.5 key blog-key
+secret 0.0.0.5 token blog-token
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 shop b/write,c/read-write
+session db-1 5 shop b/write,c/read-write
+session web-2 5 none
+session web-3 5 shop b/write
+session db-4 5 blog c/read-write
+session gone 5 none
+case 3
+value shop key shop-key
+value shop token shop-token
+workload shop web token a/read,c/read-write
+workload shop db token a/read
+value blog key blog-key
+value blog token blog-token
+workload blog db none none
+instance web-0 blog web up 0.0.0.1,0.0.0.101
+instance web-1 shop web orphaned 0.0.0.2
+instance web-2 shop web orphaned 0.0.0.3
+instance db-3 shop db up 0.0.0.4
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token shop-token
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 none
+session web-1 5 none
+session web-2 5 none
+session db-3 5 shop a/read
+session gone 5 none
+case 4
+workload shop db none none
+workload blog web key,token none
+workload blog db none a/read,b/write,c/read-write
+instance db-0 shop db up 0.0.0.1,0.0.0.101
+instance db-1 shop db up 0.0.0.2
+instance db-2 shop db up 0.0.0.3
+instance db-3 shop db up 0.0.0.4
+instance db-4 blog db up 0.0.0.5
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token none
+secret 0.0.0.5 key none
+secret 0.0.0.5 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 shop none
+session db-1 5 shop none
+session db-2 5 shop none
+session db-3 5 shop none
+session db-4 5 blog a/read,b/write,c/read-write
+session gone 5 none
+case 5
+value shop key shop-key
+value shop token shop-token
+workload shop web key a/read,b/write
+workload shop db token b/write
+value blog key blog-key
+value blog token blog-token
+workload blog db token a/read,c/read-write
+instance db-0 shop db up 0.0.0.1
+instance db-1 shop db up 0.0.0.2,0.0.0.102
+instance db-2 blog db up 0.0.0.3,0.0.0.103
+instance web-3 shop web up 0.0.0.4,0.0.0.104
+instance db-4 blog db orphaned 0.0.0.5
+secret 0.0.0.1 key none
+secret 0.0.0.1 token shop-token
+secret 0.0.0.2 key none
+secret 0.0.0.2 token shop-token
+secret 0.0.0.102 key none
+secret 0.0.0.102 token shop-token
+secret 0.0.0.3 key none
+secret 0.0.0.3 token blog-token
+secret 0.0.0.103 key none
+secret 0.0.0.103 token blog-token
+secret 0.0.0.4 key shop-key
+secret 0.0.0.4 token none
+secret 0.0.0.104 key shop-key
+secret 0.0.0.104 token none
+secret 0.0.0.5 key none
+secret 0.0.0.5 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 shop b/write
+session db-1 5 shop b/write
+session db-2 5 blog a/read,c/read-write
+session web-3 5 shop a/read,b/write
+session db-4 5 none
+session gone 5 none
+case 6
+value shop token shop-token
+workload shop web key b/write,c/read-write
+value blog key blog-key
+workload blog web token a/read
+workload blog db key,token a/read,c/read-write
+instance web-0 blog web up 0.0.0.1,0.0.0.101
+instance web-1 shop web finished 0.0.0.1
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 blog a/read
+session web-1 5 none
+session gone 5 none
+case 7
+value shop key shop-key
+value shop token shop-token
+workload shop web none a/read
+workload shop db key,token a/read,b/write
+value blog key blog-key
+value blog token blog-token
+workload blog web key,token b/write,c/read-write
+workload blog db key,token b/write
+instance web-0 shop web up 0.0.0.1
+instance db-1 shop db finished 0.0.0.1,0.0.0.102
+instance web-2 shop web up 0.0.0.3
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.102 key none
+secret 0.0.0.102 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 shop a/read
+session db-1 0 none
+session web-2 5 shop a/read
+session gone 0 none
+case 8
+value shop key shop-key
+value shop token shop-token
+workload shop web key,token none
+value blog key blog-key
+value blog token blog-token
+workload blog web none c/read-write
+workload blog db key a/read
+instance web-0 blog web finished 0.0.0.1
+instance web-1 blog web up 0.0.0.2
+instance db-2 shop db orphaned 0.0.0.3
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 none
+session web-1 5 blog c/read-write
+session db-2 0 none
+session gone 0 none
+case 9
+value shop token shop-token
+workload shop db token a/read
+value blog key blog-key
+value blog token blog-token
+workload blog web token b/write,c/read-write
+instance web-0 blog web up 0.0.0.1
+instance web-1 blog web up 0.0.0.2
+instance db-2 blog db up 0.0.0.3
+secret 0.0.0.1 key none
+secret 0.0.0.1 token blog-token
+secret 0.0.0.2 key none
+secret 0.0.0.2 token blog-token
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 blog b/write,c/read-write
+session web-1 0 none
+session db-2 5 none
+session gone 5 none
+case 10
+value shop key shop-key
+value shop token shop-token
+workload shop web none b/write
+workload shop db key,token a/read,c/read-write
+value blog token blog-token
+workload blog db key a/read
+instance web-0 blog web finished 0.0.0.1,0.0.0.101
+instance web-1 blog web finished 0.0.0.1
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 0 none
+session web-1 0 none
+session gone 0 none
+case 11
+value shop key shop-key
+value shop token shop-token
+workload shop db token a/read,c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web none none
+workload blog db none b/write,c/read-write
+instance web-0 blog web up 0.0.0.1
+instance web-1 blog web up 0.0.0.2
+instance web-2 shop web up 0.0.0.3
+instance db-3 shop db finished 0.0.0.1
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 blog none
+session web-1 5 blog none
+session web-2 5 none
+session db-3 5 none
+session gone 5 none
+case 12
+value shop token shop-token
+workload shop web key none
+workload shop db key a/read,c/read-write
+value blog token blog-token
+instance web-0 blog web finished 0.0.0.1
+instance web-1 blog web up 0.0.0.2
+instance db-2 shop db finished 0.0.0.1
+instance web-3 shop web finished 0.0.0.1,0.0.0.104
+instance web-4 shop web up 0.0.0.5
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.104 key none
+secret 0.0.0.104 token none
+secret 0.0.0.5 key none
+secret 0.0.0.5 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 0 none
+session web-1 0 none
+session db-2 5 none
+session web-3 5 none
+session web-4 0 none
+session gone 5 none
+case 13
+value shop key shop-key
+value shop token shop-token
+workload shop db none a/read,b/write,c/read-write
+value blog token blog-token
+workload blog web none a/read,b/write
+workload blog db key a/read,b/write,c/read-write
+instance db-0 blog db finished 0.0.0.1,0.0.0.101
+instance db-1 blog db up 0.0.0.2
+instance web-2 blog web orphaned 0.0.0.3
+instance web-3 blog web finished 0.0.0.1
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 none
+session db-1 5 blog a/read,b/write,c/read-write
+session web-2 5 none
+session web-3 5 none
+session gone 5 none
+case 14
+value shop key shop-key
+value shop token shop-token
+workload shop db key,token c/read-write
+value blog token blog-token
+workload blog web key,token a/read,b/write
+workload blog db key none
+instance db-0 blog db up 0.0.0.1
+instance db-1 blog db orphaned 0.0.0.2
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 blog none
+session db-1 5 none
+session gone 0 none
+case 15
+value shop key shop-key
+value shop token shop-token
+workload shop db key b/write,c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web none a/read
+workload blog db key c/read-write
+instance web-0 blog web finished 0.0.0.1
+instance db-1 shop db orphaned 0.0.0.2
+instance db-2 shop db finished 0.0.0.1
+instance web-3 shop web up 0.0.0.4
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 none
+session db-1 5 none
+session db-2 5 none
+session web-3 5 none
+session gone 0 none
+case 16
+value shop key shop-key
+value shop token shop-token
+workload shop web token a/read
+workload shop db key none
+value blog key blog-key
+value blog token blog-token
+workload blog web key c/read-write
+workload blog db none b/write,c/read-write
+instance db-0 blog db finished 0.0.0.1,0.0.0.101
+instance web-1 shop web finished 0.0.0.1
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 none
+session web-1 0 none
+session gone 5 none
+case 17
+value shop key shop-key
+value shop token shop-token
+workload shop web token a/read,c/read-write
+workload shop db key none
+value blog key blog-key
+value blog token blog-token
+workload blog web none a/read,b/write,c/read-write
+instance web-0 shop web up 0.0.0.1
+instance db-1 blog db up 0.0.0.2,0.0.0.102
+instance db-2 shop db orphaned 0.0.0.3
+secret 0.0.0.1 key none
+secret 0.0.0.1 token shop-token
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.102 key none
+secret 0.0.0.102 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 shop a/read,c/read-write
+session db-1 5 none
+session db-2 5 none
+session gone 5 none
+case 18
+value shop key shop-key
+value shop token shop-token
+workload shop web token c/read-write
+workload shop db none a/read,b/write,c/read-write
+value blog key blog-key
+workload blog db none b/write,c/read-write
+instance web-0 blog web up 0.0.0.1
+instance db-1 shop db orphaned 0.0.0.2
+instance web-2 shop web orphaned 0.0.0.3
+instance db-3 shop db orphaned 0.0.0.4,0.0.0.104
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token none
+secret 0.0.0.104 key none
+secret 0.0.0.104 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 none
+session db-1 5 none
+session web-2 5 none
+session db-3 0 none
+session gone 0 none
+case 19
+value shop key shop-key
+value shop token shop-token
+workload shop web none b/write,c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web none a/read,b/write
+instance web-0 shop web up 0.0.0.1
+instance web-1 blog web up 0.0.0.2,0.0.0.102
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.102 key none
+secret 0.0.0.102 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 shop b/write,c/read-write
+session web-1 5 blog a/read,b/write
+session gone 5 none
+case 20
+value shop key shop-key
+value shop token shop-token
+workload shop web none b/write
+workload shop db token a/read
+value blog key blog-key
+value blog token blog-token
+workload blog db key,token b/write
+instance web-0 shop web finished 0.0.0.1,0.0.0.101
+instance db-1 shop db up 0.0.0.2,0.0.0.102
+instance db-2 blog db up 0.0.0.3,0.0.0.103
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token shop-token
+secret 0.0.0.102 key none
+secret 0.0.0.102 token shop-token
+secret 0.0.0.3 key blog-key
+secret 0.0.0.3 token blog-token
+secret 0.0.0.103 key blog-key
+secret 0.0.0.103 token blog-token
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 0 none
+session db-1 5 shop a/read
+session db-2 0 none
+session gone 5 none
+case 21
+value shop key shop-key
+workload shop web token none
+value blog key blog-key
+value blog token blog-token
+workload blog db key,token a/read,c/read-write
+instance web-0 blog web up 0.0.0.1,0.0.0.101
+instance web-1 blog web up 0.0.0.2
+instance web-2 shop web up 0.0.0.3
+instance web-3 blog web up 0.0.0.4
+instance db-4 blog db finished 0.0.0.1,0.0.0.105
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.105 key none
+secret 0.0.0.105 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 0 none
+session web-1 5 none
+session web-2 5 shop none
+session web-3 5 none
+session db-4 5 none
+session gone 0 none
+case 22
+value shop key shop-key
+value shop token shop-token
+workload shop web key a/read,b/write
+value blog key blog-key
+value blog token blog-token
+workload blog web key,token a/read,b/write,c/read-write
+workload blog db key a/read,b/write
+instance db-0 blog db up 0.0.0.1
+instance db-1 blog db up 0.0.0.2,0.0.0.102
+instance db-2 shop db up 0.0.0.3
+instance db-3 blog db up 0.0.0.4
+instance web-4 blog web up 0.0.0.5
+secret 0.0.0.1 key blog-key
+secret 0.0.0.1 token none
+secret 0.0.0.2 key blog-key
+secret 0.0.0.2 token none
+secret 0.0.0.102 key blog-key
+secret 0.0.0.102 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.4 key blog-key
+secret 0.0.0.4 token none
+secret 0.0.0.5 key blog-key
+secret 0.0.0.5 token blog-token
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 blog a/read,b/write
+session db-1 5 blog a/read,b/write
+session db-2 5 none
+session db-3 5 blog a/read,b/write
+session web-4 5 blog a/read,b/write,c/read-write
+session gone 5 none
+case 23
+value shop key shop-key
+workload shop web key,token c/read-write
+workload shop db key b/write,c/read-write
+workload blog db key a/read,c/read-write
+instance db-0 blog db finished 0.0.0.1,0.0.0.101
+instance web-1 blog web up 0.0.0.2
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 none
+session web-1 5 none
+session gone 5 none
+case 24
+value shop key shop-key
+value shop token shop-token
+workload shop web key a/read
+workload shop db key a/read
+value blog key blog-key
+workload blog web none none
+workload blog db key,token a/read,b/write,c/read-write
+instance web-0 blog web up 0.0.0.1,0.0.0.101
+instance db-1 shop db up 0.0.0.2,0.0.0.102
+instance web-2 blog web orphaned 0.0.0.3,0.0.0.103
+instance db-3 shop db up 0.0.0.4
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.2 key shop-key
+secret 0.0.0.2 token none
+secret 0.0.0.102 key shop-key
+secret 0.0.0.102 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.103 key none
+secret 0.0.0.103 token none
+secret 0.0.0.4 key shop-key
+secret 0.0.0.4 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 blog none
+session db-1 5 shop a/read
+session web-2 5 none
+session db-3 5 shop a/read
+session gone 5 none
+case 25
+value shop key shop-key
+workload shop web token a/read,b/write
+value blog key blog-key
+value blog token blog-token
+workload blog web key,token none
+workload blog db key,token b/write
+instance web-0 blog web up 0.0.0.1
+instance web-1 blog web up 0.0.0.2
+instance db-2 shop db orphaned 0.0.0.3
+secret 0.0.0.1 key blog-key
+secret 0.0.0.1 token blog-token
+secret 0.0.0.2 key blog-key
+secret 0.0.0.2 token blog-token
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 blog none
+session web-1 0 none
+session db-2 5 none
+session gone 5 none
+case 26
+value shop key shop-key
+value shop token shop-token
+workload shop web key,token b/write
+workload shop db token a/read,b/write,c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog db token a/read,b/write,c/read-write
+instance web-0 blog web up 0.0.0.1
+instance web-1 shop web orphaned 0.0.0.2
+instance db-2 shop db orphaned 0.0.0.3,0.0.0.103
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.103 key none
+secret 0.0.0.103 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 none
+session web-1 5 none
+session db-2 5 none
+session gone 5 none
+case 27
+value shop key shop-key
+value shop token shop-token
+workload shop web none none
+workload shop db key b/write
+value blog key blog-key
+value blog token blog-token
+workload blog web token b/write
+workload blog db key,token none
+instance db-0 blog db up 0.0.0.1,0.0.0.101
+instance web-1 blog web up 0.0.0.2
+instance db-2 shop db up 0.0.0.3
+secret 0.0.0.1 key blog-key
+secret 0.0.0.1 token blog-token
+secret 0.0.0.101 key blog-key
+secret 0.0.0.101 token blog-token
+secret 0.0.0.2 key none
+secret 0.0.0.2 token blog-token
+secret 0.0.0.3 key shop-key
+secret 0.0.0.3 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 0 none
+session web-1 5 blog b/write
+session db-2 5 shop b/write
+session gone 5 none
+case 28
+value shop key shop-key
+value shop token shop-token
+workload shop web key b/write,c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web key,token a/read,b/write
+workload blog db key a/read
+instance web-0 blog web up 0.0.0.1
+instance web-1 blog web finished 0.0.0.1
+instance db-2 blog db up 0.0.0.3
+instance db-3 shop db up 0.0.0.4
+secret 0.0.0.1 key blog-key
+secret 0.0.0.1 token blog-token
+secret 0.0.0.1 key blog-key
+secret 0.0.0.1 token blog-token
+secret 0.0.0.3 key blog-key
+secret 0.0.0.3 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 blog a/read,b/write
+session web-1 5 none
+session db-2 5 blog a/read
+session db-3 0 none
+session gone 5 none
+case 29
+value shop key shop-key
+value shop token shop-token
+workload shop web key b/write
+workload shop db key a/read,b/write
+value blog key blog-key
+value blog token blog-token
+workload blog web token a/read,b/write,c/read-write
+workload blog db token a/read
+instance db-0 blog db up 0.0.0.1
+instance web-1 shop web orphaned 0.0.0.2
+instance db-2 blog db orphaned 0.0.0.3
+secret 0.0.0.1 key none
+secret 0.0.0.1 token blog-token
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 blog a/read
+session web-1 0 none
+session db-2 0 none
+session gone 5 none
+case 30
+value shop key shop-key
+value shop token shop-token
+workload shop web key,token c/read-write
+workload shop db none a/read
+value blog key blog-key
+value blog token blog-token
+workload blog web key,token a/read,c/read-write
+workload blog db key,token a/read,b/write
+instance web-0 shop web orphaned 0.0.0.1
+instance web-1 shop web orphaned 0.0.0.2
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 none
+session web-1 5 none
+session gone 5 none
+case 31
+value shop key shop-key
+workload shop web key,token a/read
+workload shop db key,token none
+value blog token blog-token
+workload blog db token b/write
+instance web-0 blog web up 0.0.0.1
+instance web-1 blog web up 0.0.0.2,0.0.0.102
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.102 key none
+secret 0.0.0.102 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 none
+session web-1 5 none
+session gone 5 none
+case 32
+value shop key shop-key
+value shop token shop-token
+workload shop web token a/read,b/write
+workload shop db key b/write,c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web key,token a/read,b/write
+workload blog db none a/read,b/write
+instance db-0 shop db up 0.0.0.1
+instance db-1 shop db finished 0.0.0.1
+instance web-2 shop web finished 0.0.0.1
+secret 0.0.0.1 key shop-key
+secret 0.0.0.1 token none
+secret 0.0.0.1 key shop-key
+secret 0.0.0.1 token none
+secret 0.0.0.1 key shop-key
+secret 0.0.0.1 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 shop b/write,c/read-write
+session db-1 0 none
+session web-2 5 none
+session gone 0 none
+case 33
+value shop key shop-key
+value shop token shop-token
+workload shop web key none
+workload shop db key a/read
+value blog key blog-key
+value blog token blog-token
+workload blog db key c/read-write
+instance db-0 shop db up 0.0.0.1
+instance web-1 blog web up 0.0.0.2,0.0.0.102
+secret 0.0.0.1 key shop-key
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.102 key none
+secret 0.0.0.102 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 shop a/read
+session web-1 5 none
+session gone 5 none
+case 34
+value shop key shop-key
+value shop token shop-token
+workload shop web key a/read,b/write,c/read-write
+workload shop db key a/read
+value blog key blog-key
+workload blog web token c/read-write
+workload blog db token c/read-write
+instance web-0 shop web orphaned 0.0.0.1
+instance web-1 shop web up 0.0.0.2
+instance web-2 shop web up 0.0.0.3,0.0.0.103
+instance db-3 blog db up 0.0.0.4
+instance db-4 shop db orphaned 0.0.0.5,0.0.0.105
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key shop-key
+secret 0.0.0.2 token none
+secret 0.0.0.3 key shop-key
+secret 0.0.0.3 token none
+secret 0.0.0.103 key shop-key
+secret 0.0.0.103 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token none
+secret 0.0.0.5 key none
+secret 0.0.0.5 token none
+secret 0.0.0.105 key none
+secret 0.0.0.105 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 none
+session web-1 5 shop a/read,b/write,c/read-write
+session web-2 0 none
+session db-3 5 blog c/read-write
+session db-4 5 none
+session gone 5 none
+case 35
+value shop key shop-key
+value shop token shop-token
+workload shop db key,token c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web key a/read,b/write
+workload blog db token b/write
+instance web-0 blog web up 0.0.0.1,0.0.0.101
+instance web-1 shop web orphaned 0.0.0.2
+instance db-2 shop db finished 0.0.0.1
+secret 0.0.0.1 key blog-key
+secret 0.0.0.1 token none
+secret 0.0.0.101 key blog-key
+secret 0.0.0.101 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.1 key blog-key
+secret 0.0.0.1 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 blog a/read,b/write
+session web-1 5 none
+session db-2 5 none
+session gone 5 none
+case 36
+value shop key shop-key
+value shop token shop-token
+workload shop web key b/write
+workload shop db none a/read,b/write,c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web key a/read
+workload blog db none b/write,c/read-write
+instance web-0 blog web up 0.0.0.1,0.0.0.101
+instance db-1 blog db finished 0.0.0.1
+secret 0.0.0.1 key blog-key
+secret 0.0.0.1 token none
+secret 0.0.0.101 key blog-key
+secret 0.0.0.101 token none
+secret 0.0.0.1 key blog-key
+secret 0.0.0.1 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 blog a/read
+session db-1 5 none
+session gone 5 none
+case 37
+value shop key shop-key
+value shop token shop-token
+workload shop web key,token b/write
+workload shop db key,token c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web key a/read,c/read-write
+workload blog db key a/read,c/read-write
+instance web-0 shop web up 0.0.0.1
+instance web-1 blog web up 0.0.0.2
+instance db-2 blog db finished 0.0.0.1
+instance db-3 blog db up 0.0.0.4
+secret 0.0.0.1 key shop-key
+secret 0.0.0.1 token shop-token
+secret 0.0.0.2 key blog-key
+secret 0.0.0.2 token none
+secret 0.0.0.1 key shop-key
+secret 0.0.0.1 token shop-token
+secret 0.0.0.4 key blog-key
+secret 0.0.0.4 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 shop b/write
+session web-1 0 none
+session db-2 0 none
+session db-3 5 blog a/read,c/read-write
+session gone 5 none
+case 38
+value shop key shop-key
+value shop token shop-token
+workload shop db key,token b/write,c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web key b/write,c/read-write
+instance web-0 blog web finished 0.0.0.1,0.0.0.101
+instance db-1 shop db up 0.0.0.2
+instance web-2 shop web up 0.0.0.3,0.0.0.103
+instance db-3 shop db up 0.0.0.4
+instance db-4 blog db up 0.0.0.5
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.2 key shop-key
+secret 0.0.0.2 token shop-token
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.103 key none
+secret 0.0.0.103 token none
+secret 0.0.0.4 key shop-key
+secret 0.0.0.4 token shop-token
+secret 0.0.0.5 key none
+secret 0.0.0.5 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 none
+session db-1 5 shop b/write,c/read-write
+session web-2 5 none
+session db-3 5 shop b/write,c/read-write
+session db-4 5 none
+session gone 5 none
+case 39
+value shop key shop-key
+value shop token shop-token
+workload shop web token a/read
+workload shop db key,token a/read,b/write
+value blog key blog-key
+workload blog web key a/read,c/read-write
+workload blog db token none
+instance db-0 blog db orphaned 0.0.0.1
+instance web-1 blog web up 0.0.0.2
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key blog-key
+secret 0.0.0.2 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 none
+session web-1 5 blog a/read,c/read-write
+session gone 5 none
+case 40
+value shop key shop-key
+value shop token shop-token
+workload shop db token a/read,b/write
+value blog key blog-key
+value blog token blog-token
+workload blog db key none
+instance db-0 blog db orphaned 0.0.0.1
+instance web-1 shop web up 0.0.0.2,0.0.0.102
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.102 key none
+secret 0.0.0.102 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 none
+session web-1 5 none
+session gone 5 none
+case 41
+value shop key shop-key
+value shop token shop-token
+workload shop db key a/read,c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web key,token none
+workload blog db key,token none
+instance db-0 blog db orphaned 0.0.0.1
+instance db-1 blog db up 0.0.0.2,0.0.0.102
+instance db-2 shop db orphaned 0.0.0.3,0.0.0.103
+instance db-3 shop db up 0.0.0.4,0.0.0.104
+instance db-4 shop db up 0.0.0.5
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key blog-key
+secret 0.0.0.2 token blog-token
+secret 0.0.0.102 key blog-key
+secret 0.0.0.102 token blog-token
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.103 key none
+secret 0.0.0.103 token none
+secret 0.0.0.4 key shop-key
+secret 0.0.0.4 token none
+secret 0.0.0.104 key shop-key
+secret 0.0.0.104 token none
+secret 0.0.0.5 key shop-key
+secret 0.0.0.5 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 none
+session db-1 0 none
+session db-2 0 none
+session db-3 5 shop a/read,c/read-write
+session db-4 5 shop a/read,c/read-write
+session gone 5 none
+case 42
+value shop key shop-key
+value shop token shop-token
+value blog key blog-key
+workload blog db key,token b/write
+instance web-0 blog web finished 0.0.0.1
+instance db-1 blog db finished 0.0.0.1
+instance db-2 shop db up 0.0.0.3
+instance db-3 blog db up 0.0.0.4,0.0.0.104
+instance db-4 blog db up 0.0.0.5
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.4 key blog-key
+secret 0.0.0.4 token none
+secret 0.0.0.104 key blog-key
+secret 0.0.0.104 token none
+secret 0.0.0.5 key blog-key
+secret 0.0.0.5 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 0 none
+session db-1 5 none
+session db-2 5 none
+session db-3 0 none
+session db-4 5 blog b/write
+session gone 5 none
+case 43
+value shop key shop-key
+value shop token shop-token
+workload shop web none none
+workload shop db key b/write
+value blog key blog-key
+value blog token blog-token
+workload blog web key c/read-write
+instance web-0 shop web up 0.0.0.1
+instance db-1 blog db up 0.0.0.2
+instance web-2 shop web orphaned 0.0.0.3
+instance db-3 blog db orphaned 0.0.0.4
+instance db-4 shop db finished 0.0.0.1
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 shop none
+session db-1 0 none
+session web-2 0 none
+session db-3 0 none
+session db-4 5 none
+session gone 0 none
+case 44
+value shop key shop-key
+value shop token shop-token
+workload shop web key,token none
+value blog key blog-key
+workload blog web none c/read-write
+workload blog db key a/read,b/write
+instance web-0 shop web up 0.0.0.1
+instance web-1 shop web up 0.0.0.2
+secret 0.0.0.1 key shop-key
+secret 0.0.0.1 token shop-token
+secret 0.0.0.2 key shop-key
+secret 0.0.0.2 token shop-token
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 shop none
+session web-1 5 shop none
+session gone 0 none
+case 45
+value shop key shop-key
+workload shop web token a/read,c/read-write
+value blog token blog-token
+instance web-0 shop web up 0.0.0.1
+instance db-1 shop db orphaned 0.0.0.2
+instance db-2 blog db up 0.0.0.3
+instance web-3 shop web up 0.0.0.4
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 0 none
+session db-1 5 none
+session db-2 5 none
+session web-3 5 shop a/read,c/read-write
+session gone 5 none
+case 46
+value shop key shop-key
+workload shop web token a/read
+workload shop db key,token a/read,b/write
+value blog token blog-token
+workload blog web none b/write
+workload blog db none c/read-write
+instance web-0 shop web up 0.0.0.1
+instance web-1 blog web up 0.0.0.2
+instance db-2 blog db up 0.0.0.3
+instance web-3 blog web up 0.0.0.4,0.0.0.104
+instance web-4 shop web up 0.0.0.5
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token none
+secret 0.0.0.104 key none
+secret 0.0.0.104 token none
+secret 0.0.0.5 key none
+secret 0.0.0.5 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 shop a/read
+session web-1 5 blog b/write
+session db-2 5 blog c/read-write
+session web-3 5 blog b/write
+session web-4 5 shop a/read
+session gone 5 none
+case 47
+value shop key shop-key
+value shop token shop-token
+value blog key blog-key
+value blog token blog-token
+workload blog db none a/read
+instance db-0 blog db up 0.0.0.1
+instance web-1 shop web orphaned 0.0.0.2
+instance db-2 shop db finished 0.0.0.1
+instance db-3 shop db finished 0.0.0.1
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 0 none
+session web-1 0 none
+session db-2 5 none
+session db-3 5 none
+session gone 5 none
+case 48
+value shop key shop-key
+value shop token shop-token
+workload shop web none b/write
+workload shop db none a/read,b/write
+value blog token blog-token
+workload blog web token a/read
+workload blog db token a/read
+instance db-0 shop db finished 0.0.0.1
+instance web-1 blog web up 0.0.0.2
+instance db-2 shop db finished 0.0.0.1,0.0.0.103
+instance db-3 shop db finished 0.0.0.1,0.0.0.104
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token blog-token
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.103 key none
+secret 0.0.0.103 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.104 key none
+secret 0.0.0.104 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 0 none
+session web-1 0 none
+session db-2 5 none
+session db-3 5 none
+session gone 5 none
+case 49
+workload shop web key,token c/read-write
+workload shop db token none
+value blog token blog-token
+workload blog web token c/read-write
+workload blog db none a/read,b/write,c/read-write
+instance web-0 shop web up 0.0.0.1
+instance db-1 shop db orphaned 0.0.0.2
+instance db-2 shop db up 0.0.0.3
+instance db-3 blog db up 0.0.0.4,0.0.0.104
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token none
+secret 0.0.0.104 key none
+secret 0.0.0.104 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 shop c/read-write
+session db-1 5 none
+session db-2 5 shop none
+session db-3 5 blog a/read,b/write,c/read-write
+session gone 5 none
+case 50
+value shop key shop-key
+value shop token shop-token
+value blog key blog-key
+value blog token blog-token
+workload blog web key,token b/write,c/read-write
+workload blog db key,token a/read,b/write,c/read-write
+instance web-0 blog web up 0.0.0.1
+instance web-1 shop web finished 0.0.0.1
+instance web-2 shop web orphaned 0.0.0.3
+secret 0.0.0.1 key blog-key
+secret 0.0.0.1 token blog-token
+secret 0.0.0.1 key blog-key
+secret 0.0.0.1 token blog-token
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 blog b/write,c/read-write
+session web-1 0 none
+session web-2 5 none
+session gone 5 none
+case 51
+value shop key shop-key
+workload shop db key a/read,c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web key a/read,b/write,c/read-write
+workload blog db key a/read,b/write,c/read-write
+instance web-0 shop web up 0.0.0.1
+instance web-1 blog web up 0.0.0.2
+instance web-2 blog web up 0.0.0.3
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key blog-key
+secret 0.0.0.2 token none
+secret 0.0.0.3 key blog-key
+secret 0.0.0.3 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 0 none
+session web-1 5 blog a/read,b/write,c/read-write
+session web-2 5 blog a/read,b/write,c/read-write
+session gone 5 none
+case 52
+value shop key shop-key
+workload shop web key c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog web token a/read
+workload blog db token b/write,c/read-write
+instance db-0 shop db up 0.0.0.1,0.0.0.101
+instance web-1 blog web up 0.0.0.2,0.0.0.102
+instance web-2 shop web up 0.0.0.3
+instance db-3 shop db up 0.0.0.4
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token blog-token
+secret 0.0.0.102 key none
+secret 0.0.0.102 token blog-token
+secret 0.0.0.3 key shop-key
+secret 0.0.0.3 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 0 none
+session web-1 5 blog a/read
+session web-2 5 shop c/read-write
+session db-3 5 none
+session gone 5 none
+case 53
+value shop key shop-key
+value shop token shop-token
+workload shop web token a/read
+value blog key blog-key
+value blog token blog-token
+workload blog web key b/write
+workload blog db key,token a/read
+instance db-0 shop db up 0.0.0.1,0.0.0.101
+instance web-1 blog web finished 0.0.0.1
+instance web-2 shop web up 0.0.0.3,0.0.0.103
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token shop-token
+secret 0.0.0.103 key none
+secret 0.0.0.103 token shop-token
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 none
+session web-1 5 none
+session web-2 0 none
+session gone 5 none
+case 54
+value shop key shop-key
+value shop token shop-token
+workload shop web token b/write,c/read-write
+workload shop db key a/read,c/read-write
+value blog token blog-token
+workload blog web key,token c/read-write
+workload blog db key,token none
+instance db-0 shop db finished 0.0.0.1
+instance db-1 shop db up 0.0.0.2
+instance db-2 shop db orphaned 0.0.0.3
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key shop-key
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 none
+session db-1 5 shop a/read,c/read-write
+session db-2 5 none
+session gone 5 none
+case 55
+value shop key shop-key
+value shop token shop-token
+workload shop web token b/write,c/read-write
+workload shop db none b/write,c/read-write
+value blog key blog-key
+value blog token blog-token
+workload blog db key,token b/write
+instance web-0 blog web orphaned 0.0.0.1
+instance db-1 shop db orphaned 0.0.0.2
+instance web-2 blog web orphaned 0.0.0.3
+instance web-3 blog web up 0.0.0.4
+instance web-4 shop web up 0.0.0.5
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.4 key none
+secret 0.0.0.4 token none
+secret 0.0.0.5 key none
+secret 0.0.0.5 token shop-token
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 none
+session db-1 5 none
+session web-2 5 none
+session web-3 0 none
+session web-4 5 shop b/write,c/read-write
+session gone 0 none
+case 56
+value shop key shop-key
+value shop token shop-token
+value blog key blog-key
+value blog token blog-token
+workload blog web key b/write
+workload blog db key b/write,c/read-write
+instance db-0 blog db finished 0.0.0.1
+instance db-1 blog db up 0.0.0.2
+instance db-2 shop db up 0.0.0.3
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key blog-key
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 5 none
+session db-1 5 blog b/write,c/read-write
+session db-2 5 none
+session gone 0 none
+case 57
+workload shop web token a/read,c/read-write
+workload shop db none b/write
+value blog key blog-key
+workload blog web key b/write,c/read-write
+instance web-0 shop web up 0.0.0.1,0.0.0.101
+instance db-1 blog db up 0.0.0.2
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 5 shop a/read,c/read-write
+session db-1 5 none
+session gone 5 none
+case 58
+value shop key shop-key
+value shop token shop-token
+workload shop web key a/read,c/read-write
+workload shop db key,token a/read,b/write
+value blog key blog-key
+value blog token blog-token
+workload blog web key,token a/read,c/read-write
+workload blog db none c/read-write
+instance db-0 blog db up 0.0.0.1,0.0.0.101
+instance db-1 blog db up 0.0.0.2
+instance db-2 shop db orphaned 0.0.0.3
+instance web-3 blog web up 0.0.0.4,0.0.0.104
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.101 key none
+secret 0.0.0.101 token none
+secret 0.0.0.2 key none
+secret 0.0.0.2 token none
+secret 0.0.0.3 key none
+secret 0.0.0.3 token none
+secret 0.0.0.4 key blog-key
+secret 0.0.0.4 token blog-token
+secret 0.0.0.104 key blog-key
+secret 0.0.0.104 token blog-token
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session db-0 0 none
+session db-1 0 none
+session db-2 0 none
+session web-3 5 blog a/read,c/read-write
+session gone 5 none
+case 59
+value shop key shop-key
+value shop token shop-token
+workload shop db key,token none
+value blog key blog-key
+value blog token blog-token
+workload blog web key a/read,c/read-write
+workload blog db key b/write,c/read-write
+instance web-0 shop web up 0.0.0.1
+instance web-1 blog web up 0.0.0.2
+instance db-2 shop db up 0.0.0.3,0.0.0.103
+instance web-3 blog web finished 0.0.0.1
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.2 key blog-key
+secret 0.0.0.2 token none
+secret 0.0.0.3 key shop-key
+secret 0.0.0.3 token shop-token
+secret 0.0.0.103 key shop-key
+secret 0.0.0.103 token shop-token
+secret 0.0.0.1 key none
+secret 0.0.0.1 token none
+secret 0.0.0.99 key none
+secret 0.0.0.99 token none
+session web-0 0 none
+session web-1 5 blog a/read,c/read-write
+session db-2 5 shop none
+session web-3 5 none
+session gone 0 none

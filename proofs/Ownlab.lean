@@ -14,6 +14,7 @@ import Ownlab.Learned
 import Ownlab.Limiter
 import Ownlab.Listing
 import Ownlab.Loads
+import Ownlab.Metadata
 import Ownlab.Names
 import Ownlab.Nft
 import Ownlab.Policy

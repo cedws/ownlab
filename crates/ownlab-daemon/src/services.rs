@@ -316,3 +316,146 @@ impl ownlab_net::dns::Backend for Services {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use ownlab_api::api::Origin;
+    use ownlab_api::resource::BucketSpec;
+    use ownlab_imds::Backend as _;
+
+    use super::*;
+    use crate::daemon::Attachment;
+    use crate::network::test_instance;
+    use crate::store::{BucketRecord, Project, SecretRecord, WorkloadRecord};
+
+    /// The model is `proofs/Ownlab/Metadata.lean`.
+    #[tokio::test]
+    async fn instances_get_what_the_model_says() {
+        let now = time::OffsetDateTime::now_utc();
+        let dir = tempfile::tempdir().unwrap();
+        let services = Services(crate::inner::test_daemon(dir.path()));
+        let d = &services.0;
+        let names = |s: &str| -> Vec<String> {
+            let all = s.split(',').filter(|s| *s != "none");
+            all.map(ToOwned::to_owned).collect()
+        };
+        for case in include_str!("../testdata/metadata.txt")
+            .split("case ")
+            .skip(1)
+        {
+            let projects: [(Name, Project); 2] =
+                ["shop", "blog"].map(|p| (p.parse().unwrap(), Project::default()));
+            let mut projects = std::collections::BTreeMap::from(projects);
+            d.rt().instances.clear();
+            for line in case.lines().skip(1) {
+                let l: Vec<&str> = line.split(' ').collect();
+                if ["value", "workload"].contains(&l[0]) {
+                    let name: Name = l[2].parse().unwrap();
+                    let project = projects.get_mut(&l[1].parse::<Name>().unwrap()).unwrap();
+                    if l[0] == "value" {
+                        let rec = SecretRecord {
+                            value: l[3].to_owned(),
+                            updated_at: now,
+                            origin: Origin::Cli,
+                            database: None,
+                        };
+                        project.secrets.insert(name, rec);
+                        continue;
+                    }
+                    let mut spec =
+                        serde_json::json!({ "name": l[2], "kind": "container", "image": "i" });
+                    // A secret in the environment is one that is granted.
+                    let (listed, env): (Vec<_>, Vec<_>) =
+                        names(l[3]).into_iter().partition(|s| s == "key");
+                    spec["secrets"] = listed.into();
+                    for s in env {
+                        spec["env"] = serde_json::json!({ "TOKEN": { "secret": s } });
+                    }
+                    for grant in names(l[4]) {
+                        let (bucket, access) = grant.split_once('/').unwrap();
+                        let rule = format!("{} -> bucket:{bucket} ({access})\n", l[2]);
+                        project.policy.source.push_str(&rule);
+                    }
+                    let spec = serde_json::from_value(spec).unwrap();
+                    let rec = WorkloadRecord::new(spec, Origin::Cli);
+                    project.workloads.insert(name, rec);
+                    continue;
+                }
+                // Everything that is wanted has been read.
+                for (name, mut want) in std::mem::take(&mut projects) {
+                    for bucket in ["a", "b", "c"] {
+                        let bucket: Name = bucket.parse().unwrap();
+                        let spec = BucketSpec {
+                            name: bucket.clone(),
+                            quota: None,
+                        };
+                        let origin = Origin::Cli;
+                        want.buckets.insert(bucket, BucketRecord { spec, origin });
+                    }
+                    crate::policy::derive(&mut want);
+                    let have = d.store.load_project(&name).unwrap();
+                    d.store.save_project(&name, &have, &want).unwrap();
+                }
+                match l[0] {
+                    "instance" => {
+                        let mut i = test_instance(l[1], l[2], l[3], l[4] == "orphaned");
+                        i.finished = l[4] == "finished";
+                        i.nets = names(l[5])
+                            .iter()
+                            .map(|ip| Attachment {
+                                network: "default".parse().unwrap(),
+                                subnet: ipnet::Ipv4Net::default(),
+                                tap: String::new(),
+                                ip: ip.parse().unwrap(),
+                                gateway: Ipv4Addr::UNSPECIFIED,
+                                ip6: None,
+                                mac: String::new(),
+                            })
+                            .collect();
+                        d.rt().instances.insert(l[1].to_owned(), i);
+                    }
+                    "secret" => {
+                        let got = services.secret(l[1].parse().unwrap(), l[2]);
+                        assert_eq!(got.as_deref().unwrap_or("none"), l[3], "{line} in {case}");
+                    }
+                    "session" => {
+                        let session = S3Session {
+                            access_key: "key".into(),
+                            secret: String::new(),
+                            token: String::new(),
+                            instance: l[1].to_owned(),
+                            expires: now + time::Duration::hours(l[2].parse().unwrap()),
+                        };
+                        d.rt().s3_sessions.insert("key".into(), session);
+                        let got = ownlab_s3::Backend::credential(&services, "key");
+                        let got = got.map_or("none".to_owned(), |c| {
+                            let Principal::Workload {
+                                project, grants, ..
+                            } = c.principal
+                            else {
+                                panic!("{line}: the operator");
+                            };
+                            let grants = grants.iter().map(|g| {
+                                let access = match (g.read, g.write) {
+                                    (true, true) => "read-write",
+                                    (true, false) => "read",
+                                    _ => "write",
+                                };
+                                format!("{}/{access}", g.bucket)
+                            });
+                            let grants: Vec<_> = grants.collect();
+                            let grants = if grants.is_empty() {
+                                "none".into()
+                            } else {
+                                grants.join(",")
+                            };
+                            format!("{project} {grants}")
+                        });
+                        assert_eq!(got, l[3..].join(" "), "{line} in {case}");
+                    }
+                    _ => panic!("{line}"),
+                }
+            }
+        }
+    }
+}

@@ -291,3 +291,84 @@ async fn openid(State(s): State<Shared>) -> Response {
 async fn jwks(State(s): State<Shared>) -> Response {
     Json(s.signer.jwks()).into_response()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Knows every address.
+    struct Everyone;
+
+    impl Backend for Everyone {
+        fn identify(&self, ip: Ipv4Addr) -> Option<Identity> {
+            Some(Identity {
+                project: "p".into(),
+                workload: "w".into(),
+                instance: ip.to_string(),
+                kind: "container".into(),
+                hostname: ip.to_string(),
+                image: "i".into(),
+                image_digest: None,
+                networks: Vec::new(),
+                secrets: Vec::new(),
+                buckets: Vec::new(),
+            })
+        }
+        fn user_data(&self, _: Ipv4Addr) -> Option<String> {
+            None
+        }
+        fn secret(&self, _: Ipv4Addr, _: &str) -> Option<String> {
+            None
+        }
+        fn s3_credentials(&self, _: Ipv4Addr) -> Option<S3Credentials> {
+            None
+        }
+    }
+
+    /// The model is `proofs/Ownlab/Metadata.lean`.
+    #[tokio::test]
+    async fn sessions_are_checked_as_the_model_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = Arc::new(AppState {
+            backend: Arc::new(Everyone),
+            signer: Signer::load_or_create(&dir.path().join("key"), "http://i").unwrap(),
+            session_key: vec![1; 32],
+        });
+        let request = |peer: &str, forwarded: &str| {
+            let mut headers = HeaderMap::new();
+            if forwarded == "true" {
+                headers.insert("x-forwarded-for", "10.0.0.9".parse().unwrap());
+            }
+            let ip: IpAddr = peer.parse().unwrap();
+            (SocketAddr::new(ip, 4000), headers)
+        };
+        for line in include_str!("../testdata/sessions.txt").lines().skip(2) {
+            let l: Vec<&str> = line.split(' ').collect();
+            let (peer, mut headers) = request(l[1], l[2]);
+            if l[0] == "create" {
+                headers.insert(SESSION_TTL_HEADER, l[3].parse().unwrap());
+                let made =
+                    create_session(State(state.clone()), ConnectInfo(peer), headers.clone()).await;
+                assert_eq!(made.status().is_success().to_string(), l[4], "{line}");
+                if made.status().is_success() {
+                    let body = axum::body::to_bytes(made.into_body(), 1 << 10).await;
+                    let token = body.unwrap().to_vec();
+                    headers.insert(SESSION_HEADER, token.as_slice().try_into().unwrap());
+                    assert!(authorize(&state, peer, &headers).is_ok(), "{line}");
+                }
+                continue;
+            }
+            if l[3] != "none" {
+                let t: Vec<&str> = l[3].split('/').collect();
+                let expires = now() + t[0].parse::<i64>().unwrap();
+                let payload = format!("{expires}|{}", t[1]);
+                let key: &[u8] = if t[2] == "true" { &[1; 32] } else { &[2; 32] };
+                let mac = B64.encode(mac(key, &payload));
+                let token = format!("{}.{mac}", B64.encode(&payload));
+                headers.insert(SESSION_HEADER, token.parse().unwrap());
+            }
+            let got = authorize(&state, peer, &headers);
+            assert_eq!(got.is_ok().to_string(), l[4], "{line}");
+        }
+    }
+}

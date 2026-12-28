@@ -11,6 +11,7 @@ import Ownlab.PolicyText
 import Ownlab.Listing
 import Ownlab.Published
 import Ownlab.Names
+import Ownlab.Metadata
 import Ownlab.SignIn
 import Ownlab.Uplink
 import Ownlab.Upkeep
@@ -1476,6 +1477,71 @@ def upkeepCases : Gen String := do
     out := out ++ [s!"grow {disk} {wanted} {some' toString (Upkeep.outgrown disk wanted)}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## The metadata service -/
+
+def metadataCases : Gen String := do
+  let mut out : List String := []
+  let projects := ["shop", "blog"]
+  let workloads := ["web", "db"]
+  let secrets := ["key", "token"]
+  let grantText (b : String × Bool × Bool) :=
+    s!"{b.1}/{if b.2.1 && b.2.2 then "read-write" else if b.2.1 then "read" else "write"}"
+  for k in List.range 60 do
+    out := out ++ [s!"case {k}"]
+    let mut specs : List ((String × String) × Metadata.Spec) := []
+    let mut values : List ((String × String) × String) := []
+    for p in projects do
+      for n in secrets do
+        if ← chance 80 then
+          values := values ++ [((p, n), s!"{p}-{n}")]
+          out := out ++ [s!"value {p} {n} {p}-{n}"]
+      for w in workloads do
+        if ← chance 80 then
+          let granted ← secrets.filterM fun _ => chance 50
+          let buckets ← [("a", true, false), ("b", false, true), ("c", true, true)].filterM fun _ => chance 50
+          specs := specs ++ [((p, w), ⟨granted, buckets⟩)]
+          out := out ++ [s!"workload {p} {w} {commas granted} {commas (buckets.map grantText)}"]
+    let mut all : List Metadata.Instance := []
+    for i in List.range (2 + (← below 4)) do
+      let project ← pick projects
+      let workload ← pick workloads
+      let state ← pick ["up", "up", "up", "up", "orphaned", "finished"]
+      -- One that has finished had an address that is given out again.
+      let first := if state == "finished" then 1 else i + 1
+      let ips := first :: (if ← chance 30 then [i + 101] else [])
+      let name := s!"{workload}-{i}"
+      all := all ++ [⟨name, project, workload, state != "finished", state == "orphaned", ips⟩]
+      out := out ++ [s!"instance {name} {project} {workload} {state} {commas (ips.map ip4Text)}"]
+    let state : Metadata.State := {
+      instances := all
+      spec := fun p w => specs.lookup (p, w)
+      secret := fun p n => values.lookup (p, n) }
+    for ip in all.flatMap (·.ips) ++ [99] do
+      for n in secrets do
+        out := out ++ [s!"secret {ip4Text ip} {n} {some' id (state.askSecret ip n)}"]
+    for name in all.map (·.name) ++ ["gone"] do
+      let left ← pick [0, 5, 5, 5]
+      let answer := match state.credential [⟨"key", name, 100 + left⟩] "key" 100 with
+        | none => "none"
+        | some (p, buckets) => s!"{p} {commas (buckets.map grantText)}"
+      out := out ++ [s!"session {name} {left} {answer}"]
+  return "\n".intercalate out ++ "\n"
+
+def sessionCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 200 do
+    let peer ← pick [1, 2, 3]
+    let forwarded ← chance 15
+    let token ← pick' [pure none, do
+      return some (⟨← pick [-100, -1, 100, 100, 100], ← pick [peer, peer, peer, 2], ← chance 80⟩ : Metadata.Token),
+      do return some ⟨100, peer, true⟩]
+    let r : Metadata.Request := ⟨peer, forwarded, token⟩
+    let text := some' (fun (t : Metadata.Token) => s!"{t.expires}/{ip4Text t.ip}/{t.signed}") token
+    out := out ++ [s!"use {ip4Text peer} {forwarded} {text} {(Metadata.authorize r 0).isSome}"]
+    let ttl ← pick [-1, 0, 1, 21600, 21601]
+    out := out ++ [s!"create {ip4Text peer} {forwarded} {ttl} {(Metadata.create r ttl 0).isSome}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -1512,6 +1578,8 @@ def main : IO Unit := do
   write "ownlab-daemon" "reconcile" 28 reconcileCases
   write "ownlab-daemon" "jobs" 29 jobCases
   write "ownlab-daemon" "upkeep" 30 upkeepCases
+  write "ownlab-daemon" "metadata" 31 metadataCases
+  write "ownlab-imds" "sessions" 32 sessionCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

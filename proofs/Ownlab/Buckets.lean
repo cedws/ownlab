@@ -40,6 +40,8 @@ structure Request where
   uploads : Bool
   uploadId : Bool
   partNumber : Bool
+  /-- Something of the object other than its data, such as `tagging` or `acl`. -/
+  sub : Bool
   copySource : Option Text
 
 /-! ## Which bucket -/
@@ -127,10 +129,13 @@ def answer (p : Principal) (all : List Bucket) (r : Request) : Answer :=
       | .put, none => .refused .denied
       | .delete, none => .refused .denied
       | .post, none => if r.delete then write (.does .deleteMany b) else .refused .unsupported
-      | .get, some _ => read (.does .get b)
-      | .head, some _ => read (.does .get b)
+      | .get, some _ => read (if r.sub || r.uploadId then .refused .unsupported else .does .get b)
+      | .head, some _ => read (if r.sub || r.uploadId then .refused .unsupported else .does .get b)
       | .put, some _ => write <|
-        if r.partNumber && r.uploadId then .does .upload b
+        if r.sub then .refused .unsupported
+        else if r.partNumber && r.uploadId then
+          if r.copySource.isSome then .refused .unsupported else .does .upload b
+        else if r.partNumber || r.uploadId then .refused .bad
         else match r.copySource with
           | none => .does .put b
           | some src => match copySource src with
@@ -139,11 +144,63 @@ def answer (p : Principal) (all : List Bucket) (r : Request) : Answer :=
               let src := resolve p src
               when (may p src.name false) <|
                 if src ∉ all then .refused .noBucket else .does (.copy src) b
-      | .delete, some _ => write (.does (if r.uploadId then .upload else .delete) b)
+      | .delete, some _ => write <|
+        if r.sub then .refused .unsupported else .does (if r.uploadId then .upload else .delete) b
       | .post, some _ => write (if r.uploads || r.uploadId then .does .upload b else .refused .bad)
       | .other, _ => .refused .unsupported
 
 /-! ## Theorems -/
+
+theorem of_when {ok : Bool} {a a' : Answer} (h : when ok a = a') (hd : a' ≠ .refused .denied) :
+    a = a' := by
+  unfold when at h
+  split at h
+  · exact h
+  · exact absurd h.symm hd
+
+/-- **An object is only written or deleted by a request for just that**: not by one for its
+tags, say, or for a part of an upload. -/
+theorem only_meant {p : Principal} {all : List Bucket} {r : Request} {op : Op} {b : Bucket}
+    (h : answer p all r = .does op b) :
+    (op = .put → r.method = .put ∧ r.sub = false ∧ r.uploadId = false ∧ r.partNumber = false ∧
+      r.copySource = none) ∧
+    (∀ src, op = .copy src → r.method = .put ∧ r.sub = false ∧ r.uploadId = false ∧
+      r.partNumber = false ∧ r.copySource.isSome) ∧
+    (op = .delete → r.method = .delete ∧ r.sub = false ∧ r.uploadId = false) ∧
+    (op = .get → r.sub = false ∧ r.uploadId = false) := by
+  unfold answer at h
+  simp only at h
+  split at h
+  · split at h <;> cases h
+  · split at h
+    · cases h
+    · split at h
+      · cases h
+      · split at h
+        all_goals try cases h; done
+        case h_5 => split at h
+                    · have h := of_when h (by simp); cases h; simp
+                    · cases h
+        case h_8 =>
+          have h := of_when h (by simp)
+          split at h
+          · cases h
+          split at h
+          · split at h <;> cases h; simp
+          split at h
+          · cases h
+          split at h
+          · cases h; simp_all
+          split at h
+          · cases h
+          have h := of_when h (by simp)
+          split at h <;> cases h
+          simp_all
+        case h_10 | h_9 | h_6 | h_7 | h_1 | h_2 =>
+          have h := of_when h (by simp)
+          repeat' split at h
+          all_goals cases h
+          all_goals simp_all
 
 /-- The buckets that are touched, and whether they are written to. -/
 def Answer.uses : Answer → List (Bucket × Bool)
@@ -193,7 +250,12 @@ theorem uses_allowed {p : Principal} {all : List Bucket} {r : Request} {b : Buck
     case h_8 =>
       obtain ⟨hw, h⟩ := when_uses h
       split at h
-      · simp [Answer.uses] at h; obtain ⟨rfl, rfl⟩ := h; exact ⟨may_allowed hw, hin⟩
+      · simp [Answer.uses] at h
+      split at h
+      · split at h <;> simp [Answer.uses] at h
+        obtain ⟨rfl, rfl⟩ := h; exact ⟨may_allowed hw, hin⟩
+      split at h
+      · simp [Answer.uses] at h
       split at h
       · simp [Answer.uses] at h; obtain ⟨rfl, rfl⟩ := h; exact ⟨may_allowed hw, hin⟩
       split at h
@@ -212,7 +274,7 @@ theorem uses_allowed {p : Principal} {all : List Bucket} {r : Request} {b : Buck
       | (obtain ⟨hw, h⟩ := when_uses h
          first
          | (simp [Answer.uses] at h; obtain ⟨rfl, rfl⟩ := h; exact ⟨may_allowed hw, hin⟩)
-         | (split at h <;> simp [Answer.uses] at h
+         | ((repeat' split at h) <;> simp [Answer.uses] at h
             all_goals (obtain ⟨rfl, rfl⟩ := h; exact ⟨may_allowed hw, hin⟩)))
       | (split at h
          · obtain ⟨hw, h⟩ := when_uses h

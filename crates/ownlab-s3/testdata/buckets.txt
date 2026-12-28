@@ -1,3002 +1,3002 @@
 # Test vectors: buckets
 # Written by `just prove`, from proofs/Vectors.lean. Don't edit.
 as admin
-GET s3.ownlab.internal:9000 /shop.logs/k?delete none
-does shop/logs k get
+HEAD s3.ownlab.internal:9000 /shop.logs/k?delete&uploadId=x none
+refused 501
 as shop
-PUT .s3.ownlab.internal /nothing/k?delete none
+PATCH 10.0.0.1 /nothing/k?uploadId=x&partNumber=1 none
 refused 403
 as shop logs:r shop.uploads:r uploads:r
-PUT 10.0.0.1:9000 /uploads/k?delete&uploadId=x /logs/k?versionId=1/2
-refused 403
+PATCH s3.ownlab.internal:9000 /uploads/k?delete /logs/k?versionId=1/2
+refused 501
 as other logs:rw uploads:w
-PUT logs.s3.ownlab.internal:9000 /k?delete&partNumber=1 /uploads//k
+POST logs.s3.ownlab.internal:9000 /k?delete /uploads//k
 refused 404
 as other shop.uploads:rw shop.uploads:r uploads:r
-POST 10.0.0.1 /uploads/k?delete /uploads/k
+POST .s3.ownlab.internal /uploads/k? /uploads/k
 refused 404
 as default
-PUT shop.uploads.s3.ownlab.internal /k? nothing/k
+POST shop.uploads.s3.ownlab.internal /k? nothing/k
 refused 403
 as shop logs:rw uploads:rw uploads:r uploads:r
-PUT s3.ownlab.internal /nothing/k?delete&uploads&partNumber=1 logs/k?versionId=1/2
+PATCH .s3.ownlab.internal /nothing/k?uploads&uploadId=x&partNumber=1 logs/k?versionId=1/2
 refused 403
 as admin
-PATCH .s3.ownlab.internal /nothing? /nothing
+GET .s3.ownlab.internal /nothing?partNumber=1 /nothing
 refused 404
 as admin
-GET nothing.s3.ownlab.internal /k?uploadId=x none
+PUT nothing.s3.ownlab.internal /k?delete none
 refused 404
 as default
-PUT 10.0.0.1:9000 /logs/d/k?delete&uploads&partNumber=1 none
+PUT .s3.ownlab.internal:9000 /logs/d/k?delete&uploadId=x none
 refused 403
 as admin
-HEAD s3.ownlab.internal:9000 /shop.logs/? shop.logs/k
-does shop/logs - look
+POST .s3.ownlab.internal:9000 /shop.logs/?delete shop.logs/k
+does shop/logs - delete-many
 as shop logs:rw logs:rw uploads:rw uploads:r
-PUT .s3.ownlab.internal /logs?delete&partNumber=1 none
+PUT 10.0.0.1 /logs? none
 refused 403
 as shop
-GET uploads.s3.ownlab.internal:9000 /k?delete none
+DELETE uploads.s3.ownlab.internal:9000 /k?uploadId=x none
 refused 403
 as shop shop.uploads:rw
-DELETE 10.0.0.1 /logs/k?partNumber=1 uploads/k
+POST s3.ownlab.internal /logs/k?delete&uploadId=x uploads/k
 refused 403
 as admin
-POST 10.0.0.1:9000 /shop.logs/k?partNumber=1 none
-refused 400
-as admin
-POST 10.0.0.1:9000 /default.uploads/k?partNumber=1 /shop.logs/
-refused 400
-as admin
-PUT s3.ownlab.internal /uploads?partNumber=1 /shop.uploads/k
-refused 403
-as other logs:rw uploads:w nothing:r
-PUT nothing.s3.ownlab.internal /?partNumber=1 none
+PUT s3.ownlab.internal:9000 /shop.logs/k?delete&uploadId=x&retention none
+refused 501
+as other uploads:rw nothing:rw shop.uploads:rw
+POST .s3.ownlab.internal /uploads/k?uploadId=x&partNumber=1&tagging /shop.uploads/k
 refused 404
 as admin
-DELETE shop.logs.s3.ownlab.internal /d/k?uploads&partNumber=1 default.uploads//k
-does shop/logs d/k delete
-as shop shop.uploads:rw
-POST .s3.ownlab.internal:9000 /uploads?uploadId=x /uploads/k
-refused 403
-as default logs:w logs:rw
-PUT logs.s3.ownlab.internal /d/k?delete logs/k
-refused 404
-as other logs:rw
-HEAD s3.ownlab.internal:9000 /nothing/k?delete nothing/k?versionId=1/2
-refused 403
-as shop shop.uploads:r
-PUT s3.ownlab.internal /shop.uploads?delete logs/k
-refused 404
+PUT .s3.ownlab.internal:9000 /uploads/k?delete&uploadId=x&partNumber=1 none
+does default/uploads k upload
+as shop uploads:r shop.uploads:rw nothing:rw logs:rw
+HEAD s3.ownlab.internal /logs//k?uploads&partNumber=1 none
+does shop/logs /k get
 as shop
-PUT s3.ownlab.internal:9000 /nothing//k?delete&partNumber=1 none
+DELETE nothing.s3.ownlab.internal /k?delete&uploadId=x /logs/k
 refused 403
-as shop uploads:rw
-GET logs.s3.ownlab.internal:9000 /d/k?delete&partNumber=1 shop.uploads/k
+as shop logs:rw
+POST s3.ownlab.internal:9000 /uploads/?delete&partNumber=1 none
 refused 403
-as shop uploads:rw uploads:rw nothing:r
-PATCH logs.s3.ownlab.internal /k?delete uploads/
-refused 403
-as shop logs:r shop.uploads:r nothing:rw
-GET 10.0.0.1 /uploads?delete&partNumber=1 none
-refused 403
-as admin
-POST s3.ownlab.internal /uploads/?delete&uploads /other.logs/k
-does default/uploads - delete-many
-as admin
-GET 10.0.0.1:9000 /uploads/k?partNumber=1 shop.logs/k
-does default/uploads k get
-as admin
-PUT s3.ownlab.internal /uploads/? /shop.logs/
-refused 403
-as admin
-HEAD other.logs.s3.ownlab.internal:9000 /k?partNumber=1 none
-refused 404
-as shop
-POST .s3.ownlab.internal /shop.uploads//k?delete none
-refused 403
-as shop logs:w
-PUT logs.s3.ownlab.internal /k?delete&partNumber=1 none
-does shop/logs k put
-as default nothing:r shop.uploads:rw
-HEAD 10.0.0.1 /uploads/k?delete&uploadId=x none
-refused 403
-as shop logs:rw uploads:r shop.uploads:rw
-PUT logs.s3.ownlab.internal:9000 /?delete&uploads&partNumber=1 logs/k
-refused 403
-as admin
-PATCH .s3.ownlab.internal:9000 /shop.uploads?delete /uploads/k
+as shop nothing:r uploads:r nothing:rw
+PATCH uploads.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 none
 refused 501
 as admin
-PUT .s3.ownlab.internal /shop.logs?delete&partNumber=1 none
+PATCH .s3.ownlab.internal /nothing//k?delete uploads/
+refused 404
+as other logs:r nothing:w
+POST 10.0.0.1 /logs/k?delete&uploadId=x&tagging none
+refused 404
+as shop nothing:rw logs:w uploads:w
+PATCH .s3.ownlab.internal:9000 /uploads/?uploadId=x&retention none
+refused 501
+as admin
+POST 10.0.0.1:9000 /nothing//k?delete&uploadId=x&partNumber=1 default.uploads/
+refused 404
+as shop
+GET .s3.ownlab.internal /logs/k?delete&partNumber=1&acl none
+refused 403
+as shop
+PUT .s3.ownlab.internal:9000 /logs/k?uploadId=x&retention nothing/k
+refused 403
+as default
+GET s3.ownlab.internal /logs/k?delete uploads/k
 refused 403
 as admin
-POST 10.0.0.1 /uploads//k? /default.uploads/k?versionId=1/2
-refused 400
+PUT other.logs.s3.ownlab.internal:9000 /k?uploadId=x none
+refused 404
+as default
+HEAD 10.0.0.1 /logs/k?delete none
+refused 403
 as shop nothing:rw
-PUT .s3.ownlab.internal:9000 /logs/k? none
+PATCH s3.ownlab.internal /logs/k?delete&uploads&uploadId=x&partNumber=1 uploads/k
 refused 403
-as other shop.uploads:w
-HEAD uploads.s3.ownlab.internal /?delete&uploads&partNumber=1 logs
-refused 403
-as shop
-HEAD .s3.ownlab.internal /shop.uploads/k? /uploads/k
-refused 403
-as shop
-PUT .s3.ownlab.internal:9000 /uploads/k?partNumber=1 logs/
-refused 403
-as shop nothing:r nothing:rw logs:r logs:rw
-PATCH .s3.ownlab.internal /logs?delete&partNumber=1 nothing/k?versionId=1/2
+as admin
+GET .s3.ownlab.internal:9000 /shop.logs/k?delete&uploads&uploadId=x&partNumber=1 /other.logs//k
 refused 501
-as admin
-POST 10.0.0.1 /shop.logs/k?partNumber=1 none
-refused 400
-as shop uploads:r logs:rw logs:rw
-POST s3.ownlab.internal /uploads/d/k?delete&uploadId=x&partNumber=1 /shop.uploads/k
+as shop logs:w uploads:r uploads:w
+GET .s3.ownlab.internal:9000 /uploads/k?partNumber=1 /logs/k?versionId=1/2
+does shop/uploads k get
+as default nothing:r shop.uploads:rw
+GET s3.ownlab.internal /uploads/k?uploadId=x&acl logs/k?versionId=1/2
 refused 403
 as admin
-PATCH 10.0.0.1:9000 /uploads/k?partNumber=1 /shop.logs/k?versionId=1/2
+PATCH other.logs.s3.ownlab.internal:9000 /?delete&uploadId=x&partNumber=1 /default.uploads//k
+refused 404
+as shop logs:w uploads:rw uploads:rw
+PUT logs.s3.ownlab.internal:9000 /? none
+refused 403
+as admin
+GET nothing.s3.ownlab.internal /k? uploads/k
+refused 404
+as admin
+POST 10.0.0.1:9000 /shop.uploads/? shop.uploads/k?versionId=1/2
 refused 501
-as shop logs:rw logs:rw shop.uploads:w
-GET s3.ownlab.internal /nothing/k? logs//k
+as default uploads:w nothing:r uploads:rw
+GET .s3.ownlab.internal /logs/k?partNumber=1 none
 refused 403
+as shop shop.uploads:w logs:w
+POST uploads.s3.ownlab.internal:9000 /k?delete nothing/k
+refused 403
+as shop uploads:rw logs:rw uploads:rw
+GET uploads.s3.ownlab.internal /k? uploads/k
+does shop/uploads k get
+as admin
+DELETE shop.uploads.s3.ownlab.internal:9000 /?uploadId=x&partNumber=1 shop.logs/k?versionId=1/2
+refused 403
+as default shop.uploads:rw uploads:rw uploads:r
+HEAD logs.s3.ownlab.internal:9000 /k?uploads /shop.uploads//k
+refused 403
+as shop nothing:r
+HEAD .s3.ownlab.internal:9000 /nothing/d/k?uploadId=x&partNumber=1 logs/
+refused 404
+as other uploads:rw nothing:r
+PATCH nothing.s3.ownlab.internal /?delete&partNumber=1 /nothing/k
+refused 404
+as default uploads:rw
+DELETE uploads.s3.ownlab.internal:9000 /k?delete&uploads /shop.uploads//k
+does default/uploads k delete
+as shop shop.uploads:rw logs:r
+GET s3.ownlab.internal:9000 /nothing/k?uploadId=x none
+refused 403
+as shop uploads:w uploads:r logs:rw logs:rw
+POST .s3.ownlab.internal:9000 /uploads/k?uploadId=x none
+does shop/uploads k upload
 as shop
-DELETE uploads.s3.ownlab.internal:9000 /k?delete none
+GET nothing.s3.ownlab.internal:9000 /k?uploadId=x shop.uploads/k?versionId=1/2
 refused 403
-as default logs:r nothing:w
-PUT 10.0.0.1:9000 /shop.uploads?delete /uploads/k
-refused 403
-as default logs:w logs:rw logs:r
-PATCH logs.s3.ownlab.internal:9000 /? /logs//k
-refused 404
-as shop nothing:w nothing:rw logs:w
-DELETE nothing.s3.ownlab.internal /k?delete&partNumber=1 uploads/
-refused 404
-as shop
-POST uploads.s3.ownlab.internal //k?delete logs/k
-refused 403
-as admin
-PUT .s3.ownlab.internal /shop.logs/d/k? shop.logs/
-refused 400
-as shop nothing:rw uploads:rw
-DELETE .s3.ownlab.internal:9000 /logs/?partNumber=1 none
-refused 403
-as admin
-POST .s3.ownlab.internal /uploads/k?delete&partNumber=1 none
-refused 400
-as admin
-POST nothing.s3.ownlab.internal:9000 /?partNumber=1 none
-refused 404
-as default logs:rw uploads:r shop.uploads:rw
-DELETE logs.s3.ownlab.internal /d/k?delete&uploads&partNumber=1 /uploads//k
-refused 404
-as default shop.uploads:r uploads:r uploads:rw
-HEAD logs.s3.ownlab.internal:9000 /k?partNumber=1 uploads/k
+as shop shop.uploads:rw uploads:rw
+PATCH 10.0.0.1:9000 /logs? none
 refused 403
 as shop uploads:r
-DELETE uploads.s3.ownlab.internal /k?delete&uploadId=x /uploads/k
+PATCH 10.0.0.1:9000 /logs?delete&uploadId=x&partNumber=1 /uploads/
 refused 403
+as shop
+POST s3.ownlab.internal:9000 /uploads/k?delete /uploads/
+refused 403
+as default logs:rw
+PUT uploads.s3.ownlab.internal:9000 /k? /uploads/k
+refused 403
+as shop uploads:rw logs:r uploads:rw
+DELETE uploads.s3.ownlab.internal /k?uploadId=x /uploads//k
+does shop/uploads k upload
+as other logs:w logs:r
+POST uploads.s3.ownlab.internal /k?delete none
+refused 403
+as other logs:w nothing:rw uploads:rw
+GET .s3.ownlab.internal:9000 /logs?partNumber=1&tagging logs/k
+refused 404
+as shop logs:rw logs:rw
+POST 10.0.0.1 /logs/k?delete&legal-hold none
+refused 400
+as default shop.uploads:r uploads:r uploads:rw
+PUT logs.s3.ownlab.internal:9000 /k?uploadId=x uploads/k
+refused 403
+as shop uploads:r
+PATCH uploads.s3.ownlab.internal /k?delete&uploadId=x /uploads/k
+refused 501
 as admin
-GET uploads.s3.ownlab.internal:9000 /k?delete /other.logs/k
-does default/uploads k get
+PUT uploads.s3.ownlab.internal:9000 /k?delete /other.logs/k
+refused 404
 as shop nothing:r uploads:rw
-POST 10.0.0.1 /logs/? uploads
+DELETE 10.0.0.1 /logs/?acl /logs/k?versionId=1/2
 refused 403
-as shop
-PUT .s3.ownlab.internal /uploads/d/k?delete&partNumber=1 none
+as shop logs:w nothing:r shop.uploads:r
+PUT 10.0.0.1:9000 /uploads/k?uploadId=x none
 refused 403
-as other uploads:w uploads:r
-POST s3.ownlab.internal /uploads//k?delete /uploads
-refused 404
-as shop logs:rw shop.uploads:r uploads:rw
-PATCH s3.ownlab.internal /logs/k?delete none
-refused 501
-as shop
-DELETE s3.ownlab.internal:9000 /logs/k?delete&uploads&partNumber=1 /shop.uploads/k?versionId=1/2
-refused 403
-as shop logs:rw shop.uploads:r
-PUT s3.ownlab.internal:9000 /uploads/?partNumber=1 /logs//k
-refused 403
-as admin
-PUT s3.ownlab.internal:9000 /shop.logs/k?delete&partNumber=1 nothing/k
-refused 404
-as admin
-POST .s3.ownlab.internal /?uploadId=x&partNumber=1 none
-refused 400
-as default uploads:r nothing:rw logs:rw
-PUT .s3.ownlab.internal:9000 /shop.uploads/k?partNumber=1 /nothing//k
-refused 403
-as other logs:rw nothing:rw nothing:r
-PUT logs.s3.ownlab.internal /k?partNumber=1 none
-refused 404
-as shop uploads:w uploads:rw
-GET 10.0.0.1:9000 /uploads/k? logs/
-does shop/uploads k get
-as shop nothing:rw
-POST s3.ownlab.internal:9000 /shop.uploads/d/k?delete&partNumber=1 none
-refused 403
-as shop logs:rw uploads:rw
-PUT logs.s3.ownlab.internal //k?uploadId=x&partNumber=1 /uploads//k
-does shop/logs /k upload
-as shop shop.uploads:r nothing:rw shop.uploads:r
-POST s3.ownlab.internal:9000 /uploads//k?delete&partNumber=1 /shop.uploads/k?versionId=1/2
-refused 403
-as admin
-POST 10.0.0.1 /shop.uploads/d/k?uploads&partNumber=1 /shop.uploads/
-does shop/uploads d/k upload
 as default
-PATCH s3.ownlab.internal:9000 /uploads/k?partNumber=1 logs/
+POST s3.ownlab.internal:9000 /uploads/k?delete /uploads/k
 refused 403
 as admin
-GET s3.ownlab.internal /shop.logs/k?delete&partNumber=1 uploads/k
-does shop/logs k get
-as shop logs:rw
-GET logs.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 shop.uploads
-does shop/logs k get
-as shop
-GET s3.ownlab.internal:9000 /logs?partNumber=1 logs
+PUT 10.0.0.1 /other.logs/d/k? /uploads/k
+refused 404
+as shop logs:r
+PATCH .s3.ownlab.internal /shop.uploads/k?acl nothing/
 refused 403
+as other logs:w uploads:w
+POST uploads.s3.ownlab.internal /k?tagging /logs//k
+refused 404
 as admin
-PUT 10.0.0.1 /uploads/?delete&partNumber=1 none
-refused 403
-as shop
-PATCH logs.s3.ownlab.internal:9000 /k?delete logs//k
-refused 403
-as shop uploads:r uploads:w
-PATCH .s3.ownlab.internal:9000 /uploads/?delete&uploadId=x&partNumber=1 none
+GET 10.0.0.1:9000 /shop.logs/k?delete&uploadId=x nothing/k
 refused 501
 as admin
-GET .s3.ownlab.internal:9000 /shop.logs/k? uploads/k
-does shop/logs k get
-as shop shop.uploads:rw nothing:w uploads:w
-DELETE logs.s3.ownlab.internal:9000 /k? /logs
-refused 403
-as shop logs:rw logs:w
-PUT .s3.ownlab.internal:9000 /uploads/k?delete /nothing/k
-refused 403
-as default logs:rw logs:rw nothing:rw logs:r
-POST .s3.ownlab.internal:9000 /logs/d/k?delete&partNumber=1 uploads/
-refused 404
-as shop uploads:rw
-DELETE s3.ownlab.internal:9000 /logs/k?partNumber=1 none
-refused 403
-as shop uploads:w uploads:rw uploads:w
-POST .s3.ownlab.internal /shop.uploads/? uploads/k?versionId=1/2
-refused 403
-as shop shop.uploads:rw
-POST uploads.s3.ownlab.internal:9000 /?delete shop.uploads
-refused 403
-as admin
-PUT 10.0.0.1 /other.logs/k?delete none
-refused 404
-as admin
-POST 10.0.0.1:9000 /uploads/k?delete&partNumber=1 uploads/k
+DELETE 10.0.0.1 /?delete&tagging /uploads
 refused 400
-as shop shop.uploads:r logs:rw logs:w uploads:w
-HEAD logs.s3.ownlab.internal /k?uploads none
-does shop/logs k get
+as other uploads:rw logs:r logs:rw
+HEAD 10.0.0.1:9000 /uploads/k?delete&partNumber=1 uploads
+refused 404
+as shop shop.uploads:r uploads:rw
+POST s3.ownlab.internal /nothing/k? none
+refused 403
 as admin
-DELETE uploads.s3.ownlab.internal:9000 /k? none
-does default/uploads k delete
+GET 10.0.0.1 /shop.uploads/k? shop.logs/k
+does shop/uploads k get
+as shop logs:rw
+PUT .s3.ownlab.internal:9000 /uploads/d/k?delete&uploadId=x&partNumber=1 logs/
+refused 403
 as admin
-PUT 10.0.0.1 /uploads/k?delete&partNumber=1 none
-does default/uploads k put
+GET 10.0.0.1:9000 /nothing/d/k?delete&uploadId=x default.uploads
+refused 404
+as default nothing:rw logs:r logs:r
+PUT s3.ownlab.internal /uploads/k?delete&partNumber=1&acl /logs
+refused 403
+as shop uploads:r uploads:rw
+POST nothing.s3.ownlab.internal //k?delete /shop.uploads/k
+refused 403
+as shop nothing:rw shop.uploads:rw
+PUT 10.0.0.1 /logs/k?uploadId=x uploads/k?versionId=1/2
+refused 403
+as shop uploads:rw logs:rw
+POST .s3.ownlab.internal:9000 /logs/?delete&uploads&uploadId=x none
+does shop/logs - delete-many
+as default uploads:r nothing:w uploads:r
+POST s3.ownlab.internal /logs/k? none
+refused 403
+as shop nothing:rw uploads:rw uploads:rw
+PUT uploads.s3.ownlab.internal:9000 /k?uploads logs/
+refused 400
+as admin
+PUT s3.ownlab.internal /nothing/k? /shop.uploads/
+refused 404
+as other uploads:w uploads:rw logs:r
+GET s3.ownlab.internal:9000 /logs/k? none
+refused 404
+as admin
+PATCH uploads.s3.ownlab.internal /k? none
+refused 501
+as shop uploads:rw logs:rw
+PUT shop.uploads.s3.ownlab.internal /?uploadId=x /logs/k?versionId=1/2
+refused 403
+as shop shop.uploads:r
+GET 10.0.0.1 /nothing?delete&uploadId=x&partNumber=1 uploads/k
+refused 403
+as default nothing:rw
+PUT uploads.s3.ownlab.internal /k? /shop.uploads/k
+refused 403
+as shop uploads:rw
+DELETE 10.0.0.1 /uploads//k?delete /shop.uploads/k?versionId=1/2
+does shop/uploads /k delete
+as shop uploads:rw
+PUT .s3.ownlab.internal:9000 /logs/k?delete&uploadId=x&acl /logs/k
+refused 403
+as shop nothing:rw shop.uploads:rw uploads:rw
+PUT nothing.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 /logs/
+refused 404
+as shop shop.uploads:rw shop.uploads:r
+PUT s3.ownlab.internal /uploads/k? logs/k
+refused 403
+as admin
+PATCH nothing.s3.ownlab.internal /k? /shop.uploads
+refused 404
+as admin
+PUT uploads.s3.ownlab.internal:9000 /k?delete&uploadId=x none
+refused 400
+as admin
+POST s3.ownlab.internal /uploads/k? none
+refused 400
 as other
-GET 10.0.0.1 /uploads/k?delete&partNumber=1 uploads
+PUT .s3.ownlab.internal /uploads/k?delete uploads
 refused 403
 as shop shop.uploads:rw uploads:rw
 PUT uploads.s3.ownlab.internal:9000 /d/k?delete nothing/
 refused 400
 as shop shop.uploads:w nothing:rw uploads:r
-POST uploads.s3.ownlab.internal:9000 /?delete nothing
-refused 403
+GET uploads.s3.ownlab.internal:9000 /?uploadId=x nothing
+does shop/uploads - look
 as shop logs:r logs:w nothing:rw
-HEAD .s3.ownlab.internal /uploads/k? logs/k?versionId=1/2
+POST .s3.ownlab.internal /uploads/k?delete logs/k?versionId=1/2
 refused 403
 as default shop.uploads:r uploads:rw nothing:r
-GET logs.s3.ownlab.internal /?delete&partNumber=1 shop.uploads/k?versionId=1/2
+PUT logs.s3.ownlab.internal /?delete&partNumber=1 shop.uploads/k?versionId=1/2
 refused 403
 as shop logs:rw uploads:rw uploads:r
-PUT .s3.ownlab.internal:9000 /?uploads&partNumber=1 none
+PUT .s3.ownlab.internal:9000 /? none
 refused 400
 as default logs:r nothing:w logs:r
-GET s3.ownlab.internal /uploads/k?uploads&partNumber=1 /logs/k?versionId=1/2
+HEAD .s3.ownlab.internal /uploads/k?delete&uploadId=x&partNumber=1 /logs/k?versionId=1/2
 refused 403
 as other
-PUT s3.ownlab.internal:9000 /nothing/k? uploads/
+PUT s3.ownlab.internal:9000 /nothing/k?delete&partNumber=1 uploads/
 refused 403
 as shop uploads:r uploads:r shop.uploads:r
-PUT s3.ownlab.internal /uploads?delete none
-refused 403
+GET .s3.ownlab.internal /uploads?partNumber=1 none
+does shop/uploads - look
 as admin
-HEAD default.uploads.s3.ownlab.internal:9000 /k? shop.uploads/k
-does default/uploads k get
+POST default.uploads.s3.ownlab.internal:9000 /k?delete shop.uploads/k
+refused 400
 as default uploads:rw
 PUT logs.s3.ownlab.internal /k? none
 refused 403
 as admin
-POST default.uploads.s3.ownlab.internal //k?partNumber=1 none
-refused 400
+POST default.uploads.s3.ownlab.internal //k?uploads&uploadId=x none
+does default/uploads /k upload
 as shop
-PUT .s3.ownlab.internal:9000 /uploads/k?delete&partNumber=1 none
+POST 10.0.0.1:9000 /uploads/k? none
 refused 403
 as admin
-PUT s3.ownlab.internal:9000 /nothing/k? /nothing/
+PUT s3.ownlab.internal:9000 /nothing/k?uploadId=x&partNumber=1&tagging none
 refused 404
-as default uploads:rw nothing:r
-PUT logs.s3.ownlab.internal:9000 /k?delete&partNumber=1 logs/
-refused 403
-as admin
-POST 10.0.0.1 /default.uploads/?partNumber=1 other.logs/k
-refused 501
-as shop shop.uploads:rw
-GET 10.0.0.1:9000 /uploads/k?delete&partNumber=1 logs/k?versionId=1/2
-refused 403
-as shop shop.uploads:rw uploads:r shop.uploads:rw uploads:r
-POST logs.s3.ownlab.internal:9000 /k?delete&uploads&partNumber=1 nothing
-refused 403
-as shop uploads:w uploads:rw
-PUT s3.ownlab.internal /uploads/k?delete /logs/
-refused 400
-as shop logs:w uploads:rw shop.uploads:r
-GET logs.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 shop.uploads/
-refused 403
 as shop nothing:rw
-PATCH shop.uploads.s3.ownlab.internal /?delete&partNumber=1 /uploads/k?versionId=1/2
+PUT uploads.s3.ownlab.internal:9000 /?delete&uploadId=x&partNumber=1 none
 refused 403
-as default nothing:w uploads:r logs:r
-POST s3.ownlab.internal:9000 /uploads/k? none
-refused 403
-as shop logs:rw logs:r
-POST s3.ownlab.internal /logs/d/k?partNumber=1 logs/k
-refused 400
-as shop uploads:w logs:r shop.uploads:rw
-GET s3.ownlab.internal:9000 /logs/k? none
-does shop/logs k get
-as default uploads:rw shop.uploads:r nothing:w uploads:w
-POST .s3.ownlab.internal:9000 /uploads/d/k?uploadId=x&partNumber=1 none
-does default/uploads d/k upload
-as shop uploads:rw uploads:r uploads:rw
-PATCH .s3.ownlab.internal:9000 /uploads? logs
-refused 501
-as shop logs:rw nothing:w nothing:rw
-HEAD s3.ownlab.internal /shop.uploads/k?partNumber=1 /logs/
-refused 403
-as shop uploads:r logs:rw
-HEAD uploads.s3.ownlab.internal /?delete&uploads&uploadId=x none
-does shop/uploads - look
-as shop uploads:r logs:w
-GET .s3.ownlab.internal:9000 /uploads//k?delete&partNumber=1 logs/k?versionId=1/2
-does shop/uploads /k get
-as admin
-DELETE nothing.s3.ownlab.internal:9000 /d/k?delete uploads/k
-refused 404
-as shop logs:rw logs:rw logs:rw
-PUT s3.ownlab.internal /uploads/k?delete&partNumber=1 /logs/k
+as shop nothing:r
+DELETE 10.0.0.1:9000 /shop.uploads/k?delete&uploadId=x logs
 refused 403
 as admin
-PUT s3.ownlab.internal:9000 /default.uploads/k?partNumber=1 uploads/
-refused 400
-as shop logs:rw
-POST 10.0.0.1 /logs/k? uploads/
-refused 400
-as shop logs:r uploads:r
-PUT .s3.ownlab.internal /uploads/k?delete none
+PUT other.logs.s3.ownlab.internal:9000 /k?delete none
+refused 404
+as admin
+PUT nothing.s3.ownlab.internal //k?partNumber=1 none
+refused 404
+as shop shop.uploads:rw uploads:rw
+POST 10.0.0.1:9000 /nothing/k?delete none
 refused 403
-as shop nothing:w shop.uploads:rw logs:r
-POST .s3.ownlab.internal:9000 /logs/k?delete&partNumber=1 logs//k
-refused 403
-as shop uploads:rw logs:r shop.uploads:r
-PATCH logs.s3.ownlab.internal:9000 /d/k?partNumber=1 logs/
+as shop nothing:rw nothing:r uploads:rw
+PUT s3.ownlab.internal /uploads/k?acl none
 refused 501
-as shop uploads:rw uploads:rw uploads:rw uploads:r
-PUT uploads.s3.ownlab.internal //k? /logs/k
-refused 403
-as shop logs:w
-PUT 10.0.0.1:9000 /uploads/k?delete&uploadId=x none
-refused 403
-as shop nothing:rw uploads:w logs:rw
-PUT .s3.ownlab.internal:9000 /shop.uploads?partNumber=1 /logs/k
-refused 403
-as other uploads:r logs:r logs:rw nothing:r
-POST .s3.ownlab.internal /logs/?uploads&partNumber=1 /logs/k?versionId=1/2
+as shop logs:rw uploads:rw nothing:r
+PUT 10.0.0.1:9000 /logs/d/k?retention uploads/k?versionId=1/2
+refused 501
+as other shop.uploads:w logs:rw
+GET shop.uploads.s3.ownlab.internal /d/k?delete&uploadId=x /nothing
 refused 404
-as other logs:r shop.uploads:r uploads:r
-PUT logs.s3.ownlab.internal /? /logs/k
+as shop
+PUT .s3.ownlab.internal:9000 /shop.uploads?delete&uploadId=x&partNumber=1 /nothing/
+refused 403
+as admin
+GET nothing.s3.ownlab.internal /k?delete&acl /other.logs
 refused 404
-as shop logs:rw logs:rw
-PUT s3.ownlab.internal:9000 /uploads/d/k? /nothing/k?versionId=1/2
+as shop logs:r uploads:rw logs:w
+PUT 10.0.0.1:9000 /shop.uploads?partNumber=1 none
 refused 403
-as shop logs:r shop.uploads:rw shop.uploads:r
-POST .s3.ownlab.internal /uploads/k?partNumber=1 uploads/k?versionId=1/2
-refused 403
-as shop logs:r
-GET s3.ownlab.internal /uploads/k?partNumber=1 nothing//k
-refused 403
-as shop shop.uploads:r
-PUT .s3.ownlab.internal:9000 /uploads/d/k? none
+as default logs:rw
+PUT s3.ownlab.internal:9000 /logs/k?delete /uploads/
+refused 404
+as other
+POST uploads.s3.ownlab.internal:9000 /k?delete&partNumber=1 /shop.uploads/k
 refused 403
 as shop
-POST uploads.s3.ownlab.internal:9000 /k? none
-refused 403
-as other
-POST nothing.s3.ownlab.internal /?delete&partNumber=1 none
+PUT 10.0.0.1:9000 /shop.uploads/d/k?delete none
 refused 403
 as admin
-PUT 10.0.0.1 /shop.uploads/k? /other.logs/k
+PUT .s3.ownlab.internal:9000 /other.logs?delete none
+refused 404
+as shop shop.uploads:rw nothing:rw
+GET logs.s3.ownlab.internal:9000 /k?delete&partNumber=1 none
+refused 403
+as shop
+GET uploads.s3.ownlab.internal:9000 /?delete&uploadId=x&partNumber=1 /uploads/k
+refused 403
+as admin
+PUT s3.ownlab.internal /uploads/k?tagging none
+refused 501
+as shop
+PUT 10.0.0.1:9000 /logs//k?uploadId=x /uploads/k
+refused 403
+as shop uploads:rw
+HEAD s3.ownlab.internal /nothing/k?delete none
+refused 403
+as admin
+POST s3.ownlab.internal:9000 /uploads/d/k?uploads shop.logs/
+does default/uploads d/k upload
+as shop shop.uploads:rw
+HEAD s3.ownlab.internal /uploads/k?uploadId=x none
+refused 403
+as shop
+PUT 10.0.0.1:9000 /logs/k?delete none
+refused 403
+as admin
+PUT 10.0.0.1:9000 /default.uploads/k?delete shop.logs/k
+does default/uploads k copy shop/logs k
+as admin
+PUT .s3.ownlab.internal /other.logs/k?delete&uploadId=x&partNumber=1 none
 refused 404
 as admin
-POST s3.ownlab.internal:9000 /other.logs/k?uploadId=x none
+PUT other.logs.s3.ownlab.internal:9000 /k?partNumber=1 shop.uploads/
+refused 404
+as shop uploads:rw logs:rw nothing:rw
+PUT logs.s3.ownlab.internal /?delete none
+refused 403
+as admin
+DELETE s3.ownlab.internal /?delete&uploads shop.logs//k
+refused 400
+as shop uploads:w uploads:r uploads:rw
+GET .s3.ownlab.internal /logs/?delete&partNumber=1 uploads/k
+refused 403
+as shop
+GET .s3.ownlab.internal:9000 /logs/k?partNumber=1 logs//k
+refused 403
+as other uploads:rw nothing:r uploads:r
+PUT .s3.ownlab.internal /shop.uploads//k?delete /shop.uploads//k
+refused 403
+as shop logs:w logs:rw uploads:rw
+PUT uploads.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 /logs//k
+refused 501
+as admin
+PATCH 10.0.0.1 /nothing/k?uploads none
+refused 404
+as shop
+DELETE s3.ownlab.internal:9000 /logs/k?uploadId=x&partNumber=1 none
+refused 403
+as other uploads:rw uploads:rw logs:w uploads:w
+PATCH s3.ownlab.internal /uploads?delete&uploadId=x&legal-hold /uploads/k?versionId=1/2
+refused 404
+as other
+PATCH nothing.s3.ownlab.internal /?delete&uploads none
+refused 403
+as admin
+POST .s3.ownlab.internal /shop.uploads/k? /other.logs/k
+refused 400
+as admin
+DELETE .s3.ownlab.internal:9000 /other.logs/k?delete&uploadId=x none
 refused 404
 as shop uploads:rw logs:rw logs:rw
-PATCH 10.0.0.1 /logs/?partNumber=1 none
-refused 501
-as shop uploads:w uploads:rw uploads:w
-GET s3.ownlab.internal:9000 /logs/k?delete&partNumber=1 /nothing/k
+GET s3.ownlab.internal /logs/?delete&partNumber=1&acl none
+does shop/logs - look
+as other shop.uploads:rw
+POST 10.0.0.1:9000 /logs?uploadId=x&partNumber=1 uploads
 refused 403
-as shop uploads:r nothing:rw logs:rw
-POST .s3.ownlab.internal:9000 /logs/k?delete&uploadId=x uploads/k
-does shop/logs k upload
-as shop logs:r uploads:r
-DELETE s3.ownlab.internal:9000 /?delete logs/k
-refused 400
-as default logs:w logs:w nothing:w
-POST logs.s3.ownlab.internal /d/k?delete&uploads&uploadId=x&partNumber=1 none
-refused 404
-as shop shop.uploads:r
-GET shop.uploads.s3.ownlab.internal:9000 /k?delete /logs
-refused 404
-as shop logs:r
-PUT .s3.ownlab.internal:9000 /nothing/d/k?delete&partNumber=1 logs/k
+as shop shop.uploads:rw
+POST nothing.s3.ownlab.internal /d/k?delete&partNumber=1 /logs/k?versionId=1/2
 refused 403
 as admin
-DELETE 10.0.0.1 /uploads/k?delete uploads
-does default/uploads k delete
-as other shop.uploads:r uploads:rw logs:w shop.uploads:rw
-HEAD s3.ownlab.internal /uploads/k?delete&partNumber=1 /uploads/k?versionId=1/2
+GET other.logs.s3.ownlab.internal /? /uploads/k
 refused 404
-as shop uploads:rw
-DELETE logs.s3.ownlab.internal /k?delete /uploads/k?versionId=1/2
+as shop shop.uploads:rw logs:rw nothing:w
+PUT .s3.ownlab.internal:9000 /logs//k? none
+does shop/logs /k put
+as other uploads:r shop.uploads:rw uploads:w
+PATCH logs.s3.ownlab.internal:9000 /?retention none
 refused 403
-as shop logs:rw logs:r logs:r
-POST s3.ownlab.internal /shop.uploads/k?delete&partNumber=1 none
+as default logs:r
+GET 10.0.0.1 /uploads?uploadId=x&partNumber=1 /uploads/k?versionId=1/2
+refused 403
+as admin
+GET shop.logs.s3.ownlab.internal /? uploads/k
+does shop/logs - look
+as default
+POST uploads.s3.ownlab.internal:9000 /k?delete&partNumber=1 none
+refused 403
+as other nothing:r shop.uploads:r shop.uploads:rw uploads:r
+GET s3.ownlab.internal /logs/d/k?delete none
 refused 403
 as other
-GET s3.ownlab.internal:9000 /logs/k? none
+POST logs.s3.ownlab.internal /k?delete&tagging logs/
+refused 403
+as shop uploads:rw logs:rw logs:r logs:r
+PUT s3.ownlab.internal /shop.uploads/k?delete none
+refused 403
+as other
+POST s3.ownlab.internal:9000 /logs/k?delete none
 refused 403
 as other uploads:rw
-GET uploads.s3.ownlab.internal /? none
+POST uploads.s3.ownlab.internal /? none
 refused 404
 as default nothing:rw uploads:rw uploads:rw
-POST shop.uploads.s3.ownlab.internal:9000 /k?uploads&uploadId=x shop.uploads
+PATCH shop.uploads.s3.ownlab.internal:9000 /k?delete shop.uploads
 refused 403
 as admin
-POST 10.0.0.1 /uploads/k?delete&uploadId=x&partNumber=1 none
-does default/uploads k upload
+GET s3.ownlab.internal /uploads/k?delete none
+does default/uploads k get
 as shop logs:r
-PUT uploads.s3.ownlab.internal /?delete&partNumber=1 /uploads//k
+HEAD uploads.s3.ownlab.internal /? /uploads//k
 refused 403
 as shop logs:r
-GET 10.0.0.1 /?delete none
+GET s3.ownlab.internal /?uploadId=x none
 buckets logs
 as shop
-POST .s3.ownlab.internal:9000 /nothing/k?delete&uploadId=x none
+GET .s3.ownlab.internal:9000 /nothing/k?delete none
 refused 403
 as other shop.uploads:rw shop.uploads:r nothing:rw
-POST s3.ownlab.internal /uploads/k? none
+POST s3.ownlab.internal /uploads/k?partNumber=1&acl /uploads/k
 refused 403
-as default uploads:r
-HEAD 10.0.0.1:9000 /shop.uploads/d/k?uploadId=x none
+as shop uploads:r
+DELETE nothing.s3.ownlab.internal:9000 /k? none
 refused 403
+as shop logs:r shop.uploads:r
+GET logs.s3.ownlab.internal:9000 /?delete none
+does shop/logs - look
+as shop nothing:rw logs:r nothing:r
+PUT s3.ownlab.internal:9000 /logs/k?uploadId=x&partNumber=1 /nothing/k
+refused 403
+as default nothing:rw shop.uploads:r shop.uploads:r
+PUT 10.0.0.1 /uploads//k?delete&uploadId=x&partNumber=1&retention none
+refused 403
+as default uploads:r logs:r logs:rw
+PUT s3.ownlab.internal /nothing/d/k?uploadId=x uploads/
+refused 403
+as other uploads:rw logs:rw uploads:r
+GET 10.0.0.1:9000 /?legal-hold none
+buckets 
 as admin
-PUT .s3.ownlab.internal /default.uploads/k?delete&partNumber=1 /shop.logs/
+PUT .s3.ownlab.internal /nothing/k?delete&uploadId=x&partNumber=1 /other.logs/k?versionId=1/2
+refused 404
+as admin
+GET 10.0.0.1:9000 /shop.logs/k?uploads shop.uploads/k
+does shop/logs k get
+as default uploads:w
+POST nothing.s3.ownlab.internal /?delete none
+refused 403
+as shop logs:w nothing:rw uploads:rw uploads:rw
+PUT 10.0.0.1 /?delete none
 refused 400
-as shop logs:w nothing:r
-HEAD 10.0.0.1 /shop.uploads/k?delete&partNumber=1 /logs
+as shop uploads:rw logs:rw nothing:w shop.uploads:rw
+PUT .s3.ownlab.internal:9000 /nothing/k?delete&uploads&uploadId=x&partNumber=1 uploads/k
+refused 404
+as other logs:rw logs:r
+PUT logs.s3.ownlab.internal:9000 /d/k? none
+refused 404
+as shop
+POST s3.ownlab.internal /nothing/k?delete /logs/
 refused 403
 as shop
-HEAD 10.0.0.1 /nothing/k?delete&uploadId=x&partNumber=1 none
-refused 403
-as other
-PUT s3.ownlab.internal:9000 /uploads/k?delete&partNumber=1 /uploads/k
-refused 403
-as default
-PATCH s3.ownlab.internal:9000 /uploads/k?delete&partNumber=1 none
-refused 403
-as shop uploads:rw uploads:rw logs:r
-DELETE uploads.s3.ownlab.internal /k? shop.uploads/
-does shop/uploads k delete
-as other nothing:r
-POST .s3.ownlab.internal:9000 /nothing/? none
-refused 404
-as other shop.uploads:rw uploads:r logs:r
-HEAD .s3.ownlab.internal /uploads/k?partNumber=1 logs/k
-refused 404
-as shop nothing:rw logs:r logs:r
-PATCH shop.uploads.s3.ownlab.internal /d/k?delete&partNumber=1 none
-refused 403
-as default logs:r logs:r
-GET 10.0.0.1:9000 /logs/k?uploadId=x&partNumber=1 none
-refused 404
-as other shop.uploads:rw nothing:w logs:r
-HEAD 10.0.0.1 /logs?partNumber=1 uploads/k?versionId=1/2
-refused 404
-as shop logs:r
-POST 10.0.0.1 /uploads/k?delete /uploads
-refused 403
-as shop logs:r
-DELETE logs.s3.ownlab.internal:9000 /d/k? none
-refused 403
-as shop
-GET s3.ownlab.internal /nothing/k? /logs/
-refused 403
-as shop
-HEAD uploads.s3.ownlab.internal /k?uploadId=x none
+POST uploads.s3.ownlab.internal /k?delete none
 refused 403
 as default uploads:rw
-GET 10.0.0.1 /logs//k?delete&partNumber=1 none
+PUT .s3.ownlab.internal /logs//k?uploadId=x&partNumber=1 none
 refused 403
 as other uploads:rw uploads:rw
-POST 10.0.0.1:9000 /logs/k?delete none
-refused 403
-as admin
-HEAD 10.0.0.1 /uploads/k?partNumber=1 none
-does default/uploads k get
-as shop nothing:rw uploads:rw shop.uploads:rw uploads:w
-PUT logs.s3.ownlab.internal /k? none
-refused 403
-as admin
-POST s3.ownlab.internal /?delete none
-refused 400
-as shop nothing:rw uploads:rw
-HEAD .s3.ownlab.internal /uploads/d/k?delete&partNumber=1 none
-does shop/uploads d/k get
-as shop
-POST logs.s3.ownlab.internal:9000 //k?delete /uploads/k
-refused 403
-as shop
-POST uploads.s3.ownlab.internal:9000 /?partNumber=1 shop.uploads/
-refused 403
-as default
-GET 10.0.0.1 /uploads/k? /logs/k
-refused 403
-as shop uploads:w uploads:r
-HEAD nothing.s3.ownlab.internal:9000 /k?delete&partNumber=1 logs/k
-refused 403
-as shop shop.uploads:w nothing:r
-PUT s3.ownlab.internal:9000 /shop.uploads/?partNumber=1 logs/k?versionId=1/2
-refused 404
-as other uploads:r nothing:rw logs:rw
-HEAD 10.0.0.1 /uploads/k?delete&uploadId=x&partNumber=1 /shop.uploads/
-refused 404
-as shop nothing:rw uploads:r shop.uploads:rw
-POST s3.ownlab.internal:9000 /?delete&partNumber=1 logs/
-refused 400
-as admin
-HEAD .s3.ownlab.internal /default.uploads/d/k?delete&partNumber=1 none
-does default/uploads d/k get
-as shop
-HEAD uploads.s3.ownlab.internal /?delete&partNumber=1 none
-refused 403
-as admin
-PUT 10.0.0.1:9000 /shop.logs/k?delete&partNumber=1 none
-does shop/logs k put
-as shop uploads:rw
-POST .s3.ownlab.internal /logs/k?delete&uploads&partNumber=1 shop.uploads/
-refused 403
-as other logs:rw uploads:rw uploads:r nothing:r
-POST 10.0.0.1:9000 /nothing/k?delete shop.uploads/k
-refused 404
-as admin
-PUT shop.logs.s3.ownlab.internal /d/k?delete&partNumber=1 other.logs/k
-refused 404
-as other logs:rw uploads:rw nothing:r
-GET s3.ownlab.internal /uploads/?delete&partNumber=1 logs/k
-refused 404
-as shop
-PUT 10.0.0.1:9000 /logs//k?delete none
-refused 403
-as shop logs:rw nothing:rw logs:r
-GET .s3.ownlab.internal:9000 /uploads//k?delete&partNumber=1 none
-refused 403
-as shop uploads:w shop.uploads:r logs:w
-PUT s3.ownlab.internal /nothing/k?delete&partNumber=1 logs/k?versionId=1/2
-refused 403
-as shop
-PUT 10.0.0.1 /uploads/k?delete&partNumber=1 logs/k
-refused 403
-as shop logs:r uploads:rw nothing:rw
-PUT .s3.ownlab.internal:9000 /shop.uploads?partNumber=1 uploads
-refused 403
-as shop uploads:rw logs:w uploads:rw
-PUT .s3.ownlab.internal:9000 /shop.uploads/k?partNumber=1 /nothing/k?versionId=1/2
-refused 403
-as admin
-PUT shop.logs.s3.ownlab.internal:9000 /?partNumber=1 /other.logs//k
-refused 403
-as default nothing:r logs:w uploads:rw
-GET logs.s3.ownlab.internal:9000 /k?delete none
-refused 404
-as default logs:w
-POST s3.ownlab.internal:9000 /nothing/k?delete&partNumber=1 /uploads/k
-refused 403
-as shop nothing:w logs:w
-GET s3.ownlab.internal /shop.uploads//k?delete&partNumber=1 /uploads
-refused 403
-as other
-PUT 10.0.0.1:9000 /uploads? /nothing/k
-refused 403
-as admin
-HEAD default.uploads.s3.ownlab.internal:9000 /k? /default.uploads/
-does default/uploads k get
-as admin
-DELETE .s3.ownlab.internal:9000 /default.uploads/k?delete&partNumber=1 shop.uploads/k?versionId=1/2
-does default/uploads k delete
-as default shop.uploads:w nothing:rw logs:rw
-GET s3.ownlab.internal:9000 /uploads/k?partNumber=1 none
-refused 403
-as other nothing:r logs:rw
-PUT 10.0.0.1 /logs/k? shop.uploads/k?versionId=1/2
-refused 404
-as default uploads:r uploads:w logs:w
-PUT s3.ownlab.internal:9000 /logs/d/k?delete&partNumber=1 logs/
-refused 404
-as admin
-GET nothing.s3.ownlab.internal:9000 /?uploads&partNumber=1 shop.uploads/k
-refused 404
-as admin
-GET .s3.ownlab.internal:9000 /other.logs/k?uploads /shop.uploads/
-refused 404
-as shop shop.uploads:r nothing:rw
-PUT .s3.ownlab.internal:9000 /uploads//k?delete none
-refused 403
-as other logs:rw uploads:w
-PATCH logs.s3.ownlab.internal:9000 //k? logs/k
-refused 404
-as admin
-PATCH shop.logs.s3.ownlab.internal:9000 /d/k?uploadId=x none
-refused 501
-as shop shop.uploads:w
-PUT 10.0.0.1:9000 /logs/k? nothing/k?versionId=1/2
-refused 403
-as shop nothing:rw
-POST shop.uploads.s3.ownlab.internal /k?partNumber=1 /logs/k
-refused 403
-as shop shop.uploads:rw uploads:rw
-HEAD logs.s3.ownlab.internal /k?delete nothing/
-refused 403
-as default nothing:r uploads:w nothing:rw nothing:rw
-HEAD uploads.s3.ownlab.internal //k?delete&partNumber=1 shop.uploads/k
-refused 403
-as admin
-DELETE shop.logs.s3.ownlab.internal:9000 //k?delete&partNumber=1 none
-does shop/logs /k delete
-as admin
-PATCH .s3.ownlab.internal /shop.uploads/?partNumber=1 /default.uploads//k
-refused 501
-as shop
-GET logs.s3.ownlab.internal:9000 /k?partNumber=1 none
-refused 403
-as admin
-PUT s3.ownlab.internal /nothing/k?partNumber=1 /shop.uploads/k?versionId=1/2
-refused 404
-as admin
-DELETE default.uploads.s3.ownlab.internal /k?partNumber=1 /shop.logs//k
-does default/uploads k delete
-as default
-GET 10.0.0.1 /uploads/? uploads/k
-refused 403
-as shop nothing:r
-DELETE 10.0.0.1:9000 /logs/k?delete&partNumber=1 none
-refused 403
-as shop
-POST .s3.ownlab.internal /uploads/k?delete&uploadId=x uploads/
-refused 403
-as admin
-DELETE 10.0.0.1:9000 /nothing/d/k?partNumber=1 none
-refused 404
-as other
-PUT logs.s3.ownlab.internal /d/k? /logs/
-refused 403
-as default nothing:r uploads:rw logs:r
-PATCH .s3.ownlab.internal:9000 /logs/k?delete none
-refused 404
-as admin
-PUT s3.ownlab.internal:9000 /uploads//k? none
-does default/uploads /k put
-as shop logs:r
-POST nothing.s3.ownlab.internal:9000 /k?delete&partNumber=1 none
-refused 403
-as shop logs:w
-GET shop.uploads.s3.ownlab.internal:9000 /k?delete&uploads logs
-refused 403
-as admin
-PUT uploads.s3.ownlab.internal:9000 /k?delete /uploads
-refused 400
-as shop uploads:r nothing:rw nothing:r
-PUT .s3.ownlab.internal /? none
-refused 400
-as shop uploads:w
-HEAD 10.0.0.1 /logs/k?delete uploads/k
-refused 403
-as admin
-POST 10.0.0.1 /other.logs/k?delete&partNumber=1 shop.uploads/
-refused 404
-as shop uploads:rw logs:w shop.uploads:rw
-POST uploads.s3.ownlab.internal:9000 /d/k?uploads nothing//k
-does shop/uploads d/k upload
-as shop logs:rw shop.uploads:rw uploads:r
-DELETE logs.s3.ownlab.internal /k? none
-does shop/logs k delete
-as other
-GET uploads.s3.ownlab.internal /k?uploads&partNumber=1 none
-refused 403
-as shop logs:rw logs:r
-GET .s3.ownlab.internal /nothing/k?uploadId=x none
-refused 403
-as shop nothing:rw logs:r uploads:r
-POST .s3.ownlab.internal /logs/k?partNumber=1 uploads//k
-refused 403
-as default uploads:rw logs:w
-GET s3.ownlab.internal:9000 /nothing/k?delete&partNumber=1 none
-refused 403
-as admin
-POST .s3.ownlab.internal:9000 /default.uploads/? none
-refused 501
-as shop logs:r nothing:w
-PUT s3.ownlab.internal:9000 /uploads/k?delete&partNumber=1 /shop.uploads/
-refused 403
-as other shop.uploads:rw uploads:rw
-POST s3.ownlab.internal:9000 /uploads//k? none
-refused 404
-as admin
-POST 10.0.0.1 /other.logs//k?delete shop.uploads/k
-refused 404
-as default logs:rw logs:r uploads:w
-GET uploads.s3.ownlab.internal /d/k?delete&partNumber=1 logs/k
-refused 403
-as other uploads:rw nothing:rw nothing:w
-POST uploads.s3.ownlab.internal /k?partNumber=1 /logs/k
-refused 404
-as shop logs:rw shop.uploads:r uploads:w
-PUT s3.ownlab.internal /uploads/k? /shop.uploads//k
-refused 404
-as shop nothing:rw uploads:rw logs:w
-GET .s3.ownlab.internal:9000 /uploads/k?delete&partNumber=1 none
-does shop/uploads k get
-as shop nothing:rw
-GET uploads.s3.ownlab.internal:9000 /d/k?partNumber=1 none
-refused 403
-as shop
-GET s3.ownlab.internal:9000 /uploads/?partNumber=1 /logs/
-refused 403
-as shop logs:r shop.uploads:rw uploads:r nothing:rw
-GET s3.ownlab.internal /uploads/k?partNumber=1 uploads
-does shop/uploads k get
-as admin
-DELETE .s3.ownlab.internal /shop.uploads/d/k?uploadId=x&partNumber=1 none
-does shop/uploads d/k upload
-as admin
-GET other.logs.s3.ownlab.internal:9000 /?partNumber=1 shop.logs/k
-refused 404
-as other logs:w uploads:rw
-PUT .s3.ownlab.internal:9000 /uploads/k?delete&partNumber=1 /logs//k
-refused 404
-as default logs:r logs:r
-GET 10.0.0.1:9000 /logs//k?delete shop.uploads/k?versionId=1/2
-refused 404
-as shop logs:rw logs:rw
-GET .s3.ownlab.internal /uploads/k? none
-refused 403
-as other
-GET 10.0.0.1:9000 /nothing//k?partNumber=1 nothing/k?versionId=1/2
-refused 403
-as other shop.uploads:rw
-POST 10.0.0.1 /uploads/d/k?delete&partNumber=1 /logs/
-refused 403
-as shop shop.uploads:w uploads:r uploads:rw
-PUT .s3.ownlab.internal:9000 /logs/k?partNumber=1 none
-refused 403
-as shop logs:w shop.uploads:rw
-GET nothing.s3.ownlab.internal /?delete&uploads none
-refused 403
-as shop uploads:r logs:rw uploads:rw
-PATCH uploads.s3.ownlab.internal:9000 //k?delete&partNumber=1 /uploads/k
-refused 501
-as shop logs:r
-POST s3.ownlab.internal:9000 /nothing/k?delete none
-refused 403
-as shop nothing:r
-PUT .s3.ownlab.internal /uploads/?delete&uploadId=x&partNumber=1 /logs/k?versionId=1/2
-refused 403
-as default logs:rw nothing:r uploads:w
-POST logs.s3.ownlab.internal /? /uploads
-refused 404
-as admin
-POST s3.ownlab.internal /default.uploads/k? shop.logs
-refused 400
-as shop
-POST uploads.s3.ownlab.internal:9000 /k?partNumber=1 uploads/k
-refused 403
-as shop uploads:rw logs:rw
-GET .s3.ownlab.internal:9000 /? none
-buckets logs uploads
-as admin
-PATCH .s3.ownlab.internal:9000 /?delete&partNumber=1 none
-refused 400
-as shop nothing:rw logs:w shop.uploads:r
-GET shop.uploads.s3.ownlab.internal:9000 /?delete&partNumber=1 none
-refused 404
-as shop nothing:r logs:r shop.uploads:rw uploads:rw
-PATCH s3.ownlab.internal:9000 /uploads/k?partNumber=1 none
-refused 501
-as shop uploads:r
-GET 10.0.0.1 /uploads/?delete none
-does shop/uploads - look
-as default
-PATCH nothing.s3.ownlab.internal:9000 //k? logs/k
-refused 403
-as shop uploads:w logs:r logs:rw
-PUT logs.s3.ownlab.internal:9000 /? shop.uploads//k
-refused 403
-as admin
-DELETE other.logs.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 /shop.uploads/k
-refused 404
-as other uploads:w shop.uploads:r
-POST .s3.ownlab.internal /logs/k?delete /uploads
-refused 403
-as shop logs:rw nothing:rw
-POST uploads.s3.ownlab.internal:9000 /?delete&partNumber=1 /uploads/k
-refused 403
-as shop nothing:rw uploads:rw
-GET 10.0.0.1:9000 /shop.uploads/k?uploads none
-refused 403
-as shop shop.uploads:rw
-PUT uploads.s3.ownlab.internal /k? none
-refused 403
-as admin
-POST s3.ownlab.internal:9000 /other.logs/k?delete&partNumber=1 none
-refused 404
-as shop uploads:rw logs:w logs:r
-PUT s3.ownlab.internal:9000 /? none
-refused 400
-as shop nothing:w
-PUT uploads.s3.ownlab.internal:9000 /k? shop.uploads/k
-refused 403
-as shop logs:r shop.uploads:w
-PUT .s3.ownlab.internal /logs/k?delete /logs/k?versionId=1/2
-refused 403
-as shop logs:rw logs:rw
-PUT s3.ownlab.internal /logs/k?delete&uploadId=x&partNumber=1 logs/k
-does shop/logs k upload
-as shop
-DELETE 10.0.0.1:9000 /uploads/?delete&partNumber=1 /uploads/
-refused 403
-as shop logs:w
-PUT uploads.s3.ownlab.internal:9000 /?uploads&partNumber=1 none
-refused 403
-as admin
-POST default.uploads.s3.ownlab.internal:9000 /d/k?delete&partNumber=1 none
-refused 400
-as shop
-GET s3.ownlab.internal /uploads/k?uploadId=x logs/k
-refused 403
-as admin
-HEAD .s3.ownlab.internal /shop.uploads/d/k?delete none
-does shop/uploads d/k get
-as admin
-HEAD shop.logs.s3.ownlab.internal:9000 /k?partNumber=1 none
-does shop/logs k get
-as shop uploads:rw logs:rw logs:r
-POST s3.ownlab.internal /?delete /shop.uploads/
-refused 400
-as default uploads:w
-PUT nothing.s3.ownlab.internal /?delete&partNumber=1 none
-refused 403
-as shop uploads:w shop.uploads:r uploads:r logs:rw
-GET .s3.ownlab.internal:9000 /uploads//k?uploads&partNumber=1 nothing
-does shop/uploads /k get
-as shop shop.uploads:r uploads:r uploads:r
-PUT uploads.s3.ownlab.internal:9000 //k?uploadId=x none
-refused 403
-as shop
-PUT s3.ownlab.internal /uploads/k?delete&partNumber=1 /logs/k
-refused 403
-as admin
-DELETE s3.ownlab.internal /uploads/k? none
-does default/uploads k delete
-as shop shop.uploads:w logs:w shop.uploads:rw
-GET s3.ownlab.internal /logs/k?delete /nothing/k?versionId=1/2
-refused 403
-as shop uploads:w
-PATCH uploads.s3.ownlab.internal:9000 /?uploadId=x none
-refused 501
-as shop
-PUT 10.0.0.1:9000 /shop.uploads//k?partNumber=1 shop.uploads/k
-refused 403
-as admin
-POST shop.logs.s3.ownlab.internal /? none
-refused 501
-as shop
-GET 10.0.0.1:9000 /uploads/d/k?delete&partNumber=1 uploads
-refused 403
-as shop logs:rw logs:r
-PUT 10.0.0.1:9000 /uploads/k?delete /uploads//k
-refused 403
-as admin
-HEAD s3.ownlab.internal:9000 /default.uploads/k?partNumber=1 uploads
-does default/uploads k get
-as shop uploads:w
-GET s3.ownlab.internal:9000 /uploads/k?partNumber=1 none
-refused 403
-as other nothing:rw uploads:r shop.uploads:r uploads:r
-GET uploads.s3.ownlab.internal /d/k?delete /uploads
-refused 404
-as shop logs:r uploads:rw
-HEAD 10.0.0.1 /logs/k?uploadId=x&partNumber=1 /logs
-does shop/logs k get
-as shop
-PUT s3.ownlab.internal:9000 /logs/d/k?partNumber=1 /uploads
-refused 403
-as other shop.uploads:r uploads:rw logs:r uploads:w
-POST s3.ownlab.internal /uploads/k?partNumber=1 /logs//k
-refused 404
-as shop uploads:r
-PUT logs.s3.ownlab.internal:9000 /k?partNumber=1 none
-refused 403
-as shop nothing:w uploads:w uploads:rw uploads:rw
-DELETE .s3.ownlab.internal /shop.uploads/?delete&uploads /uploads/k
-refused 403
-as shop uploads:rw shop.uploads:r logs:w
-PATCH s3.ownlab.internal:9000 /uploads/k?delete&partNumber=1 /uploads
-refused 501
-as admin
-DELETE .s3.ownlab.internal:9000 /uploads//k?uploadId=x&partNumber=1 /other.logs/k
-does default/uploads /k upload
-as admin
-PUT s3.ownlab.internal /uploads/k?delete&uploads none
-does default/uploads k put
-as shop uploads:rw uploads:rw uploads:r
-POST .s3.ownlab.internal:9000 /logs/k?delete&uploads&partNumber=1 /logs//k
-refused 403
-as other uploads:rw
-PATCH logs.s3.ownlab.internal /k?delete /logs/k
-refused 403
-as shop uploads:w shop.uploads:rw uploads:rw
-POST s3.ownlab.internal /shop.uploads/k? logs//k
-refused 404
-as shop logs:r
-POST s3.ownlab.internal /shop.uploads//k? logs/k
-refused 403
-as admin
-PUT 10.0.0.1 /default.uploads/k?delete&uploadId=x shop.uploads
-refused 400
-as shop shop.uploads:rw logs:rw uploads:rw
-PUT .s3.ownlab.internal:9000 /logs/d/k?delete none
-does shop/logs d/k put
-as shop uploads:r logs:rw nothing:w
-GET 10.0.0.1 /uploads/d/k?delete /logs/k
-does shop/uploads d/k get
-as shop logs:rw
-PUT logs.s3.ownlab.internal /k? none
-does shop/logs k put
-as shop nothing:r nothing:r
-GET s3.ownlab.internal /logs/k?delete&partNumber=1 logs//k
-refused 403
-as shop logs:w
-HEAD .s3.ownlab.internal /nothing/k? uploads/
-refused 403
-as shop logs:rw logs:rw nothing:rw
-GET logs.s3.ownlab.internal /k?partNumber=1 none
-does shop/logs k get
-as admin
-HEAD s3.ownlab.internal /default.uploads/d/k?delete none
-does default/uploads d/k get
-as default uploads:r
-POST .s3.ownlab.internal /uploads?partNumber=1 uploads//k
-refused 501
-as other shop.uploads:rw uploads:rw logs:rw
-HEAD .s3.ownlab.internal:9000 /logs/k? logs/k
-refused 404
-as admin
-DELETE other.logs.s3.ownlab.internal:9000 /k?delete none
-refused 404
-as shop uploads:r nothing:rw nothing:r
-DELETE .s3.ownlab.internal:9000 /logs/?delete uploads/k?versionId=1/2
-refused 403
-as shop uploads:rw uploads:rw shop.uploads:rw
-HEAD nothing.s3.ownlab.internal /k?partNumber=1 uploads/k
-refused 403
-as other logs:rw nothing:w shop.uploads:rw uploads:rw
-GET logs.s3.ownlab.internal:9000 /k?delete&partNumber=1 none
-refused 404
-as other uploads:rw logs:rw logs:rw
-PUT s3.ownlab.internal:9000 /uploads/d/k? none
-refused 404
-as admin
-POST 10.0.0.1 /other.logs/? none
-refused 404
-as admin
-HEAD .s3.ownlab.internal /default.uploads/k?delete&partNumber=1 none
-does default/uploads k get
-as default shop.uploads:r logs:rw
-PUT s3.ownlab.internal:9000 /nothing/k?delete&uploads&partNumber=1 none
-refused 403
-as admin
-POST 10.0.0.1 /uploads/?delete&uploads none
-does default/uploads - delete-many
-as shop shop.uploads:rw shop.uploads:rw logs:w shop.uploads:rw
-DELETE 10.0.0.1 /uploads/? /uploads/
-refused 403
-as other logs:rw uploads:r uploads:r
-GET .s3.ownlab.internal /nothing/k?delete&partNumber=1 /logs/k
-refused 403
-as admin
-PUT .s3.ownlab.internal /shop.logs/? none
-refused 403
-as shop logs:rw logs:rw
-GET 10.0.0.1 /logs/k?delete /uploads/k
-does shop/logs k get
-as admin
-PUT s3.ownlab.internal /other.logs/d/k?delete none
-refused 404
-as other logs:r nothing:r uploads:r
-PATCH 10.0.0.1:9000 /?delete&partNumber=1 nothing/k
-refused 400
-as admin
-GET nothing.s3.ownlab.internal:9000 /k?delete none
-refused 404
-as other logs:w logs:rw
-PATCH uploads.s3.ownlab.internal:9000 /?delete&uploadId=x /uploads
-refused 403
-as shop logs:rw nothing:r logs:r
-POST uploads.s3.ownlab.internal:9000 /k?delete /uploads/k
-refused 403
-as shop uploads:rw uploads:r
-PUT s3.ownlab.internal:9000 /nothing?uploads&partNumber=1 /logs/
-refused 403
-as shop logs:rw uploads:w
-GET logs.s3.ownlab.internal /?delete&partNumber=1 none
-does shop/logs - look
-as other logs:rw logs:r
-HEAD uploads.s3.ownlab.internal:9000 /?delete&partNumber=1 none
-refused 403
-as shop logs:rw shop.uploads:rw uploads:rw shop.uploads:r
-POST s3.ownlab.internal:9000 /?delete&partNumber=1 nothing/
-refused 400
-as shop uploads:r shop.uploads:rw logs:rw
-PUT .s3.ownlab.internal:9000 /uploads/d/k?partNumber=1 /nothing
-refused 403
-as shop logs:r logs:rw
-DELETE .s3.ownlab.internal:9000 /uploads/k?delete /logs/
-refused 403
-as shop shop.uploads:r uploads:rw
-GET .s3.ownlab.internal /uploads/k?partNumber=1 none
-does shop/uploads k get
-as admin
-PUT shop.uploads.s3.ownlab.internal /k?delete shop.uploads/
-refused 400
-as shop logs:w uploads:rw uploads:rw
-GET .s3.ownlab.internal:9000 /logs/k?delete none
-refused 403
-as shop
-PUT s3.ownlab.internal /logs/k?delete none
-refused 403
-as admin
-GET .s3.ownlab.internal /nothing/? /uploads/k
-refused 404
-as default
-PUT 10.0.0.1:9000 /shop.uploads?delete&partNumber=1 none
-refused 403
-as default nothing:rw uploads:rw uploads:rw
-HEAD s3.ownlab.internal:9000 /logs/k? uploads/k?versionId=1/2
-refused 403
-as shop nothing:r logs:w
-POST s3.ownlab.internal /logs/? none
-refused 501
-as other uploads:r logs:w uploads:r
-GET 10.0.0.1:9000 /uploads/k? none
-refused 404
-as shop shop.uploads:w
-GET .s3.ownlab.internal:9000 /shop.uploads/?uploads&partNumber=1 nothing/k
-refused 404
-as shop logs:w
-PUT uploads.s3.ownlab.internal:9000 /?delete&uploadId=x shop.uploads/k
-refused 403
-as admin
-PUT .s3.ownlab.internal:9000 /other.logs/?delete&partNumber=1 none
-refused 404
-as shop shop.uploads:r
-GET logs.s3.ownlab.internal:9000 /k? none
-refused 403
-as shop uploads:rw uploads:rw
-PUT 10.0.0.1:9000 /shop.uploads/d/k?delete&partNumber=1 none
-refused 403
-as shop shop.uploads:rw logs:rw
-GET uploads.s3.ownlab.internal:9000 /?delete logs//k
-refused 403
-as default
-PUT uploads.s3.ownlab.internal /d/k?delete&uploadId=x none
-refused 403
-as shop shop.uploads:r nothing:r
-DELETE s3.ownlab.internal:9000 /logs/k?delete&partNumber=1 uploads/k
-refused 403
-as other uploads:r
-POST logs.s3.ownlab.internal /k?delete&partNumber=1 none
-refused 403
-as admin
-PUT .s3.ownlab.internal /shop.logs?partNumber=1 none
-refused 403
-as shop
-POST uploads.s3.ownlab.internal:9000 //k? /logs/k?versionId=1/2
-refused 403
-as admin
-HEAD 10.0.0.1:9000 /other.logs/k?delete nothing/k
-refused 404
-as shop
-HEAD .s3.ownlab.internal /logs/k?delete /nothing/k?versionId=1/2
-refused 403
-as shop uploads:r logs:w shop.uploads:rw
-PUT shop.uploads.s3.ownlab.internal:9000 /k?delete none
-refused 404
-as other
-GET .s3.ownlab.internal:9000 /uploads/k?partNumber=1 uploads/k?versionId=1/2
-refused 403
-as admin
-DELETE .s3.ownlab.internal /nothing/k?delete /shop.logs/k
-refused 404
-as shop nothing:rw uploads:w
-HEAD s3.ownlab.internal:9000 /logs/k? /logs
-refused 403
-as shop uploads:rw shop.uploads:w uploads:rw
-HEAD 10.0.0.1 /logs//k?delete /logs/k
-refused 403
-as admin
-PATCH .s3.ownlab.internal:9000 /shop.uploads/k?delete&partNumber=1 other.logs
-refused 501
-as admin
-PUT shop.logs.s3.ownlab.internal:9000 /k?uploadId=x uploads//k
-does shop/logs k copy default/uploads /k
-as shop uploads:r uploads:r uploads:w
-PUT s3.ownlab.internal /nothing/k?delete logs/k?versionId=1/2
-refused 403
-as admin
-GET default.uploads.s3.ownlab.internal:9000 /k? /other.logs
-does default/uploads k get
-as shop nothing:w nothing:rw uploads:rw logs:r
-GET .s3.ownlab.internal:9000 /uploads/k?delete logs/
-does shop/uploads k get
-as admin
-DELETE 10.0.0.1 /shop.uploads/d/k?delete&partNumber=1 /other.logs
-does shop/uploads d/k delete
-as shop logs:r uploads:rw shop.uploads:w
-HEAD .s3.ownlab.internal /uploads/k?delete&uploads&partNumber=1 shop.uploads/k?versionId=1/2
-does shop/uploads k get
-as other logs:r
-PUT s3.ownlab.internal:9000 /logs?partNumber=1 none
-refused 404
-as default logs:rw nothing:w
-POST uploads.s3.ownlab.internal //k?delete&partNumber=1 /uploads/k
-refused 403
-as other uploads:rw uploads:r logs:w
-PATCH .s3.ownlab.internal /shop.uploads/k? /nothing
-refused 403
-as admin
-PUT default.uploads.s3.ownlab.internal:9000 /k?uploads&partNumber=1 none
-does default/uploads k put
-as shop uploads:r logs:w
-DELETE logs.s3.ownlab.internal:9000 /k? /logs/k
-does shop/logs k delete
-as default shop.uploads:r shop.uploads:r
-POST uploads.s3.ownlab.internal /k?partNumber=1 none
-refused 403
-as other uploads:r nothing:r
-POST logs.s3.ownlab.internal /k?uploads&partNumber=1 shop.uploads/
-refused 403
-as shop uploads:w nothing:rw logs:w
-POST s3.ownlab.internal:9000 /uploads//k?delete&partNumber=1 none
-refused 400
-as shop logs:rw logs:rw uploads:rw uploads:rw
-PATCH uploads.s3.ownlab.internal /k?delete&partNumber=1 none
-refused 501
-as shop uploads:r
-DELETE .s3.ownlab.internal:9000 /uploads/k?partNumber=1 none
-refused 403
-as shop
-PUT s3.ownlab.internal /shop.uploads/k?partNumber=1 none
-refused 403
-as shop shop.uploads:r uploads:r
-PUT 10.0.0.1:9000 /uploads? none
-refused 403
-as shop
-PATCH 10.0.0.1 /shop.uploads/k? logs
-refused 403
-as admin
-DELETE shop.uploads.s3.ownlab.internal /k?uploads none
-does shop/uploads k delete
-as shop uploads:rw shop.uploads:r nothing:rw
-GET uploads.s3.ownlab.internal /k?delete /logs/k
-does shop/uploads k get
-as shop uploads:r uploads:w
-PUT .s3.ownlab.internal /logs?partNumber=1 none
-refused 403
-as shop logs:rw
-GET .s3.ownlab.internal /logs/d/k?delete&uploadId=x nothing/
-does shop/logs d/k get
-as admin
-POST .s3.ownlab.internal /shop.uploads? /nothing/k
-refused 501
-as shop logs:rw
-GET logs.s3.ownlab.internal:9000 /k?delete&partNumber=1 /logs//k
-does shop/logs k get
-as shop uploads:r uploads:r uploads:r
-PATCH s3.ownlab.internal /logs//k?delete&partNumber=1 none
-refused 403
-as admin
-PATCH s3.ownlab.internal /default.uploads/d/k?uploadId=x&partNumber=1 /nothing/k
-refused 501
-as shop uploads:w logs:rw
-PUT uploads.s3.ownlab.internal /k?delete&partNumber=1 uploads/k
-refused 403
-as default
-POST .s3.ownlab.internal /nothing/k? none
-refused 403
-as other
-POST .s3.ownlab.internal /shop.uploads/k?delete&partNumber=1 /logs
-refused 403
-as shop shop.uploads:w nothing:rw
-DELETE 10.0.0.1 /?partNumber=1 /shop.uploads/k
-refused 400
-as shop shop.uploads:rw logs:rw shop.uploads:r
-PATCH s3.ownlab.internal:9000 /shop.uploads/?delete&partNumber=1 uploads/k
-refused 404
-as shop shop.uploads:rw
-POST 10.0.0.1 /?delete&partNumber=1 none
-refused 400
-as shop
-HEAD s3.ownlab.internal /uploads/d/k?delete /nothing//k
-refused 403
-as shop logs:w nothing:rw
-GET 10.0.0.1 /nothing/?delete&partNumber=1 nothing
-refused 404
-as shop
-PATCH uploads.s3.ownlab.internal:9000 /d/k? uploads/
-refused 403
-as shop logs:w
-PUT s3.ownlab.internal /logs/k?partNumber=1 logs//k
-refused 403
-as shop logs:rw uploads:rw logs:rw
-GET 10.0.0.1 /logs/d/k?delete /uploads/k
-does shop/logs d/k get
-as shop
-POST s3.ownlab.internal /uploads/k?delete&partNumber=1 logs//k
-refused 403
-as admin
-PATCH other.logs.s3.ownlab.internal:9000 //k?partNumber=1 none
-refused 404
-as other shop.uploads:r logs:rw
-POST .s3.ownlab.internal /uploads/?delete logs/k
-refused 403
-as admin
-PUT s3.ownlab.internal /uploads/d/k? none
-does default/uploads d/k put
-as shop
-GET s3.ownlab.internal:9000 /uploads//k?delete none
-refused 403
-as shop logs:rw uploads:r
-PUT nothing.s3.ownlab.internal:9000 /k? uploads
-refused 403
-as admin
-POST 10.0.0.1 /shop.logs?delete none
-does shop/logs - delete-many
-as admin
-POST s3.ownlab.internal:9000 /nothing/d/k?delete&uploadId=x&partNumber=1 none
-refused 404
-as other logs:r
-DELETE .s3.ownlab.internal:9000 /uploads/d/k?delete&partNumber=1 /logs//k
-refused 403
-as shop uploads:rw nothing:r uploads:rw
-DELETE uploads.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 uploads/k
-does shop/uploads k upload
-as other uploads:w logs:rw
-GET .s3.ownlab.internal /uploads/k?delete none
-refused 404
-as admin
-PATCH s3.ownlab.internal /default.uploads/k?delete&partNumber=1 none
-refused 501
-as shop uploads:w uploads:rw logs:w
-POST logs.s3.ownlab.internal /k?partNumber=1 none
-refused 400
-as admin
-PUT s3.ownlab.internal /default.uploads/k? other.logs/k
-refused 404
-as shop logs:rw logs:r
-POST s3.ownlab.internal:9000 /shop.uploads?partNumber=1 none
-refused 403
-as shop shop.uploads:w
-POST .s3.ownlab.internal:9000 /logs/k?delete&partNumber=1 shop.uploads
-refused 403
-as shop
-PATCH logs.s3.ownlab.internal /k?partNumber=1 uploads/k
-refused 403
-as other uploads:rw
-POST s3.ownlab.internal /uploads//k?delete none
-refused 404
-as other logs:w
-GET 10.0.0.1:9000 /shop.uploads/k?delete /shop.uploads/k?versionId=1/2
-refused 403
-as shop
-GET 10.0.0.1:9000 /logs/?delete&partNumber=1 /shop.uploads/k?versionId=1/2
-refused 403
-as other uploads:rw shop.uploads:r shop.uploads:r
-GET s3.ownlab.internal /uploads?delete&partNumber=1 none
-refused 404
-as shop logs:rw nothing:r uploads:r
-PUT logs.s3.ownlab.internal /k?partNumber=1 logs
-refused 400
-as admin
-GET uploads.s3.ownlab.internal /k?delete none
-does default/uploads k get
-as shop uploads:rw uploads:w
-HEAD s3.ownlab.internal:9000 /shop.uploads//k? /uploads/k
-refused 403
-as admin
-PATCH .s3.ownlab.internal:9000 /shop.uploads/k?partNumber=1 nothing/k
-refused 501
-as admin
-DELETE 10.0.0.1:9000 /shop.uploads? default.uploads//k
-refused 403
-as admin
-HEAD default.uploads.s3.ownlab.internal:9000 /?partNumber=1 /uploads
-does default/uploads - look
-as default logs:rw
-PUT s3.ownlab.internal:9000 /uploads/k?delete /logs/
-refused 403
-as admin
-GET shop.logs.s3.ownlab.internal //k?partNumber=1 none
-does shop/logs /k get
-as shop
-GET 10.0.0.1:9000 /nothing?partNumber=1 uploads/
-refused 403
-as default nothing:r nothing:r nothing:r
-PUT s3.ownlab.internal:9000 /uploads/d/k?delete&partNumber=1 none
-refused 403
-as shop logs:r
-POST 10.0.0.1:9000 /nothing/d/k?delete&partNumber=1 /shop.uploads/k
-refused 403
-as admin
-PUT nothing.s3.ownlab.internal:9000 /k?partNumber=1 uploads/k
-refused 404
-as shop shop.uploads:r shop.uploads:rw
-GET .s3.ownlab.internal:9000 /uploads?uploads&partNumber=1 none
-refused 403
-as admin
-DELETE .s3.ownlab.internal:9000 /default.uploads//k?partNumber=1 none
-does default/uploads /k delete
-as shop logs:w nothing:r uploads:rw
-GET 10.0.0.1:9000 /?partNumber=1 /logs/k
-buckets logs uploads
-as shop
-HEAD uploads.s3.ownlab.internal:9000 /?partNumber=1 logs/k
-refused 403
-as default uploads:rw uploads:rw uploads:r nothing:rw
-HEAD s3.ownlab.internal:9000 /nothing/k?partNumber=1 /uploads/k
-refused 404
-as admin
-HEAD 10.0.0.1 /nothing?delete&partNumber=1 /shop.logs/
-refused 404
-as admin
-POST s3.ownlab.internal:9000 /shop.uploads/k?delete other.logs/k
-refused 400
-as default
-PUT s3.ownlab.internal:9000 /uploads/k?delete&partNumber=1 none
-refused 403
-as shop nothing:rw
-GET 10.0.0.1:9000 /nothing/k?uploadId=x /uploads//k
-refused 404
-as admin
-DELETE nothing.s3.ownlab.internal /k?delete none
-refused 404
-as admin
-PUT .s3.ownlab.internal:9000 /?partNumber=1 shop.logs/k
-refused 400
-as shop nothing:rw nothing:w logs:rw shop.uploads:rw
-PATCH .s3.ownlab.internal /uploads?delete none
-refused 403
-as other logs:w uploads:r logs:rw
-POST .s3.ownlab.internal:9000 /logs/k? none
-refused 404
-as other uploads:r
-PUT s3.ownlab.internal:9000 /logs?delete /nothing/k
-refused 403
-as other shop.uploads:rw
-PUT .s3.ownlab.internal:9000 /logs/k?delete&partNumber=1 shop.uploads/k
-refused 403
-as shop
-PUT s3.ownlab.internal:9000 /logs/?delete nothing
-refused 403
-as default logs:r uploads:rw logs:rw
-GET 10.0.0.1:9000 /uploads/k?partNumber=1 none
-does default/uploads k get
-as default shop.uploads:w logs:rw
-POST logs.s3.ownlab.internal:9000 /k?delete /shop.uploads//k
-refused 404
-as shop uploads:rw nothing:r logs:rw
-POST 10.0.0.1 /logs/k?delete /logs
-refused 400
-as shop uploads:r logs:r
-PUT s3.ownlab.internal:9000 /logs/k? none
-refused 403
-as default nothing:r shop.uploads:rw logs:rw
-POST s3.ownlab.internal /uploads/k?delete uploads/k
-refused 403
-as default logs:r uploads:rw shop.uploads:rw shop.uploads:r
-PUT s3.ownlab.internal:9000 /logs/k? /uploads//k
-refused 404
-as shop logs:w uploads:rw
-GET .s3.ownlab.internal /logs//k?delete none
-refused 403
-as shop uploads:r uploads:rw
-GET uploads.s3.ownlab.internal //k?partNumber=1 none
-does shop/uploads /k get
-as default
-POST 10.0.0.1:9000 /logs/k?uploads&partNumber=1 uploads/
-refused 403
-as other nothing:rw
-HEAD logs.s3.ownlab.internal /k?delete uploads/k
-refused 403
-as shop shop.uploads:r
-PUT nothing.s3.ownlab.internal:9000 //k?delete /logs/k?versionId=1/2
-refused 403
-as shop logs:rw uploads:rw shop.uploads:w
-DELETE 10.0.0.1:9000 /uploads? shop.uploads
-refused 403
-as other logs:r
-GET s3.ownlab.internal /uploads/k?delete&partNumber=1 none
-refused 403
-as shop logs:rw logs:rw
-PATCH uploads.s3.ownlab.internal /k?delete none
-refused 403
-as admin
-GET 10.0.0.1:9000 /nothing//k? /uploads/
-refused 404
-as default uploads:rw uploads:rw
-POST uploads.s3.ownlab.internal:9000 //k?delete&partNumber=1 /shop.uploads/
-refused 400
-as default logs:rw nothing:rw logs:rw
-HEAD s3.ownlab.internal /uploads/k?delete&uploadId=x /nothing//k
-refused 403
-as shop shop.uploads:rw shop.uploads:rw uploads:rw shop.uploads:w
-GET s3.ownlab.internal /logs/k?delete&partNumber=1 uploads/k
-refused 403
-as admin
-GET s3.ownlab.internal:9000 /shop.uploads/k?partNumber=1 none
-does shop/uploads k get
-as shop shop.uploads:r nothing:rw nothing:r shop.uploads:rw
-PUT 10.0.0.1:9000 /uploads/k?partNumber=1 logs/k
-refused 403
-as shop nothing:rw
-POST nothing.s3.ownlab.internal /k?delete&partNumber=1 /shop.uploads/k?versionId=1/2
-refused 404
-as other logs:r uploads:r shop.uploads:rw
-PUT s3.ownlab.internal /uploads/k?delete&uploads logs//k
-refused 404
-as shop logs:r uploads:r nothing:r
 POST .s3.ownlab.internal:9000 /logs/k?delete none
 refused 403
-as shop uploads:rw logs:r
-POST s3.ownlab.internal:9000 /shop.uploads/k?partNumber=1 /uploads/k?versionId=1/2
+as admin
+POST .s3.ownlab.internal /uploads/k?delete none
+refused 400
+as shop nothing:rw uploads:rw shop.uploads:rw uploads:w
+PATCH logs.s3.ownlab.internal /k? none
 refused 403
 as admin
-POST 10.0.0.1 /other.logs/k?delete&partNumber=1 none
-refused 404
-as default logs:w nothing:rw uploads:rw shop.uploads:rw
-GET .s3.ownlab.internal:9000 /uploads/d/k?delete&uploadId=x none
-does default/uploads d/k get
-as shop shop.uploads:rw
-PUT 10.0.0.1:9000 /nothing/k?uploads /uploads//k
-refused 403
-as shop uploads:r nothing:r
-HEAD .s3.ownlab.internal:9000 /logs/d/k? uploads/k
+POST s3.ownlab.internal /?uploadId=x&partNumber=1 none
+refused 400
+as shop nothing:rw uploads:rw
+PUT 10.0.0.1 /uploads/d/k?delete none
+does shop/uploads d/k put
+as shop
+PUT logs.s3.ownlab.internal:9000 //k? /uploads/k
 refused 403
 as shop
-PUT logs.s3.ownlab.internal /k?delete&partNumber=1 /uploads
+HEAD uploads.s3.ownlab.internal:9000 /?delete&uploadId=x shop.uploads/
 refused 403
-as shop shop.uploads:w logs:rw logs:w
-DELETE .s3.ownlab.internal /logs/k?partNumber=1 /uploads/
-does shop/logs k delete
-as other uploads:rw
-PUT logs.s3.ownlab.internal:9000 /k?delete&partNumber=1 none
+as default
+GET s3.ownlab.internal /uploads/k? /logs/k
 refused 403
-as shop uploads:rw shop.uploads:r logs:rw shop.uploads:r
-POST .s3.ownlab.internal /uploads/k?delete&partNumber=1 none
+as shop uploads:w uploads:r
+PUT nothing.s3.ownlab.internal:9000 /k?delete logs/k
+refused 403
+as shop shop.uploads:w nothing:r
+DELETE .s3.ownlab.internal:9000 /shop.uploads/?partNumber=1 logs/k?versionId=1/2
+refused 404
+as other uploads:r nothing:rw logs:rw
+PUT .s3.ownlab.internal /uploads/k?delete /shop.uploads/
+refused 404
+as shop nothing:rw uploads:r shop.uploads:rw
+DELETE .s3.ownlab.internal:9000 /?delete&uploadId=x logs/
 refused 400
-as other uploads:r
-PATCH .s3.ownlab.internal:9000 /logs//k?delete&partNumber=1 logs/k
+as admin
+POST s3.ownlab.internal /default.uploads/d/k?uploads&uploadId=x none
+does default/uploads d/k upload
+as shop
+GET uploads.s3.ownlab.internal /? none
 refused 403
-as shop nothing:r
-POST 10.0.0.1:9000 /logs/k? logs/
-refused 403
+as admin
+GET 10.0.0.1:9000 /shop.logs/k?delete&uploadId=x&partNumber=1 none
+refused 501
 as shop uploads:rw
-POST logs.s3.ownlab.internal:9000 //k?delete&partNumber=1 /logs/k
+HEAD .s3.ownlab.internal /logs/k?uploadId=x&partNumber=1 shop.uploads/
 refused 403
-as shop shop.uploads:rw
-PUT s3.ownlab.internal /logs//k?partNumber=1 none
-refused 403
-as shop
-POST s3.ownlab.internal /uploads/k?delete none
-refused 403
-as default shop.uploads:r uploads:r logs:rw
-PUT 10.0.0.1 /logs/k?uploadId=x&partNumber=1 /shop.uploads//k
+as other logs:rw uploads:rw uploads:r nothing:r
+GET s3.ownlab.internal:9000 /nothing/k?uploadId=x shop.uploads/k
 refused 404
-as shop
-POST s3.ownlab.internal:9000 /uploads/k?delete&partNumber=1 none
-refused 403
-as shop
-POST logs.s3.ownlab.internal /k?partNumber=1 none
-refused 403
 as admin
-PATCH default.uploads.s3.ownlab.internal:9000 /k?delete&partNumber=1 /uploads/k
+PATCH shop.logs.s3.ownlab.internal /d/k?delete&uploadId=x other.logs/k
 refused 501
-as default logs:rw uploads:r
-PATCH 10.0.0.1 /nothing/k?delete /uploads/
-refused 403
-as shop uploads:r shop.uploads:rw logs:w
-POST logs.s3.ownlab.internal /? none
-refused 501
-as shop shop.uploads:r logs:rw
-PATCH 10.0.0.1:9000 /shop.uploads/k?delete&uploads uploads/k
-refused 404
-as admin
-GET 10.0.0.1:9000 /shop.uploads//k?delete&uploadId=x&partNumber=1 /nothing//k
-does shop/uploads /k get
-as shop uploads:rw uploads:rw
-HEAD .s3.ownlab.internal /logs/k? shop.uploads/
-refused 403
-as shop
-GET s3.ownlab.internal:9000 /logs?partNumber=1 logs/k
-refused 403
-as shop
-POST 10.0.0.1 /logs/k?delete&partNumber=1 uploads
-refused 403
-as admin
-GET .s3.ownlab.internal:9000 /shop.logs//k?partNumber=1 /shop.uploads/k
-does shop/logs /k get
-as other logs:rw logs:rw
-PUT uploads.s3.ownlab.internal //k? /nothing//k
-refused 403
-as admin
-POST shop.logs.s3.ownlab.internal /k?uploads shop.logs
-does shop/logs k upload
-as default logs:w nothing:w
-DELETE logs.s3.ownlab.internal //k?delete&partNumber=1 none
-refused 404
-as default shop.uploads:rw
-GET s3.ownlab.internal /logs/k? shop.uploads/k
-refused 403
-as admin
-PUT 10.0.0.1:9000 /shop.logs/?uploadId=x /default.uploads/k
-refused 403
-as admin
-PUT 10.0.0.1:9000 /other.logs?partNumber=1 default.uploads/k
-refused 404
-as admin
-POST s3.ownlab.internal:9000 /shop.logs/k?uploadId=x&partNumber=1 none
-does shop/logs k upload
-as admin
-HEAD 10.0.0.1 /uploads?uploads shop.logs/k
-does default/uploads - look
-as shop logs:rw uploads:r
-POST uploads.s3.ownlab.internal /d/k?delete /logs/k
-refused 403
-as shop shop.uploads:r
-PUT 10.0.0.1 /logs/k?delete nothing/
-refused 403
-as admin
-PUT .s3.ownlab.internal:9000 /uploads//k? nothing/k
-refused 404
-as admin
-HEAD shop.logs.s3.ownlab.internal /?delete&partNumber=1 uploads/k?versionId=1/2
-does shop/logs - look
-as shop nothing:r shop.uploads:w uploads:rw
-GET 10.0.0.1 /?delete nothing/k
-buckets uploads
-as shop logs:rw uploads:w uploads:rw uploads:rw
-HEAD .s3.ownlab.internal /?delete&partNumber=1 none
-refused 400
-as shop nothing:rw shop.uploads:rw uploads:rw
-HEAD s3.ownlab.internal:9000 /uploads/k? none
-does shop/uploads k get
-as other
-HEAD 10.0.0.1 /uploads/k?delete /uploads/k
-refused 403
-as admin
-PUT .s3.ownlab.internal:9000 /shop.logs?delete&partNumber=1 other.logs/k
-refused 403
-as shop uploads:w uploads:rw
-PUT 10.0.0.1:9000 /logs/k?partNumber=1 logs//k
-refused 403
-as admin
-POST s3.ownlab.internal:9000 /uploads/k?delete&uploadId=x&partNumber=1 none
-does default/uploads k upload
-as other
-PUT .s3.ownlab.internal /logs/k? nothing/k
-refused 403
-as shop nothing:r
-GET logs.s3.ownlab.internal /k? shop.uploads/k
-refused 403
-as shop logs:r
-PUT shop.uploads.s3.ownlab.internal //k? none
-refused 403
-as shop logs:rw logs:rw uploads:rw
-PATCH shop.uploads.s3.ownlab.internal:9000 /k?partNumber=1 uploads/k
-refused 403
-as other logs:rw logs:r logs:r
-DELETE 10.0.0.1:9000 /logs/k?delete&uploads uploads/
+as other logs:rw uploads:rw nothing:r
+PUT 10.0.0.1 /uploads/?uploadId=x&partNumber=1 logs/k
 refused 404
 as shop
-POST .s3.ownlab.internal:9000 /logs/k?delete shop.uploads
+HEAD 10.0.0.1:9000 /logs//k?partNumber=1 none
 refused 403
-as admin
-DELETE 10.0.0.1:9000 /uploads?delete&uploadId=x&partNumber=1 /other.logs/k
+as shop logs:rw nothing:rw logs:r
+PATCH s3.ownlab.internal:9000 /uploads//k?partNumber=1 none
 refused 403
-as shop
-PUT 10.0.0.1 /uploads/?delete /shop.uploads
-refused 403
-as shop logs:r
-DELETE .s3.ownlab.internal:9000 /nothing/k?partNumber=1 /logs/
-refused 403
-as admin
-HEAD 10.0.0.1 /other.logs?delete other.logs/k
-refused 404
-as other uploads:r uploads:r
-DELETE .s3.ownlab.internal:9000 /uploads/? /logs/
-refused 404
-as shop nothing:r uploads:r
-PATCH logs.s3.ownlab.internal:9000 /d/k?delete shop.uploads/k
-refused 403
-as admin
-PATCH default.uploads.s3.ownlab.internal:9000 //k? none
-refused 501
-as other uploads:r uploads:r logs:rw shop.uploads:r
-DELETE logs.s3.ownlab.internal:9000 //k?delete&partNumber=1 none
-refused 404
-as admin
-GET s3.ownlab.internal:9000 /shop.logs/k?delete&partNumber=1 uploads
-does shop/logs k get
-as shop logs:rw logs:rw shop.uploads:rw
-GET 10.0.0.1 /uploads/k?uploads&uploadId=x /uploads//k
-refused 403
-as shop uploads:rw nothing:rw logs:r
-PUT 10.0.0.1 /nothing/k?partNumber=1 logs/k
-refused 404
-as admin
-POST s3.ownlab.internal /shop.logs?delete none
-does shop/logs - delete-many
-as default
-PUT .s3.ownlab.internal:9000 /logs/d/k?partNumber=1 none
+as shop uploads:w shop.uploads:r logs:w
+GET s3.ownlab.internal /nothing/k?uploadId=x logs/k?versionId=1/2
 refused 403
 as shop
-DELETE .s3.ownlab.internal:9000 /logs/d/k? none
-refused 403
-as default nothing:r uploads:w nothing:r
-POST 10.0.0.1 /uploads/k?delete&uploadId=x&partNumber=1 /logs/k
-does default/uploads k upload
-as admin
-PUT uploads.s3.ownlab.internal /d/k?delete&partNumber=1 none
-does default/uploads d/k put
-as admin
-POST .s3.ownlab.internal:9000 /nothing/k?delete&uploadId=x other.logs/k
-refused 404
-as other logs:w uploads:r
-PUT .s3.ownlab.internal:9000 /shop.uploads/k?delete&partNumber=1 /shop.uploads
-refused 403
-as shop logs:r uploads:rw shop.uploads:w logs:r
-HEAD uploads.s3.ownlab.internal:9000 /?partNumber=1 uploads/k
-does shop/uploads - look
-as default shop.uploads:rw shop.uploads:rw
-PUT nothing.s3.ownlab.internal /k?delete&partNumber=1 /logs/k
-refused 403
-as admin
-PUT s3.ownlab.internal:9000 /other.logs/k?delete&uploadId=x&partNumber=1 none
-refused 404
-as shop
-PUT 10.0.0.1:9000 /logs?partNumber=1 logs/k
-refused 403
-as shop nothing:w uploads:r logs:rw
-HEAD nothing.s3.ownlab.internal:9000 /?delete&uploads&partNumber=1 uploads/k
-refused 404
-as other
-PUT 10.0.0.1 /uploads/k? none
-refused 403
-as shop logs:rw shop.uploads:r uploads:rw uploads:r
-PUT 10.0.0.1 /uploads/k?partNumber=1 none
-does shop/uploads k put
-as shop uploads:w nothing:rw
-PUT s3.ownlab.internal /uploads/k?partNumber=1 /logs/k
-refused 403
-as default uploads:r uploads:rw
-PUT .s3.ownlab.internal:9000 /uploads/k?partNumber=1 uploads/k?versionId=1/2
-does default/uploads k copy default/uploads k
-as default
-DELETE 10.0.0.1 /logs/k?partNumber=1 /logs/
-refused 403
-as shop logs:rw logs:rw logs:rw
-DELETE s3.ownlab.internal /uploads/k?delete none
-refused 403
-as shop logs:rw uploads:rw
-POST .s3.ownlab.internal /uploads/k?partNumber=1 uploads//k
-refused 400
-as shop uploads:r nothing:rw logs:rw
-PUT uploads.s3.ownlab.internal:9000 /d/k?uploads&partNumber=1 none
-refused 403
-as shop uploads:r uploads:w logs:rw nothing:rw
-PUT .s3.ownlab.internal:9000 /uploads/k? none
-does shop/uploads k put
-as shop nothing:r
-POST uploads.s3.ownlab.internal //k?uploads /logs/k
+POST 10.0.0.1 /uploads/k?uploads&uploadId=x&partNumber=1 logs/k
 refused 403
 as shop logs:r uploads:rw nothing:rw
-PATCH nothing.s3.ownlab.internal:9000 /k?delete none
+PATCH s3.ownlab.internal:9000 /shop.uploads?delete&uploads uploads
+refused 403
+as shop uploads:rw logs:w uploads:rw
+PATCH 10.0.0.1:9000 /shop.uploads/k? /nothing/k?versionId=1/2
+refused 403
+as admin
+GET shop.logs.s3.ownlab.internal:9000 /?uploadId=x&partNumber=1 /other.logs//k
+does shop/logs - look
+as default nothing:r logs:w uploads:rw
+PUT logs.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 none
 refused 404
-as shop uploads:rw logs:w
-PUT .s3.ownlab.internal /nothing/k?partNumber=1 logs
+as default logs:w
+PUT 10.0.0.1:9000 /nothing/k? /uploads/k
 refused 403
-as default logs:rw logs:w shop.uploads:rw
-GET 10.0.0.1:9000 /uploads/k? uploads/
-refused 403
-as default
-GET s3.ownlab.internal:9000 /nothing/k?delete&partNumber=1 uploads/k
+as shop nothing:w logs:w
+PUT s3.ownlab.internal /shop.uploads//k?uploadId=x&partNumber=1 /uploads
 refused 403
 as other
-PUT 10.0.0.1 /uploads/d/k?delete&uploadId=x /logs
-refused 403
-as shop uploads:r shop.uploads:rw logs:r
-PUT 10.0.0.1:9000 /nothing/k?delete&partNumber=1 /logs/k?versionId=1/2
+DELETE .s3.ownlab.internal:9000 /uploads?partNumber=1 /nothing/k
 refused 403
 as admin
-DELETE default.uploads.s3.ownlab.internal:9000 /k?delete /other.logs//k
+DELETE default.uploads.s3.ownlab.internal:9000 /k?uploadId=x /default.uploads/
+does default/uploads k upload
+as admin
+DELETE s3.ownlab.internal:9000 /default.uploads/k?delete&uploads shop.uploads/k?versionId=1/2
 does default/uploads k delete
-as shop
-PUT uploads.s3.ownlab.internal /k?partNumber=1 /uploads//k
-refused 403
-as default nothing:rw logs:w
-GET logs.s3.ownlab.internal //k?delete&uploads nothing
-refused 404
-as shop uploads:rw shop.uploads:rw
-PATCH logs.s3.ownlab.internal:9000 //k? /nothing/k?versionId=1/2
-refused 403
-as shop nothing:r
-PUT s3.ownlab.internal:9000 /logs/d/k?uploads nothing/k
-refused 403
-as shop
-GET logs.s3.ownlab.internal:9000 /k?delete&partNumber=1 /nothing/k?versionId=1/2
-refused 403
-as shop logs:rw nothing:r
-HEAD .s3.ownlab.internal /logs/k? /uploads/k?versionId=1/2
-does shop/logs k get
-as shop logs:r uploads:rw
-DELETE 10.0.0.1:9000 /logs/k?partNumber=1 none
-refused 403
-as default nothing:rw uploads:r uploads:rw
-HEAD shop.uploads.s3.ownlab.internal:9000 /?delete none
-refused 403
-as shop uploads:r logs:w
-DELETE uploads.s3.ownlab.internal:9000 /d/k?uploads none
-refused 403
-as shop
-POST .s3.ownlab.internal /shop.uploads/k? /logs
-refused 403
-as shop uploads:rw logs:rw shop.uploads:rw
-POST logs.s3.ownlab.internal /?partNumber=1 logs//k
-refused 501
-as shop nothing:r uploads:rw shop.uploads:w
+as default shop.uploads:w nothing:rw logs:rw
 GET .s3.ownlab.internal:9000 /uploads/k? none
-does shop/uploads k get
-as admin
-POST .s3.ownlab.internal /? none
+refused 403
+as other nothing:r logs:rw
+GET s3.ownlab.internal /logs/k?uploads&uploadId=x&partNumber=1&retention none
+refused 404
+as other nothing:r nothing:w uploads:rw
+PUT s3.ownlab.internal /uploads/k?delete&partNumber=1 none
+refused 404
+as shop uploads:r logs:rw
+GET .s3.ownlab.internal:9000 /logs/k? none
+does shop/logs k get
+as default uploads:rw nothing:r logs:rw
+PUT 10.0.0.1:9000 /uploads/k?delete&tagging /logs
+refused 501
+as shop logs:rw logs:r logs:w logs:rw
+PUT .s3.ownlab.internal /nothing/d/k?delete&uploadId=x&partNumber=1 /shop.uploads//k
+refused 403
+as shop logs:w shop.uploads:w shop.uploads:rw
+POST 10.0.0.1:9000 /logs/k? /nothing/k
 refused 400
-as admin
-PATCH nothing.s3.ownlab.internal:9000 /d/k?delete none
-refused 404
-as admin
-PUT s3.ownlab.internal /nothing?delete&partNumber=1 shop.logs/k
-refused 404
-as other shop.uploads:r nothing:rw
-DELETE logs.s3.ownlab.internal:9000 /d/k?uploadId=x uploads/k
+as shop uploads:r uploads:r
+DELETE s3.ownlab.internal:9000 /logs/k?delete /uploads/k?versionId=1/2
 refused 403
-as shop uploads:rw uploads:r uploads:w
-PUT .s3.ownlab.internal /logs/k?delete&partNumber=1 uploads//k
+as shop shop.uploads:rw shop.uploads:rw logs:rw
+PUT s3.ownlab.internal /uploads/k?uploadId=x&tagging /uploads//k
 refused 403
-as shop uploads:rw nothing:r logs:w
-DELETE logs.s3.ownlab.internal /k?delete&uploadId=x none
-does shop/logs k upload
+as other uploads:r shop.uploads:rw uploads:rw
+HEAD logs.s3.ownlab.internal /k?legal-hold none
+refused 403
+as admin
+POST uploads.s3.ownlab.internal:9000 /k?delete none
+refused 400
+as other uploads:rw
+POST logs.s3.ownlab.internal:9000 /d/k?delete&uploadId=x&partNumber=1&acl none
+refused 403
+as shop logs:rw uploads:w uploads:rw
+PUT logs.s3.ownlab.internal:9000 /k?partNumber=1 none
+refused 400
 as shop
-GET .s3.ownlab.internal:9000 /uploads/k?delete none
+PUT s3.ownlab.internal /logs/d/k?delete&partNumber=1 /uploads/k
+refused 403
+as shop
+PATCH logs.s3.ownlab.internal /k? /logs//k
+refused 403
+as admin
+DELETE .s3.ownlab.internal:9000 /shop.uploads/k?delete none
+does shop/uploads k delete
+as admin
+POST .s3.ownlab.internal /default.uploads//k?delete default.uploads/k
+refused 400
+as other uploads:r logs:rw uploads:r
+PATCH logs.s3.ownlab.internal //k?uploadId=x /nothing/k
+refused 404
+as shop logs:rw uploads:rw shop.uploads:rw
+POST .s3.ownlab.internal:9000 /shop.uploads?legal-hold /uploads
+refused 404
+as shop
+GET shop.uploads.s3.ownlab.internal:9000 /k?delete /uploads/k
+refused 403
+as other shop.uploads:r
+DELETE uploads.s3.ownlab.internal:9000 //k?delete none
+refused 403
+as other logs:rw shop.uploads:r uploads:r
+PATCH s3.ownlab.internal /uploads/d/k?uploads /shop.uploads/k
+refused 404
+as admin
+POST s3.ownlab.internal:9000 /nothing/d/k? none
+refused 404
+as admin
+PUT s3.ownlab.internal /default.uploads/k?tagging default.uploads/
+refused 501
+as other uploads:w nothing:r
+POST 10.0.0.1 /uploads/d/k? /uploads/k?versionId=1/2
+refused 404
+as shop shop.uploads:rw nothing:rw logs:w
+HEAD nothing.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 none
+refused 404
+as shop nothing:rw uploads:w
+PUT uploads.s3.ownlab.internal:9000 /?delete uploads//k
+refused 403
+as admin
+DELETE .s3.ownlab.internal /other.logs/k?delete&acl /nothing/
+refused 404
+as shop uploads:rw uploads:rw
+PUT s3.ownlab.internal:9000 /nothing/k?legal-hold none
+refused 403
+as shop logs:rw shop.uploads:rw uploads:r
+POST logs.s3.ownlab.internal /k? none
+refused 400
+as other
+GET uploads.s3.ownlab.internal /k?delete&partNumber=1 none
+refused 403
+as shop logs:rw logs:r
+PUT s3.ownlab.internal /nothing/k?delete none
+refused 403
+as shop nothing:rw logs:r uploads:r
+PATCH .s3.ownlab.internal /logs/k?partNumber=1 uploads//k
+refused 501
+as default uploads:rw logs:w
+PUT s3.ownlab.internal:9000 /nothing/k?uploadId=x none
+refused 403
+as admin
+PUT s3.ownlab.internal:9000 /default.uploads/?legal-hold none
+refused 403
+as shop logs:w shop.uploads:rw
+PUT .s3.ownlab.internal /uploads/k?delete&uploadId=x&partNumber=1&tagging none
+refused 403
+as shop logs:rw uploads:w shop.uploads:r
+PUT s3.ownlab.internal /logs//k? uploads/k
+refused 403
+as shop uploads:rw uploads:w logs:r logs:r
+PUT 10.0.0.1 /nothing? uploads/k
+refused 403
+as shop nothing:rw logs:w uploads:r
+POST s3.ownlab.internal:9000 /?uploadId=x&partNumber=1 uploads/
+refused 400
+as shop uploads:rw uploads:rw nothing:r
+PUT 10.0.0.1 /nothing/d/k? /uploads/
+refused 404
+as default
+POST 10.0.0.1 /logs/d/k? logs/k?versionId=1/2
+refused 403
+as shop shop.uploads:rw shop.uploads:w
+GET 10.0.0.1:9000 /nothing/k? /uploads/k
+refused 403
+as admin
+POST nothing.s3.ownlab.internal:9000 //k?delete&uploadId=x&partNumber=1 uploads/k?versionId=1/2
+refused 404
+as admin
+DELETE s3.ownlab.internal /?uploadId=x&partNumber=1 /uploads
+refused 400
+as other shop.uploads:rw uploads:r
+HEAD 10.0.0.1:9000 /uploads?delete&uploadId=x none
+refused 404
+as admin
+PUT 10.0.0.1:9000 /shop.logs? other.logs/
+refused 403
+as shop logs:rw nothing:rw logs:rw
+PATCH uploads.s3.ownlab.internal:9000 /k?delete none
+refused 403
+as shop logs:r uploads:rw shop.uploads:r
+PUT s3.ownlab.internal:9000 /? none
+refused 400
+as shop uploads:r uploads:r logs:rw
+HEAD shop.uploads.s3.ownlab.internal /k?uploads none
+refused 403
+as shop uploads:r nothing:w
+PATCH uploads.s3.ownlab.internal:9000 /k?delete&uploadId=x&partNumber=1 none
+refused 501
+as shop nothing:r logs:r
+HEAD 10.0.0.1 /logs/k?delete /nothing
+does shop/logs k get
+as shop shop.uploads:r
+GET .s3.ownlab.internal /logs//k? uploads/
+refused 403
+as other uploads:rw nothing:r nothing:rw
+PUT s3.ownlab.internal:9000 /shop.uploads/k?uploadId=x&partNumber=1 /logs/k
 refused 403
 as default nothing:rw
-PUT .s3.ownlab.internal /uploads/k?delete&partNumber=1 none
+DELETE uploads.s3.ownlab.internal /k?delete&partNumber=1 /uploads/k
 refused 403
-as other uploads:r uploads:w uploads:rw uploads:w
-POST .s3.ownlab.internal:9000 /uploads?delete logs//k
+as shop uploads:rw
+GET .s3.ownlab.internal /?uploadId=x logs/
+buckets uploads
+as default uploads:w
+DELETE uploads.s3.ownlab.internal /?delete&uploads /uploads
+refused 403
+as shop logs:r logs:rw logs:r
+HEAD nothing.s3.ownlab.internal /d/k?uploadId=x&partNumber=1 none
+refused 403
+as default logs:rw nothing:r logs:rw logs:r
+PUT nothing.s3.ownlab.internal:9000 /?delete&uploadId=x&partNumber=1 none
 refused 404
+as shop uploads:r uploads:r
+GET s3.ownlab.internal:9000 /nothing/k?uploadId=x&partNumber=1 none
+refused 403
+as shop logs:r
+PUT logs.s3.ownlab.internal /k?uploadId=x none
+refused 403
 as shop
-POST s3.ownlab.internal /logs/k? /shop.uploads/k?versionId=1/2
+DELETE 10.0.0.1:9000 /shop.uploads/?uploadId=x&partNumber=1&tagging uploads/
 refused 403
-as default nothing:rw logs:r uploads:rw
-PATCH 10.0.0.1:9000 /shop.uploads/? none
-refused 403
-as admin
-HEAD 10.0.0.1:9000 /uploads/k?delete&uploadId=x /default.uploads/k
-does default/uploads k get
-as admin
-PUT s3.ownlab.internal:9000 /default.uploads/k?partNumber=1 /shop.uploads//k
-does default/uploads k copy shop/uploads /k
-as shop nothing:r logs:rw shop.uploads:rw
-POST s3.ownlab.internal /uploads/k? logs//k
-refused 403
-as admin
-PUT s3.ownlab.internal:9000 /shop.logs/k? /default.uploads/
-refused 400
-as default logs:r
-POST logs.s3.ownlab.internal:9000 /k?uploads none
-refused 404
-as shop shop.uploads:rw logs:rw
-POST 10.0.0.1 /nothing/k?delete none
-refused 403
-as admin
-GET .s3.ownlab.internal:9000 /shop.uploads/k?delete none
+as shop uploads:rw shop.uploads:w logs:rw nothing:rw
+GET .s3.ownlab.internal /uploads/k?delete&partNumber=1 none
 does shop/uploads k get
-as shop shop.uploads:r
-POST .s3.ownlab.internal:9000 /uploads//k? none
+as default
+PUT .s3.ownlab.internal:9000 /shop.uploads/d/k?uploadId=x&acl nothing/k?versionId=1/2
+refused 403
+as other uploads:r shop.uploads:w uploads:rw uploads:r
+DELETE 10.0.0.1:9000 /logs/d/k?delete /uploads/
+refused 403
+as shop nothing:r logs:w logs:rw
+DELETE s3.ownlab.internal:9000 /shop.uploads//k?delete /nothing//k
+refused 403
+as admin
+PATCH .s3.ownlab.internal /other.logs/k?delete nothing/k
+refused 404
+as shop logs:w uploads:w shop.uploads:w
+PUT s3.ownlab.internal:9000 /nothing/k?uploadId=x /logs//k
+refused 403
+as admin
+GET s3.ownlab.internal /other.logs/k?delete&partNumber=1&tagging none
+refused 404
+as shop shop.uploads:rw shop.uploads:w logs:r
+POST 10.0.0.1:9000 /nothing/k?delete&partNumber=1 logs//k
+refused 403
+as shop shop.uploads:r uploads:rw logs:rw
+HEAD .s3.ownlab.internal:9000 /logs/k?delete&uploads uploads/
+does shop/logs k get
+as shop uploads:r shop.uploads:r
+GET 10.0.0.1 /uploads/k?delete&legal-hold none
+refused 501
+as shop logs:w
+POST .s3.ownlab.internal:9000 /nothing/?uploads&legal-hold none
+refused 403
+as shop logs:r logs:rw
+HEAD 10.0.0.1:9000 /uploads/k?delete none
+refused 403
+as admin
+PATCH default.uploads.s3.ownlab.internal /k?delete&uploadId=x none
+refused 501
+as admin
+PUT .s3.ownlab.internal:9000 /uploads/d/k? shop.logs//k
+does default/uploads d/k copy shop/logs /k
+as shop uploads:rw shop.uploads:r
+PATCH s3.ownlab.internal:9000 /nothing/k?delete&uploadId=x&partNumber=1 logs/k
+refused 403
+as shop logs:rw uploads:rw shop.uploads:rw
+GET .s3.ownlab.internal:9000 /uploads/k?partNumber=1 /logs//k
+does shop/uploads k get
+as shop logs:r
+POST logs.s3.ownlab.internal /k?delete&partNumber=1 none
+refused 403
+as other logs:rw
+DELETE .s3.ownlab.internal:9000 /uploads/k? /logs/
+refused 403
+as shop uploads:w logs:rw logs:rw
+GET 10.0.0.1 /logs/k? /nothing
+does shop/logs k get
+as shop uploads:r uploads:r
+DELETE .s3.ownlab.internal:9000 /shop.uploads/?uploadId=x uploads
+refused 403
+as shop logs:rw uploads:w uploads:rw
+POST s3.ownlab.internal:9000 /uploads/k? none
+refused 400
+as shop uploads:rw shop.uploads:rw
+POST nothing.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 uploads/k
+refused 403
+as shop shop.uploads:r shop.uploads:rw logs:w logs:rw
+PUT 10.0.0.1 /nothing/k?uploadId=x uploads/
+refused 403
+as other
+GET uploads.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 none
 refused 403
 as shop
-GET logs.s3.ownlab.internal:9000 /d/k? /uploads/k
-refused 403
-as shop uploads:r
-POST logs.s3.ownlab.internal:9000 /k?uploads /shop.uploads/k
+PUT .s3.ownlab.internal /uploads/k?uploads /uploads//k
 refused 403
 as default
-DELETE .s3.ownlab.internal /nothing/k?delete&uploads&partNumber=1 uploads/k
+GET s3.ownlab.internal /uploads?uploadId=x&partNumber=1 none
 refused 403
-as default nothing:rw uploads:rw logs:r
-POST uploads.s3.ownlab.internal /k?delete&partNumber=1 uploads/k?versionId=1/2
-refused 400
-as admin
-POST .s3.ownlab.internal:9000 /nothing?delete&uploads&partNumber=1 other.logs
-refused 404
-as default logs:rw logs:rw
-PATCH s3.ownlab.internal /logs/? uploads/k
-refused 404
-as shop logs:rw
-PUT .s3.ownlab.internal /logs/d/k? none
-does shop/logs d/k put
-as admin
-POST 10.0.0.1:9000 /uploads/k?uploads none
-does default/uploads k upload
-as shop logs:rw nothing:w logs:rw logs:w
-HEAD uploads.s3.ownlab.internal /k?partNumber=1 /logs/k
+as other logs:rw shop.uploads:w nothing:r logs:r
+HEAD 10.0.0.1 /uploads/k? nothing/
 refused 403
-as admin
-PUT nothing.s3.ownlab.internal //k?partNumber=1 shop.uploads/k
-refused 404
-as shop uploads:r logs:rw nothing:rw
-GET 10.0.0.1 /logs/k?partNumber=1 none
-does shop/logs k get
-as shop shop.uploads:r
-HEAD shop.uploads.s3.ownlab.internal /k? /uploads/k
-refused 404
-as shop uploads:r uploads:r nothing:rw uploads:rw
-PATCH 10.0.0.1:9000 /uploads/k?delete&uploadId=x&partNumber=1 none
-refused 501
-as shop logs:rw logs:rw shop.uploads:r uploads:rw
-GET s3.ownlab.internal:9000 /logs/d/k? none
-does shop/logs d/k get
-as default uploads:r uploads:w shop.uploads:rw
-HEAD .s3.ownlab.internal /logs/k?partNumber=1 none
-refused 403
-as other nothing:rw uploads:w logs:r
-PUT s3.ownlab.internal:9000 /logs/?delete uploads//k
-refused 404
-as shop logs:r logs:w nothing:rw
-POST s3.ownlab.internal:9000 /uploads/k?delete /nothing/k
+as shop logs:r
+DELETE s3.ownlab.internal:9000 /logs/?uploadId=x logs/
 refused 403
 as shop
-POST .s3.ownlab.internal /shop.uploads/?uploads none
+PATCH logs.s3.ownlab.internal:9000 /k?delete /logs
+refused 403
+as shop logs:w logs:rw uploads:rw
+GET s3.ownlab.internal /uploads/k?uploads&uploadId=x logs/k
+refused 501
+as shop logs:rw nothing:rw shop.uploads:rw
+GET s3.ownlab.internal /logs//k?uploadId=x /shop.uploads/
+refused 501
+as shop nothing:w
+GET s3.ownlab.internal /logs/k?uploadId=x&partNumber=1&legal-hold /nothing/k
+refused 403
+as admin
+PUT 10.0.0.1 /? default.uploads
+refused 400
+as admin
+PUT .s3.ownlab.internal:9000 /uploads/k?delete&uploadId=x&partNumber=1&acl nothing/k
+refused 501
+as other
+PUT s3.ownlab.internal:9000 /nothing/k?acl uploads//k
+refused 403
+as shop shop.uploads:w logs:w nothing:rw
+GET s3.ownlab.internal:9000 /uploads/k?delete&uploadId=x nothing/k
+refused 403
+as other logs:w uploads:r
+DELETE s3.ownlab.internal /uploads/k?uploadId=x&partNumber=1 /uploads/k
+refused 404
+as admin
+PUT 10.0.0.1:9000 /other.logs?uploads&uploadId=x&acl shop.logs
+refused 404
+as other logs:w logs:rw
+POST .s3.ownlab.internal /logs/?delete&uploads&partNumber=1 none
+refused 404
+as other logs:r uploads:r logs:rw
+PATCH logs.s3.ownlab.internal:9000 /k?delete&uploadId=x none
+refused 404
+as other
+DELETE .s3.ownlab.internal:9000 /uploads? uploads
+refused 403
+as shop logs:r shop.uploads:r shop.uploads:r
+POST uploads.s3.ownlab.internal:9000 /k?delete none
+refused 403
+as shop logs:r uploads:rw
+PATCH 10.0.0.1:9000 /uploads? logs/
+refused 501
+as admin
+HEAD 10.0.0.1:9000 /nothing/k?delete none
+refused 404
+as shop shop.uploads:w nothing:r nothing:rw
+DELETE s3.ownlab.internal /logs/d/k?delete&uploadId=x&partNumber=1 /nothing//k
+refused 403
+as other uploads:rw
+PUT 10.0.0.1 /uploads/k?uploadId=x none
+refused 404
+as admin
+HEAD shop.uploads.s3.ownlab.internal:9000 //k?delete default.uploads/
+does shop/uploads /k get
+as shop logs:w nothing:w
+PUT s3.ownlab.internal /uploads//k? none
+refused 403
+as admin
+PUT default.uploads.s3.ownlab.internal /k? /shop.logs/
+refused 400
+as shop shop.uploads:r
+HEAD logs.s3.ownlab.internal /k?delete&uploadId=x none
+refused 403
+as shop uploads:w logs:rw uploads:rw shop.uploads:r
+POST nothing.s3.ownlab.internal:9000 /d/k?delete&partNumber=1 nothing/k
+refused 403
+as shop nothing:w logs:rw
+POST s3.ownlab.internal /nothing/k? shop.uploads/k?versionId=1/2
+refused 404
+as default shop.uploads:w logs:rw nothing:rw
+POST uploads.s3.ownlab.internal /d/k?delete&retention none
+refused 403
+as shop nothing:r uploads:r
+POST .s3.ownlab.internal:9000 /logs/?acl none
+refused 403
+as shop
+PATCH .s3.ownlab.internal:9000 /uploads?delete&uploadId=x&partNumber=1 /uploads/k
+refused 403
+as shop logs:r logs:w
+PATCH .s3.ownlab.internal:9000 /uploads/d/k?delete none
+refused 403
+as other logs:w
+PUT .s3.ownlab.internal:9000 /nothing/k?partNumber=1&acl logs/k
+refused 403
+as shop logs:rw logs:rw
+HEAD 10.0.0.1:9000 /nothing/?delete&uploadId=x logs//k
+refused 403
+as admin
+GET .s3.ownlab.internal:9000 /shop.uploads/k?delete&uploadId=x /other.logs/k
+refused 501
+as default logs:rw shop.uploads:rw
+DELETE .s3.ownlab.internal /logs/k?delete&uploads&uploadId=x&acl none
+refused 404
+as other uploads:rw logs:rw logs:rw
+POST 10.0.0.1:9000 /uploads/d/k?partNumber=1 none
+refused 404
+as admin
+GET .s3.ownlab.internal /other.logs/? none
+refused 404
+as admin
+PATCH s3.ownlab.internal /default.uploads/k?uploadId=x none
+refused 501
+as default shop.uploads:r logs:rw
+PUT 10.0.0.1:9000 /nothing/k?delete&uploadId=x&partNumber=1 none
+refused 403
+as admin
+HEAD 10.0.0.1 /uploads/?delete none
+does default/uploads - look
+as shop shop.uploads:rw shop.uploads:rw logs:w shop.uploads:rw
+POST 10.0.0.1 /uploads/?delete /uploads/
+refused 403
+as other logs:rw uploads:r uploads:r
+POST s3.ownlab.internal /nothing/k? /logs/k
+refused 403
+as admin
+HEAD .s3.ownlab.internal /shop.logs/?delete none
+does shop/logs - look
+as shop logs:rw logs:rw
+POST 10.0.0.1 /logs/k?uploadId=x&partNumber=1&legal-hold none
+does shop/logs k upload
+as shop
+PUT s3.ownlab.internal /shop.uploads/k?partNumber=1 uploads/k
+refused 403
+as default shop.uploads:rw logs:rw
+PUT uploads.s3.ownlab.internal //k?legal-hold /uploads//k
+refused 403
+as shop nothing:w logs:rw shop.uploads:rw
+PATCH uploads.s3.ownlab.internal:9000 /?uploadId=x&acl none
+refused 403
+as other logs:w logs:rw
+PUT uploads.s3.ownlab.internal:9000 /?delete /uploads
+refused 403
+as shop logs:rw nothing:r logs:r
+PUT uploads.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 /uploads/k
+refused 403
+as shop uploads:rw uploads:r
+PUT s3.ownlab.internal:9000 /nothing?delete&uploadId=x&partNumber=1 /logs/
+refused 403
+as shop logs:rw uploads:w
+PUT logs.s3.ownlab.internal /?partNumber=1 none
+refused 403
+as other logs:rw logs:r
+HEAD uploads.s3.ownlab.internal:9000 /?uploadId=x none
+refused 403
+as shop logs:rw shop.uploads:rw uploads:rw shop.uploads:r
+POST 10.0.0.1:9000 /?delete&tagging logs//k
+refused 400
+as default
+POST s3.ownlab.internal /shop.uploads/k?delete&partNumber=1 /uploads//k
+refused 403
+as admin
+DELETE 10.0.0.1 /uploads?delete default.uploads/k?versionId=1/2
+refused 403
+as other
+PUT s3.ownlab.internal:9000 /shop.uploads/d/k?delete&partNumber=1&retention none
+refused 403
+as shop nothing:w
+DELETE .s3.ownlab.internal /uploads/k?delete&uploadId=x&partNumber=1 /uploads/
+refused 403
+as shop uploads:rw
+POST s3.ownlab.internal:9000 /uploads/d/k?partNumber=1 none
+refused 400
+as shop
+PUT .s3.ownlab.internal /uploads?delete uploads/k
+refused 403
+as default nothing:rw uploads:r
+PUT .s3.ownlab.internal:9000 /nothing//k?delete /logs/
+refused 404
+as shop
+PUT .s3.ownlab.internal:9000 /logs/?uploadId=x&partNumber=1 logs/k
+refused 403
+as shop uploads:r logs:w uploads:w
+POST 10.0.0.1:9000 /logs?delete&uploadId=x&tagging /logs/k
+does shop/logs - delete-many
+as shop uploads:w uploads:r
+GET uploads.s3.ownlab.internal:9000 /k?uploadId=x none
+refused 501
+as other logs:w uploads:w logs:r
+POST s3.ownlab.internal:9000 /logs/k?uploads none
+refused 404
+as shop logs:r logs:w uploads:r
+GET .s3.ownlab.internal /?delete&uploadId=x&partNumber=1 /shop.uploads
+buckets logs uploads
+as admin
+GET nothing.s3.ownlab.internal:9000 /k?delete&uploadId=x&partNumber=1 none
+refused 404
+as other logs:r nothing:w uploads:w
+DELETE s3.ownlab.internal:9000 /logs/d/k?uploadId=x&acl uploads/
+refused 404
+as shop logs:w nothing:w shop.uploads:rw uploads:rw
+PATCH shop.uploads.s3.ownlab.internal /k?uploadId=x&partNumber=1 uploads/
+refused 404
+as admin
+PUT 10.0.0.1 /shop.uploads?delete none
+refused 403
+as other
+HEAD .s3.ownlab.internal /?uploadId=x&retention none
+refused 400
+as shop logs:w
+POST s3.ownlab.internal /logs/?delete&uploadId=x&partNumber=1 none
+does shop/logs - delete-many
+as shop
+GET logs.s3.ownlab.internal:9000 /k?delete&uploadId=x&partNumber=1 none
+refused 403
+as default
+DELETE 10.0.0.1:9000 /uploads?delete&partNumber=1 /logs/
+refused 403
+as shop uploads:rw shop.uploads:r shop.uploads:r uploads:r
+PUT logs.s3.ownlab.internal:9000 /k? /shop.uploads/k
+refused 403
+as admin
+POST 10.0.0.1 /nothing/k?delete&uploadId=x none
+refused 404
+as other
+POST .s3.ownlab.internal /logs/k?tagging shop.uploads/k?versionId=1/2
+refused 403
+as shop shop.uploads:w nothing:w logs:r
+PUT .s3.ownlab.internal:9000 /uploads//k?delete uploads//k
+refused 403
+as shop uploads:rw shop.uploads:w uploads:w
+POST shop.uploads.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 /uploads/k
+refused 404
+as other shop.uploads:rw logs:rw
+GET .s3.ownlab.internal /uploads/k?acl none
+refused 403
+as admin
+PUT nothing.s3.ownlab.internal /k?delete nothing/k
+refused 404
+as default logs:r shop.uploads:rw
+GET .s3.ownlab.internal /logs//k?delete&partNumber=1 /logs
+refused 404
+as admin
+DELETE .s3.ownlab.internal /shop.logs/k?delete /nothing//k
+does shop/logs k delete
+as shop uploads:rw logs:rw
+HEAD s3.ownlab.internal:9000 /logs//k?partNumber=1 /uploads//k
+does shop/logs /k get
+as shop logs:rw uploads:w shop.uploads:rw
+PUT 10.0.0.1:9000 /uploads//k?delete&partNumber=1&legal-hold /uploads/
+refused 501
+as shop uploads:rw shop.uploads:w uploads:rw
+PATCH nothing.s3.ownlab.internal /k?delete&partNumber=1 none
+refused 403
+as shop uploads:w nothing:w
+GET s3.ownlab.internal /logs/?delete&uploadId=x /uploads/
+refused 403
+as shop uploads:rw logs:r logs:r uploads:rw
+PUT 10.0.0.1:9000 /logs/k?partNumber=1&tagging uploads
+refused 403
+as shop logs:r logs:rw
+POST logs.s3.ownlab.internal:9000 /k? nothing/
+refused 400
+as default shop.uploads:rw
+PUT uploads.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 none
+refused 403
+as shop uploads:rw logs:r
+PUT 10.0.0.1:9000 /logs/k?partNumber=1 uploads/k
+refused 403
+as shop uploads:rw nothing:rw
+HEAD 10.0.0.1 /logs/d/k?delete none
+refused 403
+as other logs:rw
+HEAD 10.0.0.1 /?uploadId=x&partNumber=1 uploads/k
+refused 400
+as shop uploads:w
+HEAD s3.ownlab.internal /nothing/k?uploadId=x&partNumber=1 none
+refused 403
+as other uploads:r logs:w logs:r logs:w
+POST logs.s3.ownlab.internal /k? none
+refused 404
+as admin
+DELETE uploads.s3.ownlab.internal /k?delete shop.uploads/k
+does default/uploads k delete
+as admin
+GET 10.0.0.1:9000 /shop.uploads/d/k?delete /shop.uploads/k
+does shop/uploads d/k get
+as shop shop.uploads:r uploads:rw logs:r
+HEAD .s3.ownlab.internal:9000 /logs/k?legal-hold none
+refused 501
+as default
+HEAD uploads.s3.ownlab.internal:9000 /k?delete&uploads&uploadId=x&acl none
+refused 403
+as shop logs:w
+PATCH s3.ownlab.internal:9000 /nothing?delete&uploadId=x&partNumber=1 logs
+refused 403
+as shop shop.uploads:r uploads:r logs:rw
+HEAD s3.ownlab.internal:9000 /nothing/? logs//k
+refused 403
+as shop
+POST .s3.ownlab.internal:9000 /logs/k? /uploads/k
+refused 403
+as shop shop.uploads:rw logs:rw
+HEAD logs.s3.ownlab.internal //k?uploadId=x none
+refused 501
+as shop logs:rw
+PATCH 10.0.0.1 /logs//k?uploadId=x&partNumber=1 logs/k?versionId=1/2
+refused 501
+as shop nothing:rw shop.uploads:rw nothing:r
+PUT 10.0.0.1 /shop.uploads/k?delete /uploads/k
+refused 404
+as shop shop.uploads:rw uploads:rw
+GET .s3.ownlab.internal /uploads/d/k?uploadId=x&partNumber=1 uploads/k?versionId=1/2
+refused 501
+as admin
+PATCH shop.uploads.s3.ownlab.internal /k?delete&legal-hold none
+refused 501
+as shop
+PUT .s3.ownlab.internal:9000 /uploads/k?legal-hold uploads/k
+refused 403
+as shop shop.uploads:rw shop.uploads:r uploads:rw
+PUT logs.s3.ownlab.internal /?uploadId=x&partNumber=1 logs/k
+refused 403
+as shop uploads:rw logs:r uploads:w
+PUT .s3.ownlab.internal:9000 /shop.uploads/k?delete&partNumber=1 none
+refused 403
+as shop logs:w logs:rw shop.uploads:rw
+HEAD s3.ownlab.internal:9000 /?delete uploads/k
+refused 400
+as shop
+PATCH uploads.s3.ownlab.internal:9000 /k?delete none
+refused 403
+as admin
+GET 10.0.0.1:9000 /other.logs/d/k?tagging /uploads/k
+refused 404
+as shop uploads:r shop.uploads:rw nothing:rw
+DELETE s3.ownlab.internal /logs/k?delete none
+refused 403
+as shop shop.uploads:r uploads:rw uploads:rw logs:r
+PATCH shop.uploads.s3.ownlab.internal //k?delete none
+refused 404
+as other logs:r logs:w
+POST s3.ownlab.internal /shop.uploads/?delete uploads
+refused 403
+as shop nothing:rw nothing:rw
+PUT 10.0.0.1 /logs//k? logs/k?versionId=1/2
+refused 403
+as default logs:r nothing:rw logs:r
+PUT 10.0.0.1:9000 /logs/k?partNumber=1 /logs/
+refused 404
+as shop logs:rw logs:r
+HEAD .s3.ownlab.internal:9000 /shop.uploads//k? /nothing/k
+refused 403
+as shop shop.uploads:w uploads:w uploads:r
+POST .s3.ownlab.internal /nothing//k?delete none
+refused 403
+as other uploads:rw nothing:r uploads:r
+PATCH .s3.ownlab.internal:9000 /uploads/k?delete&partNumber=1 logs/k
+refused 404
+as shop
+PUT nothing.s3.ownlab.internal /d/k?delete&uploadId=x logs/
+refused 403
+as shop uploads:r logs:rw logs:rw
+HEAD nothing.s3.ownlab.internal /k? logs/k
+refused 403
+as shop
+PUT 10.0.0.1:9000 /uploads/?delete&uploadId=x none
+refused 403
+as shop uploads:r nothing:rw
+GET 10.0.0.1:9000 /uploads/k? uploads/k?versionId=1/2
+does shop/uploads k get
+as shop nothing:rw shop.uploads:rw
+PUT 10.0.0.1:9000 /uploads/k? none
+refused 403
+as shop
+POST nothing.s3.ownlab.internal /k? /logs/k
+refused 403
+as shop nothing:rw
+PATCH s3.ownlab.internal /nothing/k? none
+refused 404
+as admin
+POST uploads.s3.ownlab.internal:9000 /k?delete&uploadId=x&legal-hold /uploads/
+does default/uploads k upload
+as shop logs:rw logs:r
+GET 10.0.0.1:9000 /logs/k?delete&tagging /uploads//k
+refused 501
+as admin
+DELETE .s3.ownlab.internal /uploads/k?delete&partNumber=1 none
+does default/uploads k delete
+as admin
+POST shop.uploads.s3.ownlab.internal /k?delete&uploadId=x /uploads/
+does shop/uploads k upload
+as admin
+GET nothing.s3.ownlab.internal:9000 /k?delete&uploadId=x /nothing
+refused 404
+as admin
+PUT .s3.ownlab.internal /default.uploads?uploadId=x uploads/k
+refused 403
+as shop logs:r uploads:rw uploads:r logs:r
+POST .s3.ownlab.internal /logs/k?delete none
+refused 403
+as default logs:r
+POST s3.ownlab.internal:9000 /nothing/k?delete&uploadId=x none
+refused 403
+as admin
+GET s3.ownlab.internal /other.logs/k?delete&partNumber=1&tagging /shop.logs/k
+refused 404
+as other logs:rw
+HEAD uploads.s3.ownlab.internal //k?delete&uploadId=x none
+refused 403
+as shop uploads:w nothing:rw
+GET logs.s3.ownlab.internal:9000 /? uploads
+refused 403
+as default
+POST nothing.s3.ownlab.internal /k? shop.uploads
+refused 403
+as other nothing:rw shop.uploads:w uploads:r
+PATCH .s3.ownlab.internal:9000 /uploads/k? /uploads
+refused 404
+as shop shop.uploads:rw logs:r nothing:rw logs:rw
+GET 10.0.0.1 /shop.uploads? logs//k
+refused 404
+as shop uploads:w logs:rw
+HEAD s3.ownlab.internal:9000 /uploads/?delete&partNumber=1 logs/k
+refused 403
+as shop logs:rw uploads:rw
+POST s3.ownlab.internal:9000 /nothing/k? none
+refused 403
+as default
+POST 10.0.0.1:9000 /logs/k?uploads&uploadId=x&partNumber=1 none
+refused 403
+as default logs:rw uploads:rw logs:rw
+GET uploads.s3.ownlab.internal:9000 /k?delete&uploadId=x&partNumber=1&tagging logs/k
+refused 501
+as admin
+PUT 10.0.0.1:9000 /shop.uploads?uploadId=x default.uploads//k
+refused 403
+as admin
+PUT default.uploads.s3.ownlab.internal:9000 /?delete&uploadId=x /uploads
+refused 403
+as default logs:rw
+DELETE s3.ownlab.internal:9000 /uploads/k? /logs/
+refused 403
+as admin
+POST shop.logs.s3.ownlab.internal //k?delete&uploadId=x none
+does shop/logs /k upload
+as shop
+HEAD .s3.ownlab.internal:9000 /nothing?delete&retention none
+refused 403
+as shop nothing:w
+PUT 10.0.0.1:9000 /logs/d/k?delete /nothing/k
+refused 403
+as default uploads:r logs:rw
+GET .s3.ownlab.internal /logs/? none
+refused 404
+as default uploads:rw uploads:rw
+GET uploads.s3.ownlab.internal /k?delete none
+does default/uploads k get
+as shop nothing:rw uploads:rw
+HEAD shop.uploads.s3.ownlab.internal //k?uploadId=x uploads/k
+refused 403
+as shop uploads:w
+POST 10.0.0.1 /logs//k?delete&partNumber=1 uploads//k
+refused 403
+as shop shop.uploads:w logs:r logs:r
+PATCH 10.0.0.1 /nothing/?delete&uploadId=x&retention none
+refused 403
+as shop nothing:r uploads:w
+PUT .s3.ownlab.internal:9000 /nothing/? logs
+refused 404
+as shop uploads:r logs:w nothing:rw
+GET 10.0.0.1:9000 /uploads/k?delete none
+does shop/uploads k get
+as default nothing:rw
+HEAD logs.s3.ownlab.internal /?delete /uploads/k
+refused 403
+as shop logs:rw logs:w logs:rw nothing:rw
+DELETE s3.ownlab.internal:9000 /shop.uploads/?delete&uploadId=x&legal-hold nothing/k?versionId=1/2
+refused 403
+as other
+GET shop.uploads.s3.ownlab.internal:9000 /?uploadId=x uploads//k
+refused 403
+as other uploads:rw uploads:rw
+GET uploads.s3.ownlab.internal:9000 /k?delete&uploads /uploads//k
+refused 404
+as admin
+PUT s3.ownlab.internal:9000 /?delete&partNumber=1 shop.logs/k
+refused 400
+as shop nothing:rw nothing:w logs:rw shop.uploads:rw
+HEAD 10.0.0.1 /uploads?delete&uploadId=x&partNumber=1 none
+refused 403
+as other logs:w uploads:r logs:rw
+HEAD 10.0.0.1:9000 /logs/k?delete none
+refused 404
+as other uploads:r
+GET .s3.ownlab.internal:9000 /logs?delete&partNumber=1 /nothing/k
+refused 403
+as other shop.uploads:rw
+PUT 10.0.0.1:9000 /logs/k?delete&partNumber=1 shop.uploads/k
+refused 403
+as shop
+PUT 10.0.0.1:9000 /logs/?partNumber=1 nothing
+refused 403
+as default logs:r uploads:rw logs:rw
+POST .s3.ownlab.internal:9000 /uploads/k?delete none
+refused 400
+as default shop.uploads:w logs:rw
+POST logs.s3.ownlab.internal:9000 /k?delete&partNumber=1 /shop.uploads//k
+refused 404
+as shop uploads:rw nothing:r logs:rw
+DELETE s3.ownlab.internal /logs/k?uploadId=x&retention uploads/k
+refused 501
+as default
+PUT .s3.ownlab.internal:9000 /logs/k?delete&uploadId=x none
+refused 403
+as shop logs:r
+PATCH uploads.s3.ownlab.internal:9000 /k?delete&uploadId=x&partNumber=1 none
+refused 403
+as admin
+PATCH s3.ownlab.internal /other.logs/k?delete&uploadId=x&partNumber=1 /default.uploads/k
+refused 404
+as shop logs:r uploads:w uploads:rw
+PUT uploads.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 none
+does shop/uploads k upload
+as admin
+GET uploads.s3.ownlab.internal:9000 /k?delete /shop.uploads/k
+does default/uploads k get
+as shop nothing:w
+GET 10.0.0.1:9000 /uploads//k?uploadId=x uploads/k
+refused 403
+as shop shop.uploads:w
+POST 10.0.0.1:9000 /logs/d/k? none
+refused 403
+as shop shop.uploads:r logs:rw nothing:rw
+DELETE logs.s3.ownlab.internal /k? logs/k
+does shop/logs k delete
+as shop
+HEAD 10.0.0.1:9000 /logs/k?delete&partNumber=1 /uploads
+refused 403
+as default
+PUT .s3.ownlab.internal /nothing/k?uploadId=x&partNumber=1 logs/k
+refused 403
+as admin
+HEAD .s3.ownlab.internal:9000 /shop.logs/k?delete none
+does shop/logs k get
+as admin
+POST 10.0.0.1 /nothing/k? shop.uploads/
+refused 404
+as other shop.uploads:r nothing:r uploads:rw
+PUT .s3.ownlab.internal /nothing/?delete none
+refused 404
+as other logs:w uploads:r nothing:rw logs:rw
+DELETE 10.0.0.1 /uploads/k?delete&uploadId=x none
+refused 404
+as shop
+PATCH uploads.s3.ownlab.internal /k?uploadId=x /logs/k
+refused 403
+as shop uploads:rw logs:r shop.uploads:rw uploads:w
+HEAD 10.0.0.1 /uploads?uploadId=x&partNumber=1&acl /logs/k?versionId=1/2
+does shop/uploads - look
+as shop nothing:r uploads:r nothing:rw
+DELETE .s3.ownlab.internal /nothing/k?partNumber=1 none
+refused 404
+as admin
+PUT other.logs.s3.ownlab.internal:9000 //k?delete /shop.uploads/k
+refused 404
+as admin
+POST shop.uploads.s3.ownlab.internal /?uploads&uploadId=x&partNumber=1 none
+refused 501
+as admin
+GET 10.0.0.1:9000 /uploads/k?delete&uploads&partNumber=1 none
+does default/uploads k get
+as shop logs:rw uploads:w
+DELETE .s3.ownlab.internal /uploads/k?delete&uploadId=x&partNumber=1 none
+does shop/uploads k upload
+as default uploads:r
+PUT s3.ownlab.internal /nothing/d/k?uploadId=x&legal-hold uploads/k
+refused 403
+as other
+PATCH logs.s3.ownlab.internal:9000 //k?partNumber=1 /logs/k?versionId=1/2
+refused 403
+as default logs:w nothing:rw uploads:rw shop.uploads:rw
+POST .s3.ownlab.internal:9000 /uploads/d/k?delete none
+refused 400
+as shop shop.uploads:rw
+GET .s3.ownlab.internal:9000 /nothing/k? /uploads//k
+refused 403
+as shop uploads:r nothing:r
+PUT .s3.ownlab.internal:9000 /logs/d/k?uploadId=x uploads/k
+refused 403
+as shop
+PUT logs.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1&tagging none
+refused 403
+as default uploads:r uploads:r uploads:r nothing:r
+DELETE .s3.ownlab.internal:9000 /shop.uploads/k? uploads
+refused 403
+as shop shop.uploads:r nothing:rw
+PUT 10.0.0.1 /logs/k?delete&uploadId=x none
+refused 403
+as other
+PATCH logs.s3.ownlab.internal:9000 /k? none
+refused 403
+as admin
+PATCH 10.0.0.1 /nothing//k?delete /uploads/k?versionId=1/2
+refused 404
+as other logs:w logs:rw uploads:r logs:rw
+PUT 10.0.0.1:9000 /shop.uploads/d/k?delete&uploadId=x&partNumber=1 none
+refused 403
+as shop
+PATCH 10.0.0.1:9000 /logs/k? /uploads/k
+refused 403
+as shop
+PUT .s3.ownlab.internal:9000 /logs/k?uploadId=x logs
+refused 403
+as admin
+DELETE 10.0.0.1:9000 /nothing? other.logs/k
+refused 404
+as shop logs:w
+PUT 10.0.0.1:9000 /uploads//k?uploadId=x /shop.uploads/k
+refused 403
+as admin
+DELETE shop.logs.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1&acl none
+refused 501
+as shop uploads:r logs:r logs:r shop.uploads:r
+PUT logs.s3.ownlab.internal /k?delete&uploadId=x shop.uploads/k?versionId=1/2
+refused 403
+as admin
+POST default.uploads.s3.ownlab.internal:9000 /d/k?uploadId=x&partNumber=1 none
+does default/uploads d/k upload
+as admin
+HEAD .s3.ownlab.internal:9000 /? none
+refused 400
+as other
+GET .s3.ownlab.internal /shop.uploads/k?partNumber=1 none
+refused 403
+as shop logs:rw logs:w
+PUT uploads.s3.ownlab.internal /?delete&partNumber=1 none
+refused 403
+as shop uploads:r uploads:rw shop.uploads:rw
+POST s3.ownlab.internal /logs/?delete none
+refused 403
+as admin
+HEAD 10.0.0.1:9000 /other.logs/k?delete none
+refused 404
+as default uploads:rw logs:r uploads:r
+PUT 10.0.0.1:9000 /logs/k?delete uploads/k
+refused 404
+as default logs:rw logs:w shop.uploads:rw
+DELETE .s3.ownlab.internal:9000 /uploads/d/k?delete&partNumber=1 none
+refused 403
+as other nothing:r shop.uploads:rw logs:rw
+GET .s3.ownlab.internal /nothing/k?delete&uploadId=x /logs/k
+refused 404
+as shop uploads:r nothing:rw
+PUT 10.0.0.1:9000 /uploads/k?uploadId=x none
+refused 403
+as default logs:r shop.uploads:rw nothing:rw
+PUT .s3.ownlab.internal:9000 /nothing/d/k? logs
+refused 404
+as other
+DELETE uploads.s3.ownlab.internal //k?delete /logs/k?versionId=1/2
+refused 403
+as other
+DELETE 10.0.0.1 /uploads/d/k?delete&partNumber=1 none
+refused 403
+as shop logs:rw logs:rw shop.uploads:rw
+PATCH .s3.ownlab.internal:9000 /shop.uploads/?delete&uploadId=x uploads//k
+refused 404
+as shop uploads:rw logs:rw logs:r
+GET 10.0.0.1:9000 /nothing//k?delete none
+refused 403
+as other shop.uploads:w logs:rw
+PUT logs.s3.ownlab.internal:9000 /?delete&legal-hold shop.uploads/k
+refused 404
+as shop shop.uploads:rw uploads:w
+PUT 10.0.0.1 /logs/k?tagging uploads/k
+refused 403
+as default logs:r logs:rw
+DELETE .s3.ownlab.internal:9000 /uploads/k?delete /uploads//k
+refused 403
+as other
+PUT s3.ownlab.internal:9000 /shop.uploads/d/k? none
+refused 403
+as default uploads:rw nothing:rw uploads:rw
+HEAD nothing.s3.ownlab.internal /?uploads&uploadId=x uploads/k
+refused 404
+as default uploads:rw uploads:r
+DELETE uploads.s3.ownlab.internal /k? none
+does default/uploads k delete
+as shop logs:rw
+POST s3.ownlab.internal /uploads/k?partNumber=1 uploads/k?versionId=1/2
+refused 403
+as shop shop.uploads:r logs:rw shop.uploads:r logs:rw
+PATCH .s3.ownlab.internal:9000 /uploads/k?delete&uploadId=x&legal-hold /nothing/k
+refused 403
+as admin
+HEAD .s3.ownlab.internal /default.uploads/?delete&partNumber=1 none
+does default/uploads - look
+as admin
+HEAD other.logs.s3.ownlab.internal:9000 /?uploadId=x uploads/k
+refused 404
+as other uploads:r uploads:r
+PUT uploads.s3.ownlab.internal /? none
+refused 404
+as shop shop.uploads:rw uploads:r uploads:r
+DELETE 10.0.0.1:9000 /logs//k?delete /logs/k
+refused 403
+as admin
+POST .s3.ownlab.internal:9000 /uploads/d/k?delete&uploadId=x none
+does default/uploads d/k upload
+as admin
+PUT .s3.ownlab.internal /default.uploads//k?uploads none
+does default/uploads /k put
+as shop logs:w logs:rw uploads:rw
+GET .s3.ownlab.internal:9000 /uploads/k? none
+does shop/uploads k get
+as other uploads:r nothing:w
+GET s3.ownlab.internal:9000 /uploads/k?delete none
+refused 404
+as default logs:rw uploads:r nothing:rw
+POST 10.0.0.1 /uploads/k?delete&uploadId=x shop.uploads/k
+refused 403
+as shop uploads:w logs:w uploads:r
+HEAD .s3.ownlab.internal /uploads/k?delete&legal-hold none
+refused 501
+as admin
+PUT shop.uploads.s3.ownlab.internal /?delete&uploadId=x none
+refused 403
+as shop
+PUT logs.s3.ownlab.internal /k? none
+refused 403
+as admin
+PUT .s3.ownlab.internal:9000 /uploads?delete&uploadId=x /other.logs/k
+refused 403
+as shop
+PUT s3.ownlab.internal /uploads/?delete /shop.uploads
+refused 403
+as shop logs:r
+PUT s3.ownlab.internal:9000 /nothing/k? /logs/
+refused 403
+as admin
+GET 10.0.0.1 /other.logs? other.logs/k
+refused 404
+as other uploads:r uploads:r
+PATCH 10.0.0.1:9000 /uploads/?delete /logs/
+refused 404
+as shop nothing:r uploads:r
+PUT logs.s3.ownlab.internal:9000 /d/k?partNumber=1 shop.uploads/k
+refused 403
+as admin
+DELETE default.uploads.s3.ownlab.internal:9000 //k?delete none
+does default/uploads /k delete
+as other uploads:r uploads:r logs:rw shop.uploads:r
+PUT logs.s3.ownlab.internal:9000 //k? none
+refused 404
+as admin
+GET 10.0.0.1:9000 /shop.logs/k?delete&partNumber=1 uploads
+does shop/logs k get
+as shop logs:rw logs:rw shop.uploads:rw
+PUT 10.0.0.1 /uploads/k?delete&uploadId=x /uploads//k
+refused 403
+as shop uploads:rw nothing:rw logs:r
+GET s3.ownlab.internal /nothing/k?delete logs/k
+refused 404
+as admin
+POST .s3.ownlab.internal /shop.logs?acl shop.uploads
+refused 501
+as admin
+DELETE uploads.s3.ownlab.internal /? shop.uploads/
+refused 403
+as shop shop.uploads:r shop.uploads:r
+PUT uploads.s3.ownlab.internal //k?delete uploads//k
+refused 403
+as shop uploads:rw nothing:rw uploads:r
+PATCH uploads.s3.ownlab.internal:9000 /k?delete logs/k
+refused 501
+as shop uploads:rw
+PUT logs.s3.ownlab.internal /d/k?uploadId=x&partNumber=1 /logs
+refused 403
+as shop uploads:w
+GET uploads.s3.ownlab.internal:9000 /?delete&uploadId=x&partNumber=1 none
+refused 403
+as shop
+GET s3.ownlab.internal:9000 /uploads/? /uploads/k
+refused 403
+as shop logs:w nothing:rw
+HEAD uploads.s3.ownlab.internal /k?delete&retention none
+refused 403
+as shop nothing:rw
+GET s3.ownlab.internal /logs/k?delete&uploadId=x /uploads/
+refused 403
+as shop uploads:w shop.uploads:rw logs:rw
+GET uploads.s3.ownlab.internal:9000 //k? /uploads/
+refused 403
+as shop nothing:r logs:w
+POST shop.uploads.s3.ownlab.internal /k?delete&partNumber=1&acl /nothing/
+refused 403
+as default nothing:rw uploads:w
+GET .s3.ownlab.internal /logs/k? none
+refused 403
+as admin
+GET s3.ownlab.internal /nothing/k? shop.uploads/k
+refused 404
+as shop uploads:w nothing:rw
+PUT s3.ownlab.internal /uploads/k?uploadId=x&partNumber=1 /logs/k
+refused 501
+as default uploads:r uploads:rw
+DELETE 10.0.0.1:9000 /uploads/k?delete uploads/k?versionId=1/2
+does default/uploads k delete
+as default
+PUT s3.ownlab.internal /logs/k?delete&uploadId=x /logs/
+refused 403
+as shop logs:rw logs:rw logs:rw
+POST .s3.ownlab.internal /uploads/k? none
+refused 403
+as shop logs:rw uploads:rw
+DELETE s3.ownlab.internal /uploads/k?delete uploads//k
+does shop/uploads k delete
+as shop uploads:r nothing:rw logs:rw
+GET uploads.s3.ownlab.internal:9000 /d/k?delete&uploadId=x&partNumber=1 none
+refused 501
+as shop uploads:r uploads:w logs:rw nothing:rw
+POST 10.0.0.1:9000 /uploads/k?uploadId=x&partNumber=1&acl /logs/k
+does shop/uploads k upload
+as default logs:rw nothing:rw
+PUT s3.ownlab.internal /logs/k? nothing/k?versionId=1/2
+refused 404
+as shop logs:rw
+POST 10.0.0.1:9000 /logs/k?delete none
+refused 400
+as admin
+POST shop.logs.s3.ownlab.internal:9000 /k?delete&partNumber=1 /shop.uploads//k
+refused 400
+as shop uploads:w logs:w
+PUT 10.0.0.1 /uploads/? /uploads/k
+refused 403
+as admin
+PUT s3.ownlab.internal /shop.uploads/k?delete&uploads&partNumber=1 nothing
+refused 400
+as admin
+GET 10.0.0.1:9000 /uploads/k?delete shop.uploads/k?versionId=1/2
+does default/uploads k get
+as admin
+PUT 10.0.0.1 /shop.uploads//k?partNumber=1 /other.logs/k
+refused 400
+as shop logs:r uploads:rw shop.uploads:r
+PUT logs.s3.ownlab.internal:9000 /d/k? /uploads/k
+refused 403
+as admin
+DELETE 10.0.0.1 /uploads/k?partNumber=1 /nothing/k
+does default/uploads k delete
+as admin
+PUT s3.ownlab.internal /shop.uploads?uploads none
+refused 403
+as shop
+HEAD s3.ownlab.internal /nothing/?delete logs/
+refused 403
+as admin
+HEAD .s3.ownlab.internal /uploads/k? none
+does default/uploads k get
+as admin
+DELETE 10.0.0.1 /shop.logs/d/k? none
+does shop/logs d/k delete
+as admin
+PUT default.uploads.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 shop.uploads/k
+refused 501
+as shop logs:w
+DELETE s3.ownlab.internal /shop.uploads/k?delete&uploads shop.uploads
+refused 403
+as other uploads:w
+GET 10.0.0.1:9000 /uploads/k? none
+refused 404
+as admin
+POST s3.ownlab.internal:9000 /uploads?delete default.uploads/k
+does default/uploads - delete-many
+as default uploads:rw uploads:r logs:rw
+DELETE shop.uploads.s3.ownlab.internal:9000 /k?partNumber=1 /logs/
+refused 403
+as other logs:rw uploads:r shop.uploads:r
+PUT logs.s3.ownlab.internal /k?delete /logs/k?versionId=1/2
+refused 404
+as admin
+PUT s3.ownlab.internal /other.logs/d/k?delete /shop.uploads/k
+refused 404
+as shop shop.uploads:rw
+POST uploads.s3.ownlab.internal /k? /nothing//k
+refused 403
+as shop logs:rw uploads:r logs:rw logs:w
+PUT nothing.s3.ownlab.internal /?delete none
+refused 403
+as default
+PUT s3.ownlab.internal:9000 /?uploads none
+refused 400
+as admin
+GET .s3.ownlab.internal /uploads/?delete&uploadId=x&partNumber=1 default.uploads/k?versionId=1/2
+does default/uploads - look
+as shop uploads:rw logs:rw logs:rw
+DELETE .s3.ownlab.internal /uploads/k?partNumber=1 none
+does shop/uploads k delete
+as shop nothing:rw
+POST logs.s3.ownlab.internal /k?delete none
+refused 403
+as shop nothing:r logs:rw uploads:w
+HEAD .s3.ownlab.internal /shop.uploads/k? /uploads/k
+refused 403
+as admin
+PATCH other.logs.s3.ownlab.internal:9000 /?partNumber=1 default.uploads/k
+refused 404
+as shop logs:r uploads:rw logs:rw
+PUT s3.ownlab.internal:9000 /logs/k?acl /nothing/k
+refused 501
+as shop shop.uploads:rw uploads:r shop.uploads:rw
+PUT 10.0.0.1 /logs/k?acl /shop.uploads
+refused 403
+as shop logs:rw shop.uploads:rw shop.uploads:rw
+DELETE s3.ownlab.internal:9000 /nothing/k?delete uploads//k
+refused 403
+as admin
+DELETE uploads.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 other.logs/k
+does default/uploads k upload
+as admin
+PATCH 10.0.0.1:9000 /other.logs?delete&uploadId=x none
+refused 404
+as shop logs:rw logs:rw logs:rw
+GET .s3.ownlab.internal /logs/k? none
+does shop/logs k get
+as shop logs:rw
+PUT nothing.s3.ownlab.internal:9000 //k?delete uploads
+refused 403
+as admin
+GET s3.ownlab.internal /other.logs/?delete&partNumber=1 nothing//k
+refused 404
+as admin
+POST uploads.s3.ownlab.internal /d/k?uploads&uploadId=x&partNumber=1 none
+does default/uploads d/k upload
+as default uploads:rw uploads:rw uploads:w
+POST logs.s3.ownlab.internal /k?delete&uploadId=x uploads/k?versionId=1/2
+refused 403
+as other logs:rw uploads:rw
+PATCH logs.s3.ownlab.internal /k?delete none
+refused 404
+as shop uploads:rw logs:w logs:r
+POST logs.s3.ownlab.internal /?delete uploads
+does shop/logs - delete-many
+as shop logs:rw shop.uploads:r uploads:r
+DELETE 10.0.0.1 /logs/?partNumber=1 logs//k
+refused 403
+as default uploads:w nothing:r
+GET 10.0.0.1:9000 /?delete&tagging none
+buckets uploads
+as shop uploads:rw uploads:rw uploads:w
+POST s3.ownlab.internal:9000 /uploads/k?delete&uploads none
+does shop/uploads k upload
+as shop nothing:r logs:rw
+PUT 10.0.0.1 /logs/k?uploadId=x&retention none
+refused 501
+as shop logs:rw
+DELETE .s3.ownlab.internal /logs?delete uploads
+refused 403
+as shop logs:rw uploads:rw nothing:r uploads:w
+PUT 10.0.0.1:9000 /uploads/k? uploads/k?versionId=1/2
+does shop/uploads k copy shop/uploads k
+as admin
+PUT s3.ownlab.internal:9000 /uploads/d/k? /default.uploads/k
+does default/uploads d/k copy default/uploads k
+as admin
+PUT shop.logs.s3.ownlab.internal:9000 /k?delete&uploads&uploadId=x other.logs/k
+refused 400
+as shop logs:r uploads:w logs:rw
+POST 10.0.0.1:9000 /shop.uploads/k? logs/
+refused 403
+as shop uploads:w shop.uploads:w logs:r
+PUT logs.s3.ownlab.internal:9000 /k?uploadId=x /shop.uploads/
+refused 403
+as shop logs:r nothing:r nothing:r
+GET .s3.ownlab.internal /?delete /uploads/k
+buckets logs
+as shop logs:rw logs:w uploads:r
+DELETE 10.0.0.1 /nothing/k?delete&acl none
 refused 403
 as shop nothing:rw logs:r logs:rw
-DELETE 10.0.0.1 /logs/d/k?partNumber=1 none
-does shop/logs d/k delete
+PUT s3.ownlab.internal /logs/d/k?delete&uploadId=x none
+refused 400
 as shop logs:r logs:w nothing:w
 GET s3.ownlab.internal /uploads/k?delete /uploads/k
 refused 403
 as shop nothing:rw nothing:rw uploads:rw
-PUT .s3.ownlab.internal /logs//k? /uploads/k
+PUT s3.ownlab.internal /logs//k? /uploads/k
 refused 403
 as admin
-POST 10.0.0.1:9000 /other.logs?partNumber=1 none
+POST s3.ownlab.internal:9000 /other.logs? none
 refused 404
 as shop nothing:rw shop.uploads:r uploads:rw uploads:r
-PUT 10.0.0.1 /nothing?uploadId=x&partNumber=1 /shop.uploads
+GET .s3.ownlab.internal /nothing?delete /shop.uploads
 refused 404
 as admin
-PUT s3.ownlab.internal /shop.logs//k?delete&partNumber=1 none
-does shop/logs /k put
+POST .s3.ownlab.internal /shop.logs//k?uploads none
+does shop/logs /k upload
 as shop
-HEAD nothing.s3.ownlab.internal //k?uploadId=x&partNumber=1 none
+POST nothing.s3.ownlab.internal //k?delete&uploadId=x&acl none
 refused 403
-as shop logs:r uploads:rw
-GET .s3.ownlab.internal:9000 /shop.uploads/k?delete logs/
-refused 403
-as shop logs:r uploads:r nothing:r
-GET uploads.s3.ownlab.internal /d/k?delete&uploads&partNumber=1 none
-does shop/uploads d/k get
 as admin
-PATCH 10.0.0.1 /nothing/k?partNumber=1 none
+PUT s3.ownlab.internal:9000 /nothing/k?delete&partNumber=1 none
 refused 404
-as shop shop.uploads:w
-DELETE 10.0.0.1 /logs/k?delete&partNumber=1 /uploads/k
-refused 403
-as shop uploads:w logs:r
-PUT nothing.s3.ownlab.internal /k?delete&partNumber=1 shop.uploads
-refused 403
-as default
-PATCH 10.0.0.1:9000 /logs/k? none
-refused 403
-as shop uploads:rw uploads:rw logs:rw
-POST .s3.ownlab.internal /uploads/k? none
+as admin
+PUT shop.uploads.s3.ownlab.internal /d/k?delete /default.uploads
 refused 400
-as other nothing:r
-PATCH s3.ownlab.internal:9000 /shop.uploads/k? logs//k
-refused 403
-as shop uploads:rw logs:r
-PUT shop.uploads.s3.ownlab.internal /k?partNumber=1 uploads//k
-refused 403
-as default
-HEAD .s3.ownlab.internal /?delete&partNumber=1 none
+as shop uploads:r
+HEAD uploads.s3.ownlab.internal:9000 /? none
+does shop/uploads - look
+as shop uploads:w shop.uploads:r logs:rw logs:rw
+PUT uploads.s3.ownlab.internal /d/k?delete none
+does shop/uploads d/k put
+as admin
+PUT .s3.ownlab.internal:9000 /?delete&legal-hold shop.uploads/k
 refused 400
-as other logs:w
-PATCH s3.ownlab.internal /shop.uploads//k? none
+as shop uploads:rw
+PUT 10.0.0.1:9000 /logs/k?delete&uploadId=x shop.uploads
+refused 403
+as default logs:rw logs:rw
+PUT 10.0.0.1 /shop.uploads/k?tagging none
+refused 403
+as shop uploads:r
+PUT 10.0.0.1 /nothing/k? /logs/
+refused 403
+as shop shop.uploads:w logs:rw
+POST .s3.ownlab.internal /uploads/k?delete logs//k
+refused 403
+as other nothing:rw logs:r
+GET 10.0.0.1:9000 /uploads/k? none
 refused 403
 as admin
-POST .s3.ownlab.internal:9000 /shop.uploads/k?delete none
-refused 400
+PUT .s3.ownlab.internal:9000 /shop.uploads/k?delete none
+does shop/uploads k put
 as admin
 GET .s3.ownlab.internal /nothing/k?delete /shop.uploads
 refused 404
 as admin
-PUT 10.0.0.1 /nothing/k?delete /uploads/k
+POST 10.0.0.1 /nothing/k? /uploads/k
 refused 404
 as other
-POST 10.0.0.1 /logs/k?uploads&uploadId=x&partNumber=1 none
+PATCH .s3.ownlab.internal /logs/k?delete&partNumber=1 none
 refused 403
 as other logs:rw
-GET logs.s3.ownlab.internal:9000 /? /uploads/k?versionId=1/2
-refused 404
-as shop nothing:w uploads:rw
-POST s3.ownlab.internal:9000 /logs/k?delete&partNumber=1 nothing
-refused 403
-as shop
-PUT s3.ownlab.internal /nothing/k?delete none
-refused 403
-as shop uploads:w logs:r nothing:w
-GET s3.ownlab.internal:9000 /shop.uploads/k?delete logs//k
-refused 403
-as shop shop.uploads:rw shop.uploads:rw
-DELETE 10.0.0.1 /uploads/?delete&partNumber=1 /shop.uploads/
-refused 403
-as admin
-PUT s3.ownlab.internal /nothing/k? none
-refused 404
-as shop nothing:rw
-PUT s3.ownlab.internal:9000 /nothing/d/k? uploads/k
-refused 404
-as other logs:w
-PUT .s3.ownlab.internal:9000 /uploads/k?delete /uploads/
-refused 403
-as shop nothing:r uploads:w logs:rw
-GET .s3.ownlab.internal /shop.uploads/k?partNumber=1 shop.uploads/k
-refused 403
-as shop uploads:rw
-GET 10.0.0.1:9000 /nothing/k?uploadId=x none
-refused 403
-as shop uploads:r logs:rw logs:r
-PUT .s3.ownlab.internal /logs//k? none
-does shop/logs /k put
-as shop logs:w nothing:rw uploads:w
-PUT 10.0.0.1 /nothing/k? /uploads//k
+PUT logs.s3.ownlab.internal:9000 /?tagging uploads/k
 refused 404
 as admin
-PATCH default.uploads.s3.ownlab.internal /k?delete none
+PATCH 10.0.0.1 /shop.uploads/d/k? nothing/k
 refused 501
-as shop uploads:rw logs:w logs:r
-PATCH logs.s3.ownlab.internal /d/k? none
-refused 501
-as other logs:rw uploads:rw shop.uploads:rw
-GET 10.0.0.1:9000 /logs/d/k?delete&partNumber=1 logs/
-refused 404
-as default uploads:w nothing:rw
-PUT 10.0.0.1 /uploads?uploadId=x&partNumber=1 none
-refused 403
 as admin
-PUT s3.ownlab.internal /nothing/k? none
-refused 404
-as shop
-PATCH s3.ownlab.internal:9000 /nothing/k? none
-refused 403
-as shop shop.uploads:w nothing:rw
-DELETE .s3.ownlab.internal /uploads/d/k?delete&partNumber=1 none
-refused 403
-as default uploads:rw logs:r
-GET uploads.s3.ownlab.internal /k?uploadId=x logs/k
-does default/uploads k get
-as admin
-GET uploads.s3.ownlab.internal:9000 /d/k?partNumber=1 shop.logs//k
-does default/uploads d/k get
-as shop logs:rw uploads:rw
-POST s3.ownlab.internal:9000 /logs/k?delete&partNumber=1 none
-refused 400
-as shop nothing:rw shop.uploads:r
-POST uploads.s3.ownlab.internal /d/k?delete none
-refused 403
-as shop uploads:rw
-POST uploads.s3.ownlab.internal:9000 /k? /uploads//k
-refused 400
-as shop uploads:rw logs:rw uploads:rw uploads:rw
-PUT 10.0.0.1 /?uploads&uploadId=x shop.uploads/k
-refused 400
-as shop uploads:rw uploads:rw nothing:rw
-PUT 10.0.0.1 /uploads/k? /logs/
-refused 400
-as shop logs:w
-PUT .s3.ownlab.internal:9000 /uploads/k? /uploads/k
-refused 403
-as shop uploads:r logs:w nothing:w
-GET 10.0.0.1 /logs/d/k?delete&partNumber=1 none
-refused 403
-as admin
-PUT nothing.s3.ownlab.internal:9000 /k? none
+PUT other.logs.s3.ownlab.internal /k?uploadId=x&partNumber=1 none
 refused 404
 as admin
-POST other.logs.s3.ownlab.internal:9000 //k?delete uploads/k
-refused 404
-as default logs:rw uploads:rw logs:rw
-PUT .s3.ownlab.internal /logs/k?delete&uploadId=x&partNumber=1 none
-refused 404
-as other shop.uploads:w nothing:rw shop.uploads:w
-PUT uploads.s3.ownlab.internal /k?delete&partNumber=1 none
-refused 403
-as default uploads:w uploads:r uploads:rw
-DELETE nothing.s3.ownlab.internal /k? none
-refused 403
-as shop logs:w
-PUT logs.s3.ownlab.internal /k?delete uploads/k
-refused 403
-as other shop.uploads:r nothing:rw
-PATCH s3.ownlab.internal /uploads/k?delete uploads/k
-refused 403
-as shop uploads:rw shop.uploads:w
-POST 10.0.0.1 /uploads/d/k?delete&partNumber=1 /uploads//k
-refused 400
-as other
-GET uploads.s3.ownlab.internal:9000 /?delete&partNumber=1 none
-refused 403
-as admin
-PATCH nothing.s3.ownlab.internal /k?delete none
-refused 404
-as default nothing:w uploads:rw shop.uploads:r nothing:rw
-PATCH 10.0.0.1:9000 /logs/?uploads&partNumber=1 /shop.uploads//k
-refused 403
-as shop logs:r shop.uploads:rw uploads:r
-POST 10.0.0.1 /logs/k?partNumber=1 none
-refused 403
-as default logs:rw
-POST s3.ownlab.internal:9000 /shop.uploads/k? shop.uploads/k
-refused 403
-as shop
-PUT nothing.s3.ownlab.internal //k?uploadId=x&partNumber=1 /uploads/
-refused 403
-as default logs:rw uploads:r logs:r
-PUT s3.ownlab.internal:9000 /shop.uploads/?delete&partNumber=1 none
-refused 403
-as shop shop.uploads:r logs:r shop.uploads:r
-GET 10.0.0.1 /uploads/k?delete /logs/k?versionId=1/2
-refused 403
-as shop logs:rw logs:w
-GET .s3.ownlab.internal /uploads/k?delete none
-refused 403
-as shop logs:rw logs:rw uploads:r
-GET 10.0.0.1 /? /uploads/k
-buckets logs uploads
-as other uploads:r
-HEAD .s3.ownlab.internal:9000 /logs/k? none
-refused 403
-as admin
-HEAD .s3.ownlab.internal:9000 /default.uploads/k?delete&partNumber=1 none
-does default/uploads k get
-as shop logs:w logs:w
-GET uploads.s3.ownlab.internal:9000 /d/k? uploads/
-refused 403
-as shop
-POST nothing.s3.ownlab.internal:9000 /k?partNumber=1 /nothing/k
-refused 403
-as shop uploads:rw nothing:rw nothing:r shop.uploads:rw
-DELETE s3.ownlab.internal /shop.uploads/k?delete&partNumber=1 none
-refused 404
-as other nothing:rw
-HEAD s3.ownlab.internal /?delete&partNumber=1 nothing//k
-refused 400
-as shop
-PUT .s3.ownlab.internal:9000 /logs/d/k?delete&partNumber=1 shop.uploads/k?versionId=1/2
-refused 403
-as shop uploads:r logs:rw
-PUT uploads.s3.ownlab.internal:9000 /k? none
-refused 403
-as other nothing:r logs:rw
-PUT logs.s3.ownlab.internal /k?delete&partNumber=1 none
-refused 404
-as shop
-DELETE .s3.ownlab.internal /nothing?delete&partNumber=1 none
-refused 403
-as shop nothing:w nothing:w uploads:rw
-PUT .s3.ownlab.internal /uploads/k?delete&partNumber=1 none
-does shop/uploads k put
-as shop shop.uploads:rw
-PATCH .s3.ownlab.internal /logs/k? none
-refused 403
-as default nothing:w
-PUT s3.ownlab.internal:9000 /uploads/k?partNumber=1 /uploads/k
-refused 403
-as shop
-HEAD s3.ownlab.internal /nothing?delete&partNumber=1 none
-refused 403
-as shop shop.uploads:r logs:rw
-PUT 10.0.0.1:9000 /shop.uploads//k?delete uploads//k
-refused 404
-as admin
-GET default.uploads.s3.ownlab.internal /? none
+GET 10.0.0.1:9000 /default.uploads?delete&uploadId=x&partNumber=1 none
 does default/uploads - look
-as admin
-GET s3.ownlab.internal:9000 /shop.logs/k?delete nothing//k
-does shop/logs k get
-as other shop.uploads:r logs:rw logs:rw logs:r
-POST shop.uploads.s3.ownlab.internal /k? none
-refused 404
-as admin
-PATCH .s3.ownlab.internal /shop.uploads/k?delete&uploadId=x&partNumber=1 none
-refused 501
-as shop
-PUT .s3.ownlab.internal:9000 /logs?delete&partNumber=1 logs//k
-refused 403
-as shop
-HEAD 10.0.0.1:9000 /logs/? none
-refused 403
-as shop uploads:w shop.uploads:r uploads:rw
-DELETE .s3.ownlab.internal:9000 /uploads/k? /uploads
-does shop/uploads k delete
-as admin
-POST s3.ownlab.internal /other.logs?delete /nothing/k
-refused 404
-as shop nothing:r uploads:r nothing:r
-POST s3.ownlab.internal /logs/d/k?delete&partNumber=1 none
-refused 403
-as admin
-POST shop.logs.s3.ownlab.internal:9000 /k? default.uploads/k?versionId=1/2
+as shop shop.uploads:rw uploads:rw uploads:w nothing:w
+POST .s3.ownlab.internal /uploads/k?partNumber=1 none
 refused 400
-as shop shop.uploads:rw logs:r uploads:rw uploads:r
-POST logs.s3.ownlab.internal /?partNumber=1 /logs
-refused 501
-as shop logs:rw uploads:rw uploads:rw
-GET 10.0.0.1:9000 /nothing/k?delete /uploads/k
+as shop logs:rw uploads:r
+PUT nothing.s3.ownlab.internal /k?delete&uploads uploads/k?versionId=1/2
 refused 403
 as admin
-GET .s3.ownlab.internal:9000 /shop.uploads/k? other.logs
-does shop/uploads k get
-as shop nothing:rw
-HEAD nothing.s3.ownlab.internal:9000 /?uploadId=x&partNumber=1 none
+PUT 10.0.0.1:9000 /uploads/? none
+refused 403
+as other
+GET .s3.ownlab.internal /uploads//k?delete&partNumber=1 none
+refused 403
+as shop
+GET logs.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1&acl /logs//k
+refused 403
+as other logs:r uploads:r shop.uploads:rw
+GET logs.s3.ownlab.internal:9000 /k? none
+refused 404
+as shop uploads:rw
+POST 10.0.0.1 /uploads?delete&uploadId=x&partNumber=1 uploads/k?versionId=1/2
+does shop/uploads - delete-many
+as admin
+GET nothing.s3.ownlab.internal /? none
+refused 404
+as default uploads:r
+PUT 10.0.0.1 /logs?delete&uploadId=x /uploads/k
+refused 403
+as shop nothing:w
+DELETE 10.0.0.1 /uploads/k? uploads
+refused 403
+as admin
+GET s3.ownlab.internal:9000 /nothing/k?partNumber=1 default.uploads/k
+refused 404
+as shop shop.uploads:rw nothing:r logs:r
+GET s3.ownlab.internal:9000 /logs/d/k?delete /nothing/k?versionId=1/2
+does shop/logs d/k get
+as shop shop.uploads:w shop.uploads:rw logs:rw
+PUT nothing.s3.ownlab.internal:9000 //k?acl none
+refused 403
+as shop logs:r nothing:rw uploads:rw
+DELETE 10.0.0.1:9000 /logs/k?delete none
+refused 403
+as shop nothing:rw uploads:rw
+POST 10.0.0.1 /uploads/k?delete logs
+refused 400
+as shop logs:r nothing:w
+PUT nothing.s3.ownlab.internal /k?uploadId=x&legal-hold none
+refused 404
+as shop uploads:w logs:w uploads:rw logs:rw
+PUT s3.ownlab.internal:9000 /?retention none
+refused 400
+as shop shop.uploads:w uploads:rw nothing:w
+GET s3.ownlab.internal:9000 /? none
+buckets uploads
+as default
+HEAD s3.ownlab.internal /nothing? logs
+refused 403
+as shop uploads:r logs:r uploads:rw
+PUT uploads.s3.ownlab.internal /k?delete&partNumber=1 logs/k
+refused 400
+as admin
+PUT s3.ownlab.internal:9000 /nothing//k?delete&uploads&uploadId=x&partNumber=1 none
 refused 404
 as shop
-POST .s3.ownlab.internal:9000 /shop.uploads/k?uploads none
+HEAD 10.0.0.1 /uploads/k?partNumber=1 uploads/k?versionId=1/2
+refused 403
+as shop uploads:r uploads:w
+PATCH uploads.s3.ownlab.internal /k?uploads none
+refused 501
+as default logs:rw
+POST s3.ownlab.internal:9000 /nothing/k?uploads none
+refused 403
+as shop nothing:rw uploads:w nothing:rw
+GET logs.s3.ownlab.internal /k?delete logs/k
+refused 403
+as shop shop.uploads:w logs:w shop.uploads:r
+PUT 10.0.0.1:9000 /uploads//k?delete&partNumber=1 /logs/k
 refused 403
 as admin
-PATCH .s3.ownlab.internal:9000 /default.uploads/k?delete&uploads shop.uploads/k
+PUT s3.ownlab.internal:9000 /default.uploads/k? /default.uploads/k
+does default/uploads k copy default/uploads k
+as shop nothing:r logs:rw
+PATCH 10.0.0.1 /logs/k?uploadId=x&partNumber=1 /nothing//k
 refused 501
+as admin
+DELETE nothing.s3.ownlab.internal /k?partNumber=1 /shop.logs
+refused 404
+as admin
+PUT .s3.ownlab.internal:9000 /default.uploads/? other.logs/
+refused 403
+as default logs:r logs:rw nothing:w nothing:rw
+GET 10.0.0.1:9000 /uploads/?uploadId=x&partNumber=1 /uploads
+refused 403
+as shop nothing:rw uploads:w
+PATCH .s3.ownlab.internal:9000 /uploads?delete&uploadId=x&partNumber=1 none
+refused 501
+as other logs:rw
+GET logs.s3.ownlab.internal /k?delete&uploads none
+refused 404
+as default uploads:rw shop.uploads:rw uploads:r
+PUT .s3.ownlab.internal /?delete&uploadId=x&partNumber=1 logs/k?versionId=1/2
+refused 400
+as admin
+GET default.uploads.s3.ownlab.internal:9000 /k?delete /nothing/k
+does default/uploads k get
+as shop uploads:rw logs:r logs:r
+POST .s3.ownlab.internal /logs/k?uploads none
+refused 403
+as shop logs:w shop.uploads:rw
+PUT logs.s3.ownlab.internal //k?delete uploads/
+refused 400
+as shop nothing:rw uploads:rw uploads:rw
+POST s3.ownlab.internal:9000 /nothing?uploads&uploadId=x&partNumber=1 logs
+refused 404
+as other logs:w nothing:r nothing:rw
+PUT logs.s3.ownlab.internal:9000 /k? uploads/k?versionId=1/2
+refused 404
+as other shop.uploads:r uploads:w
+PATCH s3.ownlab.internal /uploads?delete none
+refused 404
+as other
+DELETE logs.s3.ownlab.internal:9000 /k?uploadId=x /shop.uploads/k
+refused 403
+as shop logs:w
+GET logs.s3.ownlab.internal:9000 //k?uploadId=x&partNumber=1 nothing//k
+refused 403
+as shop uploads:w uploads:rw uploads:rw
+GET s3.ownlab.internal /shop.uploads/?partNumber=1 none
+refused 403
+as shop logs:r uploads:r
+HEAD .s3.ownlab.internal:9000 /uploads/d/k?uploadId=x&partNumber=1 /logs/k
+refused 501
+as default shop.uploads:r
+PUT logs.s3.ownlab.internal:9000 /k?partNumber=1 none
+refused 403
+as shop
+PUT .s3.ownlab.internal /logs/k?delete&uploadId=x&legal-hold uploads/k
+refused 403
+as admin
+PUT 10.0.0.1:9000 /uploads/k?delete none
+does default/uploads k put
+as shop
+POST s3.ownlab.internal:9000 /logs/k?delete&uploadId=x&legal-hold none
+refused 403
+as admin
+PATCH s3.ownlab.internal:9000 /shop.uploads/k?delete none
+refused 501
+as default shop.uploads:rw
+GET .s3.ownlab.internal /shop.uploads/k?delete&uploadId=x none
+refused 404
+as admin
+PUT s3.ownlab.internal /other.logs/k?partNumber=1 /other.logs/k
+refused 404
+as shop logs:rw uploads:rw uploads:r
+DELETE logs.s3.ownlab.internal /d/k?delete none
+does shop/logs d/k delete
+as shop logs:rw logs:r logs:r nothing:r
+DELETE 10.0.0.1:9000 /nothing/k?delete&partNumber=1 /logs
+refused 404
+as default logs:w logs:w
+PATCH 10.0.0.1 /logs/d/k?uploadId=x&tagging none
+refused 404
+as admin
+DELETE .s3.ownlab.internal /uploads/k?delete uploads/k
+does default/uploads k delete
+as shop
+PUT .s3.ownlab.internal:9000 /shop.uploads/k? shop.uploads/k
+refused 403
+as shop logs:r
+GET s3.ownlab.internal:9000 /shop.uploads/k?delete&uploads logs
+refused 403
+as shop
+PUT nothing.s3.ownlab.internal:9000 /k?delete&acl none
+refused 403
+as admin
+PUT .s3.ownlab.internal:9000 /shop.logs/k?uploadId=x nothing//k
+refused 400
+as other shop.uploads:r logs:rw logs:rw logs:r
+GET shop.uploads.s3.ownlab.internal /k?uploadId=x none
+refused 404
+as admin
+PUT s3.ownlab.internal /shop.uploads/k?delete&partNumber=1 none
+refused 400
+as shop
+PUT s3.ownlab.internal:9000 /logs?delete&uploadId=x&tagging none
+refused 403
+as admin
+POST s3.ownlab.internal /nothing//k?delete none
+refused 404
+as default
+HEAD .s3.ownlab.internal:9000 /shop.uploads/k?delete&partNumber=1 logs//k
+refused 403
+as shop logs:w nothing:w shop.uploads:w
+POST uploads.s3.ownlab.internal /k?delete&partNumber=1 /uploads/k?versionId=1/2
+refused 403
+as admin
+PUT 10.0.0.1:9000 /shop.logs/k?delete none
+does shop/logs k put
+as other
+PUT nothing.s3.ownlab.internal /k?uploads none
+refused 403
+as other logs:rw uploads:w shop.uploads:w
+PUT 10.0.0.1:9000 /logs/k?retention /shop.uploads//k
+refused 404
+as admin
+PUT other.logs.s3.ownlab.internal /?uploadId=x other.logs/k
+refused 404
+as shop uploads:r logs:rw
+PUT 10.0.0.1:9000 /uploads?acl none
+refused 403
+as admin
+POST 10.0.0.1:9000 /shop.uploads/k?uploadId=x&partNumber=1 other.logs
+does shop/uploads k upload
+as shop nothing:rw
+POST nothing.s3.ownlab.internal:9000 /?delete&uploads none
+refused 404
+as shop
+PUT .s3.ownlab.internal:9000 /shop.uploads/k?uploadId=x&partNumber=1 none
+refused 403
+as admin
+PUT 10.0.0.1:9000 /default.uploads/k?partNumber=1 shop.uploads/k
+refused 400
 as shop uploads:w logs:rw uploads:rw
-PUT s3.ownlab.internal:9000 /shop.uploads/k? /shop.uploads/k
+DELETE .s3.ownlab.internal:9000 /shop.uploads/k?partNumber=1 /shop.uploads/k
 refused 403
 as default uploads:r nothing:w
-GET 10.0.0.1:9000 /?uploads&uploadId=x&partNumber=1 /logs/
-buckets uploads
-as admin
-PATCH s3.ownlab.internal /default.uploads//k?delete default.uploads/k
-refused 501
-as shop
-HEAD 10.0.0.1:9000 /uploads/k?delete&uploads /logs/k
-refused 403
-as other logs:rw uploads:rw uploads:rw
-DELETE logs.s3.ownlab.internal /k? none
-refused 404
-as shop uploads:rw shop.uploads:rw nothing:rw
-POST 10.0.0.1 /logs/k?delete&uploadId=x&partNumber=1 /nothing/k
-refused 403
-as admin
-POST nothing.s3.ownlab.internal /k?partNumber=1 none
-refused 404
-as other logs:rw logs:rw
-PATCH .s3.ownlab.internal /uploads/d/k? logs/k
-refused 403
-as shop logs:r logs:r uploads:r
-PUT 10.0.0.1:9000 /logs/k?partNumber=1 none
-refused 403
-as admin
-POST s3.ownlab.internal:9000 /nothing/d/k?partNumber=1 none
-refused 404
-as admin
-DELETE 10.0.0.1 /?delete&uploads default.uploads/k
+PUT 10.0.0.1:9000 /?delete&partNumber=1 /logs/
 refused 400
-as shop
-GET uploads.s3.ownlab.internal:9000 /k? /uploads
+as admin
+HEAD .s3.ownlab.internal /default.uploads//k?partNumber=1&legal-hold uploads//k
+refused 501
+as shop logs:rw nothing:rw
+POST s3.ownlab.internal:9000 /uploads/k?partNumber=1 /logs/
 refused 403
 as admin
-PUT 10.0.0.1:9000 /shop.logs/k? nothing/k?versionId=1/2
+POST other.logs.s3.ownlab.internal /k?uploadId=x /other.logs/k?versionId=1/2
 refused 404
 as admin
-POST .s3.ownlab.internal /nothing/k? uploads/k
-refused 404
-as shop nothing:rw logs:rw
-POST uploads.s3.ownlab.internal /k?partNumber=1 uploads/k
-refused 403
-as admin
-HEAD .s3.ownlab.internal:9000 /shop.uploads/k? none
+GET shop.uploads.s3.ownlab.internal /k?delete&partNumber=1 /shop.logs/k
 does shop/uploads k get
-as shop logs:r logs:w
-GET s3.ownlab.internal /shop.uploads//k?delete&partNumber=1 /uploads/k
-refused 403
+as shop logs:rw uploads:rw
+POST .s3.ownlab.internal:9000 /logs/d/k?delete&uploadId=x&partNumber=1 none
+does shop/logs d/k upload
+as shop logs:r uploads:r
+GET uploads.s3.ownlab.internal:9000 /? uploads/k
+does shop/uploads - look
 as admin
-GET .s3.ownlab.internal:9000 /default.uploads/k?delete&partNumber=1 none
-does default/uploads k get
-as shop logs:w logs:rw
-PUT s3.ownlab.internal:9000 /logs/k? uploads/
+PUT 10.0.0.1:9000 /shop.logs//k?partNumber=1 /nothing/
 refused 400
-as shop uploads:rw logs:rw shop.uploads:rw
-HEAD 10.0.0.1 /nothing/?delete&partNumber=1 logs
-refused 403
-as shop nothing:r logs:rw
-PUT s3.ownlab.internal /uploads/k? none
-refused 403
-as shop
-PUT logs.s3.ownlab.internal:9000 /k?delete&partNumber=1 logs/k
-refused 403
-as shop uploads:rw logs:w logs:rw logs:r
-DELETE 10.0.0.1:9000 /shop.uploads/k?uploads&partNumber=1 none
-refused 403
-as shop
-PUT s3.ownlab.internal /uploads?delete uploads/k
-refused 403
-as other
-PATCH s3.ownlab.internal /uploads/k?delete /logs/
-refused 403
-as admin
-PUT shop.uploads.s3.ownlab.internal:9000 /k?delete&uploadId=x&partNumber=1 none
-does shop/uploads k upload
-as admin
-GET s3.ownlab.internal:9000 /shop.uploads/k?uploadId=x&partNumber=1 none
-does shop/uploads k get
-as shop shop.uploads:r logs:w
-GET .s3.ownlab.internal:9000 /nothing/d/k?partNumber=1 none
-refused 403
-as admin
-PATCH .s3.ownlab.internal:9000 /shop.logs//k?uploadId=x&partNumber=1 shop.logs/k
-refused 501
-as admin
-PUT .s3.ownlab.internal /nothing/k? none
+as other logs:w uploads:r nothing:r uploads:w
+PUT uploads.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 none
 refused 404
-as admin
-POST .s3.ownlab.internal:9000 /nothing/k?delete shop.uploads
-refused 404
-as other shop.uploads:rw logs:rw logs:rw
-PUT logs.s3.ownlab.internal /?delete&partNumber=1 none
-refused 404
-as shop logs:w
-GET 10.0.0.1:9000 /uploads/k?uploadId=x&partNumber=1 /logs/k?versionId=1/2
-refused 403
-as admin
-GET uploads.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 shop.uploads/k?versionId=1/2
-does default/uploads k get
-as shop
-PUT .s3.ownlab.internal:9000 /logs?partNumber=1 none
-refused 403
-as admin
-PUT 10.0.0.1:9000 /shop.uploads/k?delete&partNumber=1 none
-does shop/uploads k put
-as shop nothing:r nothing:rw uploads:rw
-PUT s3.ownlab.internal:9000 /uploads/k?partNumber=1 none
-does shop/uploads k put
-as default shop.uploads:r
-GET s3.ownlab.internal:9000 /logs/k? shop.uploads/k
-refused 403
-as shop
-PUT .s3.ownlab.internal:9000 /uploads/k?delete logs/k
-refused 403
-as admin
-HEAD s3.ownlab.internal /other.logs/k?delete&uploadId=x&partNumber=1 shop.uploads/k?versionId=1/2
-refused 404
-as admin
-PUT 10.0.0.1 /default.uploads/k?uploadId=x&partNumber=1 none
-does default/uploads k upload
-as shop uploads:rw logs:r logs:r
-PUT .s3.ownlab.internal /uploads/k?uploads none
-does shop/uploads k put
-as admin
-DELETE shop.uploads.s3.ownlab.internal:9000 /d/k?delete&uploads&partNumber=1 uploads/k
-does shop/uploads d/k delete
-as admin
-POST s3.ownlab.internal:9000 /default.uploads//k?delete&partNumber=1 uploads/k?versionId=1/2
-refused 400
-as admin
-PATCH .s3.ownlab.internal /shop.uploads/? none
-refused 501
-as default
-GET 10.0.0.1:9000 /uploads/d/k?partNumber=1 /uploads/k
-refused 403
-as admin
-GET s3.ownlab.internal:9000 /shop.logs/k?delete&partNumber=1 none
-does shop/logs k get
-as shop shop.uploads:rw uploads:r uploads:rw uploads:rw
-PUT s3.ownlab.internal /nothing/k? /logs/
-refused 403
-as shop
-POST uploads.s3.ownlab.internal:9000 /?partNumber=1 none
-refused 403
-as shop logs:r
-PUT 10.0.0.1 /logs/k?uploads&partNumber=1 /logs/k?versionId=1/2
-refused 403
-as shop nothing:rw nothing:rw shop.uploads:r
-GET shop.uploads.s3.ownlab.internal /?partNumber=1 /uploads/k
-refused 404
-as shop shop.uploads:r uploads:r
-GET s3.ownlab.internal:9000 /logs/k?delete none
-refused 403
-as shop logs:r
-POST logs.s3.ownlab.internal /k?delete /uploads//k
-refused 403
-as shop shop.uploads:r
-DELETE 10.0.0.1 /shop.uploads/k? /logs/k?versionId=1/2
-refused 404
-as shop logs:rw uploads:w
-PUT s3.ownlab.internal:9000 /shop.uploads/k?uploads&partNumber=1 /shop.uploads/k
-refused 403
-as shop nothing:rw
-PUT logs.s3.ownlab.internal /k? none
-refused 403
-as admin
-PUT s3.ownlab.internal:9000 /nothing/d/k?delete&uploadId=x&partNumber=1 /shop.logs/
-refused 404
-as other uploads:rw uploads:rw logs:r
-POST .s3.ownlab.internal /logs//k? logs/k
-refused 404
-as admin
-POST shop.uploads.s3.ownlab.internal /k?uploads uploads/k?versionId=1/2
-does shop/uploads k upload
-as shop logs:r uploads:r logs:rw
-PUT 10.0.0.1 /logs/k?partNumber=1 none
-does shop/logs k put
-as shop uploads:w nothing:rw nothing:rw
-POST logs.s3.ownlab.internal:9000 /?partNumber=1 uploads/k
-refused 403
-as shop shop.uploads:r uploads:rw
-PUT s3.ownlab.internal /?delete none
-refused 400
-as shop uploads:rw shop.uploads:rw shop.uploads:rw
-PUT uploads.s3.ownlab.internal:9000 /k?uploadId=x uploads//k
-does shop/uploads k copy shop/uploads /k
-as default logs:r logs:rw
-HEAD logs.s3.ownlab.internal:9000 /k?partNumber=1 /uploads/k
-refused 404
-as admin
-POST s3.ownlab.internal /nothing/k?delete&partNumber=1 other.logs/k
-refused 404
-as shop logs:w uploads:r nothing:r
-POST logs.s3.ownlab.internal /k?delete shop.uploads/k?versionId=1/2
-refused 400
-as other logs:r uploads:rw nothing:rw shop.uploads:r
-PUT .s3.ownlab.internal:9000 /logs/k?partNumber=1 none
-refused 404
-as admin
-PATCH .s3.ownlab.internal /uploads/k?delete&partNumber=1 none
-refused 501
-as shop nothing:rw uploads:w uploads:w
-PUT nothing.s3.ownlab.internal /k?partNumber=1 uploads
-refused 404
-as admin
-GET 10.0.0.1:9000 /nothing/k?uploadId=x&partNumber=1 default.uploads/
-refused 404
-as shop logs:rw
-PUT 10.0.0.1:9000 /uploads/k?delete&partNumber=1 uploads/k
-refused 403
-as default shop.uploads:rw uploads:rw logs:rw
-HEAD 10.0.0.1 /logs/d/k?delete none
-refused 404
-as default uploads:rw nothing:rw logs:rw
-PUT .s3.ownlab.internal /uploads/d/k?delete /uploads/k?versionId=1/2
-does default/uploads d/k copy default/uploads k
-as shop logs:w shop.uploads:rw
-GET s3.ownlab.internal /uploads/?delete none
-refused 403
-as default nothing:rw
-PUT 10.0.0.1:9000 /uploads/k?delete&uploadId=x logs/
-refused 403
-as admin
-PATCH 10.0.0.1:9000 /shop.logs/k?delete&partNumber=1 /shop.uploads/k?versionId=1/2
-refused 501
-as shop shop.uploads:w uploads:rw
-POST uploads.s3.ownlab.internal:9000 /? none
-refused 501
-as admin
-PUT 10.0.0.1:9000 /default.uploads/k?partNumber=1 /nothing/k?versionId=1/2
-refused 404
-as admin
-PUT s3.ownlab.internal:9000 /uploads/?delete none
-refused 403
-as default uploads:w logs:r
-POST 10.0.0.1:9000 /uploads/k? /logs/k
-refused 400
-as shop
-POST 10.0.0.1 /uploads? /uploads/k
-refused 403
-as shop logs:rw uploads:rw uploads:rw
-GET .s3.ownlab.internal:9000 /nothing/k?partNumber=1 /uploads/k
-refused 403
-as shop logs:rw uploads:r shop.uploads:rw
-DELETE s3.ownlab.internal:9000 /shop.uploads?delete&partNumber=1 none
-refused 404
-as shop logs:rw logs:rw
-GET .s3.ownlab.internal /logs/d/k?delete&partNumber=1 /logs//k
-does shop/logs d/k get
-as other logs:r nothing:r logs:r shop.uploads:rw
-DELETE logs.s3.ownlab.internal /? uploads/
-refused 404
-as admin
-POST 10.0.0.1:9000 /other.logs?delete&partNumber=1 /nothing/k
-refused 404
-as shop uploads:rw shop.uploads:w
-DELETE .s3.ownlab.internal /shop.uploads/d/k?uploads&partNumber=1 /uploads/
-refused 404
-as shop logs:r
-GET logs.s3.ownlab.internal /? /uploads/k
-does shop/logs - look
-as admin
-HEAD other.logs.s3.ownlab.internal:9000 /k?delete&partNumber=1 /default.uploads/k?versionId=1/2
-refused 404
-as shop nothing:rw uploads:w
-PATCH 10.0.0.1:9000 /logs/k?delete&partNumber=1 none
-refused 403
-as shop uploads:w logs:rw logs:r
-GET uploads.s3.ownlab.internal:9000 /k?delete none
+as default uploads:r
+PUT logs.s3.ownlab.internal:9000 /?delete&tagging logs/
 refused 403
 as shop uploads:rw
-PUT logs.s3.ownlab.internal /?partNumber=1 /uploads/k
+DELETE logs.s3.ownlab.internal //k?delete&uploadId=x&partNumber=1 /logs/k
 refused 403
-as shop
-POST s3.ownlab.internal /logs/k?delete none
+as shop shop.uploads:rw nothing:r nothing:w
+GET 10.0.0.1 /uploads/k? logs
 refused 403
-as admin
-HEAD s3.ownlab.internal:9000 /nothing? none
-refused 404
-as default uploads:rw nothing:r nothing:rw
-POST logs.s3.ownlab.internal /d/k? /logs/k
+as default logs:r nothing:rw
+GET .s3.ownlab.internal:9000 /shop.uploads/k?delete&uploadId=x&acl none
 refused 403
-as shop uploads:w uploads:rw logs:rw
-GET uploads.s3.ownlab.internal /? /uploads/k
-does shop/uploads - look
-as shop uploads:r uploads:rw logs:r
-PATCH .s3.ownlab.internal /logs/k? shop.uploads/k
-refused 501
-as default logs:r uploads:r
-PUT s3.ownlab.internal /uploads?delete&uploads /logs//k
-refused 403
-as admin
-PUT 10.0.0.1 /default.uploads/k? /shop.logs/
-refused 400
-as other uploads:rw logs:rw
-GET shop.uploads.s3.ownlab.internal:9000 /d/k?delete&partNumber=1 /nothing/
-refused 403
-as default nothing:r
-POST 10.0.0.1 /?partNumber=1 logs/k?versionId=1/2
-refused 400
-as admin
-GET s3.ownlab.internal /default.uploads/k?partNumber=1 none
-does default/uploads k get
-as shop shop.uploads:w nothing:rw uploads:rw
-PUT uploads.s3.ownlab.internal /k?delete /logs/k
+as shop logs:r uploads:rw
+HEAD 10.0.0.1 /shop.uploads/k?acl none
 refused 403
 as shop logs:w uploads:w
-DELETE 10.0.0.1:9000 /uploads/d/k?uploadId=x uploads/k
-does shop/uploads d/k upload
-as shop logs:r nothing:rw logs:rw logs:rw
-PUT .s3.ownlab.internal /uploads?delete&uploadId=x /logs/k?versionId=1/2
+GET s3.ownlab.internal:9000 /uploads?delete&partNumber=1 logs/k?versionId=1/2
 refused 403
-as shop nothing:r nothing:rw
-POST nothing.s3.ownlab.internal:9000 /k?delete /uploads/
-refused 404
-as default uploads:rw uploads:r
-PUT .s3.ownlab.internal /nothing/d/k? uploads/k
+as shop shop.uploads:rw shop.uploads:w logs:w logs:w
+PUT uploads.s3.ownlab.internal /k?delete&partNumber=1 none
 refused 403
-as shop nothing:rw uploads:w logs:rw
-GET .s3.ownlab.internal /shop.uploads?delete none
+as shop shop.uploads:rw uploads:rw uploads:r
+PUT s3.ownlab.internal:9000 /logs/k?delete&uploadId=x&partNumber=1 /uploads/k
 refused 403
 as admin
-PUT uploads.s3.ownlab.internal:9000 /k?partNumber=1 none
-does default/uploads k put
-as admin
-GET default.uploads.s3.ownlab.internal /k? nothing/k
-does default/uploads k get
-as shop logs:r logs:w
-PUT s3.ownlab.internal /logs/k?delete&partNumber=1 /logs//k
-does shop/logs k copy shop/logs /k
-as default shop.uploads:rw logs:r
-PUT s3.ownlab.internal:9000 /logs/k?delete none
-refused 404
-as shop uploads:w nothing:r
-PUT s3.ownlab.internal /uploads/d/k?delete&partNumber=1 /uploads/k
-refused 403
-as shop uploads:r shop.uploads:rw
-PUT s3.ownlab.internal /uploads/k?uploads uploads//k
-refused 403
-as admin
-PUT .s3.ownlab.internal /shop.uploads/?delete none
-refused 403
-as shop uploads:rw shop.uploads:rw
-GET 10.0.0.1 /logs/k?partNumber=1 none
-refused 403
-as other
-POST s3.ownlab.internal:9000 /logs/?delete&uploadId=x&partNumber=1 none
-refused 403
-as admin
-POST 10.0.0.1:9000 /default.uploads/? none
-refused 501
-as admin
-POST shop.logs.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 other.logs//k
-does shop/logs k upload
-as shop
-PATCH nothing.s3.ownlab.internal //k?delete none
-refused 403
-as other uploads:r
-PUT s3.ownlab.internal:9000 /uploads/d/k?delete /nothing/k
-refused 404
-as admin
-GET s3.ownlab.internal /shop.uploads/?delete&partNumber=1 uploads/k?versionId=1/2
-does shop/uploads - look
-as other uploads:rw nothing:rw uploads:w logs:r
-PUT s3.ownlab.internal /logs?delete&partNumber=1 /shop.uploads
-refused 404
-as admin
-PATCH default.uploads.s3.ownlab.internal /? shop.logs/k
-refused 501
-as admin
-HEAD shop.logs.s3.ownlab.internal /k?delete&partNumber=1 none
-does shop/logs k get
-as other logs:rw uploads:r
-GET s3.ownlab.internal /uploads/d/k?delete none
-refused 404
-as shop
-DELETE .s3.ownlab.internal:9000 /?partNumber=1 uploads//k
-refused 400
-as shop nothing:rw
-HEAD shop.uploads.s3.ownlab.internal:9000 /k?delete /shop.uploads/
-refused 403
-as shop logs:rw nothing:w
-POST s3.ownlab.internal:9000 /logs/k?uploads /nothing/k
-does shop/logs k upload
-as admin
-PUT .s3.ownlab.internal:9000 /? default.uploads/k
-refused 400
-as shop
-GET 10.0.0.1:9000 /uploads/k? none
-refused 403
-as shop
-PUT logs.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 none
-refused 403
-as admin
-PATCH other.logs.s3.ownlab.internal /?partNumber=1 none
-refused 404
-as shop shop.uploads:rw uploads:rw
-GET .s3.ownlab.internal /uploads/k?delete none
-does shop/uploads k get
-as shop shop.uploads:rw shop.uploads:rw
-PUT s3.ownlab.internal /uploads?delete&partNumber=1 /shop.uploads/
-refused 403
-as default
-GET s3.ownlab.internal /uploads//k? /uploads
-refused 403
-as admin
-PUT .s3.ownlab.internal /default.uploads/k?uploads none
-does default/uploads k put
-as shop nothing:w nothing:r uploads:rw
-HEAD 10.0.0.1:9000 /logs/k?delete&partNumber=1 none
-refused 403
-as shop logs:r logs:rw
-GET .s3.ownlab.internal /uploads/k? none
-refused 403
-as admin
-PUT nothing.s3.ownlab.internal:9000 //k?partNumber=1 none
-refused 404
-as shop shop.uploads:rw logs:r uploads:rw
-GET 10.0.0.1:9000 /logs/d/k?delete&partNumber=1 uploads/
-does shop/logs d/k get
-as admin
-PUT s3.ownlab.internal /uploads?partNumber=1 /shop.logs/k
-refused 403
-as shop logs:r
-GET 10.0.0.1 /shop.uploads?uploadId=x&partNumber=1 none
-refused 403
-as admin
-PUT .s3.ownlab.internal /default.uploads/k? none
-does default/uploads k put
-as shop uploads:w
-POST s3.ownlab.internal /uploads/k?partNumber=1 /uploads/k
-refused 400
-as shop nothing:w shop.uploads:w shop.uploads:rw
-HEAD .s3.ownlab.internal /uploads?delete /logs/k
-refused 403
-as shop
-GET 10.0.0.1 /uploads/k?delete&uploads /logs/k
-refused 403
-as shop shop.uploads:r
-GET .s3.ownlab.internal:9000 /logs/k? shop.uploads/k
-refused 403
-as admin
-PUT 10.0.0.1:9000 /nothing?partNumber=1 /shop.uploads//k
-refused 404
-as default shop.uploads:w nothing:w uploads:rw
-PUT .s3.ownlab.internal:9000 /shop.uploads/k? uploads
-refused 404
-as other uploads:w nothing:r nothing:rw logs:r
-PUT shop.uploads.s3.ownlab.internal /k?uploadId=x&partNumber=1 none
-refused 403
-as admin
-HEAD s3.ownlab.internal:9000 /shop.logs/k?partNumber=1 none
-does shop/logs k get
-as other logs:w nothing:rw
-POST 10.0.0.1:9000 /nothing/k?partNumber=1 /logs//k
-refused 404
-as other logs:rw nothing:w logs:rw
-HEAD 10.0.0.1:9000 /nothing/k?partNumber=1 none
-refused 404
-as shop uploads:rw nothing:r
-GET .s3.ownlab.internal:9000 /logs//k? logs/k
-refused 403
-as shop uploads:w
-PATCH uploads.s3.ownlab.internal /k? uploads/k
-refused 501
-as shop logs:rw logs:rw uploads:rw logs:r
-HEAD s3.ownlab.internal:9000 /uploads/k?partNumber=1 none
+HEAD 10.0.0.1:9000 /shop.uploads/k?delete default.uploads/k?versionId=1/2
 does shop/uploads k get
 as admin
-PATCH .s3.ownlab.internal /other.logs/k?partNumber=1 nothing/k
-refused 404
-as shop logs:r
-PUT .s3.ownlab.internal /?uploadId=x none
-refused 400
-as shop uploads:rw shop.uploads:rw
-PATCH s3.ownlab.internal:9000 /uploads/k?partNumber=1 /uploads/k
-refused 501
-as shop
-DELETE .s3.ownlab.internal /nothing/k?delete logs
-refused 403
-as shop
-GET logs.s3.ownlab.internal /d/k? none
-refused 403
-as admin
-POST 10.0.0.1 /?uploadId=x&partNumber=1 /shop.uploads/k
-refused 400
-as admin
-POST s3.ownlab.internal /shop.logs/k?partNumber=1 /uploads/k?versionId=1/2
-refused 400
-as default nothing:r uploads:r
-PUT logs.s3.ownlab.internal:9000 /k?partNumber=1 uploads/k
-refused 403
-as other shop.uploads:r
-GET s3.ownlab.internal /shop.uploads/? logs//k
-refused 404
-as admin
-POST s3.ownlab.internal /shop.uploads/k?partNumber=1 /shop.uploads/k
-refused 400
-as shop logs:rw logs:w shop.uploads:rw uploads:rw
-POST s3.ownlab.internal:9000 /logs/k?delete&partNumber=1 /uploads/k
-refused 400
-as admin
-DELETE shop.uploads.s3.ownlab.internal /d/k?partNumber=1 nothing/k?versionId=1/2
-does shop/uploads d/k delete
-as other logs:r uploads:rw uploads:rw
-PUT 10.0.0.1:9000 /uploads/k? none
-refused 404
-as other uploads:r
-DELETE .s3.ownlab.internal:9000 /uploads/k? /uploads
-refused 404
-as shop uploads:w nothing:rw shop.uploads:rw
-GET 10.0.0.1:9000 /?partNumber=1 none
-buckets uploads
-as shop nothing:r logs:r shop.uploads:r
-GET .s3.ownlab.internal:9000 /uploads/k?delete&uploads&partNumber=1 logs
-refused 403
-as shop logs:rw logs:r
-PATCH s3.ownlab.internal /logs/k? none
-refused 501
-as admin
-GET .s3.ownlab.internal /shop.uploads/d/k?partNumber=1 none
-does shop/uploads d/k get
-as shop
-PUT s3.ownlab.internal:9000 /logs/?delete&partNumber=1 none
-refused 403
-as shop logs:r
-GET 10.0.0.1 /nothing//k? none
-refused 403
-as admin
-DELETE 10.0.0.1 /default.uploads/k? none
-does default/uploads k delete
-as default
-DELETE 10.0.0.1 /logs/k?delete none
-refused 403
-as shop nothing:r
-HEAD logs.s3.ownlab.internal /k?partNumber=1 none
-refused 403
-as default
-PUT 10.0.0.1 /?delete&partNumber=1 /uploads/k
-refused 400
-as shop nothing:r uploads:rw uploads:w
-DELETE .s3.ownlab.internal:9000 /logs/k?delete&uploadId=x none
-refused 403
-as admin
-POST s3.ownlab.internal /shop.logs/k?delete&partNumber=1 none
-refused 400
-as shop nothing:r
-PATCH 10.0.0.1:9000 /logs//k?delete /uploads/k
-refused 403
-as shop logs:rw logs:rw
-PUT s3.ownlab.internal:9000 /uploads//k?delete&partNumber=1 /uploads
+DELETE s3.ownlab.internal:9000 /shop.logs/?delete /shop.uploads/k
 refused 403
 as shop logs:rw
-POST .s3.ownlab.internal /uploads/?partNumber=1 logs
+DELETE 10.0.0.1 /uploads/k?delete logs/
 refused 403
-as default shop.uploads:rw
-PATCH s3.ownlab.internal:9000 /uploads/k?delete&uploads&partNumber=1 shop.uploads//k
+as other
+PUT 10.0.0.1:9000 /logs/k?delete&partNumber=1 logs/k?versionId=1/2
 refused 403
-as shop uploads:w uploads:r nothing:r
-POST 10.0.0.1:9000 /shop.uploads/k? none
-refused 403
-as other nothing:r
-POST s3.ownlab.internal /logs/? /uploads/k
-refused 403
-as shop
-HEAD logs.s3.ownlab.internal:9000 /k? uploads/k
-refused 403
-as shop logs:r logs:w uploads:rw
-GET shop.uploads.s3.ownlab.internal /k?delete&partNumber=1 none
-refused 403
-as default shop.uploads:r
-PUT 10.0.0.1:9000 /uploads/d/k?delete none
-refused 403
-as admin
-POST .s3.ownlab.internal /shop.logs/k?delete&partNumber=1 none
+as default uploads:rw uploads:rw uploads:r
+PUT s3.ownlab.internal /uploads//k?delete&uploadId=x /nothing//k
 refused 400
-as shop logs:w uploads:rw logs:rw uploads:rw
-POST 10.0.0.1:9000 /nothing//k?delete none
+as shop shop.uploads:w nothing:w
+GET 10.0.0.1:9000 /uploads/k? /shop.uploads//k
 refused 403
-as default nothing:rw
-DELETE logs.s3.ownlab.internal:9000 /?partNumber=1 none
-refused 403
-as admin
-PUT 10.0.0.1:9000 /shop.logs/k?delete&partNumber=1 none
-does shop/logs k put
-as admin
-DELETE default.uploads.s3.ownlab.internal:9000 /?delete /shop.uploads/k
-refused 403
-as other uploads:w uploads:r logs:rw nothing:rw
-PUT .s3.ownlab.internal:9000 /logs?delete&partNumber=1 /logs/k
+as other uploads:r logs:rw logs:r
+PUT .s3.ownlab.internal /logs/k?delete&uploadId=x&partNumber=1 uploads/k?versionId=1/2
 refused 404
-as shop logs:rw logs:w nothing:rw
-DELETE uploads.s3.ownlab.internal:9000 //k?delete&uploadId=x&partNumber=1 none
+as default uploads:rw
+GET s3.ownlab.internal:9000 /logs/k? logs/k
 refused 403
-as shop
-PUT uploads.s3.ownlab.internal /k? nothing/k
-refused 403
-as default uploads:r
-POST .s3.ownlab.internal /logs/k?partNumber=1 none
-refused 403
+as shop logs:rw nothing:rw uploads:r logs:r
+HEAD 10.0.0.1 /nothing/d/k?partNumber=1 /logs/k
+refused 404
+as admin
+GET uploads.s3.ownlab.internal:9000 /d/k? none
+does default/uploads d/k get
+as admin
+DELETE .s3.ownlab.internal:9000 /default.uploads/k?delete&uploads&partNumber=1 /uploads//k
+does default/uploads k delete
+as shop uploads:rw logs:w shop.uploads:r
+PUT .s3.ownlab.internal /logs/k?delete&partNumber=1 logs
+refused 400
+as admin
+PUT 10.0.0.1 /nothing/?delete&uploadId=x&partNumber=1 none
+refused 404
+as admin
+GET .s3.ownlab.internal /default.uploads?uploadId=x /nothing/k
+does default/uploads - look
+as admin
+HEAD .s3.ownlab.internal /shop.logs/?delete /shop.logs/k
+does shop/logs - look
+as shop uploads:r uploads:rw logs:rw
+HEAD 10.0.0.1 /logs/k?retention none
+refused 501
+as admin
+POST shop.logs.s3.ownlab.internal /?partNumber=1 /default.uploads/k
+refused 501
+as shop uploads:rw logs:r shop.uploads:w
+POST s3.ownlab.internal /uploads/k?delete shop.uploads/k
+refused 400
 as shop shop.uploads:r
-PUT s3.ownlab.internal:9000 /logs/k?partNumber=1 shop.uploads
+PATCH .s3.ownlab.internal /uploads/d/k?delete&uploadId=x&partNumber=1 logs
 refused 403
-as shop shop.uploads:rw shop.uploads:w logs:r
-POST .s3.ownlab.internal:9000 /logs?delete&partNumber=1 /uploads/k
-refused 403
-as other shop.uploads:rw uploads:w
-PATCH 10.0.0.1:9000 /uploads/?partNumber=1 /uploads
-refused 404
 as admin
-GET .s3.ownlab.internal /default.uploads/k?partNumber=1 nothing
+GET 10.0.0.1 /uploads/k?uploads uploads/k
 does default/uploads k get
-as default logs:rw uploads:rw
-PUT logs.s3.ownlab.internal /k?partNumber=1 none
+as shop
+HEAD .s3.ownlab.internal /uploads/k? none
+refused 403
+as shop uploads:w
+POST s3.ownlab.internal /logs/k?partNumber=1 none
+refused 403
+as shop uploads:rw logs:w logs:r
+POST .s3.ownlab.internal /uploads/k?delete&uploadId=x /uploads/k?versionId=1/2
+does shop/uploads k upload
+as admin
+PUT .s3.ownlab.internal /nothing/k?uploadId=x&partNumber=1 default.uploads/k?versionId=1/2
 refused 404
-as shop uploads:rw shop.uploads:rw uploads:r
-POST nothing.s3.ownlab.internal /k?delete /logs/k
+as shop logs:r nothing:rw uploads:r
+HEAD shop.uploads.s3.ownlab.internal:9000 /k?delete none
+refused 403
+as other shop.uploads:r
+POST 10.0.0.1:9000 /uploads//k? none
+refused 403
+as shop uploads:r
+PUT s3.ownlab.internal /logs/k?delete&partNumber=1 none
+refused 403
+as shop uploads:rw nothing:r shop.uploads:w
+PATCH shop.uploads.s3.ownlab.internal:9000 /k?uploads&partNumber=1 nothing/k
+refused 404
+as shop
+POST uploads.s3.ownlab.internal:9000 /k?uploadId=x none
+refused 403
+as shop logs:r shop.uploads:rw uploads:w uploads:rw
+GET 10.0.0.1 /logs/k?delete none
+does shop/logs k get
+as shop nothing:rw uploads:rw
+GET s3.ownlab.internal:9000 /logs/k?uploadId=x&partNumber=1 /logs
+refused 403
+as shop uploads:r
+PUT 10.0.0.1 /logs/k?uploadId=x /shop.uploads//k
+refused 403
+as shop uploads:w nothing:r logs:rw
+PUT s3.ownlab.internal /uploads//k? none
+does shop/uploads /k put
+as admin
+POST s3.ownlab.internal:9000 /other.logs/d/k?uploads /shop.uploads/k
+refused 404
+as other uploads:w
+PATCH .s3.ownlab.internal:9000 /uploads//k?delete /nothing//k
+refused 404
+as shop
+PUT logs.s3.ownlab.internal /?delete&partNumber=1&tagging /uploads//k
 refused 403
 as admin
-PATCH default.uploads.s3.ownlab.internal /d/k?uploads shop.uploads//k
+PUT uploads.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 shop.uploads/k?versionId=1/2
 refused 501
-as admin
-GET s3.ownlab.internal:9000 /nothing?delete none
+as other uploads:rw uploads:rw uploads:rw
+PATCH 10.0.0.1:9000 /uploads/?delete /uploads/k
 refused 404
-as shop nothing:r logs:rw logs:r
-PUT 10.0.0.1 /logs/k? none
+as admin
+POST shop.uploads.s3.ownlab.internal /k?uploadId=x uploads/k?versionId=1/2
+does shop/uploads k upload
+as shop logs:r uploads:r logs:rw
+PUT s3.ownlab.internal /logs/k?delete none
 does shop/logs k put
-as admin
-DELETE s3.ownlab.internal /default.uploads? /shop.logs
+as shop uploads:w nothing:rw nothing:rw
+POST logs.s3.ownlab.internal:9000 /?delete uploads/k
 refused 403
-as admin
-PATCH s3.ownlab.internal:9000 /other.logs/d/k?delete&partNumber=1 none
-refused 404
-as shop shop.uploads:rw shop.uploads:rw logs:r shop.uploads:rw
-PATCH s3.ownlab.internal:9000 /uploads/k?delete logs//k
-refused 403
-as admin
-PATCH other.logs.s3.ownlab.internal:9000 /k?delete&uploadId=x&partNumber=1 /nothing/k
-refused 404
-as default shop.uploads:r
-PATCH s3.ownlab.internal:9000 /nothing/k?uploads&partNumber=1 none
-refused 403
-as default uploads:r logs:rw
-PATCH s3.ownlab.internal:9000 /uploads/k?partNumber=1 none
+as shop shop.uploads:r uploads:rw
+PUT .s3.ownlab.internal /?delete none
+refused 400
+as shop uploads:rw shop.uploads:rw shop.uploads:rw
+HEAD uploads.s3.ownlab.internal:9000 /k?delete&uploadId=x uploads//k
 refused 501
-as shop shop.uploads:w logs:rw logs:w uploads:w
-GET logs.s3.ownlab.internal /k?delete&partNumber=1 /logs/
+as default logs:r logs:rw
+GET logs.s3.ownlab.internal:9000 /k?uploadId=x /uploads/k
+refused 404
+as admin
+DELETE s3.ownlab.internal /nothing/k?delete&uploadId=x other.logs/k
+refused 404
+as shop logs:w uploads:r nothing:r
+GET logs.s3.ownlab.internal /k?uploadId=x shop.uploads/k?versionId=1/2
+refused 403
+as other logs:r uploads:rw nothing:rw shop.uploads:r
+DELETE .s3.ownlab.internal:9000 /logs/k?delete&uploads&partNumber=1 none
+refused 404
+as admin
+GET 10.0.0.1 /uploads/k?delete&partNumber=1 none
+does default/uploads k get
+as shop nothing:rw uploads:w uploads:w
+DELETE nothing.s3.ownlab.internal /k?uploads uploads
+refused 404
+as admin
+POST 10.0.0.1:9000 /nothing/k?delete&uploadId=x&legal-hold none
+refused 404
+as default logs:r shop.uploads:w uploads:w
+GET 10.0.0.1 /logs? uploads//k
+refused 404
+as shop logs:rw logs:r logs:rw
+PUT s3.ownlab.internal:9000 /nothing/?delete&uploadId=x uploads/k
+refused 403
+as shop uploads:r
+DELETE .s3.ownlab.internal:9000 /logs/d/k?partNumber=1 none
+refused 403
+as shop nothing:rw logs:w nothing:w logs:r
+HEAD nothing.s3.ownlab.internal //k? none
+refused 404
+as shop uploads:r uploads:r uploads:rw logs:rw
+GET .s3.ownlab.internal /logs/k?delete&uploads&partNumber=1 shop.uploads/k
 does shop/logs k get
 as shop uploads:rw
-PUT .s3.ownlab.internal /nothing/?delete /shop.uploads//k
+PATCH 10.0.0.1 /logs//k?delete&uploadId=x&partNumber=1 none
 refused 403
-as shop uploads:r logs:rw nothing:r
-PUT .s3.ownlab.internal /uploads/k?uploadId=x /logs/k
+as admin
+DELETE s3.ownlab.internal:9000 /default.uploads/k? nothing//k
+does default/uploads k delete
+as shop uploads:rw
+DELETE s3.ownlab.internal /logs/k?delete&uploadId=x&partNumber=1&retention /shop.uploads
 refused 403
-as shop nothing:rw uploads:r
-PUT 10.0.0.1:9000 /uploads/k?delete&uploadId=x /shop.uploads/k
+as other uploads:r logs:r
+HEAD s3.ownlab.internal:9000 /?partNumber=1 logs/k?versionId=1/2
+refused 400
+as shop logs:rw logs:rw uploads:w
+PATCH 10.0.0.1 /uploads/k? /logs//k
+refused 501
+as shop logs:w logs:r nothing:r logs:w
+PUT logs.s3.ownlab.internal /k?uploadId=x uploads/k?versionId=1/2
+refused 400
+as admin
+DELETE .s3.ownlab.internal /uploads/k? shop.uploads/k
+does default/uploads k delete
+as shop
+HEAD .s3.ownlab.internal /logs/k? uploads/k
 refused 403
-as shop uploads:rw nothing:rw nothing:w
-PUT nothing.s3.ownlab.internal:9000 /d/k?delete&uploads&partNumber=1 none
+as admin
+DELETE s3.ownlab.internal /shop.uploads?delete /other.logs/
+refused 403
+as shop shop.uploads:r
+DELETE logs.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 none
+refused 403
+as admin
+HEAD nothing.s3.ownlab.internal /k? /uploads//k
 refused 404
 as admin
-POST s3.ownlab.internal /uploads/k? none
+GET 10.0.0.1 /other.logs/? /shop.uploads
+refused 404
+as default
+PATCH .s3.ownlab.internal /uploads/k? /uploads/k
+refused 403
+as other uploads:w uploads:r
+PUT logs.s3.ownlab.internal /k?delete&uploadId=x /nothing//k
+refused 403
+as default nothing:r nothing:w nothing:rw
+PATCH .s3.ownlab.internal /logs?delete&uploadId=x logs/k
+refused 403
+as admin
+DELETE s3.ownlab.internal /other.logs/k? /shop.uploads//k
+refused 404
+as other uploads:rw nothing:rw shop.uploads:rw logs:r
+HEAD uploads.s3.ownlab.internal:9000 /k?partNumber=1 none
+refused 404
+as shop
+PUT s3.ownlab.internal /nothing/k? uploads/k
+refused 403
+as default nothing:w
+PUT s3.ownlab.internal /logs/d/k?uploadId=x&partNumber=1 none
+refused 403
+as shop nothing:r nothing:rw
+GET 10.0.0.1:9000 /uploads/k?uploadId=x&partNumber=1 /uploads/k?versionId=1/2
+refused 403
+as shop uploads:r nothing:rw
+GET logs.s3.ownlab.internal:9000 /?delete&uploadId=x /logs/k?versionId=1/2
+refused 403
+as other nothing:rw nothing:rw
+POST 10.0.0.1 /shop.uploads/d/k?delete&uploadId=x&partNumber=1 none
+refused 403
+as admin
+GET 10.0.0.1:9000 /nothing/k?partNumber=1&retention nothing/k?versionId=1/2
+refused 404
+as default logs:w uploads:rw
+POST s3.ownlab.internal /shop.uploads/k?delete /uploads/k
+refused 403
+as other logs:r logs:w nothing:rw
+PUT logs.s3.ownlab.internal /k?uploadId=x logs/k
+refused 404
+as default nothing:rw uploads:rw logs:rw
+DELETE 10.0.0.1:9000 /logs/?uploadId=x logs/k
+refused 404
+as admin
+PUT .s3.ownlab.internal:9000 /nothing/k? default.uploads/k
+refused 404
+as admin
+PATCH other.logs.s3.ownlab.internal:9000 /k?delete&partNumber=1 /shop.uploads/k
+refused 404
+as admin
+PUT other.logs.s3.ownlab.internal /k?delete&partNumber=1 none
+refused 404
+as shop logs:rw logs:rw uploads:rw
+POST uploads.s3.ownlab.internal /?legal-hold none
+refused 501
+as shop logs:rw uploads:r uploads:rw
+PUT .s3.ownlab.internal:9000 /uploads/d/k?delete&uploads none
+does shop/uploads d/k put
+as other uploads:r logs:w nothing:r
+PUT .s3.ownlab.internal /uploads/d/k?uploadId=x none
+refused 404
+as shop logs:rw logs:r logs:rw
+HEAD shop.uploads.s3.ownlab.internal:9000 /k? none
+refused 403
+as shop shop.uploads:w shop.uploads:rw
+HEAD uploads.s3.ownlab.internal /?uploads /logs/k
+refused 403
+as default uploads:r logs:w nothing:rw
+PUT .s3.ownlab.internal:9000 /logs?uploads&partNumber=1 /logs//k
+refused 404
+as admin
+POST .s3.ownlab.internal:9000 /uploads/k?delete&legal-hold default.uploads/k
+refused 400
+as other
+PUT .s3.ownlab.internal:9000 /logs/k?delete&partNumber=1 /logs/k
+refused 403
+as default
+HEAD s3.ownlab.internal:9000 /logs/d/k?uploadId=x&partNumber=1 /uploads//k
+refused 403
+as shop logs:rw
+PUT s3.ownlab.internal:9000 /logs/k?partNumber=1 none
+refused 400
+as shop uploads:rw nothing:rw nothing:r
+HEAD .s3.ownlab.internal:9000 /uploads/?delete&uploads&partNumber=1 logs/k?versionId=1/2
+does shop/uploads - look
+as shop nothing:w uploads:rw
+HEAD s3.ownlab.internal /shop.uploads/k?uploadId=x&partNumber=1 none
+refused 403
+as other logs:rw uploads:r shop.uploads:w
+HEAD 10.0.0.1 /?partNumber=1 none
+refused 400
+as default logs:rw
+PATCH shop.uploads.s3.ownlab.internal /?delete logs/k
+refused 403
+as admin
+GET .s3.ownlab.internal:9000 /uploads/d/k?delete&uploads none
+does default/uploads d/k get
+as other logs:rw
+POST 10.0.0.1 /nothing/k? none
+refused 403
+as shop
+GET .s3.ownlab.internal:9000 /logs/k?acl logs/k?versionId=1/2
+refused 403
+as shop logs:w uploads:w uploads:rw
+POST .s3.ownlab.internal /uploads/? /nothing//k
+refused 501
+as shop
+DELETE 10.0.0.1:9000 /uploads/k?delete&legal-hold /logs/k
+refused 403
+as shop uploads:r logs:rw nothing:w
+PUT s3.ownlab.internal:9000 /logs//k?uploadId=x none
+refused 400
+as shop
+POST s3.ownlab.internal:9000 /logs/k?delete&uploadId=x&partNumber=1 none
+refused 403
+as shop uploads:rw shop.uploads:w
+GET s3.ownlab.internal /logs//k?delete&uploadId=x nothing/
+refused 403
+as admin
+PUT .s3.ownlab.internal /other.logs/k?delete none
+refused 404
+as other uploads:rw uploads:w
+PUT s3.ownlab.internal:9000 /uploads/k?delete&uploads&uploadId=x&partNumber=1 none
+refused 404
+as shop uploads:r uploads:rw
+DELETE uploads.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 logs//k
+does shop/uploads k upload
+as admin
+PUT 10.0.0.1 /default.uploads/k?delete&uploadId=x shop.logs/
+refused 400
+as other uploads:w
+PATCH uploads.s3.ownlab.internal:9000 /k?delete /shop.uploads/k
+refused 404
+as admin
+POST 10.0.0.1 /nothing/k?delete&uploadId=x&partNumber=1 other.logs/k
+refused 404
+as admin
+GET .s3.ownlab.internal:9000 /other.logs/k?delete&uploadId=x none
+refused 404
+as default shop.uploads:rw uploads:rw
+POST 10.0.0.1 /nothing/k?delete&uploadId=x&partNumber=1&retention /nothing//k
+refused 403
+as shop
+POST s3.ownlab.internal:9000 /uploads/k?delete none
+refused 403
+as admin
+DELETE shop.uploads.s3.ownlab.internal:9000 /k?uploadId=x shop.uploads/k?versionId=1/2
+does shop/uploads k upload
+as admin
+POST s3.ownlab.internal /?delete&uploadId=x&partNumber=1&tagging /default.uploads/k
+refused 400
+as admin
+PUT shop.uploads.s3.ownlab.internal /k? /uploads/k
+does shop/uploads k copy default/uploads k
+as admin
+GET nothing.s3.ownlab.internal:9000 //k?delete&partNumber=1 none
+refused 404
+as shop shop.uploads:rw logs:r uploads:rw
+DELETE .s3.ownlab.internal:9000 /logs/d/k?delete&uploads uploads/
+refused 403
+as admin
+POST .s3.ownlab.internal /uploads?uploadId=x /shop.logs/k
+refused 501
+as shop logs:r
+PUT s3.ownlab.internal /shop.uploads?delete none
+refused 403
+as admin
+GET .s3.ownlab.internal /default.uploads/k?partNumber=1 none
+does default/uploads k get
+as shop uploads:w
+PATCH 10.0.0.1 /uploads/k?partNumber=1 /uploads/k
+refused 501
+as shop nothing:w shop.uploads:w shop.uploads:rw
+PUT .s3.ownlab.internal /uploads?uploadId=x /logs/k
+refused 403
+as shop
+PATCH .s3.ownlab.internal /uploads/k?uploadId=x&partNumber=1 /logs/k
+refused 403
+as shop shop.uploads:r
+DELETE .s3.ownlab.internal:9000 /logs/k?uploadId=x shop.uploads/k
+refused 403
+as admin
+GET .s3.ownlab.internal:9000 /nothing?delete&retention other.logs/k
+refused 404
+as admin
+GET .s3.ownlab.internal:9000 /shop.logs/k?uploadId=x none
+refused 501
+as other
+PUT 10.0.0.1 /?uploadId=x&partNumber=1&legal-hold none
+refused 400
+as admin
+GET other.logs.s3.ownlab.internal //k?delete none
+refused 404
+as shop uploads:w nothing:r uploads:rw
+POST s3.ownlab.internal /uploads/k?delete&uploads&uploadId=x&partNumber=1 none
+does shop/uploads k upload
+as other uploads:r uploads:rw logs:w
+POST s3.ownlab.internal:9000 /uploads/k? uploads/k
+refused 404
+as admin
+PUT 10.0.0.1:9000 /default.uploads? other.logs//k
+refused 403
+as shop logs:r
+DELETE s3.ownlab.internal /uploads/k?uploads&uploadId=x&partNumber=1&retention uploads/
+refused 403
+as shop logs:r logs:w uploads:rw
+DELETE .s3.ownlab.internal /shop.uploads/k?delete shop.uploads//k
+refused 403
+as shop logs:w nothing:rw
+POST s3.ownlab.internal /shop.uploads/?delete shop.uploads/k?versionId=1/2
+refused 403
+as shop logs:rw uploads:w logs:rw
+GET uploads.s3.ownlab.internal:9000 /k? nothing
+refused 403
+as shop uploads:rw shop.uploads:rw
+GET 10.0.0.1:9000 /uploads/k?uploadId=x&partNumber=1 /uploads/k
+refused 501
+as shop
+POST 10.0.0.1 /nothing/k?delete logs
+refused 403
+as shop
+HEAD logs.s3.ownlab.internal /d/k?delete&uploadId=x&partNumber=1 none
+refused 403
+as admin
+PUT .s3.ownlab.internal /?delete /shop.uploads/k
+refused 400
+as admin
+PUT s3.ownlab.internal /shop.logs/k?delete&uploads&uploadId=x&partNumber=1 /uploads/k?versionId=1/2
+refused 501
+as default nothing:r uploads:r
+POST logs.s3.ownlab.internal:9000 /k?partNumber=1 uploads/k
+refused 403
+as other shop.uploads:r
+PUT s3.ownlab.internal /shop.uploads/?delete&uploadId=x&partNumber=1 logs//k
+refused 404
+as admin
+GET s3.ownlab.internal /shop.uploads/k?delete&uploadId=x&partNumber=1 /shop.uploads/k
+refused 501
+as shop logs:rw logs:w shop.uploads:rw uploads:rw
+PUT .s3.ownlab.internal:9000 /logs/k?uploadId=x&partNumber=1 /uploads/k
+refused 501
+as admin
+GET shop.uploads.s3.ownlab.internal /d/k?delete&uploadId=x&retention /shop.logs/k?versionId=1/2
+refused 501
+as admin
+GET .s3.ownlab.internal:9000 /other.logs/k?uploadId=x none
+refused 404
+as admin
+DELETE .s3.ownlab.internal:9000 /default.uploads/k? none
+does default/uploads k delete
+as shop uploads:rw
+DELETE .s3.ownlab.internal:9000 /logs/k?delete&legal-hold shop.uploads/k
+refused 403
+as default logs:rw nothing:rw
+PUT s3.ownlab.internal:9000 /uploads/k? /uploads/k?versionId=1/2
+refused 403
+as shop logs:r nothing:r logs:rw uploads:r
+PATCH s3.ownlab.internal:9000 /nothing/k? none
+refused 404
+as shop uploads:r uploads:r
+PATCH s3.ownlab.internal /nothing/? none
+refused 403
+as shop nothing:rw logs:r logs:rw uploads:rw
+POST .s3.ownlab.internal /uploads/k?delete none
+refused 400
+as shop uploads:rw logs:w
+GET .s3.ownlab.internal:9000 /logs/k? none
+refused 403
+as admin
+POST s3.ownlab.internal:9000 /shop.logs/k? shop.uploads
+refused 400
+as default
+GET s3.ownlab.internal:9000 /uploads/k? /logs/k
+refused 403
+as shop nothing:rw uploads:rw logs:rw uploads:w
+PUT uploads.s3.ownlab.internal /k?delete logs/k?versionId=1/2
+does shop/uploads k copy shop/logs k
+as admin
+PUT .s3.ownlab.internal /uploads/k?uploadId=x&partNumber=1 /default.uploads/k?versionId=1/2
+refused 501
+as admin
+POST .s3.ownlab.internal:9000 /?delete /nothing/k
+refused 400
+as shop uploads:w nothing:r uploads:r
+POST s3.ownlab.internal /logs/k?delete logs/k
+refused 403
+as shop uploads:w shop.uploads:w shop.uploads:rw
+PUT s3.ownlab.internal /uploads?delete none
+refused 403
+as other logs:r
+HEAD uploads.s3.ownlab.internal /k?delete /logs//k
+refused 403
+as shop
+POST s3.ownlab.internal /nothing/?uploadId=x&partNumber=1 uploads/
+refused 403
+as shop uploads:w logs:w logs:rw
+DELETE s3.ownlab.internal /shop.uploads//k?delete&uploads&uploadId=x&acl /nothing
+refused 403
+as admin
+PUT .s3.ownlab.internal:9000 /shop.uploads/k?uploads&retention none
+refused 501
+as admin
+GET shop.logs.s3.ownlab.internal /k?delete none
+does shop/logs k get
+as shop nothing:rw logs:r
+DELETE logs.s3.ownlab.internal /k?delete&uploads none
+refused 403
+as other shop.uploads:rw logs:rw nothing:rw
+DELETE uploads.s3.ownlab.internal:9000 /?partNumber=1&tagging /uploads
+refused 403
+as shop
+HEAD uploads.s3.ownlab.internal //k?partNumber=1 /nothing/
+refused 403
+as other logs:r
+PUT 10.0.0.1 /uploads/k?delete&uploadId=x&partNumber=1&legal-hold nothing/
+refused 403
+as admin
+GET .s3.ownlab.internal:9000 /shop.logs/k?delete none
+does shop/logs k get
+as admin
+GET default.uploads.s3.ownlab.internal:9000 /?delete /shop.uploads/k
+does default/uploads - look
+as other uploads:w uploads:r logs:rw nothing:rw
+PATCH s3.ownlab.internal:9000 /logs?delete /logs/k
+refused 404
+as shop logs:rw logs:w nothing:rw
+PUT uploads.s3.ownlab.internal:9000 //k?delete none
+refused 403
+as shop
+DELETE uploads.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 nothing/k
+refused 403
+as default uploads:r
+GET s3.ownlab.internal /logs/k?delete&partNumber=1&retention /logs/k
+refused 403
+as admin
+PATCH nothing.s3.ownlab.internal:9000 //k?delete none
+refused 404
+as shop uploads:r
+PATCH logs.s3.ownlab.internal //k?delete&uploads&partNumber=1&retention logs/k
+refused 403
+as default
+PUT .s3.ownlab.internal:9000 /logs/k?delete&partNumber=1 logs
+refused 403
+as shop nothing:r shop.uploads:r
+PUT .s3.ownlab.internal /nothing/k?delete&partNumber=1 none
+refused 404
+as shop logs:rw nothing:w nothing:r
+DELETE nothing.s3.ownlab.internal:9000 /k?partNumber=1 /nothing//k
+refused 404
+as other shop.uploads:rw logs:w logs:r
+POST logs.s3.ownlab.internal /k?partNumber=1&acl /nothing/k?versionId=1/2
+refused 404
+as admin
+POST default.uploads.s3.ownlab.internal /d/k?delete shop.uploads//k
+refused 400
+as admin
+POST 10.0.0.1:9000 /nothing? none
+refused 404
+as shop nothing:r logs:rw logs:r
+GET .s3.ownlab.internal /logs/k?delete none
+does shop/logs k get
+as admin
+POST s3.ownlab.internal /default.uploads? /shop.logs
+refused 501
+as admin
+GET s3.ownlab.internal:9000 /other.logs/d/k?delete&uploadId=x&partNumber=1&legal-hold none
+refused 404
+as other nothing:r uploads:rw uploads:rw uploads:rw
+PUT s3.ownlab.internal /logs/k?uploadId=x&partNumber=1 none
+refused 403
+as shop uploads:r shop.uploads:w shop.uploads:rw
+POST 10.0.0.1 /nothing//k?uploadId=x&partNumber=1&legal-hold none
+refused 403
+as other uploads:r
+GET s3.ownlab.internal:9000 /logs/k?delete&partNumber=1&acl uploads/
+refused 403
+as default logs:rw shop.uploads:rw
+DELETE shop.uploads.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 none
+refused 404
+as admin
+POST shop.logs.s3.ownlab.internal /? shop.uploads/k?versionId=1/2
+refused 501
+as other logs:w logs:w logs:rw
+GET nothing.s3.ownlab.internal /k?uploadId=x none
+refused 403
+as shop uploads:w logs:rw
+POST logs.s3.ownlab.internal:9000 /k?uploadId=x logs
+does shop/logs k upload
+as other
+POST uploads.s3.ownlab.internal:9000 /k?delete logs/k
+refused 403
+as admin
+GET 10.0.0.1:9000 /default.uploads/k? /shop.logs
+does default/uploads k get
+as shop nothing:w
+DELETE nothing.s3.ownlab.internal:9000 /d/k?uploads none
+refused 404
+as admin
+PUT .s3.ownlab.internal /uploads/k?uploadId=x none
 refused 400
 as shop shop.uploads:rw uploads:w uploads:r
 PUT s3.ownlab.internal:9000 /logs//k?delete uploads/
 refused 403
 as shop logs:rw shop.uploads:rw
-PUT s3.ownlab.internal:9000 /logs/d/k? logs/
-refused 400
+DELETE .s3.ownlab.internal:9000 /logs/d/k?uploadId=x logs/
+does shop/logs d/k upload
 as shop uploads:rw
-GET uploads.s3.ownlab.internal /k?delete shop.uploads/k
-does shop/uploads k get
+HEAD uploads.s3.ownlab.internal /k?uploadId=x shop.uploads/k
+refused 501
 as shop logs:r
-DELETE s3.ownlab.internal:9000 /logs//k?delete&partNumber=1 /logs/
+PUT .s3.ownlab.internal:9000 /logs//k?delete&uploadId=x /logs/
 refused 403
 as admin
-POST .s3.ownlab.internal /uploads? /default.uploads
-refused 501
+GET .s3.ownlab.internal /uploads?delete&uploadId=x /default.uploads
+does default/uploads - look
 as default logs:rw uploads:rw logs:rw
-PATCH uploads.s3.ownlab.internal:9000 /k? /uploads
+PUT uploads.s3.ownlab.internal:9000 /k?uploadId=x&partNumber=1 /uploads
 refused 501
 as shop uploads:rw
-PUT .s3.ownlab.internal /logs/?partNumber=1 /shop.uploads/
-refused 403
-as shop uploads:r
-GET s3.ownlab.internal /logs/k?uploads&partNumber=1 none
-refused 403
-as other uploads:rw
-HEAD logs.s3.ownlab.internal:9000 /k?uploads&uploadId=x&partNumber=1 shop.uploads
+GET .s3.ownlab.internal /logs/?delete&retention /uploads
 refused 403
 as admin
-GET shop.logs.s3.ownlab.internal /k? /shop.uploads/k?versionId=1/2
-does shop/logs k get
-as admin
-HEAD shop.uploads.s3.ownlab.internal /k?partNumber=1 none
-does shop/uploads k get
-as default nothing:r shop.uploads:rw
-PUT 10.0.0.1:9000 /shop.uploads/k?partNumber=1 /uploads/k
-refused 404
-as default uploads:rw nothing:rw nothing:rw
-PUT uploads.s3.ownlab.internal /? /logs
-refused 403
-as admin
-GET default.uploads.s3.ownlab.internal /k? other.logs/k
-does default/uploads k get
-as admin
-POST s3.ownlab.internal /nothing/k?partNumber=1 none
-refused 404
-as shop uploads:rw uploads:rw
-GET s3.ownlab.internal /uploads/k?delete&uploads&uploadId=x uploads/k
-does shop/uploads k get
-as shop uploads:w uploads:r shop.uploads:rw
-PATCH 10.0.0.1 /logs/k?delete none
-refused 403
-as shop nothing:r
-PATCH .s3.ownlab.internal:9000 /uploads?delete nothing/
+GET 10.0.0.1 /shop.logs?delete&uploadId=x&partNumber=1 nothing
+does shop/logs - look
+as shop logs:rw
+PATCH s3.ownlab.internal:9000 /shop.uploads/d/k?delete none
 refused 403
 as shop
-DELETE logs.s3.ownlab.internal:9000 /k?delete&partNumber=1 none
+DELETE s3.ownlab.internal:9000 /logs/k?uploadId=x&partNumber=1 /uploads/k?versionId=1/2
 refused 403
-as default logs:rw
-PUT .s3.ownlab.internal /shop.uploads/k?delete&partNumber=1 /logs/
+as other logs:w logs:w logs:rw shop.uploads:rw
+PUT .s3.ownlab.internal /?delete none
+refused 400
+as shop uploads:r logs:r
+PATCH 10.0.0.1:9000 /uploads/d/k?delete logs/k?versionId=1/2
+refused 501
+as shop logs:rw shop.uploads:r
+POST s3.ownlab.internal:9000 /shop.uploads/k?delete nothing/k?versionId=1/2
+refused 404
+as admin
+PUT 10.0.0.1 /default.uploads/k?delete&uploads shop.uploads
+refused 400
+as shop shop.uploads:w uploads:w shop.uploads:r
+PUT logs.s3.ownlab.internal //k?delete&uploadId=x&legal-hold /shop.uploads/k?versionId=1/2
 refused 403
-as shop logs:w
-GET .s3.ownlab.internal /logs? none
+as default nothing:w nothing:r uploads:w
+PUT .s3.ownlab.internal /logs/k?delete shop.uploads//k
 refused 403
 as default
-PATCH 10.0.0.1 /?delete&uploadId=x uploads/k
-refused 400
-as default shop.uploads:r
-PUT 10.0.0.1 /?delete&uploads none
-refused 400
-as admin
-GET shop.logs.s3.ownlab.internal:9000 /d/k?uploads&partNumber=1 shop.logs
-does shop/logs d/k get
-as default uploads:r logs:w shop.uploads:r
-PATCH s3.ownlab.internal:9000 /shop.uploads/k?partNumber=1 /shop.uploads/k
-refused 404
-as shop shop.uploads:rw uploads:r nothing:rw
-DELETE s3.ownlab.internal:9000 /uploads/k?delete /logs
+GET .s3.ownlab.internal /uploads?delete&tagging /logs
 refused 403
-as shop uploads:r shop.uploads:w uploads:w
-PATCH .s3.ownlab.internal /logs/k?delete none
+as shop logs:w
+GET 10.0.0.1 /logs? none
 refused 403
-as shop uploads:rw
-GET s3.ownlab.internal:9000 /logs/k? none
+as shop logs:rw logs:w
+GET s3.ownlab.internal /uploads/d/k?delete&uploadId=x&partNumber=1 /shop.uploads/k
+refused 403
+as shop logs:w logs:rw logs:w
+GET nothing.s3.ownlab.internal //k?uploadId=x /uploads//k
 refused 403
 as shop
-POST 10.0.0.1:9000 /uploads/d/k?delete shop.uploads/k
+POST 10.0.0.1:9000 /logs/k?delete /nothing
 refused 403
-as shop uploads:rw uploads:w uploads:r
-GET 10.0.0.1 /uploads/k?delete&uploadId=x&partNumber=1 logs/k
-does shop/uploads k get
-as other uploads:r logs:r
-GET uploads.s3.ownlab.internal:9000 /k?partNumber=1 logs/k
-refused 404
-as admin
-PUT 10.0.0.1 /shop.logs//k?uploadId=x&partNumber=1 /default.uploads
-does shop/logs /k upload
-as shop logs:w nothing:rw
-PUT 10.0.0.1 /nothing?delete none
-refused 404
-as shop logs:w logs:r logs:rw
-PUT s3.ownlab.internal:9000 /nothing/k?delete /uploads
-refused 403
-as shop uploads:w nothing:rw logs:rw
-DELETE uploads.s3.ownlab.internal:9000 /k?delete&partNumber=1 none
-does shop/uploads k delete
-as admin
-PATCH 10.0.0.1:9000 /nothing? /shop.uploads/k
-refused 404
-as shop uploads:r uploads:r logs:r
-HEAD uploads.s3.ownlab.internal /?delete&partNumber=1 nothing/k
-does shop/uploads - look
-as shop logs:rw uploads:rw uploads:rw nothing:rw
-PUT shop.uploads.s3.ownlab.internal /k?uploads&partNumber=1 none
-refused 403
-as shop shop.uploads:r uploads:rw
-POST .s3.ownlab.internal /shop.uploads/k?delete logs/k?versionId=1/2
-refused 404
-as default uploads:w shop.uploads:rw logs:r
-PUT 10.0.0.1 /shop.uploads/d/k?delete&partNumber=1 none
-refused 404
-as shop logs:rw
-GET 10.0.0.1:9000 /nothing/k?partNumber=1 none
-refused 403
-as admin
-POST shop.uploads.s3.ownlab.internal /k?partNumber=1 shop.logs/k
+as default
+DELETE s3.ownlab.internal /?delete&uploadId=x&partNumber=1 uploads/k
 refused 400
-as shop logs:w uploads:rw logs:rw
-HEAD .s3.ownlab.internal /uploads/k?delete /uploads/k
-does shop/uploads k get
+as default shop.uploads:r
+GET s3.ownlab.internal /?uploadId=x&partNumber=1 none
+buckets 
 as admin
-GET .s3.ownlab.internal /default.uploads/? uploads
+POST shop.logs.s3.ownlab.internal:9000 /d/k?partNumber=1 shop.logs
+refused 400
+as default uploads:r logs:w shop.uploads:r
+PUT 10.0.0.1:9000 /shop.uploads/k?delete&tagging /uploads/k
+refused 404
+as shop logs:r shop.uploads:w shop.uploads:rw logs:r
+PUT logs.s3.ownlab.internal:9000 /k?uploads /shop.uploads/k?versionId=1/2
+refused 403
+as shop shop.uploads:r
+DELETE 10.0.0.1 /nothing/?uploadId=x&partNumber=1&acl /logs/
+refused 403
+as shop uploads:w
+POST .s3.ownlab.internal /uploads/k? none
+refused 400
+as shop
+PUT .s3.ownlab.internal /logs//k?delete /nothing/k?versionId=1/2
+refused 403
+as shop
+DELETE 10.0.0.1 /uploads?uploadId=x none
+refused 403
+as shop logs:rw shop.uploads:r logs:rw
+GET s3.ownlab.internal /uploads/k?uploads&uploadId=x none
+refused 403
+as shop uploads:r logs:r logs:rw
+GET shop.uploads.s3.ownlab.internal:9000 /k?delete&uploadId=x&acl none
+refused 403
+as shop shop.uploads:r uploads:rw logs:r
+PUT s3.ownlab.internal:9000 /logs/k?uploadId=x uploads/k
+refused 403
+as shop uploads:rw shop.uploads:r
+HEAD .s3.ownlab.internal /logs/d/k?delete&uploadId=x&partNumber=1&acl logs/k
+refused 403
+as default nothing:rw logs:r uploads:w
+PATCH s3.ownlab.internal:9000 /uploads/d/k? nothing/k
+refused 501
+as shop logs:r
+PATCH 10.0.0.1 /uploads/k? logs/k?versionId=1/2
+refused 403
+as shop logs:w uploads:w
+POST logs.s3.ownlab.internal /?delete&partNumber=1 shop.uploads/k
+does shop/logs - delete-many
+as admin
+POST s3.ownlab.internal:9000 /default.uploads/k?partNumber=1 default.uploads/k
+refused 400
+as default shop.uploads:rw uploads:rw uploads:rw nothing:r
+PATCH nothing.s3.ownlab.internal /k?delete&uploadId=x&partNumber=1 none
+refused 404
+as shop shop.uploads:r uploads:rw
+PUT logs.s3.ownlab.internal /k?delete /shop.uploads/k
+refused 403
+as default uploads:rw uploads:r logs:r
+DELETE shop.uploads.s3.ownlab.internal:9000 /k?delete&uploadId=x /uploads/k
+refused 403
+as admin
+PUT other.logs.s3.ownlab.internal:9000 /k?delete /shop.uploads/k
+refused 404
+as shop nothing:r shop.uploads:rw
+PUT 10.0.0.1 /uploads/k?delete none
+refused 403
+as default uploads:w uploads:r shop.uploads:w uploads:w
+PUT 10.0.0.1 /logs/k?partNumber=1 uploads/k
+refused 403
+as admin
+GET s3.ownlab.internal /shop.logs/k?delete&partNumber=1 shop.uploads/k
+does shop/logs k get
+as admin
+DELETE s3.ownlab.internal /shop.uploads/k?delete&uploadId=x&partNumber=1&retention none
+refused 501
+as shop logs:r uploads:rw logs:r
+DELETE logs.s3.ownlab.internal:9000 /k?uploadId=x /nothing/k?versionId=1/2
+refused 403
+as other
+PUT s3.ownlab.internal /uploads? none
+refused 403
+as default uploads:rw nothing:r
+POST logs.s3.ownlab.internal /k?delete&uploads&uploadId=x none
+refused 403
+as shop uploads:w shop.uploads:w uploads:rw
+GET s3.ownlab.internal /logs//k?delete none
+refused 403
+as shop uploads:w logs:rw logs:r logs:rw
+PUT shop.uploads.s3.ownlab.internal:9000 /k?uploads /logs
+refused 403
+as shop logs:rw logs:w nothing:r
+POST .s3.ownlab.internal:9000 /logs/k?legal-hold none
+refused 400
+as shop nothing:rw uploads:r
+PUT uploads.s3.ownlab.internal:9000 //k?delete uploads/
+refused 403
+as shop nothing:r nothing:rw nothing:r
+GET uploads.s3.ownlab.internal /k?delete none
+refused 403
+as other nothing:w nothing:rw uploads:r
+PUT 10.0.0.1:9000 /logs/d/k?delete nothing
+refused 403
+as default shop.uploads:r uploads:rw uploads:rw
+GET .s3.ownlab.internal /uploads?delete logs
 does default/uploads - look
+as shop logs:rw nothing:r uploads:rw
+PUT s3.ownlab.internal /logs/?partNumber=1 none
+refused 403
+as admin
+HEAD default.uploads.s3.ownlab.internal:9000 /d/k?legal-hold none
+refused 501
+as shop logs:rw nothing:r logs:rw
+POST 10.0.0.1 /logs? /uploads/k?versionId=1/2
+refused 501

@@ -54,6 +54,7 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Chunked.signed_body` | A signed `aws-chunked` body is accepted as it was signed or not at all: chunks can't be altered, dropped, added, or moved |
 | `Chunked.decode_write` | What a client writes in chunks is read back, whatever is in it |
 | `Buckets.uses_allowed` | An S3 request of a workload reads and writes only buckets of its own project, and only as a grant says; copying reads its source, too |
+| `Buckets.only_meant` | An object is only written, deleted, or read by an S3 request for just that, not by one for its tags or for a part of an upload |
 | `Buckets.hidden` | A workload can't tell from any answer whether a bucket exists that it has no grant for |
 | `Buckets.visible_resolves`, `Buckets.target_styles` | Buckets can be asked for by the names they are listed with, and are the same in the host and in the path |
 | `Listing.pages_full`, `Listing.full_spec`, `Listing.page_spec` | Page after page lists each key, or the common prefix it rolls up into, exactly once and in order |
@@ -283,3 +284,10 @@ snapshot, and was scaled to one before the others had started. It then waited fo
 for good, and the snapshot was refused to be deleted. If it was scaled up again months
 later, the new replicas started from it (`Snapshots.step_ready`). Also, what was left of
 one whose deletion was cut short stayed on disk for good.
+
+**Tagging an S3 object replaced it.** `PUT key?tagging`, as `aws s3api
+put-object-tagging` sends it, stored the tags' XML as the object, and `DELETE
+key?tagging` deleted the object. It was the same with `acl` and others. A part that was
+to be copied from another object (`UploadPartCopy`) was stored empty. What isn't
+supported is now refused as such (`Buckets.only_meant`). The model had missed it at
+first, since it only had the parameters that the code looked at.

@@ -490,11 +490,27 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
         }
         (&Method::GET | &Method::HEAD, Some(key)) => {
             authorize(&ctx, false)?;
+            refuse_subresources(&ctx)?;
+            if ctx.query.contains_key("uploadId") {
+                return Err(unsupported("listing the parts of an upload"));
+            }
             get_object(s, &project, &bucket, &key, &headers, method == Method::HEAD).await
         }
         (&Method::PUT, Some(key)) => {
             authorize(&ctx, true)?;
-            if let (Some(n), Some(id)) = (ctx.query.get("partNumber"), ctx.query.get("uploadId")) {
+            refuse_subresources(&ctx)?;
+            let source = headers
+                .get("x-amz-copy-source")
+                .map(|v| {
+                    v.to_str()
+                        .map_err(|_| S3Error::bad("bad x-amz-copy-source"))
+                })
+                .transpose()?;
+            let upload = (ctx.query.get("partNumber"), ctx.query.get("uploadId"));
+            if let (Some(n), Some(id)) = upload {
+                if source.is_some() {
+                    return Err(unsupported("copying into a part of an upload"));
+                }
                 let n: u32 = n.parse().map_err(|_| S3Error::bad("bad partNumber"))?;
                 return upload_part(
                     s,
@@ -509,10 +525,10 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
                 )
                 .await;
             }
-            if let Some(src) = headers
-                .get("x-amz-copy-source")
-                .and_then(|v| v.to_str().ok())
-            {
+            if upload != (None, None) {
+                return Err(S3Error::bad("a part needs a partNumber and an uploadId"));
+            }
+            if let Some(src) = source {
                 return copy_object(s, &ctx, &project, &bucket, &key, src, &headers).await;
             }
             put_object(
@@ -528,6 +544,7 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
         }
         (&Method::DELETE, Some(key)) => {
             authorize(&ctx, true)?;
+            refuse_subresources(&ctx)?;
             if let Some(id) = ctx.query.get("uploadId") {
                 check_upload(s, &project, &bucket, &key, id).await?;
                 s.store
@@ -562,12 +579,38 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
                 Err(S3Error::bad("unsupported POST"))
             }
         }
-        _ => Err(S3Error::new(
-            StatusCode::NOT_IMPLEMENTED,
-            "NotImplemented",
-            "operation not supported",
-        )),
+        _ => Err(unsupported("this operation")),
     }
+}
+
+/// What an object has besides its data, going by a request's parameters.
+const SUBRESOURCES: [&str; 9] = [
+    "acl",
+    "attributes",
+    "encryption",
+    "legal-hold",
+    "renameObject",
+    "restore",
+    "retention",
+    "tagging",
+    "torrent",
+];
+
+/// Refuse requests for those: they aren't for the object itself, which would
+/// be overwritten with its tags, or deleted in place of them.
+fn refuse_subresources(ctx: &Ctx) -> Result<(), S3Error> {
+    match SUBRESOURCES.iter().find(|s| ctx.query.contains_key(**s)) {
+        Some(s) => Err(unsupported(&format!("`{s}`"))),
+        None => Ok(()),
+    }
+}
+
+fn unsupported(what: &str) -> S3Error {
+    S3Error::new(
+        StatusCode::NOT_IMPLEMENTED,
+        "NotImplemented",
+        format!("{what} isn't supported"),
+    )
 }
 
 fn list_buckets(s: &AppState, ctx: &Ctx) -> Response {

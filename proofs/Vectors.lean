@@ -852,6 +852,9 @@ def bucketCases : Gen String := do
     let virtual ← chance 30
     let port ← pick ["", ":9000"]
     let noName ← chance 5
+    let (uploadId, partNumber) ← pick [(false, false), (false, false), (false, false), (true, true),
+      (true, false), (false, true)]
+    let sub ← sometimes 15 (pick ["tagging", "acl", "retention", "legal-hold"])
     let r : Buckets.Request := {
       method := ← pick [.get, .get, .head, .put, .put, .put, .delete, .post, .post, .other]
       host := ((if virtual then name else "") ++
@@ -861,8 +864,7 @@ def bucketCases : Gen String := do
         else if noName then "/" else "/" ++ name ++ key).toList
       delete := ← chance 50
       uploads := ← chance 10
-      uploadId := ← chance 10
-      partNumber := ← chance 50
+      uploadId, partNumber, sub := sub.isSome
       copySource := ← sometimes 60 do
         let source := (← pick ["", "/"]) ++ (← pick names) ++
           (← pick ["/k", "/k", "/k", "/k?versionId=1/2", "//k", "", "/"])
@@ -871,7 +873,7 @@ def bucketCases : Gen String := do
       | .get => "GET" | .head => "HEAD" | .put => "PUT" | .delete => "DELETE" | .post => "POST"
       | .other => "PATCH"
     let query := [(r.delete, "delete"), (r.uploads, "uploads"), (r.uploadId, "uploadId=x"),
-      (r.partNumber, "partNumber=1")].filterMap fun (b, q) => if b then some q else none
+      (r.partNumber, "partNumber=1"), (r.sub, sub.getD "")].filterMap fun (b, q) => if b then some q else none
     let key := (Buckets.target r.host r.path).2.map chars |>.getD "-"
     let source : Option (PolicyText.Text × PolicyText.Text) := r.copySource.bind Buckets.copySource
     let sourceKey := (source.map fun s => chars s.2).getD "-"

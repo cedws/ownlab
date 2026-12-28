@@ -22,6 +22,7 @@ import Ownlab.Registry
 import Ownlab.SignIn
 import Ownlab.Sigv4
 import Ownlab.Small
+import Ownlab.Snapshots
 import Ownlab.Storage
 import Ownlab.Trash
 import Ownlab.Upkeep
@@ -100,3 +101,4 @@ open Ownlab
   Layers.merge_tree Layers.empty_tree Layers.whiteout_spec Layers.opaque_spec Layers.deleted_stays Layers.place_spec Layers.add_some
   Registry.route_path Registry.empty_good Registry.step_good Registry.gc_spec Registry.no_leak
   Clients.allows_iff Clients.public_spec Clients.read_encode Clients.read_limited
+  Snapshots.restore_spec Snapshots.fork_spec Snapshots.step_ready

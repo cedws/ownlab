@@ -22,6 +22,7 @@ import Ownlab.Storage
 import Ownlab.Reconcile
 import Ownlab.Registry
 import Ownlab.Small
+import Ownlab.Snapshots
 import Ownlab.Trash
 import Ownlab.Wire
 
@@ -1721,6 +1722,60 @@ def frameCases : Gen String := do
     out := out ++ [s!"read {hexBytes got} {text}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## Snapshots -/
+
+instance : Inhabited Snapshots.Op := ⟨.remove "gone"⟩
+
+def snapshotCases : Gen String := do
+  let mut out : List String := []
+  let sorted (l : List String) := commas (l.mergeSort fun a b => decide (a ≤ b))
+  for k in List.range 120 do
+    out := out ++ [s!"case {k}"]
+    let mut p : Snapshots.Project := ⟨[], [], [], [], 0⟩
+    for (v, database) in [("data", ← chance 15), ("more", false)] do
+      let size := 100 * (1 + (← below 9))
+      p := { p with volumes := p.volumes ++ [⟨v, p.next, size, database⟩], next := p.next + 1 }
+      out := out ++ [s!"volume {v} {size} {database}"]
+    for (w, mounts) in [("api", ← pick [["data"], ["data", "more"]]), ("web", [])] do
+      let replicas ← if w == "web" then pick [1, 2, 3] else pure 1
+      p := { p with workloads := p.workloads ++ [⟨w, mounts, replicas, 1, none⟩] }
+      out := out ++ [s!"workload {w} {commas mounts} {replicas}"]
+    for i in List.range (4 + (← below 14)) do
+      let some' (l : List String) := if l.isEmpty then pure "gone" else pick l
+      let s ← some' (p.snapshots.map (·.name))
+      let w ← some' (p.workloads.map (·.name))
+      let take : Gen (Snapshots.Op × String) := do
+        match p.workload w with
+        | none => return (.remove "gone", "remove gone")
+        | some o =>
+          let sizes := o.mounts.map fun m => (m, ((p.volumes.find? (·.name == m)).map (·.size)).getD 0)
+          return (.take ⟨s!"s{i}", w, o.mounts, sizes, false⟩, s!"take s{i} {w}")
+      let used : Gen (Snapshots.Op × String) := do
+        let waits := p.workloads.filterMap fun w => w.resume.map fun r => (w.name, w.generation, r)
+        let (n, g, s, slots) ← pick (("gone", 1, "gone", [0]) :: waits ++ waits ++ waits)
+        let slot ← pick [slots.headD 0, slots.headD 0, slots.headD 0, 1, 2]
+        let g ← pick [g, g, g, g, g + 1]
+        return (.used n g slot s, s!"used {n} {g} {slot} {s}")
+      let (op, text) ← pick' [take, take,
+        do let u ← pick [[], [], ["data"], ["more"]]; return (.restore u s, s!"restore {s} {commas u}"),
+        pure (.restore [] s, s!"restore {s} none"),
+        do let new ← pick ["f1", "f2", "api"]; return (.fork s new, s!"fork {s} {new}"),
+        pure (.delete s, s!"delete {s}"), pure (.delete s, s!"delete {s}"), used, used, used,
+        -- A volume is for one instance only.
+        do let n ← pick [1, 2, 3]; return (.scale "web" n, s!"scale web {n}"),
+        do if ← chance 40 then return (.remove w, s!"remove {w}") else used]
+      let done := Snapshots.step p op
+      p := done.getD p
+      let volumes (l : List Snapshots.Volume) := sorted (l.map fun v => s!"{v.name}:{v.size}")
+      let workloads := sorted (p.workloads.map fun w =>
+        let resume := match w.resume with
+          | none => "-"
+          | some (s, slots) => s!"{s}:{"+".intercalate (slots.map toString)}"
+        s!"{w.name}/{"+".intercalate w.mounts}/{w.replicas}/{w.generation}/{resume}")
+      out := out ++ [text, s!"= {if done.isSome then "done" else "refused"} {volumes p.volumes} " ++
+        s!"{volumes p.trash} {workloads} {sorted (p.snapshots.map (·.name))}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -1763,6 +1818,7 @@ def main : IO Unit := do
   write "ownlab-registry" "registry" 34 registryCases
   write "ownlab-daemon" "clients" 35 clientCases
   write "ownlab-api" "frames" 36 frameCases
+  write "ownlab-daemon" "snapshots" 37 snapshotCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

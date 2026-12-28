@@ -426,50 +426,63 @@ fn check_host(snap: &SnapshotRecord, host: &str) -> Result<()> {
 async fn restore(d: &Arc<Daemon>, project: &Name, snapshot: &Name) -> Result<Name> {
     let host = host(d).await?;
     d.mutate(project, |p| {
-        let snap = find(p, snapshot)?.clone();
-        check_host(&snap, &host)?;
-        let wname = snap.spec.name.clone();
-        let Some(w) = p.workloads.get(&wname) else {
-            bail!(ConflictError(format!(
-                "workload `{wname}` is gone; fork the snapshot to bring it back"
-            )));
-        };
-        refuse(w)?;
-        if w.spec.kind != snap.spec.kind {
-            bail!(ConflictError(format!(
-                "workload `{wname}` is a {} now",
-                w.spec.kind
-            )));
-        }
-        let replicas = w.spec.replicas;
-        if replicas > 1 && snap.spec.kind == WorkloadKind::Vm {
-            bail!(ConflictError(format!(
-                "`{wname}` has {replicas} replicas, each with a disk of its own; fork the \
-                 snapshot instead"
-            )));
-        }
-        for v in &snap.volumes {
-            refuse_if_used_by_another(d, project, &wname, &v.name)?;
-            replace_volume(p, v)?;
-        }
-        let w = p.workloads.get_mut(&wname).context("it was just there")?;
-        w.spec = WorkloadSpec {
-            // What applies to the workload rather than to an instance.
-            replicas,
-            service: w.spec.service.clone(),
-            history: w.spec.history,
-            ..snap.spec
-        };
-        w.generation += 1;
-        w.completed = None;
-        w.stopped = false;
-        w.resume = Some(Resume {
-            snapshot: snapshot.clone(),
-            slots: (0..replicas).collect(),
-        });
-        Ok(wname)
+        restored(p, snapshot, &host, |workload, volume| {
+            refuse_if_used_by_another(d, project, workload, volume)
+        })
     })
     .await
+}
+
+/// What restoring does to a project. `check` says if a volume can be replaced
+/// for a workload.
+fn restored(
+    p: &mut Project,
+    snapshot: &Name,
+    host: &str,
+    check: impl Fn(&Name, &Name) -> Result<()>,
+) -> Result<Name> {
+    let snap = find(p, snapshot)?.clone();
+    check_host(&snap, host)?;
+    let wname = snap.spec.name.clone();
+    let Some(w) = p.workloads.get(&wname) else {
+        bail!(ConflictError(format!(
+            "workload `{wname}` is gone; fork the snapshot to bring it back"
+        )));
+    };
+    refuse(w)?;
+    if w.spec.kind != snap.spec.kind {
+        bail!(ConflictError(format!(
+            "workload `{wname}` is a {} now",
+            w.spec.kind
+        )));
+    }
+    let replicas = w.spec.replicas;
+    if replicas > 1 && snap.spec.kind == WorkloadKind::Vm {
+        bail!(ConflictError(format!(
+            "`{wname}` has {replicas} replicas, each with a disk of its own; fork the \
+             snapshot instead"
+        )));
+    }
+    for v in &snap.volumes {
+        check(&wname, &v.name)?;
+        replace_volume(p, v)?;
+    }
+    let w = p.workloads.get_mut(&wname).context("it was just there")?;
+    w.spec = WorkloadSpec {
+        // What applies to the workload rather than to an instance.
+        replicas,
+        service: w.spec.service.clone(),
+        history: w.spec.history,
+        ..snap.spec
+    };
+    w.generation += 1;
+    w.completed = None;
+    w.stopped = false;
+    w.resume = Some(Resume {
+        snapshot: snapshot.clone(),
+        slots: (0..replicas).collect(),
+    });
+    Ok(wname)
 }
 
 fn refuse_if_used_by_another(
@@ -525,35 +538,37 @@ fn replace_volume(p: &mut Project, saved: &VolumeSpec) -> Result<()> {
 /// Add the workload `new`, to start from the snapshot.
 async fn fork(d: &Arc<Daemon>, project: &Name, snapshot: &Name, new: &Name) -> Result<()> {
     let host = host(d).await?;
-    d.mutate(project, |p| {
-        let snap = find(p, snapshot)?.clone();
-        check_host(&snap, &host)?;
-        if p.workloads.contains_key(new) {
-            bail!(ConflictError(format!("workload `{new}` already exists")));
+    d.mutate(project, |p| add_fork(p, snapshot, &host, new))
+        .await
+}
+
+fn add_fork(p: &mut Project, snapshot: &Name, host: &str, new: &Name) -> Result<()> {
+    let snap = find(p, snapshot)?.clone();
+    check_host(&snap, host)?;
+    if p.workloads.contains_key(new) {
+        bail!(ConflictError(format!("workload `{new}` already exists")));
+    }
+    let (spec, volumes) = forked(&snap, new)?;
+    for v in volumes {
+        if p.volumes.contains_key(&v.name) {
+            bail!(ConflictError(format!("volume `{}` already exists", v.name)));
         }
-        let (spec, volumes) = forked(&snap, new)?;
-        for v in volumes {
-            if p.volumes.contains_key(&v.name) {
-                bail!(ConflictError(format!("volume `{}` already exists", v.name)));
-            }
-            p.volumes.insert(
-                v.name.clone(),
-                VolumeRecord {
-                    spec: v,
-                    origin: Origin::Cli,
-                    database: None,
-                },
-            );
-        }
-        let mut w = WorkloadRecord::new(spec, Origin::Cli);
-        w.resume = Some(Resume {
-            snapshot: snapshot.clone(),
-            slots: [0].into(),
-        });
-        p.workloads.insert(new.clone(), w);
-        Ok(())
-    })
-    .await
+        p.volumes.insert(
+            v.name.clone(),
+            VolumeRecord {
+                spec: v,
+                origin: Origin::Cli,
+                database: None,
+            },
+        );
+    }
+    let mut w = WorkloadRecord::new(spec, Origin::Cli);
+    w.resume = Some(Resume {
+        snapshot: snapshot.clone(),
+        slots: [0].into(),
+    });
+    p.workloads.insert(new.clone(), w);
+    Ok(())
 }
 
 /// The spec of a fork called `new`, and its volumes. It can't have what only
@@ -588,18 +603,7 @@ fn forked(snap: &SnapshotRecord, new: &Name) -> Result<(WorkloadSpec, Vec<Volume
 }
 
 async fn delete(d: &Arc<Daemon>, project: &Name, snapshot: &Name) -> Result<()> {
-    d.mutate(project, |p| {
-        find(p, snapshot)?;
-        if let Some(w) = waiting(p, snapshot) {
-            bail!(ConflictError(format!(
-                "`{}` is about to start from snapshot `{snapshot}`",
-                w.spec.name
-            )));
-        }
-        p.snapshots.remove(snapshot);
-        Ok(())
-    })
-    .await?;
+    d.mutate(project, |p| deleted(p, snapshot)).await?;
     let dir = d.cfg.snapshot_dir(project.as_str(), snapshot.as_str());
     match tokio::fs::remove_dir_all(&dir).await {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
@@ -609,6 +613,18 @@ async fn delete(d: &Arc<Daemon>, project: &Name, snapshot: &Name) -> Result<()> 
     }
 }
 
+fn deleted(p: &mut Project, snapshot: &Name) -> Result<()> {
+    find(p, snapshot)?;
+    if let Some(w) = waiting(p, snapshot) {
+        bail!(ConflictError(format!(
+            "`{}` is about to start from snapshot `{snapshot}`",
+            w.spec.name
+        )));
+    }
+    p.snapshots.remove(snapshot);
+    Ok(())
+}
+
 /// A workload that has yet to start from the snapshot.
 fn waiting<'p>(p: &'p Project, snapshot: &Name) -> Option<&'p WorkloadRecord> {
     p.workloads
@@ -616,8 +632,8 @@ fn waiting<'p>(p: &'p Project, snapshot: &Name) -> Option<&'p WorkloadRecord> {
         .find(|w| w.resume.as_ref().is_some_and(|r| r.snapshot == *snapshot))
 }
 
-/// Remove what interrupted snapshots left, and temporary ones no fork needs
-/// any more.
+/// Remove what interrupted snapshots, and deletions of some, left, and
+/// temporary ones no fork needs any more.
 pub async fn sweep(d: &Arc<Daemon>) -> Result<usize> {
     let _taking = TAKING.lock().await;
     let mut removed = 0;
@@ -631,16 +647,27 @@ pub async fn sweep(d: &Arc<Daemon>) -> Result<usize> {
                 removed += 1;
             }
         }
-        let dir = d.cfg.snapshots_dir().join(project.as_str());
-        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-            // Names have no dots.
-            if e.path().extension().is_some_and(|x| x == "partial") {
-                std::fs::remove_dir_all(e.path())?;
+    }
+    // What no record names: none is being taken now.
+    let entries = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().flatten();
+    for project in entries(&d.cfg.snapshots_dir()) {
+        let Some(name) = parsed(&project) else {
+            continue;
+        };
+        let p = d.store.load_project(&name)?;
+        for snapshot in entries(&project.path()) {
+            let named = parsed(&snapshot).is_some_and(|name| p.snapshots.contains_key(&name));
+            if !named && snapshot.path().is_dir() {
+                std::fs::remove_dir_all(snapshot.path())?;
                 removed += 1;
             }
         }
     }
     Ok(removed)
+}
+
+fn parsed(entry: &std::fs::DirEntry) -> Option<Name> {
+    entry.file_name().to_str()?.parse().ok()
 }
 
 /// An instance is about to run what the snapshot holds; it has its copies.
@@ -846,6 +873,173 @@ mod tests {
             bytes: 0,
             temporary: false,
         }
+    }
+
+    /// The model is `proofs/Ownlab/Snapshots.lean`.
+    #[test]
+    fn projects_change_as_the_model_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = crate::store::Store::open(&dir.path().join("db")).unwrap();
+        let list = |s: &str| -> Vec<String> {
+            let all = s.split(',').filter(|s| *s != "none");
+            all.map(ToOwned::to_owned).collect()
+        };
+        let commas = |l: Vec<String>| {
+            if l.is_empty() {
+                "none".to_owned()
+            } else {
+                l.join(",")
+            }
+        };
+        let name = |s: &str| -> Name { s.parse().unwrap() };
+        let workload = |w: &str, mounts: &[String], replicas: u32| -> WorkloadSpec {
+            let mounts = mounts
+                .iter()
+                .map(|m| serde_json::json!({ "volume": m, "path": format!("/{m}") }));
+            let mounts: Vec<_> = mounts.collect();
+            serde_json::from_value(serde_json::json!({
+                "name": w, "kind": "container", "image": "x", "replicas": replicas, "mounts": mounts,
+            }))
+            .unwrap()
+        };
+        let volume = |v: &str, size: u64| VolumeSpec {
+            name: name(v),
+            size: bytesize::ByteSize(size),
+            drive: None,
+        };
+        let cases = include_str!("../testdata/snapshots.txt").split("case ");
+        for (n, case) in cases.skip(1).enumerate() {
+            let project = name(&format!("p{n}"));
+            let mut p = Project::default();
+            let mut refused = false;
+            for line in case.lines().skip(1) {
+                let l: Vec<&str> = line.split(' ').collect();
+                let have = (*store.load_project(&project).unwrap()).clone();
+                let done = match l[..] {
+                    ["volume", v, size, database] => {
+                        let rec = VolumeRecord {
+                            spec: volume(v, size.parse().unwrap()),
+                            origin: Origin::Cli,
+                            database: (database == "true").then(|| name("db")),
+                        };
+                        p.volumes.insert(name(v), rec);
+                        Ok(())
+                    }
+                    ["workload", w, mounts, replicas] => {
+                        let spec = workload(w, &list(mounts), replicas.parse().unwrap());
+                        p.workloads
+                            .insert(name(w), WorkloadRecord::new(spec, Origin::Cli));
+                        Ok(())
+                    }
+                    ["take", s, w] => {
+                        let spec = p.workloads[&name(w)].spec.clone();
+                        let mounted = spec
+                            .mounts
+                            .iter()
+                            .map(|m| p.volumes[&m.volume].spec.clone());
+                        let record = SnapshotRecord {
+                            volumes: mounted.collect(),
+                            spec,
+                            ..snapshot()
+                        };
+                        p.snapshots.insert(name(s), record);
+                        Ok(())
+                    }
+                    ["restore", s, in_use] => {
+                        let in_use = list(in_use);
+                        restored(&mut p, &name(s), "here", |_, v| {
+                            anyhow::ensure!(!in_use.contains(&v.to_string()), "in use");
+                            Ok(())
+                        })
+                        .map(drop)
+                    }
+                    ["fork", s, new] => add_fork(&mut p, &name(s), "here", &name(new)),
+                    ["delete", s] => deleted(&mut p, &name(s)),
+                    ["used", w, generation, slot, s] => {
+                        let (generation, slot) =
+                            (generation.parse().unwrap(), slot.parse().unwrap());
+                        let used = store
+                            .resumed(&project, &name(w), generation, slot, &name(s))
+                            .unwrap();
+                        p = (*store.load_project(&project).unwrap()).clone();
+                        used.then_some(()).context("changed")
+                    }
+                    ["scale", w, replicas] => match p.workloads.get_mut(&name(w)) {
+                        None => Err(anyhow::anyhow!("gone")),
+                        Some(w) => {
+                            let mut spec = w.spec.clone();
+                            spec.replicas = replicas.parse().unwrap();
+                            w.update(spec, Origin::Cli);
+                            Ok(())
+                        }
+                    },
+                    ["remove", w] => {
+                        p.workloads.remove(&name(w));
+                        Ok(())
+                    }
+                    ["=", done, ..] => {
+                        let size = |v: &VolumeSpec| format!("{}:{}", v.name, v.size.as_u64());
+                        let volumes = p.volumes.values().map(|v| size(&v.spec)).collect();
+                        let trash = p.trash.values().map(|t| match &t.resource {
+                            ownlab_api::api::TrashedResource::Volume(v) => size(v),
+                            ownlab_api::api::TrashedResource::Bucket(_) => panic!("a bucket"),
+                        });
+                        let mut trash: Vec<String> = trash.collect();
+                        trash.sort();
+                        let workloads = p.workloads.values().map(|w| {
+                            let mounts = w.spec.mounts.iter().map(|m| m.volume.to_string());
+                            let resume = w.resume.as_ref().map_or("-".to_owned(), |r| {
+                                let slots = r.slots.iter().map(ToString::to_string);
+                                format!("{}:{}", r.snapshot, slots.collect::<Vec<_>>().join("+"))
+                            });
+                            let mounts = mounts.collect::<Vec<_>>().join("+");
+                            let (w, replicas) = (&w.spec.name, w.spec.replicas);
+                            let generation = p.workloads[w].generation;
+                            format!("{w}/{mounts}/{replicas}/{generation}/{resume}")
+                        });
+                        let workloads = workloads.collect();
+                        let snapshots = p.snapshots.keys().map(ToString::to_string).collect();
+                        let got = [volumes, trash, workloads, snapshots].map(commas).join(" ");
+                        assert_eq!(got, l[2..].join(" "), "in case {case}");
+                        assert_eq!(refused, done == "refused", "{line} in case {case}");
+                        continue;
+                    }
+                    _ => panic!("{line}"),
+                };
+                if done.is_err() {
+                    p = have.clone();
+                }
+                store.save_project(&project, &have, &p).unwrap();
+                refused = done.is_err();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn what_was_left_behind_is_swept() {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = crate::inner::test_daemon(tmp.path());
+        let project: Name = "p".parse().unwrap();
+        d.mutate(&project, |p| {
+            p.snapshots.insert("kept".parse().unwrap(), snapshot());
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let dir = d.cfg.snapshots_dir();
+        for path in [
+            "p/kept",
+            "p/deleted",
+            "p/new.partial",
+            "gone/old",
+            ".staging/i",
+        ] {
+            std::fs::create_dir_all(dir.join(path)).unwrap();
+        }
+        assert_eq!(sweep(&d).await.unwrap(), 3);
+        let there = |path| dir.join(path).exists();
+        assert!(there("p/kept") && there(".staging/i"));
+        assert!(!there("p/deleted") && !there("p/new.partial") && !there("gone/old"));
     }
 
     #[test]

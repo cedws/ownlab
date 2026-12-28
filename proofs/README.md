@@ -79,6 +79,8 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Registry.no_leak`, `Registry.route_path` | A registry token can't get at what is only in repositories it isn't for, by knowing its digest or by mounting it; a request is about the repository it names |
 | `Upkeep.newer_left`, `Upkeep.outdated_only` | For each good backup that is pruned, as many newer good ones are left as are to be kept, at least one, however many failed since; backups taken by hand stay |
 | `Upkeep.never_shrinks`, `Upkeep.outgrown_spec` | A volume never gets smaller, whatever sizes it is given in whatever order |
+| `Snapshots.restore_spec`, `Snapshots.fork_spec` | Going back to a snapshot loses nothing, as what is in its volumes now goes to the trash; a fork shares no volume with what it was made from |
+| `Snapshots.step_ready` | A workload that is to start from a snapshot finds it, and each snapshot can be deleted once the replicas that are to have started from it |
 | `Clients.allows_iff` | A client that nobody registered is only sent a code where it published, or on the user's own machine |
 | `Clients.public_spec` | What such a client publishes is only fetched from the internet, not from the host's networks, instances, or the tailnet |
 | `Clients.read_encode`, `Clients.read_limited` | What `exec` sends to and from a guest is read as it was sent, and no guest makes the daemon take more than 4 MiB at once |
@@ -266,3 +268,9 @@ didn't help, as it was there already. `Registry` takes what is stored to be whol
 **A guest's agent answered whoever connected.** It runs commands as root. Nothing but
 the host can connect with the kernels that ownlab comes with, unless they have a
 loopback for vsock, but it didn't look. It does now.
+
+**Some snapshots couldn't be deleted.** A workload of three replicas went back to a
+snapshot, and was scaled to one before the others had started. It then waited for them
+for good, and the snapshot was refused to be deleted. If it was scaled up again months
+later, the new replicas started from it (`Snapshots.step_ready`). Also, what was left of
+one whose deletion was cut short stayed on disk for good.

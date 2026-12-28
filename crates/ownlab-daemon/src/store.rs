@@ -192,6 +192,17 @@ impl WorkloadRecord {
         }
     }
 
+    /// Have only some replicas start from a snapshot, of those that still
+    /// are to.
+    fn retain_resume(&mut self, keep: impl Fn(u32) -> bool) {
+        if let Some(resume) = &mut self.resume {
+            resume.slots.retain(|slot| keep(*slot));
+            if resume.slots.is_empty() {
+                self.resume = None;
+            }
+        }
+    }
+
     /// Whether no replica is to run (again).
     pub fn is_completed(&self) -> bool {
         let completed = self.completed.as_ref();
@@ -211,6 +222,9 @@ impl WorkloadRecord {
             self.resume = None;
         }
         self.spec = spec;
+        // Those that are gone won't start from a snapshot any more.
+        let replicas = self.spec.replicas;
+        self.retain_resume(|slot| slot < replicas);
         resized
     }
 }
@@ -611,19 +625,11 @@ impl Store {
                 return Ok(false);
             };
             let mut rec: WorkloadRecord = serde_json::from_str(&v)?;
-            let Some(resume) = rec
-                .resume
-                .as_mut()
-                .filter(|r| rec.generation == generation && r.snapshot == *snapshot)
-            else {
-                return Ok(false);
-            };
-            if !resume.slots.remove(&slot) {
+            let is_to = |r: &Resume| r.snapshot == *snapshot && r.slots.contains(&slot);
+            if rec.generation != generation || !rec.resume.as_ref().is_some_and(is_to) {
                 return Ok(false);
             }
-            if resume.slots.is_empty() {
-                rec.resume = None;
-            }
+            rec.retain_resume(|s| s != slot);
             table.insert(k.as_str(), serde_json::to_string(&rec)?.as_str())?;
             Ok(true)
         })?;

@@ -28,6 +28,7 @@ import Ownlab.Registry
 import Ownlab.SignIn
 import Ownlab.Sigv4
 import Ownlab.Small
+import Ownlab.Snapshots
 import Ownlab.Storage
 import Ownlab.Trash
 import Ownlab.Upkeep

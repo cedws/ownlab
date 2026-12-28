@@ -587,14 +587,40 @@ async fn stop_server(d: &Arc<Daemon>, project: &Name, db: &Name) -> Result<()> {
     Ok(())
 }
 
+/// Stop a database's server and hold `write_lock`, with which it stays
+/// stopped: someone may have started it while this waited for the lock. The
+/// server would then go on with a volume that is replaced under it.
+pub(crate) async fn stopped<'a>(
+    d: &'a Arc<Daemon>,
+    project: &Name,
+    db: &Name,
+) -> Result<tokio::sync::MutexGuard<'a, ()>> {
+    for _ in 0..5 {
+        stop_server(d, project, db).await?;
+        let guard = d.write_lock.lock().await;
+        let p = d.store.load_project(project)?;
+        let started = p.workloads.get(db).is_some_and(|w| !w.stopped);
+        let running = {
+            let rt = d.rt();
+            let mut instances = rt.instances.values();
+            instances.any(|i| i.live() && i.belongs_to(project, db))
+        };
+        if !started && !running {
+            return Ok(guard);
+        }
+    }
+    bail!("the server is started again and again");
+}
+
 /// Undo a restore that didn't finish: the database gets the data back that
 /// was in its way, and its server starts again.
 pub async fn roll_back(d: &Arc<Daemon>, project: &Name, db: &Name) -> Result<()> {
     let restoring = |p: &Project| p.databases.get(db).and_then(|r| r.restoring.clone());
-    if restoring(&*d.store.load_project(project)?).is_some() {
-        stop_server(d, project, db).await?;
-    }
-    let _guard = d.write_lock.lock().await;
+    let _guard = if restoring(&*d.store.load_project(project)?).is_some() {
+        stopped(d, project, db).await?
+    } else {
+        d.write_lock.lock().await
+    };
     let old = d.store.load_project(project)?;
     let mut marked = Project::clone(&old);
     let undone = restoring(&old);
@@ -654,12 +680,10 @@ async fn replace_and_load(
     contents: &Contents,
 ) -> Result<(String, Vec<String>)> {
     let target = &spec.name;
-    stop_server(d, project, target).await?;
-
     // The old data goes to the trash; the database gets a new volume of
     // its name (made by `materialize` on commit) and starts again.
     let trash_id = {
-        let _guard = d.write_lock.lock().await;
+        let _guard = stopped(d, project, target).await?;
         let old = d.store.load_project(project)?;
         let mut new = Project::clone(&old);
         // A server that never started has no image yet. Make one, so there

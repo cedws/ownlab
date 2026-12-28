@@ -788,6 +788,49 @@ mod tests {
         }
     }
 
+    /// A database that is started while it is being stopped for a restore is
+    /// stopped again before its volume is replaced.
+    #[tokio::test]
+    async fn a_database_stays_stopped_while_its_volume_is_replaced() {
+        let w = World::new();
+        let (d, project) = (w.d.clone(), w.project.clone());
+        let db: Name = "a".parse().unwrap();
+        let spec = serde_json::json!({ "name": db, "engine": "postgres" });
+        let rec = serde_json::json!({ "spec": spec, "origin": Origin::Cli });
+        let rec: DatabaseRecord = serde_json::from_value(rec).unwrap();
+        let set = async |stopped: bool| {
+            let done = d.mutate(&project, |p| {
+                p.databases.entry(db.clone()).or_insert(rec.clone());
+                if let Some(w) = p.workloads.get_mut(&db) {
+                    w.stopped = stopped;
+                }
+                Ok(())
+            });
+            done.await.unwrap();
+        };
+        set(false).await;
+        let is_stopped = || w.load().workloads[&db].stopped;
+
+        // Whoever waits for the lock gets it in turn: first the one who
+        // stops it, and then the one who starts it.
+        let first = d.write_lock.lock().await;
+        let restore = async {
+            let guard = crate::databases::backup::stopped(&d, &project, &db).await;
+            assert!(is_stopped());
+            drop(guard.unwrap());
+        };
+        let start = async {
+            tokio::task::yield_now().await;
+            set(false).await;
+        };
+        let release = async {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            drop(first);
+        };
+        tokio::join!(restore, start, release);
+        assert!(is_stopped(), "it was started first");
+    }
+
     /// Wherever undoing a restore was cut short, it is done in the end, and
     /// what the database had before isn't lost.
     #[tokio::test]

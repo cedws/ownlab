@@ -336,3 +336,10 @@ later under that name had them in its history. They now go in one transaction
 agents run share a sign-in. One whose token didn't work took the one another had got since
 from the file. If the daemon had restarted after that, too, it didn't work either, and the
 request failed instead of asking for a new one (`Renewal.request_works`).
+
+**A restore could overwrite the data it had put aside.** It stopped the database's server,
+and then waited its turn to replace the volume. If someone started the database in
+between, the server went on with the old volume, which was in the trash by then, and the
+backup was loaded into that. `Trash.rollBack_safe` takes it that nobody else has the
+volume. The server is now stopped for as long as its volume is replaced, which is tested,
+but not part of a model.

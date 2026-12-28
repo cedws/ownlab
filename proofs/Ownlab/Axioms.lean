@@ -1,11 +1,13 @@
 import Lean.Elab.Command
 import Lean.Util.CollectAxioms
+import Ownlab.Apply
 import Ownlab.Buckets
 import Ownlab.Chunked
 import Ownlab.Clients
 import Ownlab.Daemon
 import Ownlab.Dns
 import Ownlab.Grants
+import Ownlab.Images
 import Ownlab.Instances
 import Ownlab.Ipam
 import Ownlab.Layers
@@ -107,3 +109,5 @@ open Ownlab
   Vmm.room_spec Vmm.queues_agree Vmm.adapt_spec
   Tailnet.update_last Tailnet.device_spec
   Buckets.only_meant
+  Apply.rest_stays Apply.volume_kept Apply.bucket_kept Apply.not_taken_over Apply.plan_exact Apply.plan_exact' Apply.desired_good Apply.again_nothing Apply.empty_plan
+  Images.running_stays Images.named_stays Images.no_dangling Images.base_stays Images.unreadable_stays Images.recent_stays Images.images_iff

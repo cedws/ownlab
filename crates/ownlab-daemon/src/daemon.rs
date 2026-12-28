@@ -518,10 +518,8 @@ impl Daemon {
         // Before moving their volumes: until a deleted workload's instances
         // have stopped they write to the moved image (a database's last
         // checkpoint lands in the trash, too).
-        for name in old.workloads.keys() {
-            if !new.workloads.contains_key(name) {
-                self.workload_deleted(project, name);
-            }
+        for name in deleted_workloads(old, &new) {
+            self.workload_deleted(project, name);
         }
         let result = crate::trash::move_new(self, project, old, &mut new).await;
         self.reconcile.notify_one();
@@ -841,6 +839,22 @@ fn drive_problems(p: &Project) -> Vec<ValidationError> {
         .collect()
 }
 
+/// The workloads of `old` that `new` doesn't have. One that a database's
+/// replaced, or that replaced a database's, is another one of the same name.
+pub(crate) fn deleted_workloads<'a>(old: &'a Project, new: &Project) -> Vec<&'a Name> {
+    let gone = old.workloads.iter().filter(|(name, o)| {
+        let now = new.workloads.get(*name);
+        now.is_none_or(|n| n.database != o.database)
+    });
+    gone.map(|(name, _)| name).collect()
+}
+
+/// The volume `name` of `old`, if `n` is still that one.
+fn same_volume<'a>(old: &'a Project, name: &Name, n: &VolumeRecord) -> Option<&'a VolumeRecord> {
+    let before = old.volumes.get(name)?;
+    (before.database == n.database).then_some(before)
+}
+
 /// Volumes that would change drives: their data wouldn't follow.
 fn moves(old: &Project, new: &Project) -> Vec<ValidationError> {
     let on = |v: &VolumeRecord| {
@@ -852,7 +866,7 @@ fn moves(old: &Project, new: &Project) -> Vec<ValidationError> {
     new.volumes
         .iter()
         .filter_map(|(name, n)| {
-            let o = old.volumes.get(name)?;
+            let o = same_volume(old, name, n)?;
             (o.spec.drive != n.spec.drive).then(|| {
                 ValidationError::new(
                     volume_path(name, n, "drive"),
@@ -880,7 +894,7 @@ fn shrinks(old: &Project, new: &Project) -> Vec<ValidationError> {
     };
     for (name, n) in &new.volumes {
         // A database's is checked as its `storage`.
-        if let Some(o) = old.volumes.get(name).filter(|_| n.database.is_none()) {
+        if let Some(o) = same_volume(old, name, n).filter(|_| n.database.is_none()) {
             check(format!("volume[{name}].size"), o.spec.size, n.spec.size);
         }
     }

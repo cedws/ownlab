@@ -70,12 +70,16 @@ pub fn take(p: &mut Project, kind: Kind, name: &Name, by: Origin) -> Result<Stri
 }
 
 /// Send the volumes and buckets of `old` that `new` no longer has to
-/// `new`'s trash (`ownlab apply --prune`).
+/// `new`'s trash (`ownlab apply --prune`). A volume that became a database's,
+/// or was one's, is another one of the same name.
 pub fn take_removed(old: &Project, new: &mut Project, by: Origin) {
     let removed = old
         .volumes
         .iter()
-        .filter(|(n, _)| !new.volumes.contains_key(*n))
+        .filter(|(n, r)| {
+            let now = new.volumes.get(*n);
+            now.is_none_or(|now| now.database != r.database)
+        })
         .map(|(_, r)| TrashedResource::Volume(r.spec.clone()))
         .chain(
             old.buckets

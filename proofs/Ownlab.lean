@@ -1,3 +1,4 @@
+import Ownlab.Apply
 import Ownlab.Axioms
 import Ownlab.Buckets
 import Ownlab.Chunked
@@ -9,6 +10,7 @@ import Ownlab.Firewall
 import Ownlab.FirewallProofs
 import Ownlab.FirewallSets
 import Ownlab.Grants
+import Ownlab.Images
 import Ownlab.Instances
 import Ownlab.Ipam
 import Ownlab.Layers

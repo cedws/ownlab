@@ -1,9 +1,11 @@
+import Ownlab.Apply
 import Ownlab.Buckets
 import Ownlab.Chunked
 import Ownlab.Clients
 import Ownlab.Daemon
 import Ownlab.Dns
 import Ownlab.Grants
+import Ownlab.Images
 import Ownlab.Ipam
 import Ownlab.Layers
 import Ownlab.Learned
@@ -1842,6 +1844,110 @@ def tailnetCases : Gen String := do
           commas (t.devices.map fun d => s!"{d.name}|{d.ip6}|{"+".intercalate d.tags}")]
   return "\n".intercalate out ++ "\n"
 
+/-! ## Images -/
+
+/-- Lines of what there is, what is used, and what garbage collection leaves. -/
+def imageCases : Gen String := do
+  let mut out : List String := []
+  let names := ["alpine", "web", "db"]
+  let urls := ["https://a", "https://b", "https://c"]
+  let ids := ["aa", "bb", "cc", "dd.partial"]
+  let some' (l : List String) : Gen (List String) := l.filterM fun _ => chance 60
+  let few (l : List String) : Gen (List String) := l.filterM fun _ => chance 30
+  let age : Gen Nat := pick [0, 5, 9, 11, 50, 50]
+  for k in List.range 200 do
+    let s : Images.Store := {
+      refs := ← (← some' names).mapM fun n => return ⟨n, ← pick ids, ← age⟩
+      images := ← (← some' ids).mapM fun i => return ⟨i, ← age⟩
+      bases := ← (← some' urls).mapM fun u => return ⟨u, ← age⟩ }
+    let u : Images.Used := {
+      names := (← few names) ++ (← few urls)
+      digests := ← few ["aa", "bb", "cc"]
+      disks := ← upTo 2 do
+        if ← chance 15 then return .unreadable
+        else return .on (← pick ["here", "before"]) (← pick urls) }
+    let new := Images.gc u 10 s
+    let removed := s.images.length - new.images.length + (s.bases.length - new.bases.length)
+    out := out ++ [s!"case {k}",
+      s!"{commas (s.refs.map fun r => s!"{r.name}={r.digest}={r.age}")} " ++
+        s!"{commas (s.images.map fun i => s!"{i.id}={i.age}")} " ++
+        commas (s.bases.map fun i => s!"{i.id}={i.age}"),
+      s!"{commas u.names} {commas u.digests} " ++
+        commas (u.disks.map fun | .unreadable => "unreadable" | .on dir file => s!"{dir}:{file}"),
+      s!"{commas (new.refs.map (·.name))} {commas (new.images.map (·.id))} " ++
+        s!"{commas (new.bases.map (·.id))} {if Images.readable u then toString removed else "failed"}"]
+  return "\n".intercalate out ++ "\n"
+
+/-! ## Applying manifests -/
+
+/-- Lines of what there is, what is applied, and what that does: the plan, and then
+what there is, what went to the trash, and which workloads' instances are disowned. -/
+def applyCases : Gen String := do
+  let mut out : List String := []
+  let names := ["a", "b"]
+  let secrets := ["a-url", "a-password", "b-url", "b-password", "key"]
+  let keys : List Apply.Key := names.map (.workload, ·) ++ names.map (.volume, ·) ++
+    secrets.map (.secret, ·)
+  let kindText : Apply.Kind → String
+    | .workload => "workload" | .volume => "volume" | .secret => "secret"
+  let keyText (k : Apply.Key) := s!"{kindText k.1}/{k.2}"
+  let table {β : Type} (l : List (String × Option β)) (n : String) : Option β := (l.lookup n).join
+  let each {α β : Type} (ks : List α) (g : α → Gen β) : Gen (List (α × β)) :=
+    ks.mapM fun k => return (k, ← g k)
+  let maybe (percent : Nat) : Gen (Option Nat) := do
+    if ← chance percent then return some (← pick [1, 2]) else return none
+  for k in List.range 400 do
+    let dbs ← each names fun _ => maybe 40
+    let made (k : Apply.Key) := (Apply.maker k).bind (table dbs)
+    let owned ← each keys fun k => do
+      match made k with
+      -- The values of a database's secrets are its own.
+      | some d => return some (⟨if k.1 = .secret then 100 else d, true⟩ : Apply.Rec)
+      | none => return (← maybe 50).map (⟨·, false⟩)
+    let old : Apply.Project := ⟨fun k => (owned.lookup k).join, table (← each names fun _ => maybe 50),
+      table dbs, [], []⟩
+    let wantedDbs ← each names fun _ => maybe 40
+    let wanted ← each keys fun k => do
+      -- Mostly none that are in the way.
+      let clash := ((Apply.maker k).bind (table wantedDbs)).isSome
+      if ← chance (if clash then 3 else 40) then
+        if k.1 = .secret then return some (← pick [none, some 1, some 2, some 100])
+        else return some (some (← pick [1, 2]))
+      else return none
+    let m : Apply.Manifest := ⟨fun k => (wanted.lookup k).join, table (← each names fun _ => maybe 50),
+      table wantedDbs, ← chance 60⟩
+    let new := Apply.desired old m names
+    let action : Apply.Action → String
+      | .create => "create" | .update => "update" | .delete => "delete"
+    let recText (k : Apply.Key) (r : Apply.Rec) :=
+      s!"{keyText k}={if r.made then "made" else toString r.spec}"
+    let projectText (p : Apply.Project) := commas <|
+      keys.filterMap (fun k => (p.owned k).map (recText k)) ++
+      names.filterMap (fun n => (p.buckets n).map (s!"bucket/{n}={·}")) ++
+      names.filterMap (fun n => (p.databases n).map (s!"database/{n}={·}"))
+    out := out ++ [s!"case {k}", projectText old,
+      s!"{if m.prune then "prune" else "keep"} " ++ commas (
+        keys.filterMap (fun k => (m.owned k).map fun v => s!"{keyText k}={opt toString v}") ++
+        names.filterMap (fun n => (m.buckets n).map (s!"bucket/{n}={·}")) ++
+        names.filterMap (fun n => (m.databases n).map (s!"database/{n}={·}")))]
+    if keys.any fun k => (Apply.after old m k).isNone then
+      out := out ++ ["refused"]
+    else
+      let plan := keys.filterMap (fun k => (Apply.plan old m k).map fun a => (keyText k, a)) ++
+        names.filterMap (fun n =>
+          (Apply.planned (old.buckets n) (m.buckets n) m.prune).map (s!"bucket/{n}", ·)) ++
+        names.filterMap (fun n =>
+          (Apply.planned (old.databases n) (m.databases n) m.prune).map (s!"database/{n}", ·))
+      let trash := new.trash.map fun
+        | .volume n s => s!"volume/{n}={if (old.owned (.volume, n)).any (·.made) then "made" else toString s}"
+        | .bucket n s => s!"bucket/{n}={s}"
+      let disowned := names.filter fun n =>
+        let was := old.owned (.workload, n)
+        was.isSome && !Apply.continues was (new.owned (.workload, n))
+      out := out ++ [commas (plan.map fun (k, a) => s!"{k}={action a}"), projectText new,
+        s!"{commas trash} {commas disowned}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -1887,6 +1993,8 @@ def main : IO Unit := do
   write "ownlab-daemon" "snapshots" 37 snapshotCases
   write "ownlab-vmm" "configs" 38 vmmCases
   write "ownlab-daemon" "tailnet" 39 tailnetCases
+  write "ownlab-daemon" "apply" 40 applyCases
+  write "ownlab-image" "images" 41 imageCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

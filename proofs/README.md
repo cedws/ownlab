@@ -68,6 +68,11 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Trash.create_safe`, `Trash.attached` | What is new is empty, and an instance gets a volume with that volume's own data |
 | `Trash.recovered` | After a restart every entry of the trash has its data there |
 | `Trash.purge_safe` | Purging deletes the data of that entry only |
+| `Apply.volume_kept`, `Apply.bucket_kept`, `Apply.rest_stays` | Whatever is applied, with `--prune` or not, each volume and bucket is still there or in the trash, and snapshots and what is in the trash stay |
+| `Apply.plan_exact`, `Apply.empty_plan` | What `ownlab diff` says of workloads, volumes, buckets, secrets, and databases is what `apply` then does, no more and no less |
+| `Apply.not_taken_over` | A database that replaces something made by hand, or the other way round, gets neither its data nor its instances |
+| `Apply.again_nothing` | Applying the same manifest again changes nothing |
+| `Images.base_stays`, `Images.running_stays`, `Images.named_stays` | Cleaning up images never deletes one that a VM's disk was made from, that an instance or a snapshot runs, or that a workload names and was pulled |
 | `Reconcile.one_at_a_time`, `Reconcile.start_free` | No two instances of one replica ever run at once |
 | `Reconcile.gets_there`, `Reconcile.none_left` | Whatever was changed: once those that a pass asked to stop have stopped, the next one leaves an instance for each replica that doesn't rest, of the workload as it is now, and no other |
 | `Reconcile.done_once`, `Reconcile.comes_back`, `Reconcile.mark_done` | A replica that ran to completion doesn't run again, and after a restart of the daemon all others do |
@@ -290,3 +295,22 @@ put-object-tagging` sends it, stored the tags' XML as the object, and `DELETE
 key?tagging` deleted the object. It was the same with `acl` and others. What isn't
 supported is now refused as such (`Buckets.only_meant`). The model had missed it at
 first, since it only had the parameters that the code looked at.
+
+**`ownlab apply --prune` deleted all snapshots of the project.** It made the project
+anew from the manifest, which doesn't have snapshots, and they had been forgotten in the
+list of what is carried over. The plan didn't mention them, and their files were deleted
+within the hour. Pruning now takes away what manifests have, and leaves all else
+(`Apply.rest_stays`).
+
+**A database could take over what it replaced.** If a workload and a volume called `db`
+were replaced by a database called `db` in one `apply --prune`, only the names were
+compared. The workload's instance went on running and passed for the database's server,
+and the database was given the volume with the data in it, though the plan said that it
+goes to the trash. It was the same the other way round (`Apply.not_taken_over`). And a
+secret listed without a value under the name of one that went with its database was gone
+without a word; it is refused now.
+
+**VMs could lose their base images after ownlab's data was moved.** A VM's disk names the
+image it was made from by its path. With the data in another directory, such as after
+restoring a backup, no disk seemed to use the images there, and those not used in the last
+week were deleted at once. Moving the data back didn't help then (`Images.base_stays`).

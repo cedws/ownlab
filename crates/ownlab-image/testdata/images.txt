@@ -1,0 +1,802 @@
+# Test vectors: images
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+case 0
+web=bb=5 aa=50,dd.partial=9 https://b=0,https://c=50
+https://c cc none
+web dd.partial https://b,https://c 1
+case 1
+alpine=cc=50,web=aa=9 aa=50,bb=11,cc=50,dd.partial=11 https://a=50
+alpine,https://a,https://c aa before:https://c
+alpine,web aa,cc https://a 2
+case 2
+alpine=dd.partial=50,web=cc=50 aa=50,cc=0 https://a=11,https://c=50
+alpine none here:https://b,before:https://c
+alpine cc https://c 2
+case 3
+alpine=dd.partial=50 none https://a=9,https://c=50
+web aa,bb before:https://a,here:https://b
+none none https://a 1
+case 4
+web=aa=5,db=cc=9 aa=50,cc=50 https://a=11,https://b=11,https://c=9
+db none before:https://b,unreadable
+web,db aa,cc https://a,https://b,https://c failed
+case 5
+alpine=cc=9,db=cc=50 dd.partial=50 https://a=5,https://b=50
+alpine,web,https://a bb none
+alpine none https://a 2
+case 6
+alpine=dd.partial=11,db=dd.partial=50 aa=50,cc=0 https://b=11,https://c=50
+db aa,bb before:https://c,before:https://c
+db aa,cc https://c 1
+case 7
+alpine=dd.partial=50,web=aa=50 aa=9,bb=50,cc=11,dd.partial=9 none
+web cc none
+web aa,cc,dd.partial none 1
+case 8
+alpine=aa=5,web=cc=0,db=dd.partial=9 bb=50,dd.partial=11 https://b=50
+alpine,https://c none none
+alpine,web,db dd.partial none 2
+case 9
+alpine=bb=0,web=cc=5,db=cc=50 bb=9,cc=11,dd.partial=11 https://a=0,https://b=11
+none bb here:https://a
+alpine,web bb,cc https://a 2
+case 10
+none bb=50,cc=50,dd.partial=9 https://a=9,https://b=11
+https://a bb none
+none bb,dd.partial https://a 2
+case 11
+alpine=cc=0,web=cc=9,db=aa=11 aa=0 https://a=11,https://b=9
+web cc none
+alpine,web aa https://b 1
+case 12
+alpine=bb=11,web=bb=5 aa=11,dd.partial=5 https://a=50,https://b=9
+web,https://c aa,cc here:https://a
+web aa,dd.partial https://a,https://b 0
+case 13
+web=aa=9 aa=5 https://a=9,https://b=50
+db bb before:https://a
+web aa https://a 1
+case 14
+web=cc=5,db=cc=5 aa=50,bb=9,cc=5 https://b=5
+db bb,cc before:https://c,before:https://b
+web,db bb,cc https://b 1
+case 15
+alpine=bb=50,web=bb=50,db=bb=50 aa=9,bb=11,cc=11,dd.partial=0 https://b=0
+https://a,https://c cc none
+none aa,cc,dd.partial https://b 1
+case 16
+none bb=50,cc=50,dd.partial=9 https://b=9,https://c=0
+db none here:https://b
+none dd.partial https://b,https://c 2
+case 17
+alpine=aa=50 cc=50 https://a=9,https://c=50
+db,https://b none none
+none none https://a 2
+case 18
+alpine=aa=9 aa=50 https://a=0,https://c=50
+none aa here:https://c
+alpine aa https://a,https://c 0
+case 19
+db=aa=0 cc=5,dd.partial=50 https://b=9,https://c=11
+https://c none none
+db cc https://b,https://c 1
+case 20
+none none https://a=5,https://b=5,https://c=50
+https://b,https://c aa before:https://b
+none none https://a,https://b,https://c 0
+case 21
+web=aa=11,db=cc=5 aa=50,cc=0 https://b=5,https://c=50
+alpine none before:https://b,before:https://b
+db cc https://b 2
+case 22
+alpine=aa=9,db=cc=9 aa=50,dd.partial=11 https://a=50,https://b=9
+alpine,web none here:https://a
+alpine,db aa https://a,https://b 1
+case 23
+none aa=50,bb=9,dd.partial=50 https://a=50
+db,https://b,https://c none before:https://a,here:https://b
+none bb https://a 2
+case 24
+web=dd.partial=50 none https://a=9,https://b=11
+alpine,web,https://a,https://b,https://c bb here:https://b
+web none https://a,https://b 0
+case 25
+none bb=11,cc=11,dd.partial=50 https://a=9,https://b=9,https://c=5
+alpine,web aa here:https://c
+none none https://a,https://b,https://c 3
+case 26
+alpine=bb=11,web=cc=0 aa=0,bb=50,cc=0,dd.partial=50 https://a=9,https://b=0,https://c=50
+alpine,web,https://a,https://c none before:https://c,before:https://b
+alpine,web aa,bb,cc https://a,https://b,https://c 1
+case 27
+alpine=cc=9,db=bb=9 cc=9,dd.partial=11 https://a=50
+https://b,https://c aa none
+alpine,db cc none 2
+case 28
+alpine=bb=50,web=dd.partial=0,db=cc=9 cc=9,dd.partial=5 https://a=50,https://c=50
+alpine,db cc here:https://b,before:https://b
+alpine,web,db cc,dd.partial none 2
+case 29
+alpine=aa=11,web=dd.partial=50,db=cc=5 aa=5,bb=9 https://b=11,https://c=50
+alpine,db,https://a,https://b none here:https://b,here:https://b
+alpine,db aa,bb https://b 1
+case 30
+alpine=bb=9,web=aa=5 aa=0,cc=5 https://a=0,https://b=0
+db,https://a aa none
+alpine,web aa,cc https://a,https://b 0
+case 31
+alpine=aa=50,db=dd.partial=11 aa=50,cc=50,dd.partial=5 https://c=50
+web,https://c none before:https://b
+none dd.partial https://c 2
+case 32
+alpine=dd.partial=11 aa=5 https://a=11,https://c=50
+none none none
+none aa none 2
+case 33
+web=cc=50,db=cc=9 aa=11,cc=5,dd.partial=9 https://b=0
+alpine,db aa,bb here:https://b
+db aa,cc,dd.partial https://b 0
+case 34
+alpine=cc=11,db=cc=0 none none
+db,https://b cc unreadable,before:https://b
+db none none failed
+case 35
+alpine=dd.partial=9,web=aa=50,db=cc=9 none https://a=5,https://b=9,https://c=50
+db,https://c bb before:https://b,unreadable
+alpine,db none https://a,https://b,https://c failed
+case 36
+db=dd.partial=5 aa=50,bb=5,dd.partial=50 https://b=5,https://c=5
+https://b aa none
+db aa,bb,dd.partial https://b,https://c 0
+case 37
+alpine=bb=11,web=dd.partial=50 aa=11,bb=0,cc=5 https://b=0
+alpine,web,https://a,https://b none before:https://a
+alpine,web bb,cc https://b 1
+case 38
+alpine=bb=50,db=dd.partial=50 aa=9,dd.partial=5 none
+db,https://b,https://c aa,bb here:https://a
+db aa,dd.partial none 0
+case 39
+alpine=aa=50,db=aa=5 bb=5,cc=9 https://b=50,https://c=50
+web,db aa before:https://b
+db bb,cc https://b 1
+case 40
+alpine=dd.partial=11,web=cc=50,db=cc=50 aa=0,dd.partial=50 https://c=0
+alpine,web bb before:https://c
+alpine,web aa,dd.partial https://c 0
+case 41
+alpine=dd.partial=11,web=aa=50,db=bb=9 dd.partial=50 https://b=0
+https://b,https://c none before:https://b
+db none https://b 1
+case 42
+alpine=bb=9,web=bb=50,db=bb=50 aa=50,cc=11,dd.partial=50 https://c=50
+web bb,cc none
+alpine,web cc none 3
+case 43
+alpine=aa=50,web=cc=5,db=cc=0 aa=11,bb=0,cc=5,dd.partial=50 https://b=50,https://c=0
+alpine,https://a,https://c aa here:https://c
+alpine,web,db aa,bb,cc https://c 2
+case 44
+web=dd.partial=50,db=dd.partial=9 aa=50,cc=9,dd.partial=5 https://a=50,https://b=0,https://c=50
+web aa,bb before:https://a
+web,db aa,cc,dd.partial https://a,https://b 1
+case 45
+alpine=dd.partial=5,db=aa=0 aa=11,cc=5,dd.partial=50 https://a=5,https://b=5
+db bb none
+alpine,db aa,cc,dd.partial https://a,https://b 0
+case 46
+alpine=cc=50,web=dd.partial=11,db=aa=9 aa=9,bb=0,cc=11,dd.partial=50 https://a=9,https://c=50
+https://a none none
+db aa,bb https://a 3
+case 47
+web=cc=50 aa=11,bb=0 https://b=11,https://c=50
+db,https://a,https://c none before:https://b,before:https://b
+none bb https://b,https://c 1
+case 48
+alpine=dd.partial=9,web=cc=11,db=bb=9 bb=50,cc=5,dd.partial=11 https://b=50,https://c=9
+web aa,cc before:https://b
+alpine,web,db bb,cc,dd.partial https://b,https://c 0
+case 49
+alpine=bb=0,web=bb=50,db=bb=0 aa=50,cc=0 https://a=0,https://b=50,https://c=0
+https://c none before:https://a,before:https://b
+alpine,db cc https://a,https://b,https://c 1
+case 50
+alpine=cc=0,web=cc=50,db=dd.partial=9 aa=11,bb=5,dd.partial=9 https://a=9,https://b=9,https://c=50
+alpine,web,db,https://c bb unreadable,before:https://a
+alpine,web,db bb,dd.partial https://a,https://b,https://c failed
+case 51
+alpine=bb=9,web=bb=9,db=cc=9 cc=50 https://a=9
+alpine,https://b aa here:https://a,here:https://b
+alpine,web,db cc https://a 0
+case 52
+alpine=aa=50,web=bb=0 aa=50,cc=50 https://b=5,https://c=50
+https://a,https://c cc none
+web cc https://b,https://c 1
+case 53
+alpine=cc=50 bb=0,cc=50,dd.partial=0 https://c=0
+https://b,https://c none here:https://b
+none bb,dd.partial https://c 1
+case 54
+alpine=dd.partial=11,web=cc=5,db=cc=50 bb=50,dd.partial=0 https://b=11,https://c=5
+alpine aa here:https://c,before:https://b
+alpine,web dd.partial https://b,https://c 1
+case 55
+alpine=dd.partial=0,db=bb=50 aa=11,bb=50 none
+web,https://a,https://c bb before:https://b,unreadable
+alpine bb none failed
+case 56
+alpine=dd.partial=11,db=aa=11 aa=50,dd.partial=0 https://c=9
+alpine,db aa,bb unreadable,here:https://b
+alpine,db aa,dd.partial https://c failed
+case 57
+alpine=aa=5,web=dd.partial=50,db=aa=11 aa=50,bb=11,cc=50,dd.partial=9 https://a=0
+https://b,https://c aa,bb none
+alpine aa,bb,dd.partial https://a 1
+case 58
+db=cc=0 none https://a=0
+alpine,https://a,https://c cc before:https://b,here:https://c
+db none https://a 0
+case 59
+web=bb=0,db=bb=50 aa=5,cc=0,dd.partial=50 https://a=50,https://b=0
+web,db aa,bb here:https://b
+web,db aa,cc https://b 2
+case 60
+alpine=cc=50,web=aa=11,db=dd.partial=0 aa=0,cc=5,dd.partial=5 https://b=5,https://c=50
+web,https://c cc none
+web,db aa,cc,dd.partial https://b,https://c 0
+case 61
+none aa=0,bb=9,dd.partial=9 https://a=0,https://b=5
+web cc here:https://a
+none aa,bb,dd.partial https://a,https://b 0
+case 62
+none aa=5,bb=50,dd.partial=9 https://a=11,https://b=9,https://c=50
+alpine,web,https://c none here:https://a
+none aa,dd.partial https://a,https://b,https://c 1
+case 63
+db=dd.partial=9 aa=9,cc=5 https://a=9,https://b=11,https://c=0
+db,https://c cc none
+db aa,cc https://a,https://c 1
+case 64
+web=dd.partial=0 cc=50,dd.partial=50 https://a=50,https://b=50,https://c=50
+https://a,https://c none before:https://a
+web dd.partial https://a,https://c 2
+case 65
+web=aa=50 aa=9,bb=9 https://b=50
+web,db,https://a aa here:https://a
+web aa,bb none 1
+case 66
+alpine=dd.partial=50 aa=9,bb=0,cc=0 https://a=9
+https://a,https://b aa,bb,cc unreadable,unreadable
+none aa,bb,cc https://a failed
+case 67
+web=bb=50,db=cc=9 aa=5,bb=11,dd.partial=5 https://a=5,https://b=11,https://c=50
+web,db,https://b,https://c none unreadable
+web,db aa,bb,dd.partial https://a,https://b,https://c failed
+case 68
+alpine=cc=0,db=cc=0 aa=50,bb=50,cc=9,dd.partial=0 https://a=5,https://b=5
+db,https://b bb,cc before:https://b,here:https://b
+alpine,db bb,cc,dd.partial https://a,https://b 1
+case 69
+db=dd.partial=0 aa=50,bb=50,cc=9,dd.partial=50 https://a=9,https://b=50
+db,https://a cc none
+db cc,dd.partial https://a 3
+case 70
+db=bb=0 aa=50,bb=50 https://a=0,https://b=50
+db,https://a,https://c none none
+db bb https://a 2
+case 71
+alpine=aa=9 aa=50,cc=50 https://a=0,https://c=0
+none cc here:https://c,before:https://c
+alpine aa,cc https://a,https://c 0
+case 72
+web=bb=11,db=aa=5 bb=9,cc=11,dd.partial=9 https://a=5,https://b=0,https://c=0
+alpine,web,db,https://b bb,cc before:https://a
+web,db bb,cc,dd.partial https://a,https://b,https://c 0
+case 73
+alpine=bb=0,web=cc=50,db=aa=50 aa=50,bb=50,cc=0,dd.partial=50 none
+https://c aa,bb here:https://c,unreadable
+alpine aa,bb,cc none failed
+case 74
+alpine=bb=5,db=bb=5 bb=50,cc=50,dd.partial=5 https://a=50,https://c=0
+alpine,https://a,https://c bb before:https://c,here:https://c
+alpine,db bb,dd.partial https://a,https://c 1
+case 75
+alpine=bb=5,web=aa=5,db=bb=50 bb=0,cc=0,dd.partial=9 https://b=5,https://c=0
+alpine,web,https://a,https://b none before:https://a
+alpine,web bb,cc,dd.partial https://b,https://c 0
+case 76
+db=aa=0 aa=0,bb=50,dd.partial=9 https://a=11,https://b=5,https://c=9
+alpine,https://a cc before:https://b
+db aa,dd.partial https://a,https://b,https://c 1
+case 77
+alpine=bb=5,db=cc=0 none https://c=50
+alpine,web,https://a,https://b cc before:https://b,before:https://b
+alpine,db none none 1
+case 78
+alpine=bb=50,web=aa=50,db=dd.partial=50 aa=11,cc=0,dd.partial=11 https://a=50
+db,https://b,https://c none here:https://c
+db cc,dd.partial none 2
+case 79
+alpine=cc=9,db=aa=50 aa=50,bb=50,cc=50,dd.partial=0 https://a=11,https://b=50,https://c=0
+web,https://c aa,bb none
+alpine aa,bb,cc,dd.partial https://c 2
+case 80
+none aa=5,dd.partial=50 https://b=50,https://c=11
+alpine,db,https://a cc here:https://c,here:https://b
+none aa https://b,https://c 1
+case 81
+web=bb=11,db=cc=5 aa=50,bb=9,cc=50 https://a=50,https://c=9
+alpine,https://b cc none
+db bb,cc https://c 2
+case 82
+web=aa=50,db=cc=9 aa=0 https://a=9
+alpine,db bb none
+db aa https://a 0
+case 83
+alpine=cc=50,web=cc=11 aa=0,bb=9,dd.partial=0 https://a=9,https://b=5,https://c=11
+db aa,bb before:https://a,here:https://c
+none aa,bb,dd.partial https://a,https://b,https://c 0
+case 84
+web=dd.partial=11 bb=50 https://a=5,https://b=9,https://c=50
+https://b none before:https://c
+none none https://a,https://b,https://c 1
+case 85
+alpine=aa=50,web=dd.partial=0 bb=11,dd.partial=50 none
+alpine,https://c aa,cc none
+alpine,web dd.partial none 1
+case 86
+db=bb=0 aa=50,cc=5 https://a=0,https://b=9,https://c=0
+alpine,web,db,https://b none none
+db cc https://a,https://b,https://c 1
+case 87
+alpine=bb=0,web=cc=50,db=bb=9 aa=11,bb=9 https://b=50,https://c=11
+db,https://c aa,bb before:https://a
+alpine,db aa,bb https://c 1
+case 88
+web=bb=0,db=bb=9 aa=0,bb=0,cc=9 https://a=5,https://c=50
+db aa,bb before:https://c
+web,db aa,bb,cc https://a,https://c 0
+case 89
+alpine=aa=11,db=bb=5 aa=5,cc=50 https://b=0,https://c=50
+alpine,https://a aa,cc before:https://a,before:https://a
+alpine,db aa,cc https://b 1
+case 90
+none aa=5,bb=9,cc=50,dd.partial=50 https://c=11
+alpine none here:https://c,here:https://a
+none aa,bb https://c 2
+case 91
+alpine=dd.partial=11,web=cc=0 bb=0,dd.partial=0 https://b=50,https://c=11
+web bb none
+web bb,dd.partial none 2
+case 92
+web=cc=50,db=bb=9 aa=9,bb=0,dd.partial=9 https://b=11,https://c=5
+none bb unreadable
+db aa,bb,dd.partial https://b,https://c failed
+case 93
+alpine=aa=0,web=dd.partial=50 bb=0,cc=50 https://a=11,https://c=9
+none none unreadable
+alpine bb https://a,https://c failed
+case 94
+alpine=dd.partial=0,web=dd.partial=50,db=dd.partial=50 aa=50,bb=0 https://a=9,https://b=11
+alpine,db,https://a none before:https://a,unreadable
+alpine,db bb https://a,https://b failed
+case 95
+alpine=dd.partial=9,web=bb=5 none https://a=9,https://c=50
+web bb none
+alpine,web none https://a 1
+case 96
+web=dd.partial=5 aa=5,bb=0,cc=9,dd.partial=0 https://c=11
+web,db,https://a cc unreadable,here:https://c
+web aa,bb,cc,dd.partial https://c failed
+case 97
+alpine=cc=0 aa=9,bb=50,cc=9,dd.partial=50 https://a=5,https://b=11
+https://b aa,bb none
+alpine aa,bb,cc https://a,https://b 1
+case 98
+alpine=cc=0,db=bb=50 aa=9,bb=0,dd.partial=11 https://a=11,https://c=9
+alpine none here:https://b
+alpine aa,bb https://c 2
+case 99
+alpine=bb=9,web=bb=50,db=bb=0 bb=9,dd.partial=50 https://b=5,https://c=5
+https://c none none
+alpine,db bb https://b,https://c 1
+case 100
+alpine=bb=0,web=cc=50,db=dd.partial=50 bb=0,cc=9,dd.partial=50 https://a=50
+https://c aa before:https://a
+alpine bb,cc https://a 1
+case 101
+alpine=cc=9,web=cc=5,db=bb=50 bb=0 https://a=50,https://b=9
+db cc before:https://c
+alpine,web,db bb https://b 1
+case 102
+web=bb=50,db=bb=50 aa=9,bb=50,cc=50,dd.partial=50 https://a=5
+web,https://c none here:https://b,here:https://a
+web aa,bb https://a 2
+case 103
+alpine=bb=9,web=cc=5,db=cc=50 aa=5,bb=5,cc=50,dd.partial=50 https://b=50,https://c=0
+alpine,https://a none before:https://a
+alpine,web aa,bb,cc https://c 2
+case 104
+alpine=bb=11 aa=5,cc=50,dd.partial=9 https://a=50,https://b=50,https://c=0
+alpine,db,https://c bb none
+alpine aa,dd.partial https://c 3
+case 105
+web=dd.partial=11,db=aa=9 aa=9,bb=0,cc=5 https://b=50
+alpine,db,https://a bb,cc before:https://a,before:https://a
+db aa,bb,cc none 1
+case 106
+alpine=dd.partial=0,web=dd.partial=50 cc=9,dd.partial=9 none
+alpine,web,https://c aa,cc here:https://b,unreadable
+alpine,web cc,dd.partial none failed
+case 107
+alpine=aa=50,web=cc=9 aa=5,cc=50,dd.partial=50 https://a=11,https://c=9
+none none before:https://a,before:https://a
+web aa,cc https://a,https://c 1
+case 108
+web=bb=5 none https://c=0
+web,db bb,cc here:https://c
+web none https://c 0
+case 109
+alpine=dd.partial=5,web=aa=9,db=dd.partial=50 aa=0,cc=50 https://a=50,https://b=9
+web,https://b,https://c cc before:https://c,here:https://c
+alpine,web aa,cc https://b 1
+case 110
+alpine=bb=11,web=aa=9,db=aa=50 bb=9,cc=50,dd.partial=5 https://a=50,https://b=50,https://c=0
+alpine,db,https://a aa before:https://b,before:https://c
+alpine,web,db bb,dd.partial https://a,https://b,https://c 1
+case 111
+alpine=bb=50,db=bb=50 bb=5,cc=9,dd.partial=11 none
+alpine,https://c bb here:https://a,unreadable
+alpine bb,cc none failed
+case 112
+web=dd.partial=9,db=bb=5 aa=50 none
+db,https://b cc here:https://b,here:https://c
+web,db none none 1
+case 113
+web=cc=11 bb=11,dd.partial=50 https://a=50,https://b=11,https://c=9
+web aa before:https://b,unreadable
+web none https://a,https://b,https://c failed
+case 114
+db=cc=50 aa=5,cc=50 https://a=0,https://b=50
+https://c bb before:https://a
+none aa https://a 2
+case 115
+none aa=11,cc=50,dd.partial=50 none
+web,db cc unreadable
+none cc none failed
+case 116
+alpine=bb=0,web=cc=9 cc=50,dd.partial=11 https://a=9,https://b=50
+alpine bb none
+alpine,web cc https://a 2
+case 117
+web=aa=11 aa=9,bb=9,cc=50,dd.partial=0 https://a=0,https://b=50
+https://a none unreadable
+none aa,bb,dd.partial https://a,https://b failed
+case 118
+alpine=cc=0,web=aa=11 bb=9,cc=11 none
+alpine cc here:https://b,before:https://c
+alpine bb,cc none 0
+case 119
+web=bb=5 bb=50,cc=11,dd.partial=0 https://a=50,https://c=11
+https://a,https://b none none
+web bb,dd.partial https://a 2
+case 120
+web=dd.partial=0 bb=50,dd.partial=9 https://b=9
+db,https://a,https://b,https://c bb here:https://a,before:https://a
+web bb,dd.partial https://b 0
+case 121
+alpine=bb=50,web=dd.partial=11 bb=50,cc=9,dd.partial=5 https://a=11,https://c=5
+none aa unreadable,here:https://c
+none cc,dd.partial https://a,https://c failed
+case 122
+alpine=dd.partial=50,web=bb=9,db=dd.partial=5 aa=11,bb=50 https://a=5,https://b=50,https://c=50
+alpine,web,https://b aa here:https://c,here:https://b
+alpine,web,db aa,bb https://a,https://b,https://c 0
+case 123
+db=aa=5 dd.partial=11 https://a=50,https://b=5,https://c=0
+db,https://b bb,cc here:https://b,here:https://c
+db none https://b,https://c 2
+case 124
+web=aa=50,db=bb=50 cc=50,dd.partial=0 https://c=50
+alpine,https://c none before:https://b
+none dd.partial https://c 1
+case 125
+alpine=bb=50,web=dd.partial=0 aa=0,bb=0 https://a=0,https://c=9
+alpine aa unreadable
+alpine,web aa,bb https://a,https://c failed
+case 126
+db=dd.partial=11 aa=50,bb=0,cc=9 https://c=11
+alpine,db,https://a aa,bb here:https://b,before:https://b
+db aa,bb,cc none 1
+case 127
+alpine=dd.partial=50 aa=11,bb=5,cc=50,dd.partial=5 none
+alpine,https://b none here:https://b,before:https://c
+alpine bb,dd.partial none 2
+case 128
+alpine=cc=5,web=bb=50 bb=9,cc=50,dd.partial=50 https://a=11,https://c=5
+https://a,https://c none unreadable,before:https://c
+alpine bb,cc https://a,https://c failed
+case 129
+none bb=50,dd.partial=5 https://a=50,https://c=9
+https://a bb here:https://a
+none bb,dd.partial https://a,https://c 0
+case 130
+web=aa=0 bb=5,cc=50,dd.partial=0 https://a=0,https://b=5,https://c=5
+db,https://a none before:https://a,before:https://c
+web bb,dd.partial https://a,https://b,https://c 1
+case 131
+alpine=dd.partial=50,db=dd.partial=5 aa=0,bb=0,dd.partial=5 https://a=5
+web aa,bb here:https://a
+db aa,bb,dd.partial https://a 0
+case 132
+alpine=aa=50,db=aa=0 aa=50,bb=50,cc=50 https://a=50
+none cc before:https://b
+db aa,cc none 2
+case 133
+alpine=dd.partial=5,db=cc=9 aa=11,bb=5,dd.partial=0 https://a=0,https://b=9,https://c=50
+alpine,web none none
+alpine,db bb,dd.partial https://a,https://b 2
+case 134
+db=cc=50 aa=11,bb=9,cc=9 https://a=11,https://b=50,https://c=11
+https://b,https://c bb none
+none bb,cc https://b,https://c 2
+case 135
+alpine=dd.partial=50,web=bb=0 aa=50,dd.partial=50 https://a=50,https://c=0
+alpine aa none
+alpine,web aa,dd.partial https://c 1
+case 136
+none aa=9,cc=0 https://a=50,https://c=50
+https://c cc none
+none aa,cc https://c 1
+case 137
+web=bb=5 aa=0,bb=5 https://b=50,https://c=11
+https://b,https://c aa before:https://b,here:https://b
+web aa,bb https://b,https://c 0
+case 138
+alpine=dd.partial=0,db=bb=50 aa=5,cc=9,dd.partial=0 https://a=11,https://b=11,https://c=50
+https://c aa none
+alpine aa,cc,dd.partial https://c 2
+case 139
+alpine=cc=50,db=bb=50 bb=9,cc=11,dd.partial=50 https://a=50,https://c=9
+web,https://c none none
+none bb https://c 3
+case 140
+alpine=aa=50 aa=5,bb=5,dd.partial=5 https://a=5,https://c=50
+db none before:https://b,before:https://a
+none aa,bb,dd.partial https://a 1
+case 141
+alpine=dd.partial=0,db=dd.partial=50 aa=0,bb=5,cc=9 https://a=5,https://b=0,https://c=11
+none cc before:https://a,before:https://c
+alpine aa,bb,cc https://a,https://b,https://c 0
+case 142
+alpine=cc=9,web=bb=50,db=aa=50 aa=0,bb=50 https://a=0,https://b=9,https://c=11
+https://b,https://c aa,bb,cc before:https://b,before:https://b
+alpine aa,bb https://a,https://b,https://c 0
+case 143
+alpine=aa=50,db=dd.partial=50 bb=0,cc=11 none
+web,https://c bb,cc none
+none bb,cc none 0
+case 144
+alpine=aa=50,web=dd.partial=50,db=dd.partial=0 aa=11,dd.partial=5 none
+db none before:https://c,before:https://c
+db dd.partial none 1
+case 145
+web=bb=11 aa=5,bb=11,cc=5 https://a=9,https://b=5,https://c=5
+web,db cc before:https://b
+web aa,bb,cc https://a,https://b,https://c 0
+case 146
+web=bb=11 none https://c=9
+none none here:https://c,here:https://c
+none none https://c 0
+case 147
+none cc=9,dd.partial=11 none
+web,https://b none before:https://a,before:https://b
+none cc none 1
+case 148
+web=aa=50 none https://a=50
+https://a none before:https://b,before:https://c
+none none https://a 0
+case 149
+alpine=aa=0,web=aa=5 aa=9,cc=50,dd.partial=11 https://b=5
+alpine,https://c none none
+alpine,web aa https://b 2
+case 150
+alpine=cc=50,web=aa=50 aa=5,bb=50,cc=50,dd.partial=0 https://a=0,https://c=11
+https://b aa unreadable,before:https://a
+none aa,dd.partial https://a,https://c failed
+case 151
+none aa=50,cc=5,dd.partial=5 https://b=5
+alpine,https://b bb,cc before:https://b
+none cc,dd.partial https://b 1
+case 152
+web=bb=5,db=dd.partial=5 bb=50,cc=50,dd.partial=50 https://c=5
+https://b aa,cc before:https://b,before:https://b
+web,db bb,cc,dd.partial https://c 0
+case 153
+alpine=aa=9,db=aa=5 aa=9,bb=5,dd.partial=11 https://a=11,https://b=50
+https://c none here:https://c,before:https://b
+alpine,db aa,bb https://b 2
+case 154
+db=dd.partial=9 bb=50,dd.partial=50 https://a=0,https://b=50,https://c=50
+none none before:https://c,before:https://b
+db dd.partial https://a,https://b,https://c 1
+case 155
+db=bb=0 aa=11,bb=9,dd.partial=11 https://c=50
+none bb before:https://b
+db bb none 3
+case 156
+alpine=cc=50,web=bb=5 aa=50,bb=0,cc=11,dd.partial=9 https://a=5,https://c=50
+web,https://a,https://b aa,bb none
+web aa,bb,dd.partial https://a 2
+case 157
+alpine=cc=50,db=aa=0 bb=11,cc=9,dd.partial=9 https://b=11
+alpine,https://a,https://b none before:https://c,here:https://c
+alpine,db cc,dd.partial https://b 1
+case 158
+none aa=0,bb=9,cc=9 https://b=9,https://c=0
+alpine,https://c aa,cc none
+none aa,bb,cc https://b,https://c 0
+case 159
+alpine=bb=11 bb=0,cc=50,dd.partial=0 https://c=9
+alpine,db,https://c bb here:https://b
+alpine bb,dd.partial https://c 1
+case 160
+alpine=bb=50,db=aa=0 aa=11,cc=5 https://a=9,https://c=9
+db,https://c bb none
+db aa,cc https://a,https://c 0
+case 161
+alpine=aa=50,web=bb=5 aa=50 https://b=50
+db,https://a,https://b,https://c aa,cc none
+web aa https://b 0
+case 162
+web=aa=5 aa=9 https://a=0
+alpine cc before:https://a
+web aa https://a 0
+case 163
+web=cc=9 cc=50,dd.partial=5 https://a=11,https://c=0
+none bb here:https://a
+web cc,dd.partial https://a,https://c 0
+case 164
+alpine=bb=11,web=dd.partial=9 aa=9,bb=11,cc=11,dd.partial=50 https://b=11,https://c=9
+alpine,web aa,bb none
+alpine,web aa,bb,dd.partial https://c 2
+case 165
+alpine=bb=50,web=cc=50,db=bb=50 aa=9,bb=0 https://c=50
+alpine,web,db,https://a aa,bb,cc here:https://b
+alpine,web,db aa,bb none 1
+case 166
+alpine=cc=9,web=aa=11 bb=5,dd.partial=5 https://c=0
+https://a,https://b,https://c bb here:https://c
+alpine bb,dd.partial https://c 0
+case 167
+alpine=aa=11,web=dd.partial=50 aa=50,bb=0,cc=11 https://b=11,https://c=50
+alpine,https://b aa,bb before:https://b,here:https://c
+alpine aa,bb https://b,https://c 1
+case 168
+db=dd.partial=9 aa=0,bb=0,cc=50 https://c=5
+alpine,db aa before:https://b,before:https://b
+db aa,bb https://c 1
+case 169
+db=dd.partial=0 aa=11,bb=0,cc=9 https://a=9,https://b=0
+alpine,web,https://a,https://b none here:https://a,unreadable
+db bb,cc https://a,https://b failed
+case 170
+web=dd.partial=9,db=aa=9 aa=11,bb=50,cc=50 https://a=11,https://b=50
+web,db,https://c none here:https://c
+web,db aa none 4
+case 171
+web=cc=9,db=bb=11 aa=0,bb=5,cc=50,dd.partial=50 https://c=0
+alpine,db,https://a,https://b,https://c none none
+web,db aa,bb,cc https://c 1
+case 172
+alpine=dd.partial=50,web=cc=50 bb=50,cc=0,dd.partial=50 https://a=11,https://b=11
+https://b bb none
+none bb,cc https://b 2
+case 173
+web=aa=9,db=aa=50 aa=5,cc=50 https://a=9,https://b=50,https://c=9
+none bb,cc none
+web aa,cc https://a,https://c 1
+case 174
+alpine=cc=50,db=aa=9 aa=5,dd.partial=5 https://a=50,https://b=5,https://c=50
+https://a bb none
+db aa,dd.partial https://a,https://b 1
+case 175
+alpine=aa=0,db=cc=50 aa=0,bb=50,dd.partial=50 https://c=50
+web,https://a,https://b,https://c none before:https://a
+alpine aa https://c 2
+case 176
+alpine=dd.partial=11,web=cc=50,db=bb=50 aa=50,cc=0,dd.partial=9 https://a=0,https://b=0
+https://a bb here:https://c,here:https://a
+none cc,dd.partial https://a,https://b 1
+case 177
+none aa=0,cc=9,dd.partial=11 https://b=5,https://c=50
+https://a cc none
+none aa,cc https://b 2
+case 178
+web=cc=50,db=bb=50 aa=5,bb=11 https://b=5,https://c=11
+alpine,https://b,https://c aa before:https://b,before:https://a
+none aa https://b,https://c 1
+case 179
+alpine=cc=9,db=bb=11 aa=11,dd.partial=11 https://c=5
+alpine,db none unreadable,here:https://a
+alpine,db none https://c failed
+case 180
+alpine=dd.partial=11,web=cc=5,db=dd.partial=0 aa=11,bb=50 https://a=11,https://c=5
+none aa,bb before:https://b
+web,db aa,bb https://c 1
+case 181
+alpine=bb=5,web=aa=50,db=bb=0 bb=0,cc=0,dd.partial=11 https://b=5
+alpine,https://a cc before:https://b,before:https://c
+alpine,db bb,cc https://b 1
+case 182
+alpine=dd.partial=50,web=bb=11 aa=0,cc=50,dd.partial=50 https://a=9,https://b=5
+alpine,web,db,https://c none unreadable
+alpine,web aa,dd.partial https://a,https://b failed
+case 183
+db=aa=11 aa=5,bb=9 https://c=9
+https://c bb here:https://a
+none aa,bb https://c 0
+case 184
+web=dd.partial=11,db=aa=5 aa=0 https://a=5,https://c=9
+https://a aa none
+db aa https://a,https://c 0
+case 185
+alpine=aa=11,db=cc=50 aa=5,dd.partial=50 https://a=0,https://b=50,https://c=50
+alpine,web,db bb here:https://b,before:https://b
+alpine,db aa https://a,https://b 2
+case 186
+alpine=dd.partial=50,db=bb=50 bb=9,dd.partial=11 https://a=5,https://b=11,https://c=50
+https://a,https://b,https://c bb,cc here:https://b
+none bb https://a,https://b,https://c 1
+case 187
+alpine=cc=0,web=cc=50,db=bb=9 aa=5,bb=11,cc=5 https://b=50
+alpine,web cc here:https://c,here:https://c
+alpine,web,db aa,bb,cc none 1
+case 188
+db=bb=11 aa=9,bb=5,cc=11 https://b=5
+none cc before:https://b
+none aa,bb,cc https://b 0
+case 189
+none cc=5,dd.partial=5 https://c=5
+alpine,https://c cc none
+none cc,dd.partial https://c 0
+case 190
+db=bb=0 aa=50,bb=9,cc=50,dd.partial=5 https://a=50,https://c=11
+alpine bb here:https://b
+db bb,dd.partial none 4
+case 191
+db=aa=9 dd.partial=50 none
+web,db,https://b aa,bb before:https://a,here:https://c
+db none none 1
+case 192
+db=cc=0 aa=9,bb=9,cc=50 https://b=50
+https://a none none
+db aa,bb,cc none 1
+case 193
+alpine=dd.partial=9,db=dd.partial=11 bb=50 https://b=0,https://c=50
+alpine cc before:https://c,here:https://a
+alpine none https://b,https://c 1
+case 194
+alpine=cc=11,web=dd.partial=5,db=bb=5 cc=11,dd.partial=11 https://a=50
+db cc here:https://b
+web,db cc,dd.partial none 1
+case 195
+alpine=bb=5,web=bb=50,db=cc=50 aa=11,cc=50,dd.partial=11 https://b=50,https://c=9
+https://a,https://c aa unreadable,before:https://c
+alpine aa https://b,https://c failed
+case 196
+web=dd.partial=11 bb=0 https://b=0,https://c=11
+https://b,https://c bb before:https://c,here:https://b
+none bb https://b,https://c 0
+case 197
+alpine=dd.partial=50,web=bb=0,db=aa=11 aa=50,cc=0,dd.partial=11 https://c=50
+web aa,bb before:https://c,before:https://a
+web aa,cc https://c 1
+case 198
+db=aa=9 aa=5 none
+alpine,https://c aa,bb none
+db aa none 0
+case 199
+db=cc=50 bb=5,dd.partial=5 https://c=5
+alpine,https://a aa,cc before:https://c
+none bb,dd.partial https://c 0

@@ -32,6 +32,8 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Daemon.lan_unreachable` | An instance reaches a non-public IPv4 address through the uplink only if a line of its policy names a range inside a non-public one |
 | `Daemon.addresses_unique` | No two live instances ever have an address in common, whatever happens to projects and subnets |
 | `Learned.opened` | A hostname rule only opens public addresses that the instance itself was told for that name, and for no longer than the answer says (but at least a minute, and 30 seconds of grace) |
+| `Grants.enter_instance`, `Grants.enter_granted` | A device on the tailnet only gets to an instance of a workload that an entry of the tailnet's policy names, on a port it names; `reach_granted` likewise for what workloads reach |
+| `Grants.mistakes_void`, `Grants.*_matches` | One mistake in an entry voids it, and names and patterns match what they say, no more |
 | `Firewall.forward_accept_iff` | Exactly which routed packets are accepted; `prerouting_accept_iff` and `input_accept_iff` likewise for packets arriving, and for those to the daemon |
 | `Firewall.forward_empty` | An empty policy forwards nothing new |
 | `Firewall.forward_established` | What must still hold for an open connection's packets |
@@ -62,8 +64,9 @@ there depends on anything but Lean's standard axioms.
 
 ## What is not covered
 
-Reading policies from text, publishing ports on the host, S3 (signatures, chunked bodies), the DNS server, who
-on the tailnet may connect to what, the relay's own checks, storage and
+Reading policies from text, publishing ports on the host, S3
+(signatures, chunked bodies), the DNS server, what Tailscale says about a device
+and the packets asked about, the relay's own checks, storage and
 databases, the daemon's reconciling, the web console and its sign-in, and the
 virtual machine monitor.
 

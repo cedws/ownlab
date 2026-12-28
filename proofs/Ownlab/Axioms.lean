@@ -1,6 +1,7 @@
 import Lean.Elab.Command
 import Lean.Util.CollectAxioms
 import Ownlab.Daemon
+import Ownlab.Grants
 import Ownlab.Instances
 import Ownlab.Ipam
 import Ownlab.Learned
@@ -37,6 +38,10 @@ open Ownlab
   Firewall.nested_ranges_fail Firewall.ruleset_loads
   Firewall.outermost_loads Firewall.outermost_same
   Learned.opened Learned.bounded
+  -- The tailnet
+  Grants.enter_instance Grants.enter_granted Grants.reach_granted Grants.reach_resolves
+  Grants.mistakes_void Grants.workload_exact Grants.plain_matches Grants.star_matches
+  Grants.ports_valid
   -- Policies
   Policy.effective_flows Policy.effective_egress Policy.effective_buckets
   Policy.effective_buckets_once

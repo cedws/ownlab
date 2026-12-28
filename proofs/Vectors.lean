@@ -1,4 +1,5 @@
 import Ownlab.Daemon
+import Ownlab.Grants
 import Ownlab.Ipam
 import Ownlab.Learned
 import Ownlab.Limiter
@@ -414,6 +415,71 @@ def networkCase (i : Nat) : Gen String := do
     egress := fun t => (egressRules.lookup t).getD ⟨.any, .tcp, 0⟩ }
   return "\n".intercalate (lines ++ policyLines W.compute) ++ "\n"
 
+/-! ## Grants -/
+
+/-- Texts of each kind, some of them wrong. Those that are written most often are
+there more than once. -/
+def workloadTexts : List String :=
+  ["shop/web", "shop/web", "shop/*", "*", "*/web", "sh*/we*", "blog/*", "shop/w", "shop/web*",
+   "", "/", "shop", "shop/", "/web", "s*p/web", "shop/web/x", "**", "*/*", "shop/**", "hop*/*", "shop/eb*", "*/-2*"]
+def portTexts : List String :=
+  ["*", "tcp:*", "tcp:80", "tcp:80", "80", "80-90", "udp:53-60", "udp:*", "tcp:1-65535", "+80",
+   "tcp:080", "", "0", "tcp:0-80", "90-80", "65535", "65536", "tcp:80-*", "80-90-100", "80-",
+   "-80", "icmp:*", "TCP:80", "tcp:", "tcp:udp:80", "80/tcp", "**", "tcp:99999999999999999999",
+   "+", "++80", "8 0".replace " " "_"]
+def hostTexts : List String := ["beast", "beast", "be*", "*", "other", "", "b*t", "beast*"]
+def deviceTexts : List String :=
+  ["tag:nas", "tag:nas", "nas", "nas.tail1.ts.net", "*", "na*", "tag:", "tag:*", "laptop",
+   "group:dev", "100.64.0.2", "fd7a::2", "1.2.3", "1.2.3.4.5", "1.2.3.256", "1.2.3.04", "1.2.3.*",
+   "0.0.0.0", "", "n*s", "as*", "tail1*"]
+
+def grantsCases : Gen String := do
+  let quoted (s : String) := s!"\"{s}\""
+  let result (o : Option Bool) := (o.map toString).getD "none"
+  let ws : List (String × String) := [("shop", "web"), ("shop", "web-2"), ("blog", "web"), ("shop", "w")]
+  let ps : List (Proto × Nat) := [(.tcp, 80), (.udp, 80), (.tcp, 1), (.udp, 53), (.tcp, 90), (.tcp, 91), (.udp, 65535)]
+  let ds : List (String × List String) :=
+    [("nas.tail1.ts.net", ["tag:nas", "tag:x"]), ("laptop.tail1.ts.net", []), ("1.2.3.04", ["tag:"]), ("na", ["tag:*"])]
+  let chars2 (w : String × String) := (w.1.toList, w.2.toList)
+  let device (d : String × List String) : Grants.Device := ⟨d.1.toList, d.2.map (·.toList)⟩
+  let port (p : Proto × Nat) := s!"{protoText p.1}:{p.2}"
+  let mut out : List String := []
+  for t in workloadTexts.eraseDups do
+    for w in ws do
+      out := out ++ [s!"workloads {quoted t} {w.1}/{w.2} = {result ((Grants.Workloads.parse t.toList).map (·.has (chars2 w)))}"]
+  for t in portTexts.eraseDups do
+    for p in ps do
+      out := out ++ [s!"ports {quoted t} {port p} = {result ((Grants.Ports.parse t.toList).map (·.has p.1 p.2))}"]
+  for t in deviceTexts.eraseDups do
+    for d in ds do
+      out := out ++ [s!"devices {quoted t} {" ".intercalate (d.1 :: d.2)} = {result ((Grants.Devices.parse t.toList).map (·.has (device d)))}"]
+  -- Whole entries, mostly of texts that are right.
+  let texts (l : List String) : Gen (List String) := do
+    upTo 3 do if ← chance 85 then pick (l.take 6) else pick l
+  let json (l : List String) := "[" ++ ",".intercalate (l.map quoted) ++ "]"
+  let hosts : Gen (Option (List String)) := do
+    if ← chance 60 then return none else return some (← texts hostTexts)
+  let hostsJson (h : Option (List String)) := (h.map fun h => s!"\"hosts\":{json h},").getD ""
+  let lists (l : List String) := l.map (·.toList)
+  for _ in List.range 150 do
+    let es ← upTo 3 (return (← hosts, ← texts workloadTexts, ← texts portTexts))
+    let w ← pick ws
+    let p ← if ← chance 80 then some <$> pick ps else pure none
+    let got := Grants.mayEnter (es.map fun (h, d, i) => ⟨h.map lists, lists d, lists i⟩) "beast".toList (chars2 w) p
+    let text := ",".intercalate (es.map fun (h, d, i) => "{" ++ hostsJson h ++ s!"\"dst\":{json d},\"ip\":{json i}}")
+    out := out ++ [s!"enter {w.1}/{w.2} {opt port p} [{text}] = {got}"]
+  for _ in List.range 150 do
+    let es ← upTo 3 (return (← hosts, ← texts workloadTexts, ← texts deviceTexts, ← texts portTexts))
+    let w ← pick ws
+    let d ← pick (ds.take 2)
+    let p ← if ← chance 80 then some <$> pick ps else pure none
+    let got := Grants.mayReach (es.map fun (h, s, d, i) => ⟨h.map lists, lists s, lists d, lists i⟩)
+      "beast".toList (chars2 w) (device d) p
+    let text := ",".intercalate (es.map fun (h, s, d, i) =>
+      "{" ++ hostsJson h ++ s!"\"src\":{json s},\"dst\":{json d},\"ip\":{json i}}")
+    out := out ++ [s!"reach {w.1}/{w.2} {opt port p} [{text}] {" ".intercalate (d.1 :: d.2)} = {got}"]
+  return "\n".intercalate out ++ "\n"
+
 def sizeCases : Gen String := do
   let some' ← times 60 do
     let unit ← pick (1 :: units.map (·.2))
@@ -444,6 +510,7 @@ def main : IO Unit := do
   write "ownlab-api" "size" 6 sizeCases
   write "ownlab-api" "name" 7 nameCases
   write "ownlab-daemon" "network" 9 (cases 80 networkCase)
+  write "ownlab-daemon" "grants" 11 grantsCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

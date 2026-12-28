@@ -437,6 +437,48 @@ mod tests {
         }
     }
 
+    /// Against the model in `proofs/Ownlab/Grants.lean`.
+    #[test]
+    fn grants_match_the_model() {
+        fn read<T: DeserializeOwned>(text: &str) -> Option<T> {
+            serde_json::from_str(text).ok()
+        }
+        let device = |words: &[&str]| Device {
+            dns_name: words[0].into(),
+            tags: words[1..].iter().map(ToString::to_string).collect(),
+            ip6: Ipv6Addr::UNSPECIFIED,
+        };
+        let port = |p: &str| (p != "-").then(|| proto_port(p));
+        for line in include_str!("../../testdata/grants.txt").lines().skip(2) {
+            let (input, expected) = line.split_once(" = ").unwrap();
+            let input: Vec<&str> = input.split(' ').collect();
+            let got = match input[..] {
+                ["workloads", text, w] => read(text).map(|l| has_workload(&[l], &workload(w))),
+                ["ports", text, p] => read(text).map(|l| has_port(&[l], port(p))),
+                ["devices", text, ref d @ ..] => read(text).map(|l: Devices| l.has(&device(d))),
+                ["enter", to, p, entries] => {
+                    let entries: Value = serde_json::from_str(entries).unwrap();
+                    let whois = json!({ "CapMap": { CAPABILITY: entries } });
+                    Some(may_enter(&whois, "beast", &workload(to), port(p)))
+                }
+                ["reach", from, p, entries, ref d @ ..] => {
+                    let entries: Value = serde_json::from_str(entries).unwrap();
+                    let mut t = Tailnet::default();
+                    t.update(&json!({
+                        "Self": {
+                            "DNSName": "Beast.tail1.ts.net.",
+                            "CapMap": { CAPABILITY: entries },
+                        },
+                    }));
+                    Some(t.may_reach(&workload(from), &device(d), port(p)))
+                }
+                _ => unreachable!("{line}"),
+            };
+            let got = got.map_or("none".into(), |b| b.to_string());
+            assert_eq!(got, expected, "{line}");
+        }
+    }
+
     #[test]
     fn hosts_limit_only_when_given() {
         let e = |hosts: Value| json!({ "hosts": hosts, "dst": [WEB], "ip": ["*"] });

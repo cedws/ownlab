@@ -3,6 +3,7 @@ import Ownlab.Daemon
 import Ownlab.Firewall
 import Ownlab.FirewallProofs
 import Ownlab.FirewallSets
+import Ownlab.Grants
 import Ownlab.Instances
 import Ownlab.Ipam
 import Ownlab.Learned

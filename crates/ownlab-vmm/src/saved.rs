@@ -180,4 +180,133 @@ mod tests {
         fewer["net"] = json!([]);
         assert!(adapt(&mut saved(), &fewer).is_err());
     }
+
+    /// What the model in `proofs/Ownlab/Vmm.lean` calls a spec.
+    fn spec(line: &str) -> VmSpec {
+        use crate::{Boot, DiskSpec, IoLimits, NetSpec, Output};
+        let l: Vec<&str> = line.split(' ').collect();
+        let list = |s: &str| -> Vec<String> {
+            let all = s.split(',').filter(|s| *s != "none");
+            all.map(ToOwned::to_owned).collect()
+        };
+        let pairs = |s: &str| -> Vec<(String, String)> {
+            let all = list(s).into_iter();
+            all.map(|p| {
+                let (a, b) = p.split_once('=').unwrap();
+                (a.to_owned(), b.to_owned())
+            })
+            .collect()
+        };
+        let given = |s: &'static str| move |v: &&str| *v != s;
+        VmSpec {
+            cpus: l[0].parse().unwrap(),
+            memory_mib: l[1].parse().unwrap(),
+            hotplug: l[2].split_once(':').map(|(cpus, memory)| Hotplug {
+                max_cpus: cpus.parse().unwrap(),
+                max_memory_mib: memory.parse().unwrap(),
+            }),
+            boot: Boot::Kernel {
+                kernel: l[3].into(),
+                initramfs: l[3].into(),
+                cmdline: String::new(),
+            },
+            disks: pairs(l[4])
+                .into_iter()
+                .map(|(serial, path)| DiskSpec {
+                    path: path.into(),
+                    readonly: false,
+                    serial: Some(serial),
+                    image_type: "raw".into(),
+                    direct: false,
+                })
+                .collect(),
+            nets: pairs(l[5])
+                .into_iter()
+                .map(|(tap, mac)| NetSpec { tap, mac })
+                .collect(),
+            vsock: l[6]
+                .split_once(':')
+                .map(|(cid, socket)| (cid.parse().unwrap(), socket.into())),
+            serial: Output::File(l[7].into()),
+            console: Output::File(l[8].into()),
+            extra_read_paths: list(l[9]).into_iter().map(PathBuf::from).collect(),
+            snapshot_dir: Some(l[10]).filter(given("-")).map(PathBuf::from),
+            api_socket: "/api".into(),
+            platform_serial: None,
+            event_monitor: None,
+            watchdog: false,
+            limits: IoLimits::default(),
+        }
+    }
+
+    fn text(c: &Value) -> String {
+        let s = |v: &Value| v.as_str().map_or(v.to_string(), ToOwned::to_owned);
+        let list = |v: &Value, fields: &[&str]| -> String {
+            let one = |v: &Value| {
+                fields
+                    .iter()
+                    .map(|f| s(&v[f]))
+                    .collect::<Vec<_>>()
+                    .join("=")
+            };
+            let all: Vec<String> = v.as_array().into_iter().flatten().map(one).collect();
+            if all.is_empty() {
+                "none".into()
+            } else {
+                all.join(",")
+            }
+        };
+        let mib = |v: &Value| v.as_u64().unwrap_or_default() >> 20;
+        let vsock = match &c["vsock"] {
+            Value::Null => "-".to_owned(),
+            v => format!("{}:{}", v["cid"], s(&v["socket"])),
+        };
+        let nets = c["net"].as_array().into_iter().flatten();
+        let several = nets.filter(|n| n["num_queues"].as_u64() > Some(2)).count() > 0;
+        [
+            s(&c["cpus"]["boot_vcpus"]),
+            s(&c["cpus"]["max_vcpus"]),
+            mib(&c["memory"]["size"]).to_string(),
+            mib(&c["memory"]["hotplug_size"]).to_string(),
+            s(&c["payload"]["kernel"]),
+            list(&c["disks"], &["serial", "path", "num_queues"]),
+            list(&c["net"], &["tap", "mac", "num_queues"]),
+            vsock,
+            s(&c["serial"]["file"]),
+            s(&c["console"]["file"]),
+            list(&c["landlock_rules"], &["path", "access"]),
+            s(&c["landlock_enable"]),
+            several.to_string(),
+        ]
+        .join(" ")
+    }
+
+    /// The model is `proofs/Ownlab/Vmm.lean`.
+    #[test]
+    fn configurations_are_as_the_model_says() {
+        let cases = include_str!("../testdata/configs.txt").split("case ");
+        for case in cases.skip(1) {
+            let l: Vec<&str> = case.lines().skip(1).collect();
+            let old = spec(l[0]);
+            let mut config = serde_json::to_value(old.config().unwrap()).unwrap();
+            assert_eq!(text(&config), l[2], "case {case}");
+            let new = serde_json::to_value(spec(l[1]).config().unwrap()).unwrap();
+            let prepared = adapt(&mut config, &new);
+            let got = prepared.as_ref().map_or("-".into(), |_| text(&config));
+            assert_eq!(got, l[3], "case {case}");
+            let Ok(prepared) = prepared else { continue };
+            // What the TAPs are made for, and what it can be resized to.
+            let queues = crate::queue_pairs(old.cpus) > 1 && !old.nets.is_empty();
+            assert_eq!(prepared.multi_queue, queues, "case {case}");
+            let room = config["memory"]["hotplug_size"]
+                .as_u64()
+                .unwrap_or_default()
+                >> 20;
+            let hotplug = old.hotplug.filter(|_| room > 0).map(|h| Hotplug {
+                max_cpus: h.max_cpus.max(old.cpus),
+                max_memory_mib: old.memory_mib + room,
+            });
+            assert_eq!(prepared.hotplug, hotplug, "case {case}");
+        }
+    }
 }

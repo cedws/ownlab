@@ -437,6 +437,65 @@ mod tests {
         }
     }
 
+    /// Against the model in `proofs/Ownlab/Tailnet.lean`.
+    #[test]
+    fn the_last_status_holds() {
+        let commas = |l: Vec<String>| {
+            if l.is_empty() {
+                "none".to_owned()
+            } else {
+                l.join(",")
+            }
+        };
+        let split = |s: &str, by: char| -> Vec<String> {
+            let all = s.split(by).filter(|s| !s.is_empty() && *s != "none");
+            all.map(ToOwned::to_owned).collect()
+        };
+        let cases = include_str!("../../testdata/tailnet.txt").split("case ");
+        for case in cases.skip(1) {
+            let mut t = Tailnet::default();
+            let lines: Vec<&str> = case.lines().skip(1).collect();
+            for step in lines.chunks(2) {
+                let l: Vec<&str> = step[0].split(' ').collect();
+                let peers = split(l[2], ',').into_iter().enumerate().map(|(i, p)| {
+                    let p: Vec<&str> = p.split('|').collect();
+                    let peer = json!({
+                        "DNSName": p[0], "TailscaleIPs": split(p[1], '+'), "Tags": split(p[2], '+'),
+                    });
+                    (i.to_string(), peer)
+                });
+                let peers: serde_json::Map<String, Value> = peers.collect();
+                // An entry for the hosts called this; `bad*x` is no pattern.
+                let caps = split(l[1], ',').into_iter().map(|c| {
+                    let host = if c == "bad" { "bad*x".to_owned() } else { c };
+                    json!({ "hosts": [host], "src": ["*"], "dst": ["*"], "ip": ["*"] })
+                });
+                let caps: Vec<Value> = caps.collect();
+                let caps = if caps.is_empty() {
+                    json!({})
+                } else {
+                    json!({ CAPABILITY: caps })
+                };
+                let me = Some(l[0]).filter(|s| *s != "-").unwrap_or_default();
+                t.update(&json!({ "Self": { "DNSName": me, "CapMap": caps }, "Peer": peers }));
+                let outbound = t
+                    .outbound
+                    .iter()
+                    .map(|e| e.hosts.as_ref().unwrap()[0].0.clone());
+                let devices = t.devices.iter();
+                let devices =
+                    devices.map(|d| format!("{}|{}|{}", d.dns_name, d.ip6, d.tags.join("+")));
+                let host = if t.host.is_empty() { "-" } else { &t.host };
+                let (outbound, devices) = (commas(outbound.collect()), commas(devices.collect()));
+                assert_eq!(
+                    format!("{host} {outbound} {devices}"),
+                    step[1],
+                    "case {case}"
+                );
+            }
+        }
+    }
+
     /// Against the model in `proofs/Ownlab/Grants.lean`.
     #[test]
     fn grants_match_the_model() {

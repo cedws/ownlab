@@ -81,6 +81,9 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Upkeep.never_shrinks`, `Upkeep.outgrown_spec` | A volume never gets smaller, whatever sizes it is given in whatever order |
 | `Snapshots.restore_spec`, `Snapshots.fork_spec` | Going back to a snapshot loses nothing, as what is in its volumes now goes to the trash; a fork shares no volume with what it was made from |
 | `Snapshots.step_ready` | A workload that is to start from a snapshot finds it, and each snapshot can be deleted once the replicas that are to have started from it |
+| `Vmm.adapt_spec`, `Vmm.queues_agree` | A VM brought back has the hardware its memory knows, but only the new instance's files, sockets, and TAPs, and is confined to them; its TAPs have as many queues as it opens |
+| `Vmm.room_spec` | A VM can grow to what was asked for, less than 128 MiB short of it, and never beyond |
+| `Tailnet.update_last` | What holds about the tailnet is what its last status says: a grant or a device that is gone there is gone here |
 | `Clients.allows_iff` | A client that nobody registered is only sent a code where it published, or on the user's own machine |
 | `Clients.public_spec` | What such a client publishes is only fetched from the internet, not from the host's networks, instances, or the tailnet |
 | `Clients.read_encode`, `Clients.read_limited` | What `exec` sends to and from a guest is read as it was sent, and no guest makes the daemon take more than 4 MiB at once |
@@ -134,8 +137,14 @@ there depends on anything but Lean's standard axioms.
 
 ## What is not covered
 
-What Tailscale says about a device, how the relay reads requests, drives, the MCP server's tools and
-what clients publish about themselves, and the virtual machine monitor.
+- cloud-hypervisor and the guests' kernel: only what the VMM is told to make is
+  modelled (`Vmm.lean`), not what it does.
+- That Tailscale says the truth about a device. What is made of it is covered.
+- Drives: ownlab OS's own daemon, which isn't in this repository, sets them up.
+- How the bytes of a connection are passed on, by the relays and the consoles.
+- The MCP server's tools. Each is a request to the daemon's API as whoever calls
+  it, so what `Web.lean` and `SignIn.lean` say of those holds for tools, too.
+- The command line, the web console's pages, and what is only shown.
 
 ## Findings
 

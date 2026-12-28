@@ -17,12 +17,14 @@ import Ownlab.Metadata
 import Ownlab.SignIn
 import Ownlab.Uplink
 import Ownlab.Upkeep
+import Ownlab.Vmm
 import Ownlab.Sigv4
 import Ownlab.Storage
 import Ownlab.Reconcile
 import Ownlab.Registry
 import Ownlab.Small
 import Ownlab.Snapshots
+import Ownlab.Tailnet
 import Ownlab.Trash
 import Ownlab.Wire
 
@@ -1776,6 +1778,67 @@ def snapshotCases : Gen String := do
         s!"{volumes p.trash} {workloads} {sorted (p.snapshots.map (·.name))}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## Virtual machines -/
+
+/-- One line of what a VM is to be, and one of what it is, for the old and the new. -/
+def vmmCases : Gen String := do
+  let mut out : List String := []
+  let pairsText (l : List (String × String)) := commas (l.map fun (a, b) => s!"{a}={b}")
+  let specText (s : Vmm.Spec) :=
+    s!"{s.cpus} {s.memory} {opt (fun (a, b) => s!"{a}:{b}") s.hotplug} {s.kernel} {pairsText s.disks} " ++
+    s!"{pairsText s.nets} {opt (fun (a, b) => s!"{a}:{b}") s.vsock} {s.serial} {s.console} " ++
+    s!"{commas s.read} {opt id s.snapshots}"
+  let configText (c : Vmm.Config) :=
+    s!"{c.cpus} {c.maxCpus} {c.memory} {c.room} {c.kernel} " ++
+    s!"{commas (c.disks.map fun d => s!"{d.serial}={d.path}={d.queues}")} " ++
+    s!"{commas (c.nets.map fun n => s!"{n.tap}={n.mac}={n.queues}")} " ++
+    s!"{opt (fun (a, b) => s!"{a}:{b}") c.vsock} {c.serial} {c.console} " ++
+    s!"{commas (c.rules.map fun (a, b) => s!"{a}={b}")} {c.landlock} {c.multiQueue}"
+  for k in List.range 300 do
+    let serials ← pick [["root", "scratch"], ["root", "scratch", "vol-0"], ["root", "vol-0", "vol-1"]]
+    let nets ← below 3
+    let hasVsock ← chance 60
+    let spec (at' : String) (serials : List String) (nets : Nat) : Gen Vmm.Spec := do
+      let cpus ← pick [1, 1, 2, 3, 8, 9, 40]
+      let memory ← pick [128, 512, 1000, 4096]
+      let most := (← pick [1, 4, 64], ← pick [128, 512, 700, 8000, 31999])
+      let hotplug := if ← chance 70 then some most else none
+      let cid ← pick [3, 4, 5]
+      return ⟨cpus, memory, hotplug, s!"/{at'}/kernel", serials.map fun s => (s, s!"/{at'}/{s}"),
+        (List.range nets).map fun i => (s!"{at'}-{i}", s!"mac-{at'}-{i}"),
+        if hasVsock then some (cid, s!"/{at'}/vsock") else none,
+        s!"/{at'}/serial", s!"/{at'}/console", ← pick [[], [s!"/{at'}/base"]],
+        ← pick [none, some s!"/{at'}/staging"]⟩
+    let old ← spec "old" serials nets
+    let others ← pick [serials, serials.reverse, serials.reverse, ["root", "scratch"], ["root", "x", "vol-0"]]
+    let new ← spec "new" others (← pick [nets, nets, nets, nets, 1])
+    out := out ++ [s!"case {k}", specText old, specText new, configText old.config,
+      opt configText (Vmm.adapt old.config new.config)]
+  return "\n".intercalate out ++ "\n"
+
+/-! ## The tailnet -/
+
+def tailnetCases : Gen String := do
+  let mut out : List String := []
+  for k in List.range 60 do
+    out := out ++ [s!"case {k}"]
+    let mut t : Tailnet.State String := .empty
+    for _ in List.range 5 do
+      let peers ← times (← below 4) do
+        let name ← pick ["nas.tail1.ts.net.", "Laptop.tail1.ts.net", "nas.other.ts.net.", "", "."]
+        let ips ← times (← below 4) do
+          pick [(false, "100.64.0.7"), (true, "fd7a::7"), (true, "fd7a::8"), (false, "bad")]
+        return (⟨name, ips, ← pick [[], ["tag:nas"], ["tag:nas", "tag:web"]]⟩ : Tailnet.Peer)
+      let s : Tailnet.Status := ⟨← pick ["Beast.tail1.ts.net.", "beast-1.tail1.ts.net", ""], peers,
+        ← pick [[], ["a"], ["a"], ["b"], ["a", "b"], ["bad", "a"]]⟩
+      t := t.update (·.filter (· != "bad")) s
+      out := out ++ [s!"{opt id (if s.self == "" then none else some s.self)} {commas s.caps} " ++
+          commas (peers.map fun p =>
+            s!"{p.name}|{"+".intercalate (p.ips.map (·.2))}|{"+".intercalate p.tags}"),
+        s!"{opt id (if t.host == "" then none else some t.host)} {commas t.outbound} " ++
+          commas (t.devices.map fun d => s!"{d.name}|{d.ip6}|{"+".intercalate d.tags}")]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -1819,6 +1882,8 @@ def main : IO Unit := do
   write "ownlab-daemon" "clients" 35 clientCases
   write "ownlab-api" "frames" 36 frameCases
   write "ownlab-daemon" "snapshots" 37 snapshotCases
+  write "ownlab-vmm" "configs" 38 vmmCases
+  write "ownlab-daemon" "tailnet" 39 tailnetCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

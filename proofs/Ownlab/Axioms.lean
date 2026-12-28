@@ -24,9 +24,11 @@ import Ownlab.Sigv4
 import Ownlab.Small
 import Ownlab.Snapshots
 import Ownlab.Storage
+import Ownlab.Tailnet
 import Ownlab.Trash
 import Ownlab.Upkeep
 import Ownlab.Uplink
+import Ownlab.Vmm
 import Ownlab.Web
 
 /-!
@@ -102,3 +104,5 @@ open Ownlab
   Registry.route_path Registry.empty_good Registry.step_good Registry.gc_spec Registry.no_leak
   Clients.allows_iff Clients.public_spec Clients.read_encode Clients.read_limited
   Snapshots.restore_spec Snapshots.fork_spec Snapshots.step_ready
+  Vmm.room_spec Vmm.queues_agree Vmm.adapt_spec
+  Tailnet.update_last Tailnet.device_spec

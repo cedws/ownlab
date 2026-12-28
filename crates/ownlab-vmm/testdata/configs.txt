@@ -1,0 +1,1502 @@
+# Test vectors: configs
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+case 0
+3 512 4:128 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 3:/old/vsock /old/serial /old/console none -
+1 128 - /new/kernel root=/new/root,scratch=/new/scratch none 5:/new/vsock /new/serial /new/console /new/base -
+3 4 512 0 /old/kernel root=/old/root=3,vol-0=/old/vol-0=3,vol-1=/old/vol-1=3 none 3:/old/vsock /old/serial /old/console none true false
+-
+case 1
+40 4096 1:128 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console /old/base -
+40 512 64:700 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console none -
+40 40 4096 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 4:/old/vsock /old/serial /old/console /old/base=r true true
+-
+case 2
+8 1000 1:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 3:/old/vsock /old/serial /old/console /old/base -
+40 128 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 4:/new/vsock /new/serial /new/console none /new/staging
+8 8 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 3:/old/vsock /old/serial /old/console /old/base=r true true
+8 8 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16 3:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 3
+8 1000 64:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 3:/old/vsock /old/serial /old/console /old/base /old/staging
+9 4096 4:512 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root none 4:/new/vsock /new/serial /new/console /new/base -
+8 64 1000 30976 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none 3:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+8 64 1000 30976 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 none 3:/new/vsock /new/serial /new/console /new/base=r true false
+case 4
+2 128 1:128 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none /old/staging
+8 4096 64:512 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 5:/new/vsock /new/serial /new/console none /new/staging
+2 2 128 0 /old/kernel root=/old/root=2,scratch=/old/scratch=2 old-0=mac-old-0=4,old-1=mac-old-1=4 5:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 5
+1 512 4:31999 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console /old/base /old/staging
+8 4096 64:512 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 5:/new/vsock /new/serial /new/console none -
+1 4 512 31360 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2,old-1=mac-old-1=2 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 6
+2 512 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 5:/old/vsock /old/serial /old/console /old/base -
+40 4096 1:8000 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 none 5:/new/vsock /new/serial /new/console /new/base /new/staging
+2 2 512 0 /old/kernel root=/old/root=2,vol-0=/old/vol-0=2,vol-1=/old/vol-1=2 none 5:/old/vsock /old/serial /old/console /old/base=r true false
+2 2 512 0 /new/kernel root=/new/root=2,vol-0=/new/vol-0=2,vol-1=/new/vol-1=2 none 5:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 7
+2 1000 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 5:/old/vsock /old/serial /old/console none /old/staging
+9 1000 - /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 4:/new/vsock /new/serial /new/console /new/base -
+2 2 1000 0 /old/kernel root=/old/root=2,vol-0=/old/vol-0=2,vol-1=/old/vol-1=2 old-0=mac-old-0=4 5:/old/vsock /old/serial /old/console /old/staging=rw true true
+2 2 1000 0 /new/kernel root=/new/root=2,vol-0=/new/vol-0=2,vol-1=/new/vol-1=2 new-0=mac-new-0=4 5:/new/vsock /new/serial /new/console /new/base=r true true
+case 8
+1 512 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console none /old/staging
+1 4096 4:700 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base -
+1 1 512 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2 - /old/serial /old/console /old/staging=rw true false
+1 1 512 0 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 new-0=mac-new-0=2 - /new/serial /new/console /new/base=r true false
+case 9
+3 1000 64:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 - /old/serial /old/console none /old/staging
+1 128 1:128 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console none /new/staging
+3 64 1000 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6 - /old/serial /old/console /old/staging=rw true true
+3 64 1000 0 /new/kernel root=/new/root=3,scratch=/new/scratch=3,vol-0=/new/vol-0=3 new-0=mac-new-0=6 - /new/serial /new/console /new/staging=rw true true
+case 10
+9 1000 4:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console none /old/staging
+1 1000 64:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none - /new/serial /new/console none /new/staging
+9 9 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none - /old/serial /old/console /old/staging=rw true false
+-
+case 11
+1 128 4:128 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 3:/old/vsock /old/serial /old/console /old/base /old/staging
+2 512 64:31999 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 4:/new/vsock /new/serial /new/console /new/base /new/staging
+1 4 128 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2 3:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 4 128 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 new-0=mac-new-0=2 3:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 12
+9 1000 64:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console none /old/staging
+1 1000 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root none - /new/serial /new/console none /new/staging
+9 64 1000 30976 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none - /old/serial /old/console /old/staging=rw true false
+9 64 1000 30976 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 none - /new/serial /new/console /new/staging=rw true false
+case 13
+8 4096 64:512 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 5:/old/vsock /old/serial /old/console none -
+9 512 - /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 5:/new/vsock /new/serial /new/console /new/base /new/staging
+8 64 4096 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 5:/old/vsock /old/serial /old/console none true true
+8 64 4096 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16 5:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 14
+8 1000 1:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 5:/old/vsock /old/serial /old/console /old/base /old/staging
+1 128 4:31999 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 3:/new/vsock /new/serial /new/console none /new/staging
+8 8 1000 6912 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+-
+case 15
+2 4096 1:512 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none /old/staging
+8 4096 1:512 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console /new/base /new/staging
+2 2 4096 0 /old/kernel root=/old/root=2,scratch=/old/scratch=2 old-0=mac-old-0=4,old-1=mac-old-1=4 5:/old/vsock /old/serial /old/console /old/staging=rw true true
+2 2 4096 0 /new/kernel root=/new/root=2,scratch=/new/scratch=2 new-0=mac-new-0=4,new-1=mac-new-1=4 5:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 16
+9 4096 1:128 /old/kernel root=/old/root,scratch=/old/scratch none 3:/old/vsock /old/serial /old/console /old/base /old/staging
+9 512 - /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 4:/new/vsock /new/serial /new/console /new/base /new/staging
+9 9 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 none 3:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 17
+8 4096 64:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 3:/old/vsock /old/serial /old/console none -
+1 4096 64:512 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none 4:/new/vsock /new/serial /new/console /new/base -
+8 64 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none 3:/old/vsock /old/serial /old/console none true false
+-
+case 18
+40 4096 - /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 - /old/serial /old/console /old/base /old/staging
+2 128 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console none /new/staging
+40 40 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16 - /old/serial /old/console /old/base=r,/old/staging=rw true true
+-
+case 19
+40 1000 1:8000 /old/kernel root=/old/root,scratch=/old/scratch none 3:/old/vsock /old/serial /old/console none -
+8 128 4:512 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 4:/new/vsock /new/serial /new/console /new/base -
+40 40 1000 6912 /old/kernel root=/old/root=8,scratch=/old/scratch=8 none 3:/old/vsock /old/serial /old/console none true false
+-
+case 20
+3 4096 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 4:/old/vsock /old/serial /old/console none /old/staging
+1 4096 64:512 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none 3:/new/vsock /new/serial /new/console none -
+3 3 4096 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 none 4:/old/vsock /old/serial /old/console /old/staging=rw true false
+-
+case 21
+1 4096 64:512 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+8 512 1:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console /new/base -
+1 64 4096 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2,old-1=mac-old-1=2 - /old/serial /old/console none true false
+-
+case 22
+3 4096 4:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 3:/old/vsock /old/serial /old/console none -
+9 1000 1:700 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0 4:/new/vsock /new/serial /new/console none -
+3 4 4096 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6 3:/old/vsock /old/serial /old/console none true true
+3 4 4096 0 /new/kernel root=/new/root=3,scratch=/new/scratch=3,vol-0=/new/vol-0=3 new-0=mac-new-0=6 3:/new/vsock /new/serial /new/console none true true
+case 23
+9 128 1:700 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base /old/staging
+2 128 - /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console none -
+9 9 128 512 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/base=r,/old/staging=rw true true
+9 9 128 512 /new/kernel root=/new/root=8,scratch=/new/scratch=8 new-0=mac-new-0=16,new-1=mac-new-1=16 - /new/serial /new/console none true true
+case 24
+3 4096 4:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 4:/old/vsock /old/serial /old/console none -
+1 1000 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 4:/new/vsock /new/serial /new/console /new/base /new/staging
+3 4 4096 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6 4:/old/vsock /old/serial /old/console none true true
+3 4 4096 0 /new/kernel root=/new/root=3,scratch=/new/scratch=3,vol-0=/new/vol-0=3 new-0=mac-new-0=6 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 25
+9 4096 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+1 4096 - /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console none -
+9 9 4096 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console none true true
+-
+case 26
+1 1000 1:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console /old/base /old/staging
+8 4096 64:31999 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 none - /new/serial /new/console /new/base /new/staging
+1 1 1000 6912 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 none - /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 1 1000 6912 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 none - /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 27
+9 128 - /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 5:/old/vsock /old/serial /old/console none /old/staging
+1 128 1:128 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 5:/new/vsock /new/serial /new/console /new/base -
+9 9 128 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16 5:/old/vsock /old/serial /old/console /old/staging=rw true true
+9 9 128 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8 new-0=mac-new-0=16 5:/new/vsock /new/serial /new/console /new/base=r true true
+case 28
+8 128 1:8000 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console none /old/staging
+9 1000 64:512 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console none /new/staging
+8 8 128 7808 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 3:/old/vsock /old/serial /old/console /old/staging=rw true true
+8 8 128 7808 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16,new-1=mac-new-1=16 3:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 29
+8 4096 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console none /old/staging
+9 128 4:512 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console none -
+8 8 4096 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none - /old/serial /old/console /old/staging=rw true false
+-
+case 30
+2 128 - /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 4:/old/vsock /old/serial /old/console /old/base /old/staging
+2 4096 4:128 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base /new/staging
+2 2 128 0 /old/kernel root=/old/root=2,scratch=/old/scratch=2 old-0=mac-old-0=4 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+2 2 128 0 /new/kernel root=/new/root=2,scratch=/new/scratch=2 new-0=mac-new-0=4 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 31
+40 128 4:31999 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console none /old/staging
+3 4096 - /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root none - /new/serial /new/console none /new/staging
+40 40 128 31744 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none - /old/serial /old/console /old/staging=rw true false
+40 40 128 31744 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 none - /new/serial /new/console /new/staging=rw true false
+case 32
+8 128 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none /old/staging
+2 1000 1:512 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console none -
+8 8 128 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/staging=rw true true
+-
+case 33
+40 512 1:512 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 5:/old/vsock /old/serial /old/console /old/base /old/staging
+3 4096 1:31999 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 4:/new/vsock /new/serial /new/console /new/base /new/staging
+40 40 512 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+-
+case 34
+1 1000 1:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 4:/old/vsock /old/serial /old/console /old/base /old/staging
+1 4096 4:8000 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 none 5:/new/vsock /new/serial /new/console /new/base /new/staging
+1 1 1000 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 none 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 1 1000 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 none 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 35
+40 1000 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console none -
+8 128 4:700 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+40 40 1000 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 - /old/serial /old/console none true true
+40 40 1000 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16 - /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 36
+8 1000 4:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console none -
+1 1000 4:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console /new/base -
+8 8 1000 6912 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 3:/old/vsock /old/serial /old/console none true true
+-
+case 37
+1 4096 64:8000 /old/kernel root=/old/root,scratch=/old/scratch none 5:/old/vsock /old/serial /old/console /old/base /old/staging
+2 4096 1:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none 5:/new/vsock /new/serial /new/console /new/base /new/staging
+1 64 4096 3840 /old/kernel root=/old/root=1,scratch=/old/scratch=1 none 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 38
+8 128 64:31999 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console /old/base -
+1 1000 64:512 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console none -
+8 64 128 31744 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 - /old/serial /old/console /old/base=r true true
+8 64 128 31744 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16 - /new/serial /new/console none true true
+case 39
+8 128 64:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 - /old/serial /old/console /old/base -
+8 512 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console none -
+8 64 128 31744 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 - /old/serial /old/console /old/base=r true true
+8 64 128 31744 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16 - /new/serial /new/console none true true
+case 40
+8 512 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console none /old/staging
+8 512 64:31999 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+8 8 512 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 - /old/serial /old/console /old/staging=rw true true
+8 8 512 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16 - /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 41
+9 4096 - /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console /old/base -
+9 512 4:700 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+9 9 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 none - /old/serial /old/console /old/base=r true false
+-
+case 42
+1 4096 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console none /old/staging
+1 128 1:8000 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console none -
+1 1 4096 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 none - /old/serial /old/console /old/staging=rw true false
+-
+case 43
+40 512 1:8000 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 3:/old/vsock /old/serial /old/console /old/base /old/staging
+8 1000 1:512 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base /new/staging
+40 40 512 7424 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none 3:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 44
+3 4096 1:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 - /old/serial /old/console /old/base -
+3 4096 1:700 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+3 3 4096 27776 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6 - /old/serial /old/console /old/base=r true true
+3 3 4096 27776 /new/kernel root=/new/root=3,scratch=/new/scratch=3,vol-0=/new/vol-0=3 new-0=mac-new-0=6 - /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 45
+2 1000 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console none -
+1 128 - /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console none /new/staging
+2 2 1000 0 /old/kernel root=/old/root=2,scratch=/old/scratch=2,vol-0=/old/vol-0=2 old-0=mac-old-0=4,old-1=mac-old-1=4 4:/old/vsock /old/serial /old/console none true true
+-
+case 46
+3 512 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none /old/staging
+9 4096 64:128 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console none /new/staging
+3 3 512 0 /old/kernel root=/old/root=3,vol-0=/old/vol-0=3,vol-1=/old/vol-1=3 old-0=mac-old-0=6,old-1=mac-old-1=6 5:/old/vsock /old/serial /old/console /old/staging=rw true true
+3 3 512 0 /new/kernel root=/new/root=3,vol-0=/new/vol-0=3,vol-1=/new/vol-1=3 new-0=mac-new-0=6,new-1=mac-new-1=6 5:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 47
+2 4096 4:31999 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+8 4096 1:512 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base -
+2 4 4096 27776 /old/kernel root=/old/root=2,scratch=/old/scratch=2 old-0=mac-old-0=4,old-1=mac-old-1=4 - /old/serial /old/console none true true
+2 4 4096 27776 /new/kernel root=/new/root=2,scratch=/new/scratch=2 new-0=mac-new-0=4,new-1=mac-new-1=4 - /new/serial /new/console /new/base=r true true
+case 48
+3 1000 1:128 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 4:/old/vsock /old/serial /old/console none -
+8 128 64:31999 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 4:/new/vsock /new/serial /new/console none /new/staging
+3 3 1000 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3 old-0=mac-old-0=6 4:/old/vsock /old/serial /old/console none true true
+3 3 1000 0 /new/kernel root=/new/root=3,scratch=/new/scratch=3 new-0=mac-new-0=6 4:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 49
+3 128 1:31999 /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console none /old/staging
+1 1000 64:8000 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console none -
+3 3 128 31744 /old/kernel root=/old/root=3,scratch=/old/scratch=3 none - /old/serial /old/console /old/staging=rw true false
+-
+case 50
+8 4096 4:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+1 512 - /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console none -
+8 8 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console none true true
+-
+case 51
+8 4096 4:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 3:/old/vsock /old/serial /old/console none /old/staging
+2 1000 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 3:/new/vsock /new/serial /new/console none /new/staging
+8 8 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 3:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 52
+1 512 64:512 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 4:/old/vsock /old/serial /old/console none /old/staging
+2 4096 4:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none 5:/new/vsock /new/serial /new/console none /new/staging
+1 64 512 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 none 4:/old/vsock /old/serial /old/console /old/staging=rw true false
+-
+case 53
+9 512 64:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 - /old/serial /old/console /old/base -
+1 128 4:128 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+9 64 512 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 - /old/serial /old/console /old/base=r true true
+-
+case 54
+8 128 64:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 3:/old/vsock /old/serial /old/console /old/base -
+9 128 1:8000 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base -
+8 64 128 512 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 3:/old/vsock /old/serial /old/console /old/base=r true true
+8 64 128 512 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16 3:/new/vsock /new/serial /new/console /new/base=r true true
+case 55
+2 1000 4:700 /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console none /old/staging
+9 4096 - /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 - /new/serial /new/console none /new/staging
+2 4 1000 0 /old/kernel root=/old/root=2,scratch=/old/scratch=2 none - /old/serial /old/console /old/staging=rw true false
+-
+case 56
+8 1000 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console /old/base -
+40 4096 64:700 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root none - /new/serial /new/console none /new/staging
+8 8 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none - /old/serial /old/console /old/base=r true false
+8 8 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 none - /new/serial /new/console /new/staging=rw true false
+case 57
+1 4096 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 4:/old/vsock /old/serial /old/console /old/base -
+3 512 64:512 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base -
+1 1 4096 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2 4:/old/vsock /old/serial /old/console /old/base=r true false
+1 1 4096 0 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 new-0=mac-new-0=2 4:/new/vsock /new/serial /new/console /new/base=r true false
+case 58
+8 1000 1:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console /old/base -
+9 4096 1:128 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root none - /new/serial /new/console none /new/staging
+8 8 1000 6912 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none - /old/serial /old/console /old/base=r true false
+8 8 1000 6912 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 none - /new/serial /new/console /new/staging=rw true false
+case 59
+40 512 4:31999 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console none -
+3 128 - /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+40 40 512 31360 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 - /old/serial /old/console none true true
+40 40 512 31360 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16 - /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 60
+1 128 - /old/kernel root=/old/root,scratch=/old/scratch none 5:/old/vsock /old/serial /old/console /old/base /old/staging
+3 128 4:128 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base -
+1 1 128 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 none 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 61
+40 4096 64:512 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console /old/base -
+8 1000 - /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+40 64 4096 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 - /old/serial /old/console /old/base=r true true
+40 64 4096 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16 - /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 62
+3 512 1:512 /old/kernel root=/old/root,scratch=/old/scratch none 3:/old/vsock /old/serial /old/console /old/base -
+1 512 - /new/kernel scratch=/new/scratch,root=/new/root none 5:/new/vsock /new/serial /new/console /new/base /new/staging
+3 3 512 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3 none 3:/old/vsock /old/serial /old/console /old/base=r true false
+3 3 512 0 /new/kernel root=/new/root=3,scratch=/new/scratch=3 none 3:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 63
+1 512 1:8000 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 - /old/serial /old/console none /old/staging
+40 512 - /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+1 1 512 7424 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2 - /old/serial /old/console /old/staging=rw true false
+1 1 512 7424 /new/kernel root=/new/root=1,scratch=/new/scratch=1 new-0=mac-new-0=2 - /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 64
+3 128 64:128 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console none /old/staging
+40 1000 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none - /new/serial /new/console none -
+3 64 128 0 /old/kernel root=/old/root=3,vol-0=/old/vol-0=3,vol-1=/old/vol-1=3 none - /old/serial /old/console /old/staging=rw true false
+-
+case 65
+9 128 1:31999 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none /old/staging
+40 512 64:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 5:/new/vsock /new/serial /new/console /new/base /new/staging
+9 9 128 31744 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16,old-1=mac-old-1=16 5:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 66
+2 512 4:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console /old/base -
+40 128 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console none -
+2 4 512 128 /old/kernel root=/old/root=2,scratch=/old/scratch=2,vol-0=/old/vol-0=2 old-0=mac-old-0=4,old-1=mac-old-1=4 5:/old/vsock /old/serial /old/console /old/base=r true true
+2 4 512 128 /new/kernel root=/new/root=2,scratch=/new/scratch=2,vol-0=/new/vol-0=2 new-0=mac-new-0=4,new-1=mac-new-1=4 5:/new/vsock /new/serial /new/console none true true
+case 67
+1 512 - /old/kernel root=/old/root,scratch=/old/scratch none 4:/old/vsock /old/serial /old/console /old/base -
+9 512 - /new/kernel scratch=/new/scratch,root=/new/root none 3:/new/vsock /new/serial /new/console /new/base /new/staging
+1 1 512 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 none 4:/old/vsock /old/serial /old/console /old/base=r true false
+1 1 512 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 none 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 68
+2 4096 1:8000 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 - /old/serial /old/console none /old/staging
+1 1000 64:128 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base -
+2 2 4096 3840 /old/kernel root=/old/root=2,scratch=/old/scratch=2 old-0=mac-old-0=4 - /old/serial /old/console /old/staging=rw true true
+2 2 4096 3840 /new/kernel root=/new/root=2,scratch=/new/scratch=2 new-0=mac-new-0=4 - /new/serial /new/console /new/base=r true true
+case 69
+2 1000 - /old/kernel root=/old/root,scratch=/old/scratch none 4:/old/vsock /old/serial /old/console /old/base /old/staging
+9 4096 - /new/kernel scratch=/new/scratch,root=/new/root none 3:/new/vsock /new/serial /new/console none /new/staging
+2 2 1000 0 /old/kernel root=/old/root=2,scratch=/old/scratch=2 none 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+2 2 1000 0 /new/kernel root=/new/root=2,scratch=/new/scratch=2 none 4:/new/vsock /new/serial /new/console /new/staging=rw true false
+case 70
+40 128 1:8000 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 - /old/serial /old/console /old/base -
+2 512 - /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 - /new/serial /new/console none -
+40 40 128 7808 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16 - /old/serial /old/console /old/base=r true true
+40 40 128 7808 /new/kernel root=/new/root=8,scratch=/new/scratch=8 new-0=mac-new-0=16 - /new/serial /new/console none true true
+case 71
+3 512 1:700 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console none -
+1 512 64:8000 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console /new/base -
+3 3 512 128 /old/kernel root=/old/root=3,scratch=/old/scratch=3 old-0=mac-old-0=6,old-1=mac-old-1=6 3:/old/vsock /old/serial /old/console none true true
+3 3 512 128 /new/kernel root=/new/root=3,scratch=/new/scratch=3 new-0=mac-new-0=6,new-1=mac-new-1=6 3:/new/vsock /new/serial /new/console /new/base=r true true
+case 72
+40 1000 1:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none /old/staging
+2 1000 64:700 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console /new/base -
+40 40 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 5:/old/vsock /old/serial /old/console /old/staging=rw true true
+40 40 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16,new-1=mac-new-1=16 5:/new/vsock /new/serial /new/console /new/base=r true true
+case 73
+9 4096 64:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 5:/old/vsock /old/serial /old/console /old/base /old/staging
+40 512 4:700 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base /new/staging
+9 64 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+9 64 4096 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16 5:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 74
+8 4096 4:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none /old/staging
+2 4096 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base -
+8 8 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/staging=rw true true
+-
+case 75
+1 1000 4:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 - /old/serial /old/console none /old/staging
+40 128 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+1 4 1000 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2 - /old/serial /old/console /old/staging=rw true false
+-
+case 76
+40 1000 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console none -
+1 512 4:128 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root none - /new/serial /new/console none /new/staging
+40 40 1000 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none - /old/serial /old/console none true false
+40 40 1000 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 none - /new/serial /new/console /new/staging=rw true false
+case 77
+9 128 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console none /old/staging
+3 512 64:8000 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+9 9 128 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 - /old/serial /old/console /old/staging=rw true true
+9 9 128 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16 - /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 78
+40 1000 64:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console none /old/staging
+1 4096 64:8000 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console /new/base -
+40 64 1000 6912 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 4:/old/vsock /old/serial /old/console /old/staging=rw true true
+40 64 1000 6912 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16,new-1=mac-new-1=16 4:/new/vsock /new/serial /new/console /new/base=r true true
+case 79
+8 512 4:8000 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console none -
+8 512 64:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console none /new/staging
+8 8 512 7424 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16,old-1=mac-old-1=16 4:/old/vsock /old/serial /old/console none true true
+-
+case 80
+9 4096 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console none /old/staging
+2 4096 1:31999 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console none /new/staging
+9 9 4096 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 - /old/serial /old/console /old/staging=rw true true
+-
+case 81
+3 128 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console none -
+3 512 - /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+3 3 128 0 /old/kernel root=/old/root=3,vol-0=/old/vol-0=3,vol-1=/old/vol-1=3 old-0=mac-old-0=6 - /old/serial /old/console none true true
+3 3 128 0 /new/kernel root=/new/root=3,vol-0=/new/vol-0=3,vol-1=/new/vol-1=3 new-0=mac-new-0=6 - /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 82
+40 1000 4:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base /old/staging
+1 512 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console none -
+40 40 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/base=r,/old/staging=rw true true
+-
+case 83
+9 1000 64:128 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 4:/old/vsock /old/serial /old/console none -
+2 1000 1:512 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base /new/staging
+9 64 1000 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 4:/old/vsock /old/serial /old/console none true true
+9 64 1000 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 84
+8 128 1:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 5:/old/vsock /old/serial /old/console none -
+9 1000 4:128 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 3:/new/vsock /new/serial /new/console none /new/staging
+8 8 128 384 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 5:/old/vsock /old/serial /old/console none true true
+-
+case 85
+1 128 64:512 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 5:/old/vsock /old/serial /old/console /old/base /old/staging
+40 4096 4:8000 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root none 4:/new/vsock /new/serial /new/console /new/base /new/staging
+1 64 128 384 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 none 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 64 128 384 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 none 5:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 86
+3 1000 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 3:/old/vsock /old/serial /old/console /old/base -
+40 512 1:512 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root none 5:/new/vsock /new/serial /new/console none /new/staging
+3 3 1000 0 /old/kernel root=/old/root=3,vol-0=/old/vol-0=3,vol-1=/old/vol-1=3 none 3:/old/vsock /old/serial /old/console /old/base=r true false
+3 3 1000 0 /new/kernel root=/new/root=3,vol-0=/new/vol-0=3,vol-1=/new/vol-1=3 none 3:/new/vsock /new/serial /new/console /new/staging=rw true false
+case 87
+1 128 1:700 /old/kernel root=/old/root,scratch=/old/scratch none 3:/old/vsock /old/serial /old/console none -
+1 512 64:512 /new/kernel root=/new/root,scratch=/new/scratch none 3:/new/vsock /new/serial /new/console none /new/staging
+1 1 128 512 /old/kernel root=/old/root=1,scratch=/old/scratch=1 none 3:/old/vsock /old/serial /old/console none true false
+1 1 128 512 /new/kernel root=/new/root=1,scratch=/new/scratch=1 none 3:/new/vsock /new/serial /new/console /new/staging=rw true false
+case 88
+1 512 64:8000 /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console /old/base /old/staging
+3 512 - /new/kernel root=/new/root,scratch=/new/scratch none - /new/serial /new/console /new/base -
+1 64 512 7424 /old/kernel root=/old/root=1,scratch=/old/scratch=1 none - /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 64 512 7424 /new/kernel root=/new/root=1,scratch=/new/scratch=1 none - /new/serial /new/console /new/base=r true false
+case 89
+1 1000 4:700 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console none -
+9 4096 1:31999 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 - /new/serial /new/console none /new/staging
+1 4 1000 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2 - /old/serial /old/console none true false
+-
+case 90
+3 4096 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none -
+1 512 1:128 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console none -
+3 3 4096 0 /old/kernel root=/old/root=3,vol-0=/old/vol-0=3,vol-1=/old/vol-1=3 old-0=mac-old-0=6,old-1=mac-old-1=6 5:/old/vsock /old/serial /old/console none true true
+3 3 4096 0 /new/kernel root=/new/root=3,vol-0=/new/vol-0=3,vol-1=/new/vol-1=3 new-0=mac-new-0=6,new-1=mac-new-1=6 5:/new/vsock /new/serial /new/console none true true
+case 91
+3 512 64:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console none /old/staging
+2 4096 64:512 /new/kernel root=/new/root,scratch=/new/scratch none - /new/serial /new/console /new/base -
+3 64 512 7424 /old/kernel root=/old/root=3,vol-0=/old/vol-0=3,vol-1=/old/vol-1=3 none - /old/serial /old/console /old/staging=rw true false
+-
+case 92
+40 4096 - /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 - /old/serial /old/console none /old/staging
+8 4096 - /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 - /new/serial /new/console none /new/staging
+40 40 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16 - /old/serial /old/console /old/staging=rw true true
+40 40 4096 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8 new-0=mac-new-0=16 - /new/serial /new/console /new/staging=rw true true
+case 93
+9 512 1:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console none -
+40 512 4:31999 /new/kernel root=/new/root,scratch=/new/scratch none - /new/serial /new/console /new/base /new/staging
+9 9 512 31360 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none - /old/serial /old/console none true false
+-
+case 94
+1 1000 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console /old/base /old/staging
+3 1000 4:31999 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 none - /new/serial /new/console none /new/staging
+1 1 1000 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 none - /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 1 1000 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 none - /new/serial /new/console /new/staging=rw true false
+case 95
+8 4096 64:700 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base -
+1 128 - /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 - /new/serial /new/console none /new/staging
+8 64 4096 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/base=r true true
+-
+case 96
+40 4096 1:8000 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 5:/old/vsock /old/serial /old/console /old/base -
+8 128 4:512 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console none -
+40 40 4096 3840 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16 5:/old/vsock /old/serial /old/console /old/base=r true true
+40 40 4096 3840 /new/kernel root=/new/root=8,scratch=/new/scratch=8 new-0=mac-new-0=16 5:/new/vsock /new/serial /new/console none true true
+case 97
+1 512 1:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+1 4096 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base /new/staging
+1 1 512 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2,old-1=mac-old-1=2 - /old/serial /old/console none true false
+1 1 512 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 new-0=mac-new-0=2,new-1=mac-new-1=2 - /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 98
+8 1000 1:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base -
+1 1000 - /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base -
+8 8 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/base=r true true
+-
+case 99
+3 1000 1:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 5:/old/vsock /old/serial /old/console /old/base /old/staging
+1 4096 - /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 5:/new/vsock /new/serial /new/console none -
+3 3 1000 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+-
+case 100
+1 512 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console /old/base /old/staging
+3 4096 1:128 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console none -
+1 1 512 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2,old-1=mac-old-1=2 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 1 512 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 new-0=mac-new-0=2,new-1=mac-new-1=2 4:/new/vsock /new/serial /new/console none true false
+case 101
+1 128 1:128 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 5:/old/vsock /old/serial /old/console none /old/staging
+9 1000 4:700 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none 4:/new/vsock /new/serial /new/console /new/base -
+1 1 128 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 none 5:/old/vsock /old/serial /old/console /old/staging=rw true false
+-
+case 102
+8 1000 64:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none -
+8 128 1:512 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base /new/staging
+8 64 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 5:/old/vsock /old/serial /old/console none true true
+-
+case 103
+1 1000 1:128 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console /old/base -
+9 512 1:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console /new/base -
+1 1 1000 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2,old-1=mac-old-1=2 4:/old/vsock /old/serial /old/console /old/base=r true false
+-
+case 104
+2 4096 1:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 - /old/serial /old/console /old/base /old/staging
+2 4096 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+2 2 4096 0 /old/kernel root=/old/root=2,scratch=/old/scratch=2,vol-0=/old/vol-0=2 old-0=mac-old-0=4 - /old/serial /old/console /old/base=r,/old/staging=rw true true
+2 2 4096 0 /new/kernel root=/new/root=2,scratch=/new/scratch=2,vol-0=/new/vol-0=2 new-0=mac-new-0=4 - /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 105
+3 4096 - /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console none -
+40 128 - /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base -
+3 3 4096 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3 none - /old/serial /old/console none true false
+-
+case 106
+1 128 1:8000 /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console none /old/staging
+9 4096 4:8000 /new/kernel scratch=/new/scratch,root=/new/root none - /new/serial /new/console /new/base -
+1 1 128 7808 /old/kernel root=/old/root=1,scratch=/old/scratch=1 none - /old/serial /old/console /old/staging=rw true false
+1 1 128 7808 /new/kernel root=/new/root=1,scratch=/new/scratch=1 none - /new/serial /new/console /new/base=r true false
+case 107
+3 4096 64:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 3:/old/vsock /old/serial /old/console /old/base /old/staging
+3 1000 1:512 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 3:/new/vsock /new/serial /new/console none -
+3 64 4096 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6 3:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+-
+case 108
+1 4096 1:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console /old/base /old/staging
+2 1000 4:700 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+1 1 4096 27776 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 none - /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 109
+40 1000 64:31999 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 4:/old/vsock /old/serial /old/console /old/base -
+40 512 1:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 5:/new/vsock /new/serial /new/console none -
+40 64 1000 30976 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 4:/old/vsock /old/serial /old/console /old/base=r true true
+-
+case 110
+1 128 4:8000 /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console /old/base -
+40 1000 - /new/kernel root=/new/root,scratch=/new/scratch none - /new/serial /new/console none -
+1 4 128 7808 /old/kernel root=/old/root=1,scratch=/old/scratch=1 none - /old/serial /old/console /old/base=r true false
+1 4 128 7808 /new/kernel root=/new/root=1,scratch=/new/scratch=1 none - /new/serial /new/console none true false
+case 111
+40 1000 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+3 512 1:31999 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console none -
+40 40 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console none true true
+-
+case 112
+40 1000 4:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 4:/old/vsock /old/serial /old/console none /old/staging
+1 512 64:31999 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root none 4:/new/vsock /new/serial /new/console none /new/staging
+40 40 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none 4:/old/vsock /old/serial /old/console /old/staging=rw true false
+40 40 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 none 4:/new/vsock /new/serial /new/console /new/staging=rw true false
+case 113
+8 1000 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none -
+1 1000 1:8000 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console /new/base -
+8 8 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 5:/old/vsock /old/serial /old/console none true true
+8 8 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16,new-1=mac-new-1=16 5:/new/vsock /new/serial /new/console /new/base=r true true
+case 114
+1 128 64:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console none /old/staging
+2 1000 4:700 /new/kernel root=/new/root,scratch=/new/scratch none - /new/serial /new/console none -
+1 64 128 7808 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 none - /old/serial /old/console /old/staging=rw true false
+-
+case 115
+1 128 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console /old/base /old/staging
+1 512 1:512 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console /new/base /new/staging
+1 1 128 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2,old-1=mac-old-1=2 3:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 1 128 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 new-0=mac-new-0=2,new-1=mac-new-1=2 3:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 116
+8 1000 1:8000 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 5:/old/vsock /old/serial /old/console /old/base /old/staging
+8 128 1:512 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console none /new/staging
+8 8 1000 6912 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+8 8 1000 6912 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16 5:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 117
+2 512 1:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base -
+2 512 1:512 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console none -
+2 2 512 0 /old/kernel root=/old/root=2,scratch=/old/scratch=2,vol-0=/old/vol-0=2 old-0=mac-old-0=4,old-1=mac-old-1=4 - /old/serial /old/console /old/base=r true true
+2 2 512 0 /new/kernel root=/new/root=2,scratch=/new/scratch=2,vol-0=/new/vol-0=2 new-0=mac-new-0=4,new-1=mac-new-1=4 - /new/serial /new/console none true true
+case 118
+8 1000 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console none /old/staging
+40 4096 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console none /new/staging
+8 8 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 3:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 119
+1 128 - /old/kernel root=/old/root,scratch=/old/scratch none 5:/old/vsock /old/serial /old/console none /old/staging
+9 512 64:8000 /new/kernel root=/new/root,scratch=/new/scratch none 4:/new/vsock /new/serial /new/console none -
+1 1 128 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 none 5:/old/vsock /old/serial /old/console /old/staging=rw true false
+1 1 128 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 none 5:/new/vsock /new/serial /new/console none true false
+case 120
+1 512 - /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 5:/old/vsock /old/serial /old/console none /old/staging
+9 4096 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 5:/new/vsock /new/serial /new/console none /new/staging
+1 1 512 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2 5:/old/vsock /old/serial /old/console /old/staging=rw true false
+-
+case 121
+1 512 1:512 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console none -
+8 1000 - /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console /new/base /new/staging
+1 1 512 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2,old-1=mac-old-1=2 3:/old/vsock /old/serial /old/console none true false
+1 1 512 0 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 new-0=mac-new-0=2,new-1=mac-new-1=2 3:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 122
+2 128 1:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none -
+1 128 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base -
+2 2 128 31744 /old/kernel root=/old/root=2,scratch=/old/scratch=2,vol-0=/old/vol-0=2 old-0=mac-old-0=4,old-1=mac-old-1=4 5:/old/vsock /old/serial /old/console none true true
+-
+case 123
+9 1000 1:128 /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console /old/base /old/staging
+1 4096 64:8000 /new/kernel scratch=/new/scratch,root=/new/root none - /new/serial /new/console /new/base /new/staging
+9 9 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 none - /old/serial /old/console /old/base=r,/old/staging=rw true false
+9 9 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8 none - /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 124
+2 4096 64:128 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console /old/base -
+9 128 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console none /new/staging
+2 64 4096 0 /old/kernel root=/old/root=2,vol-0=/old/vol-0=2,vol-1=/old/vol-1=2 old-0=mac-old-0=4 - /old/serial /old/console /old/base=r true true
+-
+case 125
+1 4096 4:128 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console none /old/staging
+1 1000 4:128 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console none -
+1 4 4096 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2,old-1=mac-old-1=2 3:/old/vsock /old/serial /old/console /old/staging=rw true false
+1 4 4096 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 new-0=mac-new-0=2,new-1=mac-new-1=2 3:/new/vsock /new/serial /new/console none true false
+case 126
+8 512 4:512 /old/kernel root=/old/root,scratch=/old/scratch none 5:/old/vsock /old/serial /old/console /old/base /old/staging
+1 4096 1:512 /new/kernel root=/new/root,scratch=/new/scratch none 4:/new/vsock /new/serial /new/console /new/base -
+8 8 512 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 none 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+8 8 512 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8 none 5:/new/vsock /new/serial /new/console /new/base=r true false
+case 127
+3 4096 4:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 - /old/serial /old/console none -
+1 128 64:700 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console none /new/staging
+3 4 4096 27776 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6 - /old/serial /old/console none true true
+3 4 4096 27776 /new/kernel root=/new/root=3,scratch=/new/scratch=3,vol-0=/new/vol-0=3 new-0=mac-new-0=6 - /new/serial /new/console /new/staging=rw true true
+case 128
+9 512 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console /old/base /old/staging
+9 128 64:700 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console none /new/staging
+9 9 512 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 3:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+9 9 512 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16,new-1=mac-new-1=16 3:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 129
+40 4096 4:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console /old/base -
+1 128 1:31999 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console /new/base -
+40 40 4096 3840 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 3:/old/vsock /old/serial /old/console /old/base=r true true
+40 40 4096 3840 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16,new-1=mac-new-1=16 3:/new/vsock /new/serial /new/console /new/base=r true true
+case 130
+8 128 64:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console /old/base /old/staging
+3 4096 1:700 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none - /new/serial /new/console /new/base -
+8 64 128 384 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none - /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 131
+3 1000 64:31999 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console /old/base -
+2 4096 64:31999 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console /new/base -
+3 64 1000 30976 /old/kernel root=/old/root=3,scratch=/old/scratch=3 old-0=mac-old-0=6,old-1=mac-old-1=6 5:/old/vsock /old/serial /old/console /old/base=r true true
+3 64 1000 30976 /new/kernel root=/new/root=3,scratch=/new/scratch=3 new-0=mac-new-0=6,new-1=mac-new-1=6 5:/new/vsock /new/serial /new/console /new/base=r true true
+case 132
+8 128 1:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console none /old/staging
+8 4096 - /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 new-0=mac-new-0 3:/new/vsock /new/serial /new/console none /new/staging
+8 8 128 7808 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 4:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 133
+1 128 - /old/kernel root=/old/root,scratch=/old/scratch none 3:/old/vsock /old/serial /old/console none /old/staging
+8 1000 1:31999 /new/kernel scratch=/new/scratch,root=/new/root none 3:/new/vsock /new/serial /new/console none -
+1 1 128 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 none 3:/old/vsock /old/serial /old/console /old/staging=rw true false
+1 1 128 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 none 3:/new/vsock /new/serial /new/console none true false
+case 134
+40 128 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console none -
+9 4096 - /new/kernel root=/new/root,scratch=/new/scratch none - /new/serial /new/console none -
+40 40 128 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none - /old/serial /old/console none true false
+-
+case 135
+1 1000 1:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+3 512 1:700 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console none /new/staging
+1 1 1000 6912 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2,old-1=mac-old-1=2 - /old/serial /old/console none true false
+-
+case 136
+1 1000 4:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 - /old/serial /old/console /old/base /old/staging
+9 128 4:8000 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console none /new/staging
+1 4 1000 30976 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2 - /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 4 1000 30976 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 new-0=mac-new-0=2 - /new/serial /new/console /new/staging=rw true false
+case 137
+40 1000 4:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console none -
+3 128 4:700 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console /new/base -
+40 40 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none - /old/serial /old/console none true false
+-
+case 138
+1 1000 64:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 3:/old/vsock /old/serial /old/console /old/base /old/staging
+9 128 64:31999 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 none 5:/new/vsock /new/serial /new/console none -
+1 64 1000 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 none 3:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 64 1000 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 none 3:/new/vsock /new/serial /new/console none true false
+case 139
+40 128 4:8000 /old/kernel root=/old/root,scratch=/old/scratch none 3:/old/vsock /old/serial /old/console /old/base /old/staging
+1 4096 4:512 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 4:/new/vsock /new/serial /new/console /new/base -
+40 40 128 7808 /old/kernel root=/old/root=8,scratch=/old/scratch=8 none 3:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 140
+2 128 64:8000 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console /old/base /old/staging
+40 512 1:700 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base /new/staging
+2 64 128 7808 /old/kernel root=/old/root=2,scratch=/old/scratch=2 old-0=mac-old-0=4,old-1=mac-old-1=4 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+-
+case 141
+9 4096 4:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 3:/old/vsock /old/serial /old/console none -
+8 512 4:700 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 none 5:/new/vsock /new/serial /new/console none -
+9 9 4096 3840 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none 3:/old/vsock /old/serial /old/console none true false
+9 9 4096 3840 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 none 3:/new/vsock /new/serial /new/console none true false
+case 142
+1 1000 - /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 - /old/serial /old/console none -
+1 1000 64:512 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base -
+1 1 1000 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2 - /old/serial /old/console none true false
+1 1 1000 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 new-0=mac-new-0=2 - /new/serial /new/console /new/base=r true false
+case 143
+40 1000 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none /old/staging
+8 128 64:31999 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base -
+40 40 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/staging=rw true true
+40 40 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16,new-1=mac-new-1=16 - /new/serial /new/console /new/base=r true true
+case 144
+1 512 4:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none -
+3 4096 1:31999 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console none /new/staging
+1 4 512 31360 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2,old-1=mac-old-1=2 5:/old/vsock /old/serial /old/console none true false
+1 4 512 31360 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 new-0=mac-new-0=2,new-1=mac-new-1=2 5:/new/vsock /new/serial /new/console /new/staging=rw true false
+case 145
+3 128 64:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 5:/old/vsock /old/serial /old/console /old/base -
+2 512 1:128 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 4:/new/vsock /new/serial /new/console none /new/staging
+3 64 128 31744 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6 5:/old/vsock /old/serial /old/console /old/base=r true true
+3 64 128 31744 /new/kernel root=/new/root=3,scratch=/new/scratch=3,vol-0=/new/vol-0=3 new-0=mac-new-0=6 5:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 146
+1 512 64:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 3:/old/vsock /old/serial /old/console none -
+3 4096 1:700 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none 3:/new/vsock /new/serial /new/console /new/base -
+1 64 512 7424 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 none 3:/old/vsock /old/serial /old/console none true false
+-
+case 147
+1 512 64:700 /old/kernel root=/old/root,scratch=/old/scratch none 3:/old/vsock /old/serial /old/console none /old/staging
+3 4096 4:700 /new/kernel scratch=/new/scratch,root=/new/root none 5:/new/vsock /new/serial /new/console /new/base -
+1 64 512 128 /old/kernel root=/old/root=1,scratch=/old/scratch=1 none 3:/old/vsock /old/serial /old/console /old/staging=rw true false
+1 64 512 128 /new/kernel root=/new/root=1,scratch=/new/scratch=1 none 3:/new/vsock /new/serial /new/console /new/base=r true false
+case 148
+1 4096 1:700 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base /old/staging
+3 4096 64:700 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base /new/staging
+1 1 4096 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2,old-1=mac-old-1=2 - /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 1 4096 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 new-0=mac-new-0=2,new-1=mac-new-1=2 - /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 149
+40 1000 64:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console none /old/staging
+1 128 1:31999 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console /new/base /new/staging
+40 64 1000 6912 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 3:/old/vsock /old/serial /old/console /old/staging=rw true true
+40 64 1000 6912 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16,new-1=mac-new-1=16 3:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 150
+3 128 1:31999 /old/kernel root=/old/root,scratch=/old/scratch none 4:/old/vsock /old/serial /old/console none -
+1 1000 64:700 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 4:/new/vsock /new/serial /new/console /new/base /new/staging
+3 3 128 31744 /old/kernel root=/old/root=3,scratch=/old/scratch=3 none 4:/old/vsock /old/serial /old/console none true false
+-
+case 151
+1 1000 1:128 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+1 128 4:8000 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base /new/staging
+1 1 1000 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2,old-1=mac-old-1=2 - /old/serial /old/console none true false
+1 1 1000 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 new-0=mac-new-0=2,new-1=mac-new-1=2 - /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 152
+3 128 1:31999 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console /old/base -
+40 4096 64:128 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console /new/base -
+3 3 128 31744 /old/kernel root=/old/root=3,scratch=/old/scratch=3 old-0=mac-old-0=6,old-1=mac-old-1=6 5:/old/vsock /old/serial /old/console /old/base=r true true
+3 3 128 31744 /new/kernel root=/new/root=3,scratch=/new/scratch=3 new-0=mac-new-0=6,new-1=mac-new-1=6 5:/new/vsock /new/serial /new/console /new/base=r true true
+case 153
+1 512 1:700 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 4:/old/vsock /old/serial /old/console /old/base /old/staging
+2 512 4:31999 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base -
+1 1 512 128 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 1 512 128 /new/kernel root=/new/root=1,scratch=/new/scratch=1 new-0=mac-new-0=2 4:/new/vsock /new/serial /new/console /new/base=r true false
+case 154
+40 1000 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 3:/old/vsock /old/serial /old/console /old/base -
+1 128 4:8000 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base -
+40 40 1000 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 3:/old/vsock /old/serial /old/console /old/base=r true true
+40 40 1000 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16 3:/new/vsock /new/serial /new/console /new/base=r true true
+case 155
+3 4096 4:8000 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console none -
+1 4096 64:512 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none - /new/serial /new/console none -
+3 4 4096 3840 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 none - /old/serial /old/console none true false
+-
+case 156
+1 128 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console /old/base -
+9 4096 - /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console none -
+1 1 128 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2,old-1=mac-old-1=2 5:/old/vsock /old/serial /old/console /old/base=r true false
+-
+case 157
+2 512 64:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base /old/staging
+40 4096 64:512 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base -
+2 64 512 128 /old/kernel root=/old/root=2,scratch=/old/scratch=2,vol-0=/old/vol-0=2 old-0=mac-old-0=4,old-1=mac-old-1=4 - /old/serial /old/console /old/base=r,/old/staging=rw true true
+2 64 512 128 /new/kernel root=/new/root=2,scratch=/new/scratch=2,vol-0=/new/vol-0=2 new-0=mac-new-0=4,new-1=mac-new-1=4 - /new/serial /new/console /new/base=r true true
+case 158
+1 128 1:512 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none /old/staging
+40 512 1:128 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console none /new/staging
+1 1 128 384 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2,old-1=mac-old-1=2 - /old/serial /old/console /old/staging=rw true false
+1 1 128 384 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 new-0=mac-new-0=2,new-1=mac-new-1=2 - /new/serial /new/console /new/staging=rw true false
+case 159
+3 128 1:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console /old/base /old/staging
+2 4096 1:31999 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 - /new/serial /new/console none /new/staging
+3 3 128 31744 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 none - /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 160
+3 4096 1:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 4:/old/vsock /old/serial /old/console /old/base -
+3 1000 64:31999 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root none 5:/new/vsock /new/serial /new/console /new/base /new/staging
+3 3 4096 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 none 4:/old/vsock /old/serial /old/console /old/base=r true false
+3 3 4096 0 /new/kernel root=/new/root=3,scratch=/new/scratch=3,vol-0=/new/vol-0=3 none 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 161
+1 1000 64:512 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console none /old/staging
+1 4096 - /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console /new/base /new/staging
+1 64 1000 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2,old-1=mac-old-1=2 4:/old/vsock /old/serial /old/console /old/staging=rw true false
+1 64 1000 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 new-0=mac-new-0=2,new-1=mac-new-1=2 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 162
+2 128 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console /old/base -
+9 512 4:128 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console /new/base -
+2 2 128 0 /old/kernel root=/old/root=2,vol-0=/old/vol-0=2,vol-1=/old/vol-1=2 old-0=mac-old-0=4 - /old/serial /old/console /old/base=r true true
+-
+case 163
+1 512 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 3:/old/vsock /old/serial /old/console /old/base /old/staging
+1 128 4:31999 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 5:/new/vsock /new/serial /new/console none /new/staging
+1 1 512 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2 3:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 1 512 0 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 new-0=mac-new-0=2 3:/new/vsock /new/serial /new/console /new/staging=rw true false
+case 164
+1 4096 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 3:/old/vsock /old/serial /old/console /old/base -
+2 1000 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console none -
+1 1 4096 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2 3:/old/vsock /old/serial /old/console /old/base=r true false
+1 1 4096 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 new-0=mac-new-0=2 3:/new/vsock /new/serial /new/console none true false
+case 165
+3 128 4:700 /old/kernel root=/old/root,scratch=/old/scratch none 3:/old/vsock /old/serial /old/console none /old/staging
+3 1000 4:700 /new/kernel scratch=/new/scratch,root=/new/root none 3:/new/vsock /new/serial /new/console /new/base -
+3 4 128 512 /old/kernel root=/old/root=3,scratch=/old/scratch=3 none 3:/old/vsock /old/serial /old/console /old/staging=rw true false
+3 4 128 512 /new/kernel root=/new/root=3,scratch=/new/scratch=3 none 3:/new/vsock /new/serial /new/console /new/base=r true false
+case 166
+9 4096 1:31999 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 - /old/serial /old/console /old/base -
+40 128 - /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base -
+9 9 4096 27776 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16 - /old/serial /old/console /old/base=r true true
+9 9 4096 27776 /new/kernel root=/new/root=8,scratch=/new/scratch=8 new-0=mac-new-0=16 - /new/serial /new/console /new/base=r true true
+case 167
+9 4096 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base -
+9 4096 - /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console none /new/staging
+9 9 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/base=r true true
+-
+case 168
+2 4096 4:31999 /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console none -
+8 1000 1:128 /new/kernel scratch=/new/scratch,root=/new/root none - /new/serial /new/console /new/base -
+2 4 4096 27776 /old/kernel root=/old/root=2,scratch=/old/scratch=2 none - /old/serial /old/console none true false
+2 4 4096 27776 /new/kernel root=/new/root=2,scratch=/new/scratch=2 none - /new/serial /new/console /new/base=r true false
+case 169
+1 512 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 5:/old/vsock /old/serial /old/console /old/base /old/staging
+8 128 64:31999 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root none 3:/new/vsock /new/serial /new/console /new/base -
+1 1 512 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 none 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 1 512 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 none 5:/new/vsock /new/serial /new/console /new/base=r true false
+case 170
+1 1000 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console /old/base -
+8 128 4:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console /new/base -
+1 1 1000 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2 - /old/serial /old/console /old/base=r true false
+-
+case 171
+1 128 64:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 5:/old/vsock /old/serial /old/console none -
+40 4096 1:700 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 5:/new/vsock /new/serial /new/console /new/base /new/staging
+1 64 128 31744 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2 5:/old/vsock /old/serial /old/console none true false
+-
+case 172
+1 4096 64:128 /old/kernel root=/old/root,scratch=/old/scratch none 4:/old/vsock /old/serial /old/console /old/base -
+9 512 - /new/kernel root=/new/root,scratch=/new/scratch none 5:/new/vsock /new/serial /new/console /new/base /new/staging
+1 64 4096 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 none 4:/old/vsock /old/serial /old/console /old/base=r true false
+1 64 4096 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 none 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 173
+3 1000 1:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 4:/old/vsock /old/serial /old/console none /old/staging
+40 4096 64:700 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0 3:/new/vsock /new/serial /new/console none /new/staging
+3 3 1000 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6 4:/old/vsock /old/serial /old/console /old/staging=rw true true
+3 3 1000 0 /new/kernel root=/new/root=3,scratch=/new/scratch=3,vol-0=/new/vol-0=3 new-0=mac-new-0=6 4:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 174
+1 1000 64:128 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none /old/staging
+1 4096 1:700 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console /new/base /new/staging
+1 64 1000 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2,old-1=mac-old-1=2 5:/old/vsock /old/serial /old/console /old/staging=rw true false
+1 64 1000 0 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 new-0=mac-new-0=2,new-1=mac-new-1=2 5:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 175
+8 128 - /old/kernel root=/old/root,scratch=/old/scratch none 5:/old/vsock /old/serial /old/console none -
+2 128 64:512 /new/kernel root=/new/root,scratch=/new/scratch none 3:/new/vsock /new/serial /new/console none /new/staging
+8 8 128 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 none 5:/old/vsock /old/serial /old/console none true false
+8 8 128 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8 none 5:/new/vsock /new/serial /new/console /new/staging=rw true false
+case 176
+8 128 64:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console /old/base -
+3 512 4:128 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console none /new/staging
+8 64 128 31744 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 4:/old/vsock /old/serial /old/console /old/base=r true true
+8 64 128 31744 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16,new-1=mac-new-1=16 4:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 177
+8 512 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console none /old/staging
+1 4096 1:8000 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root none - /new/serial /new/console /new/base /new/staging
+8 8 512 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none - /old/serial /old/console /old/staging=rw true false
+8 8 512 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 none - /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 178
+40 4096 1:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console none /old/staging
+1 128 4:8000 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console /new/base /new/staging
+40 40 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 4:/old/vsock /old/serial /old/console /old/staging=rw true true
+40 40 4096 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16,new-1=mac-new-1=16 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 179
+8 1000 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console none /old/staging
+8 128 64:128 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+8 8 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none - /old/serial /old/console /old/staging=rw true false
+-
+case 180
+8 512 4:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 3:/old/vsock /old/serial /old/console /old/base -
+1 1000 1:512 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 5:/new/vsock /new/serial /new/console /new/base -
+8 8 512 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 3:/old/vsock /old/serial /old/console /old/base=r true true
+8 8 512 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16 3:/new/vsock /new/serial /new/console /new/base=r true true
+case 181
+40 128 4:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 5:/old/vsock /old/serial /old/console /old/base /old/staging
+9 1000 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root none 4:/new/vsock /new/serial /new/console /new/base /new/staging
+40 40 128 31744 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+40 40 128 31744 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 none 5:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 182
+1 1000 4:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 3:/old/vsock /old/serial /old/console /old/base -
+2 4096 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 4:/new/vsock /new/serial /new/console /new/base -
+1 4 1000 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2 3:/old/vsock /old/serial /old/console /old/base=r true false
+-
+case 183
+3 1000 4:31999 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console /old/base -
+1 1000 64:512 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console /new/base /new/staging
+3 4 1000 30976 /old/kernel root=/old/root=3,scratch=/old/scratch=3 old-0=mac-old-0=6,old-1=mac-old-1=6 4:/old/vsock /old/serial /old/console /old/base=r true true
+3 4 1000 30976 /new/kernel root=/new/root=3,scratch=/new/scratch=3 new-0=mac-new-0=6,new-1=mac-new-1=6 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 184
+3 128 64:31999 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 3:/old/vsock /old/serial /old/console none /old/staging
+9 128 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 5:/new/vsock /new/serial /new/console none /new/staging
+3 64 128 31744 /old/kernel root=/old/root=3,scratch=/old/scratch=3 old-0=mac-old-0=6 3:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 185
+40 128 64:128 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 5:/old/vsock /old/serial /old/console /old/base /old/staging
+2 512 - /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 none 4:/new/vsock /new/serial /new/console none -
+40 64 128 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+40 64 128 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 none 5:/new/vsock /new/serial /new/console none true false
+case 186
+1 512 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+1 128 64:700 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console none /new/staging
+1 1 512 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2,old-1=mac-old-1=2 - /old/serial /old/console none true false
+-
+case 187
+9 128 64:31999 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+40 4096 - /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console none -
+9 64 128 31744 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console none true true
+9 64 128 31744 /new/kernel root=/new/root=8,scratch=/new/scratch=8 new-0=mac-new-0=16,new-1=mac-new-1=16 - /new/serial /new/console none true true
+case 188
+1 1000 64:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console none -
+8 512 4:8000 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base -
+1 64 1000 6912 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2 - /old/serial /old/console none true false
+1 64 1000 6912 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 new-0=mac-new-0=2 - /new/serial /new/console /new/base=r true false
+case 189
+40 4096 4:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 5:/old/vsock /old/serial /old/console /old/base -
+8 128 64:512 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 5:/new/vsock /new/serial /new/console /new/base -
+40 40 4096 3840 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none 5:/old/vsock /old/serial /old/console /old/base=r true false
+-
+case 190
+40 1000 4:700 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none /old/staging
+2 512 1:512 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 5:/new/vsock /new/serial /new/console none /new/staging
+40 40 1000 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 5:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 191
+40 512 1:700 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console none -
+9 1000 64:512 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 4:/new/vsock /new/serial /new/console /new/base /new/staging
+40 40 512 128 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 3:/old/vsock /old/serial /old/console none true true
+-
+case 192
+9 1000 4:128 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console none -
+1 128 4:31999 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 new-0=mac-new-0 3:/new/vsock /new/serial /new/console none -
+9 9 1000 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 3:/old/vsock /old/serial /old/console none true true
+-
+case 193
+40 4096 64:512 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console /old/base /old/staging
+2 128 4:700 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console /new/base -
+40 64 4096 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+40 64 4096 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16,new-1=mac-new-1=16 5:/new/vsock /new/serial /new/console /new/base=r true true
+case 194
+8 128 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 4:/old/vsock /old/serial /old/console none /old/staging
+3 128 64:8000 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 3:/new/vsock /new/serial /new/console none /new/staging
+8 8 128 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 4:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 195
+1 128 64:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 4:/old/vsock /old/serial /old/console none /old/staging
+2 4096 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base -
+1 64 128 31744 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2 4:/old/vsock /old/serial /old/console /old/staging=rw true false
+-
+case 196
+40 512 64:8000 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 3:/old/vsock /old/serial /old/console none /old/staging
+40 128 4:128 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 5:/new/vsock /new/serial /new/console none /new/staging
+40 64 512 7424 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16 3:/old/vsock /old/serial /old/console /old/staging=rw true true
+40 64 512 7424 /new/kernel root=/new/root=8,scratch=/new/scratch=8 new-0=mac-new-0=16 3:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 197
+40 512 1:128 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console /old/base /old/staging
+40 128 1:128 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console /new/base /new/staging
+40 40 512 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16,old-1=mac-old-1=16 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+40 40 512 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8 new-0=mac-new-0=16,new-1=mac-new-1=16 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 198
+2 1000 4:31999 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 - /old/serial /old/console none /old/staging
+1 1000 64:128 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+2 4 1000 30976 /old/kernel root=/old/root=2,scratch=/old/scratch=2 old-0=mac-old-0=4 - /old/serial /old/console /old/staging=rw true true
+2 4 1000 30976 /new/kernel root=/new/root=2,scratch=/new/scratch=2 new-0=mac-new-0=4 - /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 199
+40 1000 4:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console none /old/staging
+1 1000 - /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 new-0=mac-new-0 - /new/serial /new/console none /new/staging
+40 40 1000 6912 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none - /old/serial /old/console /old/staging=rw true false
+-
+case 200
+40 1000 64:700 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 - /old/serial /old/console none -
+1 128 4:512 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console none -
+40 64 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16 - /old/serial /old/console none true true
+-
+case 201
+8 1000 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base -
+3 4096 1:512 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base -
+8 8 1000 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/base=r true true
+8 8 1000 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16,new-1=mac-new-1=16 - /new/serial /new/console /new/base=r true true
+case 202
+3 4096 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 4:/old/vsock /old/serial /old/console none /old/staging
+1 128 64:31999 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 none 4:/new/vsock /new/serial /new/console none /new/staging
+3 3 4096 0 /old/kernel root=/old/root=3,vol-0=/old/vol-0=3,vol-1=/old/vol-1=3 none 4:/old/vsock /old/serial /old/console /old/staging=rw true false
+3 3 4096 0 /new/kernel root=/new/root=3,vol-0=/new/vol-0=3,vol-1=/new/vol-1=3 none 4:/new/vsock /new/serial /new/console /new/staging=rw true false
+case 203
+8 128 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console /old/base -
+1 4096 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console none -
+8 8 128 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 3:/old/vsock /old/serial /old/console /old/base=r true true
+-
+case 204
+9 1000 4:128 /old/kernel root=/old/root,scratch=/old/scratch none 3:/old/vsock /old/serial /old/console /old/base -
+40 128 - /new/kernel scratch=/new/scratch,root=/new/root none 5:/new/vsock /new/serial /new/console none /new/staging
+9 9 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 none 3:/old/vsock /old/serial /old/console /old/base=r true false
+9 9 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8 none 3:/new/vsock /new/serial /new/console /new/staging=rw true false
+case 205
+3 1000 4:31999 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 3:/old/vsock /old/serial /old/console none -
+2 1000 1:8000 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base -
+3 4 1000 30976 /old/kernel root=/old/root=3,scratch=/old/scratch=3 old-0=mac-old-0=6 3:/old/vsock /old/serial /old/console none true true
+3 4 1000 30976 /new/kernel root=/new/root=3,scratch=/new/scratch=3 new-0=mac-new-0=6 3:/new/vsock /new/serial /new/console /new/base=r true true
+case 206
+1 1000 1:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 5:/old/vsock /old/serial /old/console none -
+3 512 - /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root none 5:/new/vsock /new/serial /new/console none /new/staging
+1 1 1000 6912 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 none 5:/old/vsock /old/serial /old/console none true false
+1 1 1000 6912 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 none 5:/new/vsock /new/serial /new/console /new/staging=rw true false
+case 207
+1 128 4:31999 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console /old/base /old/staging
+1 512 1:128 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 4:/new/vsock /new/serial /new/console /new/base /new/staging
+1 4 128 31744 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2,old-1=mac-old-1=2 3:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 208
+40 128 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console none -
+2 128 4:512 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none - /new/serial /new/console /new/base -
+40 40 128 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none - /old/serial /old/console none true false
+-
+case 209
+2 512 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base -
+1 1000 1:128 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base -
+2 2 512 0 /old/kernel root=/old/root=2,vol-0=/old/vol-0=2,vol-1=/old/vol-1=2 old-0=mac-old-0=4,old-1=mac-old-1=4 - /old/serial /old/console /old/base=r true true
+2 2 512 0 /new/kernel root=/new/root=2,vol-0=/new/vol-0=2,vol-1=/new/vol-1=2 new-0=mac-new-0=4,new-1=mac-new-1=4 - /new/serial /new/console /new/base=r true true
+case 210
+40 4096 64:700 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 3:/old/vsock /old/serial /old/console /old/base /old/staging
+3 512 64:512 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 4:/new/vsock /new/serial /new/console none /new/staging
+40 64 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16 3:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+40 64 4096 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8 new-0=mac-new-0=16 3:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 211
+1 4096 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base -
+3 128 64:700 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base /new/staging
+1 1 4096 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2,old-1=mac-old-1=2 - /old/serial /old/console /old/base=r true false
+1 1 4096 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 new-0=mac-new-0=2,new-1=mac-new-1=2 - /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 212
+1 1000 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 4:/old/vsock /old/serial /old/console /old/base -
+1 4096 4:128 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 3:/new/vsock /new/serial /new/console none /new/staging
+1 1 1000 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2 4:/old/vsock /old/serial /old/console /old/base=r true false
+-
+case 213
+40 128 - /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console /old/base /old/staging
+1 4096 1:128 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console /new/base /new/staging
+40 40 128 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 none - /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 214
+1 128 - /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none /old/staging
+1 4096 4:31999 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console /new/base -
+1 1 128 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2,old-1=mac-old-1=2 5:/old/vsock /old/serial /old/console /old/staging=rw true false
+1 1 128 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 new-0=mac-new-0=2,new-1=mac-new-1=2 5:/new/vsock /new/serial /new/console /new/base=r true false
+case 215
+40 1000 1:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 5:/old/vsock /old/serial /old/console none /old/staging
+9 128 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base -
+40 40 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 5:/old/vsock /old/serial /old/console /old/staging=rw true true
+40 40 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16 5:/new/vsock /new/serial /new/console /new/base=r true true
+case 216
+40 512 1:31999 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 3:/old/vsock /old/serial /old/console none /old/staging
+40 128 1:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base /new/staging
+40 40 512 31360 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 3:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 217
+1 1000 1:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console /old/base -
+9 512 64:31999 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console /new/base /new/staging
+1 1 1000 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2,old-1=mac-old-1=2 3:/old/vsock /old/serial /old/console /old/base=r true false
+1 1 1000 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 new-0=mac-new-0=2,new-1=mac-new-1=2 3:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 218
+8 4096 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+40 1000 - /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base -
+8 8 4096 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console none true true
+8 8 4096 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16,new-1=mac-new-1=16 - /new/serial /new/console /new/base=r true true
+case 219
+8 128 4:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base /old/staging
+8 4096 64:700 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base -
+8 8 128 7808 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/base=r,/old/staging=rw true true
+-
+case 220
+9 128 1:512 /old/kernel root=/old/root,scratch=/old/scratch none 3:/old/vsock /old/serial /old/console none /old/staging
+2 4096 64:128 /new/kernel root=/new/root,scratch=/new/scratch none 4:/new/vsock /new/serial /new/console none -
+9 9 128 384 /old/kernel root=/old/root=8,scratch=/old/scratch=8 none 3:/old/vsock /old/serial /old/console /old/staging=rw true false
+9 9 128 384 /new/kernel root=/new/root=8,scratch=/new/scratch=8 none 3:/new/vsock /new/serial /new/console none true false
+case 221
+40 512 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+2 4096 1:31999 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console none -
+40 40 512 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console none true true
+-
+case 222
+40 1000 1:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 5:/old/vsock /old/serial /old/console none /old/staging
+1 4096 64:512 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 4:/new/vsock /new/serial /new/console none /new/staging
+40 40 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 5:/old/vsock /old/serial /old/console /old/staging=rw true true
+40 40 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16 5:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 223
+1 128 - /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console /old/base /old/staging
+1 1000 64:31999 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console /new/base -
+1 1 128 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2,old-1=mac-old-1=2 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 1 128 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 new-0=mac-new-0=2,new-1=mac-new-1=2 4:/new/vsock /new/serial /new/console /new/base=r true false
+case 224
+9 128 4:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 - /old/serial /old/console none /old/staging
+9 512 4:8000 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console none -
+9 9 128 31744 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 - /old/serial /old/console /old/staging=rw true true
+9 9 128 31744 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16 - /new/serial /new/console none true true
+case 225
+1 128 4:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console none /old/staging
+1 1000 1:31999 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console none /new/staging
+1 4 128 512 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2,old-1=mac-old-1=2 3:/old/vsock /old/serial /old/console /old/staging=rw true false
+-
+case 226
+3 128 1:8000 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console /old/base -
+9 128 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console /new/base -
+3 3 128 7808 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6,old-1=mac-old-1=6 3:/old/vsock /old/serial /old/console /old/base=r true true
+-
+case 227
+1 128 1:31999 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 4:/old/vsock /old/serial /old/console none -
+8 1000 64:31999 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 5:/new/vsock /new/serial /new/console none /new/staging
+1 1 128 31744 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 none 4:/old/vsock /old/serial /old/console none true false
+-
+case 228
+3 1000 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 3:/old/vsock /old/serial /old/console none -
+8 1000 64:31999 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 3:/new/vsock /new/serial /new/console none -
+3 3 1000 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6 3:/old/vsock /old/serial /old/console none true true
+-
+case 229
+3 1000 1:8000 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 - /old/serial /old/console /old/base -
+40 512 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base -
+3 3 1000 6912 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6 - /old/serial /old/console /old/base=r true true
+3 3 1000 6912 /new/kernel root=/new/root=3,scratch=/new/scratch=3,vol-0=/new/vol-0=3 new-0=mac-new-0=6 - /new/serial /new/console /new/base=r true true
+case 230
+1 1000 64:8000 /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console none -
+2 4096 1:31999 /new/kernel scratch=/new/scratch,root=/new/root none - /new/serial /new/console /new/base /new/staging
+1 64 1000 6912 /old/kernel root=/old/root=1,scratch=/old/scratch=1 none - /old/serial /old/console none true false
+1 64 1000 6912 /new/kernel root=/new/root=1,scratch=/new/scratch=1 none - /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 231
+8 4096 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none /old/staging
+9 1000 4:512 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console none /new/staging
+8 8 4096 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 5:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 232
+1 4096 4:128 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console /old/base -
+2 128 64:128 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console none -
+1 4 4096 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2,old-1=mac-old-1=2 3:/old/vsock /old/serial /old/console /old/base=r true false
+-
+case 233
+3 512 64:31999 /old/kernel root=/old/root,scratch=/old/scratch none 4:/old/vsock /old/serial /old/console none /old/staging
+1 1000 64:128 /new/kernel scratch=/new/scratch,root=/new/root none 4:/new/vsock /new/serial /new/console none /new/staging
+3 64 512 31360 /old/kernel root=/old/root=3,scratch=/old/scratch=3 none 4:/old/vsock /old/serial /old/console /old/staging=rw true false
+3 64 512 31360 /new/kernel root=/new/root=3,scratch=/new/scratch=3 none 4:/new/vsock /new/serial /new/console /new/staging=rw true false
+case 234
+8 4096 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 4:/old/vsock /old/serial /old/console none -
+3 512 64:512 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base /new/staging
+8 8 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 4:/old/vsock /old/serial /old/console none true true
+-
+case 235
+40 1000 64:128 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console /old/base -
+8 1000 64:31999 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root none - /new/serial /new/console none /new/staging
+40 64 1000 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none - /old/serial /old/console /old/base=r true false
+40 64 1000 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 none - /new/serial /new/console /new/staging=rw true false
+case 236
+8 512 64:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base /old/staging
+8 128 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base -
+8 64 512 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/base=r,/old/staging=rw true true
+8 64 512 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16,new-1=mac-new-1=16 - /new/serial /new/console /new/base=r true true
+case 237
+1 128 1:128 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 3:/old/vsock /old/serial /old/console none -
+40 128 1:700 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 5:/new/vsock /new/serial /new/console none -
+1 1 128 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2 3:/old/vsock /old/serial /old/console none true false
+1 1 128 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 new-0=mac-new-0=2 3:/new/vsock /new/serial /new/console none true false
+case 238
+8 512 4:700 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console none /old/staging
+1 4096 1:512 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 5:/new/vsock /new/serial /new/console /new/base -
+8 8 512 128 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16,old-1=mac-old-1=16 4:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 239
+1 512 1:512 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console none /old/staging
+40 1000 64:8000 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root none - /new/serial /new/console none /new/staging
+1 1 512 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 none - /old/serial /old/console /old/staging=rw true false
+1 1 512 0 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 none - /new/serial /new/console /new/staging=rw true false
+case 240
+3 4096 1:512 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base /old/staging
+1 4096 64:8000 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base -
+3 3 4096 0 /old/kernel root=/old/root=3,vol-0=/old/vol-0=3,vol-1=/old/vol-1=3 old-0=mac-old-0=6,old-1=mac-old-1=6 - /old/serial /old/console /old/base=r,/old/staging=rw true true
+3 3 4096 0 /new/kernel root=/new/root=3,vol-0=/new/vol-0=3,vol-1=/new/vol-1=3 new-0=mac-new-0=6,new-1=mac-new-1=6 - /new/serial /new/console /new/base=r true true
+case 241
+9 4096 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 3:/old/vsock /old/serial /old/console none -
+40 128 4:31999 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console none -
+9 9 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 3:/old/vsock /old/serial /old/console none true true
+9 9 4096 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16 3:/new/vsock /new/serial /new/console none true true
+case 242
+8 1000 64:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 4:/old/vsock /old/serial /old/console none -
+1 512 1:128 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root none 5:/new/vsock /new/serial /new/console /new/base -
+8 64 1000 30976 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none 4:/old/vsock /old/serial /old/console none true false
+8 64 1000 30976 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 none 4:/new/vsock /new/serial /new/console /new/base=r true false
+case 243
+3 512 4:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 3:/old/vsock /old/serial /old/console /old/base -
+8 4096 1:128 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 none 5:/new/vsock /new/serial /new/console /new/base /new/staging
+3 4 512 31360 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 none 3:/old/vsock /old/serial /old/console /old/base=r true false
+3 4 512 31360 /new/kernel root=/new/root=3,scratch=/new/scratch=3,vol-0=/new/vol-0=3 none 3:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 244
+2 512 4:31999 /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console /old/base -
+1 128 64:512 /new/kernel scratch=/new/scratch,root=/new/root none - /new/serial /new/console /new/base /new/staging
+2 4 512 31360 /old/kernel root=/old/root=2,scratch=/old/scratch=2 none - /old/serial /old/console /old/base=r true false
+2 4 512 31360 /new/kernel root=/new/root=2,scratch=/new/scratch=2 none - /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 245
+8 512 4:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 4:/old/vsock /old/serial /old/console none /old/staging
+2 1000 64:8000 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 5:/new/vsock /new/serial /new/console none /new/staging
+8 8 512 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 4:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 246
+40 1000 64:512 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 5:/old/vsock /old/serial /old/console none -
+3 512 1:128 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 4:/new/vsock /new/serial /new/console none -
+40 64 1000 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 5:/old/vsock /old/serial /old/console none true true
+40 64 1000 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16 5:/new/vsock /new/serial /new/console none true true
+case 247
+8 1000 64:128 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base -
+8 4096 4:700 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console /new/base /new/staging
+8 64 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/base=r true true
+8 64 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8 new-0=mac-new-0=16,new-1=mac-new-1=16 - /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 248
+1 1000 64:8000 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 4:/old/vsock /old/serial /old/console /old/base /old/staging
+1 1000 4:128 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 4:/new/vsock /new/serial /new/console none -
+1 64 1000 6912 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+1 64 1000 6912 /new/kernel root=/new/root=1,scratch=/new/scratch=1 new-0=mac-new-0=2 4:/new/vsock /new/serial /new/console none true false
+case 249
+9 4096 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 5:/old/vsock /old/serial /old/console none /old/staging
+2 1000 64:128 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 3:/new/vsock /new/serial /new/console none -
+9 9 4096 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none 5:/old/vsock /old/serial /old/console /old/staging=rw true false
+-
+case 250
+3 4096 4:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 3:/old/vsock /old/serial /old/console /old/base -
+3 4096 4:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 5:/new/vsock /new/serial /new/console /new/base -
+3 4 4096 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6 3:/old/vsock /old/serial /old/console /old/base=r true true
+-
+case 251
+9 128 1:700 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 4:/old/vsock /old/serial /old/console /old/base -
+2 128 1:128 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root none 4:/new/vsock /new/serial /new/console none /new/staging
+9 9 128 512 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none 4:/old/vsock /old/serial /old/console /old/base=r true false
+9 9 128 512 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 none 4:/new/vsock /new/serial /new/console /new/staging=rw true false
+case 252
+1 1000 1:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none -
+8 4096 4:512 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console none /new/staging
+1 1 1000 6912 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2,old-1=mac-old-1=2 5:/old/vsock /old/serial /old/console none true false
+-
+case 253
+8 4096 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console /old/base -
+1 128 1:8000 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console /new/base -
+8 8 4096 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 4:/old/vsock /old/serial /old/console /old/base=r true true
+-
+case 254
+1 1000 64:128 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 3:/old/vsock /old/serial /old/console none -
+8 512 1:512 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 new-0=mac-new-0 5:/new/vsock /new/serial /new/console /new/base -
+1 64 1000 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2 3:/old/vsock /old/serial /old/console none true false
+1 64 1000 0 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 new-0=mac-new-0=2 3:/new/vsock /new/serial /new/console /new/base=r true false
+case 255
+2 512 4:8000 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+40 512 1:128 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console none -
+2 4 512 7424 /old/kernel root=/old/root=2,scratch=/old/scratch=2,vol-0=/old/vol-0=2 old-0=mac-old-0=4,old-1=mac-old-1=4 - /old/serial /old/console none true true
+2 4 512 7424 /new/kernel root=/new/root=2,scratch=/new/scratch=2,vol-0=/new/vol-0=2 new-0=mac-new-0=4,new-1=mac-new-1=4 - /new/serial /new/console none true true
+case 256
+8 4096 1:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console none -
+2 128 1:128 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console none -
+8 8 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none - /old/serial /old/console none true false
+-
+case 257
+8 128 4:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console none /old/staging
+1 4096 64:31999 /new/kernel root=/new/root,scratch=/new/scratch none - /new/serial /new/console none -
+8 8 128 7808 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none - /old/serial /old/console /old/staging=rw true false
+-
+case 258
+8 128 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 5:/old/vsock /old/serial /old/console none /old/staging
+3 512 4:128 /new/kernel root=/new/root,scratch=/new/scratch none 5:/new/vsock /new/serial /new/console none -
+8 8 128 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none 5:/old/vsock /old/serial /old/console /old/staging=rw true false
+-
+case 259
+9 1000 1:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 3:/old/vsock /old/serial /old/console /old/base -
+9 512 1:128 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 3:/new/vsock /new/serial /new/console none -
+9 9 1000 6912 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 3:/old/vsock /old/serial /old/console /old/base=r true true
+-
+case 260
+8 4096 4:128 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console none -
+1 512 1:512 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console none -
+8 8 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16,old-1=mac-old-1=16 4:/old/vsock /old/serial /old/console none true true
+-
+case 261
+1 512 1:512 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 4:/old/vsock /old/serial /old/console none /old/staging
+2 1000 1:31999 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 4:/new/vsock /new/serial /new/console none /new/staging
+1 1 512 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2 4:/old/vsock /old/serial /old/console /old/staging=rw true false
+-
+case 262
+8 1000 1:700 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base -
+3 1000 64:512 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console none /new/staging
+8 8 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/base=r true true
+8 8 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8 new-0=mac-new-0=16,new-1=mac-new-1=16 - /new/serial /new/console /new/staging=rw true true
+case 263
+9 4096 1:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 3:/old/vsock /old/serial /old/console /old/base -
+1 512 64:700 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 none 3:/new/vsock /new/serial /new/console /new/base /new/staging
+9 9 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none 3:/old/vsock /old/serial /old/console /old/base=r true false
+9 9 4096 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 none 3:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 264
+8 512 64:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 3:/old/vsock /old/serial /old/console /old/base -
+1 128 4:8000 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console none /new/staging
+8 64 512 128 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none 3:/old/vsock /old/serial /old/console /old/base=r true false
+-
+case 265
+9 1000 4:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 4:/old/vsock /old/serial /old/console /old/base /old/staging
+1 128 4:128 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none 4:/new/vsock /new/serial /new/console none /new/staging
+9 9 1000 30976 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 266
+40 4096 - /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console /old/base /old/staging
+1 128 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 - /new/serial /new/console none -
+40 40 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 none - /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 267
+8 512 4:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 4:/old/vsock /old/serial /old/console /old/base /old/staging
+2 128 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0 3:/new/vsock /new/serial /new/console /new/base /new/staging
+8 8 512 128 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+8 8 512 128 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 268
+3 1000 64:8000 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console /old/base /old/staging
+8 512 1:512 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console /new/base /new/staging
+3 64 1000 6912 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6,old-1=mac-old-1=6 5:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+3 64 1000 6912 /new/kernel root=/new/root=3,scratch=/new/scratch=3,vol-0=/new/vol-0=3 new-0=mac-new-0=6,new-1=mac-new-1=6 5:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 269
+8 4096 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 4:/old/vsock /old/serial /old/console none /old/staging
+40 512 64:700 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 none 5:/new/vsock /new/serial /new/console /new/base /new/staging
+8 8 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none 4:/old/vsock /old/serial /old/console /old/staging=rw true false
+8 8 4096 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 none 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 270
+1 1000 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none -
+2 128 1:128 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 new-0=mac-new-0,new-1=mac-new-1 - /new/serial /new/console none /new/staging
+1 1 1000 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2,old-1=mac-old-1=2 - /old/serial /old/console none true false
+1 1 1000 0 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 new-0=mac-new-0=2,new-1=mac-new-1=2 - /new/serial /new/console /new/staging=rw true false
+case 271
+2 128 4:700 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console /old/base -
+1 128 4:8000 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console /new/base /new/staging
+2 4 128 512 /old/kernel root=/old/root=2,vol-0=/old/vol-0=2,vol-1=/old/vol-1=2 old-0=mac-old-0=4,old-1=mac-old-1=4 3:/old/vsock /old/serial /old/console /old/base=r true true
+2 4 128 512 /new/kernel root=/new/root=2,vol-0=/new/vol-0=2,vol-1=/new/vol-1=2 new-0=mac-new-0=4,new-1=mac-new-1=4 3:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 272
+2 1000 1:700 /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console none -
+1 4096 1:700 /new/kernel scratch=/new/scratch,root=/new/root none - /new/serial /new/console /new/base /new/staging
+2 2 1000 0 /old/kernel root=/old/root=2,scratch=/old/scratch=2 none - /old/serial /old/console none true false
+2 2 1000 0 /new/kernel root=/new/root=2,scratch=/new/scratch=2 none - /new/serial /new/console /new/base=r,/new/staging=rw true false
+case 273
+8 128 1:700 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 - /old/serial /old/console /old/base /old/staging
+8 512 4:8000 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console none /new/staging
+8 8 128 512 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 - /old/serial /old/console /old/base=r,/old/staging=rw true true
+8 8 128 512 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16 - /new/serial /new/console /new/staging=rw true true
+case 274
+1 512 4:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console /old/base -
+1 128 64:128 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console /new/base -
+1 4 512 128 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2,old-1=mac-old-1=2 5:/old/vsock /old/serial /old/console /old/base=r true false
+1 4 512 128 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 new-0=mac-new-0=2,new-1=mac-new-1=2 5:/new/vsock /new/serial /new/console /new/base=r true false
+case 275
+3 128 1:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 5:/old/vsock /old/serial /old/console none -
+3 4096 4:700 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 new-0=mac-new-0 5:/new/vsock /new/serial /new/console /new/base /new/staging
+3 3 128 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6 5:/old/vsock /old/serial /old/console none true true
+3 3 128 0 /new/kernel root=/new/root=3,scratch=/new/scratch=3,vol-0=/new/vol-0=3 new-0=mac-new-0=6 5:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 276
+1 1000 4:700 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 3:/old/vsock /old/serial /old/console none /old/staging
+9 4096 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 5:/new/vsock /new/serial /new/console /new/base /new/staging
+1 4 1000 0 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 old-0=mac-old-0=2 3:/old/vsock /old/serial /old/console /old/staging=rw true false
+-
+case 277
+9 512 - /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console none /old/staging
+1 4096 1:31999 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base -
+9 9 512 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/staging=rw true true
+-
+case 278
+2 512 4:31999 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console /old/base /old/staging
+2 1000 1:512 /new/kernel root=/new/root,vol-0=/new/vol-0,vol-1=/new/vol-1 new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console none /new/staging
+2 4 512 31360 /old/kernel root=/old/root=2,vol-0=/old/vol-0=2,vol-1=/old/vol-1=2 old-0=mac-old-0=4,old-1=mac-old-1=4 3:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+2 4 512 31360 /new/kernel root=/new/root=2,vol-0=/new/vol-0=2,vol-1=/new/vol-1=2 new-0=mac-new-0=4,new-1=mac-new-1=4 3:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 279
+8 128 4:700 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 - /old/serial /old/console /old/base /old/staging
+40 512 1:31999 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0 - /new/serial /new/console /new/base -
+8 8 128 512 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16,old-1=mac-old-1=16 - /old/serial /old/console /old/base=r,/old/staging=rw true true
+-
+case 280
+40 1000 1:700 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console none /old/staging
+2 128 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 4:/new/vsock /new/serial /new/console none /new/staging
+40 40 1000 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16,old-1=mac-old-1=16 3:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 281
+9 1000 4:31999 /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console /old/base -
+3 4096 - /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 4:/new/vsock /new/serial /new/console none -
+9 9 1000 30976 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16,old-1=mac-old-1=16 3:/old/vsock /old/serial /old/console /old/base=r true true
+-
+case 282
+40 4096 4:512 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 old-0=mac-old-0 3:/old/vsock /old/serial /old/console none -
+8 1000 4:700 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 4:/new/vsock /new/serial /new/console none /new/staging
+40 40 4096 0 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 old-0=mac-old-0=16 3:/old/vsock /old/serial /old/console none true true
+40 40 4096 0 /new/kernel root=/new/root=8,vol-0=/new/vol-0=8,vol-1=/new/vol-1=8 new-0=mac-new-0=16 3:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 283
+9 1000 - /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console /old/base /old/staging
+2 128 1:8000 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console none /new/staging
+9 9 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16,old-1=mac-old-1=16 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true true
+9 9 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8 new-0=mac-new-0=16,new-1=mac-new-1=16 4:/new/vsock /new/serial /new/console /new/staging=rw true true
+case 284
+2 1000 64:700 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console none /old/staging
+1 1000 1:512 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root new-0=mac-new-0 - /new/serial /new/console none /new/staging
+2 64 1000 0 /old/kernel root=/old/root=2,vol-0=/old/vol-0=2,vol-1=/old/vol-1=2 none - /old/serial /old/console /old/staging=rw true false
+-
+case 285
+1 1000 4:128 /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console /old/base /old/staging
+8 4096 4:128 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none - /new/serial /new/console none /new/staging
+1 4 1000 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 none - /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 286
+3 512 64:512 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console none /old/staging
+8 1000 1:128 /new/kernel root=/new/root,scratch=/new/scratch none - /new/serial /new/console /new/base -
+3 64 512 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 none - /old/serial /old/console /old/staging=rw true false
+-
+case 287
+40 1000 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none 4:/old/vsock /old/serial /old/console /old/base /old/staging
+40 128 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 3:/new/vsock /new/serial /new/console none /new/staging
+40 40 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none 4:/old/vsock /old/serial /old/console /old/base=r,/old/staging=rw true false
+-
+case 288
+1 1000 4:8000 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none - /old/serial /old/console none -
+3 512 4:31999 /new/kernel vol-1=/new/vol-1,vol-0=/new/vol-0,root=/new/root none - /new/serial /new/console /new/base -
+1 4 1000 6912 /old/kernel root=/old/root=1,vol-0=/old/vol-0=1,vol-1=/old/vol-1=1 none - /old/serial /old/console none true false
+1 4 1000 6912 /new/kernel root=/new/root=1,vol-0=/new/vol-0=1,vol-1=/new/vol-1=1 none - /new/serial /new/console /new/base=r true false
+case 289
+9 1000 4:700 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 none - /old/serial /old/console none /old/staging
+1 4096 4:8000 /new/kernel root=/new/root,scratch=/new/scratch,vol-0=/new/vol-0 none - /new/serial /new/console none /new/staging
+9 9 1000 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 none - /old/serial /old/console /old/staging=rw true false
+9 9 1000 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 none - /new/serial /new/console /new/staging=rw true false
+case 290
+1 4096 4:128 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console /old/base -
+1 4096 1:8000 /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console /new/base -
+1 4 4096 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1,vol-0=/old/vol-0=1 old-0=mac-old-0=2,old-1=mac-old-1=2 3:/old/vsock /old/serial /old/console /old/base=r true false
+1 4 4096 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1,vol-0=/new/vol-0=1 new-0=mac-new-0=2,new-1=mac-new-1=2 3:/new/vsock /new/serial /new/console /new/base=r true false
+case 291
+40 128 - /old/kernel root=/old/root,scratch=/old/scratch none - /old/serial /old/console none -
+40 4096 4:512 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none - /new/serial /new/console /new/base -
+40 40 128 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 none - /old/serial /old/console none true false
+-
+case 292
+2 1000 - /old/kernel root=/old/root,scratch=/old/scratch none 5:/old/vsock /old/serial /old/console none -
+8 512 4:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 none 4:/new/vsock /new/serial /new/console /new/base -
+2 2 1000 0 /old/kernel root=/old/root=2,scratch=/old/scratch=2 none 5:/old/vsock /old/serial /old/console none true false
+-
+case 293
+2 128 4:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0 3:/old/vsock /old/serial /old/console none /old/staging
+1 4096 64:31999 /new/kernel root=/new/root,scratch=/new/scratch new-0=mac-new-0 4:/new/vsock /new/serial /new/console /new/base -
+2 4 128 31744 /old/kernel root=/old/root=2,scratch=/old/scratch=2,vol-0=/old/vol-0=2 old-0=mac-old-0=4 3:/old/vsock /old/serial /old/console /old/staging=rw true true
+-
+case 294
+1 1000 - /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console none -
+40 512 4:512 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console none -
+1 1 1000 0 /old/kernel root=/old/root=1,scratch=/old/scratch=1 old-0=mac-old-0=2,old-1=mac-old-1=2 4:/old/vsock /old/serial /old/console none true false
+1 1 1000 0 /new/kernel root=/new/root=1,scratch=/new/scratch=1 new-0=mac-new-0=2,new-1=mac-new-1=2 4:/new/vsock /new/serial /new/console none true false
+case 295
+8 512 - /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0 3:/old/vsock /old/serial /old/console /old/base -
+8 128 1:8000 /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0 4:/new/vsock /new/serial /new/console /new/base -
+8 8 512 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8 old-0=mac-old-0=16 3:/old/vsock /old/serial /old/console /old/base=r true true
+-
+case 296
+3 4096 1:31999 /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 5:/old/vsock /old/serial /old/console none -
+8 4096 - /new/kernel root=/new/root,x=/new/x,vol-0=/new/vol-0 new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console none /new/staging
+3 3 4096 27776 /old/kernel root=/old/root=3,scratch=/old/scratch=3,vol-0=/old/vol-0=3 old-0=mac-old-0=6,old-1=mac-old-1=6 5:/old/vsock /old/serial /old/console none true true
+-
+case 297
+8 128 4:31999 /old/kernel root=/old/root,vol-0=/old/vol-0,vol-1=/old/vol-1 none 3:/old/vsock /old/serial /old/console none -
+3 512 1:31999 /new/kernel root=/new/root,scratch=/new/scratch none 3:/new/vsock /new/serial /new/console none /new/staging
+8 8 128 31744 /old/kernel root=/old/root=8,vol-0=/old/vol-0=8,vol-1=/old/vol-1=8 none 3:/old/vsock /old/serial /old/console none true false
+-
+case 298
+40 4096 - /old/kernel root=/old/root,scratch=/old/scratch,vol-0=/old/vol-0 old-0=mac-old-0,old-1=mac-old-1 4:/old/vsock /old/serial /old/console none -
+40 128 - /new/kernel vol-0=/new/vol-0,scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 5:/new/vsock /new/serial /new/console /new/base /new/staging
+40 40 4096 0 /old/kernel root=/old/root=8,scratch=/old/scratch=8,vol-0=/old/vol-0=8 old-0=mac-old-0=16,old-1=mac-old-1=16 4:/old/vsock /old/serial /old/console none true true
+40 40 4096 0 /new/kernel root=/new/root=8,scratch=/new/scratch=8,vol-0=/new/vol-0=8 new-0=mac-new-0=16,new-1=mac-new-1=16 4:/new/vsock /new/serial /new/console /new/base=r,/new/staging=rw true true
+case 299
+3 512 - /old/kernel root=/old/root,scratch=/old/scratch old-0=mac-old-0,old-1=mac-old-1 3:/old/vsock /old/serial /old/console none -
+8 4096 1:700 /new/kernel scratch=/new/scratch,root=/new/root new-0=mac-new-0,new-1=mac-new-1 3:/new/vsock /new/serial /new/console none -
+3 3 512 0 /old/kernel root=/old/root=3,scratch=/old/scratch=3 old-0=mac-old-0=6,old-1=mac-old-1=6 3:/old/vsock /old/serial /old/console none true true
+3 3 512 0 /new/kernel root=/new/root=3,scratch=/new/scratch=3 new-0=mac-new-0=6,new-1=mac-new-1=6 3:/new/vsock /new/serial /new/console none true true

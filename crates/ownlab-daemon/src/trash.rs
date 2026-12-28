@@ -599,7 +599,7 @@ mod tests {
             }
         }
 
-        fn write(&self, file: PathBuf, data: &str) {
+        fn write(file: PathBuf, data: &str) {
             if data != "-" {
                 std::fs::create_dir_all(file.parent().unwrap()).unwrap();
                 std::fs::write(file, data).unwrap();
@@ -648,7 +648,7 @@ mod tests {
                 if w[1] == "live" {
                     insert(&mut new, w[0]);
                 }
-                self.write(self.file(w[0]), w[2]);
+                Self::write(self.file(w[0]), w[2]);
             }
             self.ids.clear();
             for entry in entries.split(',').filter(|e| !e.is_empty()) {
@@ -660,7 +660,7 @@ mod tests {
                     deleted_by: Origin::Cli,
                     at: w[2].split_once(':').map(|(_, n)| n.parse().unwrap()),
                 };
-                self.write(self.trash_file(&w[1][..1], &id), w[3]);
+                Self::write(self.trash_file(&w[1][..1], &id), w[3]);
                 new.trash.insert(id.clone(), rec);
                 self.ids.insert(w[0].to_owned(), id);
             }
@@ -801,14 +801,14 @@ mod tests {
                 Ok(())
             });
             done.await.unwrap();
-            w.write(w.file("v:a"), "before");
+            World::write(w.file("v:a"), "before");
             let done = d.mutate(&project, |p| {
                 let id = take(p, Kind::Volume, &db, origin)?;
                 p.databases.get_mut(&db).unwrap().restoring = Some(id.clone());
                 Ok(id)
             });
             let id = done.await.unwrap();
-            w.write(w.file("v:a"), "half");
+            World::write(w.file("v:a"), "half");
 
             if stopped_at != "nothing" {
                 let old = w.load();
@@ -854,7 +854,7 @@ mod tests {
                             let _guard = d.write_lock.lock().await;
                             out_of_the_way(&d, &project, &name(l[1])).await.unwrap();
                         }
-                        w.write(w.file(l[1]), l[2]);
+                        World::write(w.file(l[1]), l[2]);
                     }
                     "delete" | "replace" => {
                         let kind = if l[1].starts_with('v') {

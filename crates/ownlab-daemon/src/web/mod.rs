@@ -342,11 +342,16 @@ fn peer(headers: &HeaderMap) -> &str {
 }
 
 /// Registering takes a session, except for the first passkey. Returns the
-/// session, or `None` if this may not register one.
-fn may_register<'a>(d: &Daemon, headers: &'a HeaderMap) -> anyhow::Result<Option<Option<&'a str>>> {
+/// session, if there is one, or the answer if this may not register one.
+fn may_register<'a>(d: &Daemon, headers: &'a HeaderMap) -> Result<Option<&'a str>, Response> {
     let session = session_token(headers).filter(|t| d.web_auth.valid_session(t));
-    let first = !d.web_auth.has_passkeys()?;
-    Ok((session.is_some() || first).then_some(session))
+    match d.web_auth.has_passkeys() {
+        Ok(true) if session.is_none() => {
+            Err(error(StatusCode::UNAUTHORIZED, "sign in to add a passkey"))
+        }
+        Ok(_) => Ok(session),
+        Err(e) => Err(anyhow_error(StatusCode::INTERNAL_SERVER_ERROR, &e)),
+    }
 }
 
 async fn register_options(State(d): D, headers: HeaderMap) -> Response {
@@ -354,12 +359,11 @@ async fn register_options(State(d): D, headers: HeaderMap) -> Response {
         return error(StatusCode::SERVICE_UNAVAILABLE, "not on a tailnet");
     };
     match may_register(&d, &headers) {
-        Ok(Some(_)) => match d.web_auth.register_options(&site, peer(&headers)) {
+        Ok(_) => match d.web_auth.register_options(&site, peer(&headers)) {
             Ok(v) => axum::Json(v).into_response(),
             Err(e) => anyhow_error(StatusCode::INTERNAL_SERVER_ERROR, &e),
         },
-        Ok(None) => error(StatusCode::UNAUTHORIZED, "sign in to add a passkey"),
-        Err(e) => anyhow_error(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        Err(refusal) => refusal,
     }
 }
 
@@ -368,9 +372,8 @@ async fn register(State(d): D, headers: HeaderMap, body: Bytes) -> Response {
         return error(StatusCode::SERVICE_UNAVAILABLE, "not on a tailnet");
     };
     let session = match may_register(&d, &headers) {
-        Ok(Some(session)) => session,
-        Ok(None) => return error(StatusCode::UNAUTHORIZED, "sign in to add a passkey"),
-        Err(e) => return anyhow_error(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        Ok(session) => session,
+        Err(refusal) => return refusal,
     };
     let label = tailnet_user(&headers).unwrap_or_else(|| "passkey".to_owned());
     let session = match d.web_auth.register(&site, &body, &label, session) {

@@ -30,8 +30,10 @@ import Ownlab.Sigv4
 import Ownlab.Small
 import Ownlab.Snapshots
 import Ownlab.Storage
+import Ownlab.Tailnet
 import Ownlab.Trash
 import Ownlab.Upkeep
 import Ownlab.Uplink
+import Ownlab.Vmm
 import Ownlab.Web
 import Ownlab.Wire

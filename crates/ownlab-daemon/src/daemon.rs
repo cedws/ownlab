@@ -529,8 +529,8 @@ impl Daemon {
     }
 
     /// After a workload is deleted from the store: disown its instances (the
-    /// reconciler stops them), forget its runs, and remove its files once
-    /// the instances are gone. This happens before a request is answered, so
+    /// reconciler stops them), and remove its files once the instances are
+    /// gone. This happens before a request is answered, so
     /// a workload recreated under the same name never adopts the old
     /// instances.
     fn workload_deleted(self: &Arc<Self>, project: &Name, workload: &Name) {
@@ -538,9 +538,6 @@ impl Daemon {
             if i.status.project == *project && i.status.workload == *workload {
                 i.orphaned = true;
             }
-        }
-        if let Err(e) = self.store.delete_runs(project, workload) {
-            tracing::warn!(%project, %workload, "forgetting a deleted job's runs: {e:#}");
         }
         tokio::spawn(remove_workload_files(
             self.clone(),

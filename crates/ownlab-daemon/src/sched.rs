@@ -181,7 +181,7 @@ pub fn start_run(
     let Some((name, replaced)) = started else {
         run.status = RunStatus::Skipped;
         run.finished_at = Some(run.started_at);
-        d.store.put_run(&run)?;
+        d.store.add_run(&run)?;
         prune_history(d, project, workload, w.spec.history);
         tracing::info!(%project, %workload, "run skipped: previous run still active");
         d.events.emit(crate::events::event(
@@ -195,7 +195,11 @@ pub fn start_run(
         return Ok(run);
     };
     run.instance = Some(name.clone());
-    if let Err(e) = d.store.put_run(&run) {
+    let added = d.store.add_run(&run).and_then(|added| {
+        anyhow::ensure!(added, "`{workload}` was deleted");
+        Ok(())
+    });
+    if let Err(e) = added {
         d.rt().instances.remove(&name);
         return Err(e);
     }
@@ -226,7 +230,7 @@ pub fn finish_run(
         run.status = status;
         run.exit_code = exit_code;
         run.finished_at = Some(OffsetDateTime::now_utc());
-        if let Err(e) = d.store.put_run(&run) {
+        if let Err(e) = d.store.update_run(&run) {
             tracing::warn!("saving job run: {e:#}");
         }
     }
@@ -263,7 +267,7 @@ pub fn recover(d: &Daemon) -> Result<()> {
                 if run.status == RunStatus::Running {
                     run.status = RunStatus::Failed;
                     run.finished_at = Some(OffsetDateTime::now_utc());
-                    d.store.put_run(&run)?;
+                    d.store.update_run(&run)?;
                 }
             }
         }

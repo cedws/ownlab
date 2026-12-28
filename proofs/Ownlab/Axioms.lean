@@ -27,6 +27,7 @@ import Ownlab.Sigv4
 import Ownlab.Small
 import Ownlab.Snapshots
 import Ownlab.Storage
+import Ownlab.Store
 import Ownlab.Tailnet
 import Ownlab.Trash
 import Ownlab.Upkeep
@@ -113,3 +114,4 @@ open Ownlab
   Apply.rest_stays Apply.volume_kept Apply.bucket_kept Apply.not_taken_over Apply.plan_exact Apply.plan_exact' Apply.desired_good Apply.again_nothing Apply.empty_plan
   Images.running_stays Images.named_stays Images.no_dangling Images.base_stays Images.unreadable_stays Images.recent_stays Images.images_iff
   CloudInit.parts_combine CloudInit.both_kept CloudInit.mime_nested
+  Store.load_save Store.others_kept Store.save_elsewhere Store.save_owned Store.replaced_forgotten Store.addRun_owned Store.updateRun_owned Store.updateWorkload_owned Store.emptied Store.scan_spec Store.range_spec

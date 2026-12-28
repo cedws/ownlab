@@ -63,6 +63,8 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Storage.reachable_whole` | No object is ever without its data, or with that of another |
 | `Storage.condition_sound` | A conditional write happens exactly if what is there meets the condition |
 | `Storage.complete_spec` | An upload in parts becomes the parts that the client names, in order, each the one with the ETag it gives |
+| `Store.load_save`, `Store.others_kept`, `Store.scan_spec` | What is saved of a project is what is loaded, and saving one changes nothing of another |
+| `Store.save_owned`, `Store.updateRun_owned` | A job's runs go with it, in the same transaction, and none is written down for a job that is gone |
 | `Trash.step_effect`, `Trash.effects_all` | However requests about volumes and buckets follow each other, and wherever the daemon stops, nobody gets the data of another |
 | `Trash.delete_safe`, `Trash.restore_safe`, `Trash.rollBack_safe` | Deleting, restoring, and undoing a database's restore lose nothing, wherever they are cut short: the data is still where it was, or where it was to go |
 | `Trash.create_safe`, `Trash.attached` | What is new is empty, and an instance gets a volume with that volume's own data |
@@ -323,3 +325,8 @@ that isn't UTF-8, and a cloud-config with it wasn't read at all. Parts are sent 
 now (`CloudInit.both_kept`). MIME documents that begin with `MIME-Version:` were taken for
 plain text and ignored, and `#cloud-config-jsonp` for a cloud-config. This was tried with
 cloud-init 26.2 itself; `CloudInit` has a reader of its own.
+
+**A deleted job could leave runs behind.** They were deleted after the job. If the daemon
+stopped in between, or a run ended or began at that moment, they stayed, and a job made
+later under that name had them in its history. They now go in one transaction
+(`Store.save_owned`).

@@ -374,6 +374,20 @@ fn run_key(run: &JobRun) -> String {
     format!("run/{}/{}/{}", run.project, run.workload, run.id)
 }
 
+/// Remove every key that starts with `prefix`. Returns how many.
+fn remove_all(table: &mut Table<'_>, prefix: &str) -> Result<usize> {
+    let mut n = 0;
+    // Keys are ASCII: nothing sorts between a prefix and this.
+    let end = format!("{prefix}\u{7f}");
+    table.retain_in(prefix..end.as_str(), |_, _| {
+        n += 1;
+        false
+    })?;
+    Ok(n)
+}
+
+/// What is in the store, and how it changes: the model is
+/// `proofs/Ownlab/Store.lean`.
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         if let Some(parent) = path.parent() {
@@ -564,6 +578,9 @@ impl Store {
             sync!(databases, "database");
             sync!(trash, "trash");
             sync!(snapshots, "snapshot");
+            for name in crate::daemon::deleted_workloads(old, new) {
+                remove_all(table, &format!("run/{project}/{name}/"))?;
+            }
             let k = key("policy", project.as_str(), "policy");
             if new.policy == PolicyRecord::default() {
                 table.remove(k.as_str())?;
@@ -773,16 +790,7 @@ impl Store {
 
     /// Remove every key that starts with `prefix`. Returns how many.
     fn remove_all(&self, prefix: &str) -> Result<usize> {
-        self.write(|table| {
-            let mut n = 0;
-            // Keys are ASCII: nothing sorts between a prefix and this.
-            let end = format!("{prefix}\u{7f}");
-            table.retain_in(prefix..end.as_str(), |_, _| {
-                n += 1;
-                false
-            })?;
-            Ok(n)
-        })
+        self.write(|table| remove_all(table, prefix))
     }
 
     // ----- database backups -----
@@ -819,8 +827,29 @@ impl Store {
 
     // ----- job runs -----
 
-    pub fn put_run(&self, run: &JobRun) -> Result<()> {
-        self.put(&run_key(run), run)
+    /// Record a new run; false if its workload was deleted meanwhile.
+    pub fn add_run(&self, run: &JobRun) -> Result<bool> {
+        self.put_if(
+            &key("workload", run.project.as_str(), run.workload.as_str()),
+            run,
+        )
+    }
+
+    /// Record what became of a run; false if it was forgotten meanwhile.
+    pub fn update_run(&self, run: &JobRun) -> Result<bool> {
+        self.put_if(&run_key(run), run)
+    }
+
+    /// Save a run if `there` is.
+    fn put_if(&self, there: &str, run: &JobRun) -> Result<bool> {
+        let value = serde_json::to_string(run)?;
+        self.write(|table| {
+            if table.get(there)?.is_none() {
+                return Ok(false);
+            }
+            table.insert(run_key(run).as_str(), value.as_str())?;
+            Ok(true)
+        })
     }
 
     /// Runs of a workload, oldest first (run ids sort by time).
@@ -830,12 +859,6 @@ impl Store {
             .into_iter()
             .map(|(_, v)| v)
             .collect())
-    }
-
-    /// Forget the run history of a deleted workload.
-    pub fn delete_runs(&self, project: &Name, workload: &Name) -> Result<()> {
-        self.remove_all(&format!("run/{project}/{workload}/"))?;
-        Ok(())
     }
 
     /// Forget what a deleted project leaves in the store besides its
@@ -946,5 +969,108 @@ mod tests {
             .save_project(&project, &loaded, &Project::default())
             .unwrap();
         assert!(store.all().unwrap().is_empty());
+    }
+
+    /// What the model has of a record: a number, and whether it belongs to a
+    /// database.
+    fn record(text: &str) -> (u32, Option<Name>) {
+        let data = text.trim_end_matches('d').parse().unwrap();
+        let owner = text.ends_with('d').then(|| "db".parse().unwrap());
+        (data, owner)
+    }
+
+    fn all_there(store: &Store) -> String {
+        let mut out: [Vec<String>; 3] = Default::default();
+        let mark = |owner: &Option<Name>| if owner.is_some() { "d" } else { "" };
+        for (p, project) in store.all().unwrap() {
+            for (n, v) in &project.volumes {
+                let (size, d) = (v.spec.size.as_u64(), mark(&v.database));
+                out[0].push(format!("volume/{p}/{n}={size}{d}"));
+            }
+            for (n, w) in &project.workloads {
+                let (cpus, d) = (w.spec.cpus, mark(&w.database));
+                out[1].push(format!("workload/{p}/{n}={cpus}{d}"));
+            }
+        }
+        // Of deleted projects, too.
+        for p in ["a", "a-b", "b"].map(|p| p.parse().unwrap()) {
+            for w in ["a", "a-b", "w"].map(|w| w.parse().unwrap()) {
+                for r in store.runs(&p, &w).unwrap() {
+                    let code = r.exit_code.unwrap();
+                    out[2].push(format!("run/{p}/{w}/{}={code}", r.id));
+                }
+            }
+        }
+        out.concat().join(",")
+    }
+
+    /// The model is `proofs/Ownlab/Store.lean`.
+    #[test]
+    fn stores_as_the_model_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut stores = 0;
+        let mut store = None;
+        for line in include_str!("../testdata/store.txt").lines().skip(2) {
+            let l: Vec<&str> = line.split(' ').collect();
+            if l[0] == "new" {
+                stores += 1;
+                store = Some(Store::open(&dir.path().join(format!("{stores}.redb"))).unwrap());
+                continue;
+            }
+            let store = store.as_ref().unwrap();
+            if l[0] == ">" {
+                let expected = if l[1] == "none" { "" } else { l[1] };
+                assert_eq!(all_there(store), expected);
+                continue;
+            }
+            let project: Name = l[1].parse().unwrap();
+            if l[0] == "save" {
+                let old = store.load_project(&project).unwrap();
+                let mut new = Project::default();
+                for entry in l[2].split(',').filter(|e| *e != "none") {
+                    let (key, value) = entry.split_once('=').unwrap();
+                    let (kind, name) = key.split_once('/').unwrap();
+                    let (data, database) = record(value);
+                    if kind == "volume" {
+                        let spec = VolumeSpec {
+                            size: bytesize::ByteSize(data.into()),
+                            ..volume(name)
+                        };
+                        let rec = VolumeRecord {
+                            spec,
+                            origin: Origin::Cli,
+                            database,
+                        };
+                        new.volumes.insert(name.parse().unwrap(), rec);
+                    } else {
+                        let spec = serde_json::json!({
+                            "name": name, "kind": "container", "image": "x", "cpus": data
+                        });
+                        let spec = serde_json::from_value(spec).unwrap();
+                        let mut rec = WorkloadRecord::new(spec, Origin::Cli);
+                        rec.database = database;
+                        new.workloads.insert(name.parse().unwrap(), rec);
+                    }
+                }
+                store.save_project(&project, &old, &new).unwrap();
+                continue;
+            }
+            let run = JobRun {
+                id: l[3].to_owned(),
+                project,
+                workload: l[2].parse().unwrap(),
+                instance: None,
+                trigger: ownlab_api::api::RunTrigger::Schedule,
+                status: ownlab_api::api::RunStatus::Failed,
+                started_at: OffsetDateTime::UNIX_EPOCH,
+                finished_at: None,
+                exit_code: Some(l[4].parse().unwrap()),
+            };
+            match l[0] {
+                "add" => store.add_run(&run).unwrap(),
+                "update" => store.update_run(&run).unwrap(),
+                other => panic!("{other}"),
+            };
+        }
     }
 }

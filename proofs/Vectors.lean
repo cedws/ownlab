@@ -23,6 +23,7 @@ import Ownlab.Upkeep
 import Ownlab.Vmm
 import Ownlab.Sigv4
 import Ownlab.Storage
+import Ownlab.Store
 import Ownlab.Reconcile
 import Ownlab.Registry
 import Ownlab.Small
@@ -1898,6 +1899,52 @@ def cloudInitCases : Gen String := do
     out := out ++ s!"{hexText user} {hexText ownlab} {hexText (CloudInit.combine user ownlab)}\n"
   return out
 
+/-! ## The store -/
+
+/-- What is done to the store, each followed by a line of all that is then in it. -/
+def storeCases : Gen String := do
+  let mut out : List String := []
+  let projects := ["a", "a-b", "b"]
+  let resources := ["a", "a-b", "w"]
+  let ids := ["1", "2"]
+  let recordText (r : Store.Record) := s!"{r.data}{if r.database then "d" else ""}"
+  let keyText (k : Store.Text × Store.Text) := s!"{chars k.1}/{chars k.2}"
+  for _ in List.range 20 do
+    out := out ++ ["new"]
+    let mut t : Store.Table := fun _ => none
+    let mut have' : List (String × Store.Project) := []
+    for _ in List.range 25 do
+      let p ← pick projects
+      let w ← pick resources
+      let id ← pick ids
+      let r : Store.Record := ⟨1 + (← below 3), false⟩
+      match ← below 6 with
+      | 0 | 1 =>
+        let mut new : Store.Project := []
+        for k in ["volume", "workload"] do
+          for n in resources do
+            if ← chance 45 then
+              new := new ++ [((k.toList, n.toList), ⟨1 + (← below 3), ← chance 30⟩)]
+        if ← chance 15 then new := []
+        t := Store.save t p.toList ((have'.lookup p).getD []) new
+        have' := (p, new) :: have'
+        out := out ++ [s!"save {p} {commas (new.map fun e => s!"{keyText e.1}={recordText e.2}")}"]
+      | 2 | 3 =>
+        t := Store.addRun t p.toList w.toList id.toList r
+        out := out ++ [s!"add {p} {w} {id} {r.data}"]
+      | _ =>
+        t := Store.updateRun t p.toList w.toList id.toList r
+        out := out ++ [s!"update {p} {w} {id} {r.data}"]
+      let resourceKeys := ["volume", "workload"].flatMap fun k => projects.flatMap fun p =>
+        resources.map fun n => s!"{k}/{p}/{n}"
+      let runKeys := projects.flatMap fun p => resources.flatMap fun n =>
+        ids.map fun i => s!"run/{p}/{n}/{i}"
+      let there := (resourceKeys ++ runKeys).filterMap fun k => (t k.toList).map (k, ·)
+      -- Written out, as each change would otherwise ask all those before it, twice.
+      t := fun k => there.lookup (chars k)
+      out := out ++ [s!"> {commas (there.map fun (k, r) => s!"{k}={recordText r}")}"]
+  return "\n".intercalate out ++ "\n"
+
 /-! ## Applying manifests -/
 
 /-- Lines of what there is, what is applied, and what that does: the plan, and then
@@ -2016,6 +2063,7 @@ def main : IO Unit := do
   write "ownlab-daemon" "apply" 40 applyCases
   write "ownlab-image" "images" 41 imageCases
   write "ownlab-daemon" "cloudinit" 42 cloudInitCases
+  write "ownlab-daemon" "store" 43 storeCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

@@ -1,0 +1,5558 @@
+# Test vectors: sign_in
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+case 0
+register k2 none 0
+left k2 0 0
+register k1 none false
+left k2 0 0
+authorize 0 ownlab-cli read read v1 http://127.0.0.1:1/ 1
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+device write,project:b 2
+left k2 0 0
+decide 0 2 read false
+left k2 0 0
+poll 2 authorization_pending none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+code ownlab-cli 1 v1 http://127.0.0.1:1/ 5 3.4
+left k2 1 1
+login k1 none
+left k2 1 1
+use 3.4 false none
+left k2 1 1
+authorize 9999 https://a.example/c write write v2 http://127.0.0.1:2/ none
+left k2 1 1
+use 5 false read
+left k2 1 1
+decide 0 2 write,project:b true
+left k2 1 1
+refresh ownlab-cli 3.4 7 3.6
+left k2 1 2
+login k3 none
+left k2 1 2
+authorize 0 ownlab-cli admin admin v1 http://127.0.0.1:1/ 8
+left k2 1 2
+use 3.6 false none
+left k2 1 2
+authorize 0 ownlab-cli write,project:c,project:b,project:c write,project:c,project:b,project:c v2 http://127.0.0.1:2/ 9
+left k2 1 2
+refresh ownlab-cli 3.6 11 3.10
+left k2 1 3
+use 5 false read
+left k2 1 3
+authorize 9999 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k2 1 3
+decide 0 9999 none false
+left k2 1 3
+wait 8000000
+left k2 0 0
+refresh ownlab-cli 3.10 none
+left k2 0 0
+login k3 none
+left k2 0 0
+decide 0 2 read false
+left k2 0 0
+code ownlab-cli 9 v2 http://127.0.0.1:2/ none
+left k2 0 0
+register k2 0 false
+left k2 0 0
+decide 9999 9999 none false
+left k2 0 0
+wait 5
+left k2 0 0
+wait 8000000
+left k2 0 0
+login k2 12
+left k2 0 0
+refresh ownlab-cli 3.4 none
+left k2 0 0
+refresh ownlab-cli 3.4 none
+left k2 0 0
+use 5 false none
+left k2 0 0
+refresh ownlab-cli 3.10 none
+left k2 0 0
+device admin 13
+left k2 0 0
+use 5 false none
+left k2 0 0
+reset
+left none 0 0
+poll 9999 expired_token none
+left none 0 0
+code ownlab-cli 9 v2 http://127.0.0.1:2/ none
+left none 0 0
+refresh ownlab-cli 3.10 none
+left none 0 0
+code ownlab-cli 8 v1 http://127.0.0.1:1/ none
+left none 0 0
+refresh ownlab-cli 3.6 none
+left none 0 0
+refresh ownlab-cli 3.4 none
+left none 0 0
+case 1
+register k2 none 0
+left k2 0 0
+register k2 none false
+left k2 0 0
+authorize 0 ownlab-cli admin admin v1 http://127.0.0.1:1/ 1
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+device read,project:c 2
+left k2 0 0
+decide 0 9999 read,project:a false
+left k2 0 0
+poll 2 authorization_pending none
+left k2 0 0
+authorize 0 https://a.example/c write,project:a,project:c write,project:a,project:c v1 http://127.0.0.1:1/ 3
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+signout 9999
+left k2 0 0
+remove k1 true
+left k2 0 0
+signout 9999
+left k2 0 0
+decide 0 2 write,project:b false
+left k2 0 0
+decide 0 9999 none false
+left k2 0 0
+authorize 0 https://a.example/c admin admin v2 http://127.0.0.1:2/ 4
+left k2 0 0
+device write,project:a,project:b,project:c 5
+left k2 0 0
+register k3 0 true
+left k2,k3 0 0
+logout 0
+left k2,k3 0 0
+poll 5 authorization_pending none
+left k2,k3 0 0
+authorize 0 https://a.example/c write,project:a write,project:a v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+login k2 6
+left k2,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+decide 6 5 read,project:a true
+left k2,k3 0 0
+decide 6 2 read,project:a false
+left k2,k3 0 0
+decide 0 5 read,project:a false
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+wait 90
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+poll 5 approved 9 7.8
+left k2,k3 1 1
+authorize 6 https://a.example/c write write v2 http://127.0.0.1:2/ 10
+left k2,k3 1 1
+use 7.8 false none
+left k2,k3 1 1
+login k3 11
+left k2,k3 1 1
+refresh ownlab-cli 7.8 13 7.12
+left k2,k3 1 2
+register k1 11 true
+left k1,k2,k3 1 2
+decide 6 5 write,project:b false
+left k1,k2,k3 1 2
+device write 14
+left k1,k2,k3 1 2
+remove k1 true
+left k2,k3 1 2
+decide 11 9999 read,project:a false
+left k2,k3 1 2
+poll 14 authorization_pending none
+left k2,k3 1 2
+authorize 11 https://a.example/c read,project:b,project:c,project:c read,project:b,project:c,project:c v2 http://127.0.0.1:2/ 15
+left k2,k3 1 2
+register k1 11 true
+left k1,k2,k3 1 2
+case 2
+register k3 none 0
+left k3 0 0
+register k3 0 true
+left k3 0 0
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ 1
+left k3 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ 4 2.3
+left k3 1 1
+device write 5
+left k3 1 1
+decide 0 5 read true
+left k3 1 1
+poll 9999 expired_token none
+left k3 1 1
+device read,project:a,project:c 6
+left k3 1 1
+remove k2 true
+left k3 1 1
+poll 6 authorization_pending none
+left k3 1 1
+login k1 none
+left k3 1 1
+login k3 7
+left k3 1 1
+poll 6 slow_down none
+left k3 1 1
+refresh ownlab-cli 2.3 9 2.8
+left k3 1 2
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k3 1 2
+wait 90
+left k3 1 2
+refresh ownlab-cli 2.8 11 2.10
+left k3 1 3
+login k1 none
+left k3 1 3
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k3 1 3
+use 4 false write
+left k3 1 3
+wait 4000
+left k3 1 0
+use 2.10 false none
+left k3 1 0
+refresh ownlab-cli 2.10 13 2.12
+left k3 1 1
+use 13 false write
+left k3 1 1
+poll 6 expired_token none
+left k3 1 1
+use 2.12 false none
+left k3 1 1
+register k1 none false
+left k3 1 1
+refresh ownlab-cli 2.8 none
+left k3 1 1
+authorize 7 ownlab-cli read read v1 http://127.0.0.1:1/ 14
+left k3 1 1
+refresh ownlab-cli 2.10 none
+left k3 1 1
+code ownlab-cli 14 v1 http://127.0.0.1:1/ 17 15.16
+left k3 2 2
+code ownlab-cli 14 v1 http://127.0.0.1:2/ none
+left k3 2 2
+signout 2.3
+left k3 2 2
+register k2 0 true
+left k2,k3 2 2
+authorize 0 ownlab-cli read,project:c,project:c read,project:c,project:c v2 http://127.0.0.1:2/ 18
+left k2,k3 2 2
+code ownlab-cli 18 v2 http://127.0.0.1:2/ 21 19.20
+left k2,k3 3 3
+authorize 9999 ownlab-cli write,project:a,project:b,project:a write,project:a,project:b,project:a v2 http://127.0.0.1:2/ none
+left k2,k3 3 3
+wait 50000
+left k2,k3 3 0
+use 2.10 false none
+left k2,k3 3 0
+register k1 0 false
+left k2,k3 3 0
+register k1 none false
+left k2,k3 3 0
+logout 0
+left k2,k3 3 0
+code ownlab-cli 14 v1 http://127.0.0.1:1/ none
+left k2,k3 3 0
+refresh ownlab-cli 19.20 23 19.22
+left k2,k3 3 1
+case 3
+register k2 none 0
+left k2 0 0
+register k2 0 true
+left k2 0 0
+authorize 9999 https://a.example/c write write v1 http://127.0.0.1:1/ none
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+device write 1
+left k2 0 0
+decide 9999 1 none false
+left k2 0 0
+poll 1 authorization_pending none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+authorize 9999 https://a.example/c write read,project:c v2 http://127.0.0.1:2/ none
+left k2 0 0
+poll 1 slow_down none
+left k2 0 0
+decide 9999 1 read false
+left k2 0 0
+decide 9999 9999 none false
+left k2 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ 2
+left k2 0 0
+decide 0 1 read,project:a true
+left k2 0 0
+logout 0
+left k2 0 0
+device write 3
+left k2 0 0
+decide 9999 3 write,project:b false
+left k2 0 0
+decide 0 3 read false
+left k2 0 0
+authorize 9999 https://a.example/c write,project:c,project:b,project:c write,project:c,project:b,project:c v1 http://127.0.0.1:1/ none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+authorize 0 https://a.example/c write write v1 http://127.0.0.1:1/ none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+register k1 0 false
+left k2 0 0
+remove k1 true
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+login k1 none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+code ownlab-cli 2 v1 http://127.0.0.1:1/ 6 4.5
+left k2 1 1
+remove k1 true
+left k2 1 1
+code ownlab-cli 2 v1 http://127.0.0.1:2/ none
+left k2 1 1
+refresh ownlab-cli 4.5 8 4.7
+left k2 1 2
+authorize 0 ownlab-cli write write,project:b,project:b,project:c v1 http://127.0.0.1:1/ none
+left k2 1 2
+authorize 0 https://a.example/c write write v2 http://127.0.0.1:2/ none
+left k2 1 2
+authorize 0 ownlab-cli admin admin v1 http://127.0.0.1:1/ none
+left k2 1 2
+wait 45
+left k2 1 2
+poll 1 approved 11 9.10
+left k2 2 3
+device write 12
+left k2 2 3
+refresh ownlab-cli 4.5 14 4.13
+left k2 2 2
+login k1 none
+left k2 2 2
+wait 90
+left k2 2 2
+remove k2 false
+left k2 2 2
+refresh ownlab-cli 4.7 none
+left k2 1 1
+use 4.13 false none
+left k2 1 1
+decide 0 12 read,project:a false
+left k2 1 1
+case 4
+register k3 none 0
+left k3 0 0
+register k2 0 true
+left k2,k3 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ 1
+left k2,k3 0 0
+code ownlab-cli 1 v1 http://127.0.0.1:1/ 4 2.3
+left k2,k3 1 1
+device write,project:c 5
+left k2,k3 1 1
+decide 0 9999 write,project:b false
+left k2,k3 1 1
+poll 5 authorization_pending none
+left k2,k3 1 1
+wait 5
+left k2,k3 1 1
+authorize 0 ownlab-cli read,project:b,project:c read,project:b,project:c v1 http://127.0.0.1:1/ 6
+left k2,k3 1 1
+poll 9999 expired_token none
+left k2,k3 1 1
+signout 4
+left k2,k3 0 0
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ 7
+left k2,k3 0 0
+use 2.3 false none
+left k2,k3 0 0
+refresh ownlab-cli 2.3 none
+left k2,k3 0 0
+poll 5 authorization_pending none
+left k2,k3 0 0
+poll 9999 expired_token none
+left k2,k3 0 0
+remove k1 true
+left k2,k3 0 0
+code ownlab-cli 7 v2 http://127.0.0.1:2/ 10 8.9
+left k2,k3 1 1
+use 8.9 false none
+left k2,k3 1 1
+wait 8000000
+left k2,k3 0 0
+decide 0 5 read,project:a false
+left k2,k3 0 0
+code ownlab-cli 7 v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+authorize 0 https://a.example/c write,project:c write,project:c v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+signout 2.3
+left k2,k3 0 0
+device admin 11
+left k2,k3 0 0
+decide 0 11 write,project:b false
+left k2,k3 0 0
+code ownlab-cli 6 v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+refresh ownlab-cli 8.9 none
+left k2,k3 0 0
+poll 11 authorization_pending none
+left k2,k3 0 0
+refresh ownlab-cli 2.3 none
+left k2,k3 0 0
+use 2.3 false none
+left k2,k3 0 0
+remove k3 true
+left k2 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k2 0 0
+use 10 false none
+left k2 0 0
+decide 0 11 write,project:b false
+left k2 0 0
+use 2.3 false none
+left k2 0 0
+authorize 0 ownlab-cli read,project:b,project:a read,project:b,project:a v1 http://127.0.0.1:1/ none
+left k2 0 0
+decide 0 11 none false
+left k2 0 0
+reset
+left none 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left none 0 0
+login k1 none
+left none 0 0
+login k1 none
+left none 0 0
+decide 0 9999 read false
+left none 0 0
+poll 11 slow_down none
+left none 0 0
+register k2 0 false
+left none 0 0
+authorize 0 ownlab-cli admin admin v2 http://127.0.0.1:2/ none
+left none 0 0
+refresh ownlab-cli 8.9 none
+left none 0 0
+case 5
+register k3 none 0
+left k3 0 0
+register k3 9999 false
+left k3 0 0
+authorize 0 https://a.example/c write write v1 http://127.0.0.1:1/ 1
+left k3 0 0
+code https://a.example/c 1 v1 http://127.0.0.1:1/ 4 2.3
+left k3 1 1
+device read 5
+left k3 1 1
+decide 9999 5 read,project:a false
+left k3 1 1
+poll 9999 expired_token none
+left k3 1 1
+refresh https://a.example/c 2.3 7 2.6
+left k3 1 2
+use 2.3 true none
+left k3 1 2
+authorize 0 https://a.example/c read,project:a,project:a,project:a write,project:b v1 http://127.0.0.1:1/ none
+left k3 1 2
+refresh https://a.example/c 2.3 9 2.8
+left k3 1 1
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ 10
+left k3 1 1
+use 9 false none
+left k3 1 1
+use 4 false none
+left k3 1 1
+poll 5 authorization_pending none
+left k3 1 1
+poll 5 slow_down none
+left k3 1 1
+refresh https://a.example/c 2.8 12 2.11
+left k3 1 2
+refresh https://a.example/c 2.11 14 2.13
+left k3 1 3
+register k2 9999 false
+left k3 1 3
+wait 90
+left k3 1 3
+code ownlab-cli 10 v1 http://127.0.0.1:1/ none
+left k3 1 3
+wait 5
+left k3 1 3
+decide 0 5 write,project:b false
+left k3 1 3
+use 14 true write
+left k3 1 3
+authorize 0 https://a.example/c admin admin v1 http://127.0.0.1:1/ 15
+left k3 1 3
+register k1 0 true
+left k1,k3 1 3
+device write 16
+left k1,k3 1 3
+authorize 9999 ownlab-cli read,project:c,project:b,project:a read,project:c,project:b,project:a v2 http://127.0.0.1:2/ none
+left k1,k3 1 3
+refresh https://a.example/c 2.8 none
+left k1,k3 0 0
+register k2 0 true
+left k1,k2,k3 0 0
+wait 8000000
+left k1,k2,k3 0 0
+signout 2.13
+left k1,k2,k3 0 0
+login k3 17
+left k1,k2,k3 0 0
+authorize 17 https://a.example/c admin admin v2 http://127.0.0.1:2/ 18
+left k1,k2,k3 0 0
+register k1 none false
+left k1,k2,k3 0 0
+use 4 true none
+left k1,k2,k3 0 0
+poll 9999 expired_token none
+left k1,k2,k3 0 0
+wait 5
+left k1,k2,k3 0 0
+decide 9999 5 none false
+left k1,k2,k3 0 0
+authorize 9999 ownlab-cli read,project:b read,project:b v1 http://127.0.0.1:1/ none
+left k1,k2,k3 0 0
+register k1 17 true
+left k1,k2,k3 0 0
+refresh https://a.example/c 2.13 none
+left k1,k2,k3 0 0
+use 4 true none
+left k1,k2,k3 0 0
+case 6
+register k3 none 0
+left k3 0 0
+register k1 9999 false
+left k3 0 0
+authorize 0 https://a.example/c read,project:b read,project:b v2 http://127.0.0.1:2/ 1
+left k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:2/ none
+left k3 0 0
+device read,project:a 2
+left k3 0 0
+decide 0 2 read false
+left k3 0 0
+poll 2 authorization_pending none
+left k3 0 0
+poll 2 slow_down none
+left k3 0 0
+poll 2 slow_down none
+left k3 0 0
+register k1 9999 false
+left k3 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ 5 3.4
+left k3 1 1
+use 3.4 true none
+left k3 1 1
+use 5 true read,project:b
+left k3 1 1
+logout 0
+left k3 1 1
+refresh https://a.example/c 3.4 7 3.6
+left k3 1 2
+reset
+left none 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ none
+left none 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left none 0 0
+use 7 false none
+left none 0 0
+device write 8
+left none 0 0
+device write 9
+left none 0 0
+poll 9 authorization_pending none
+left none 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ none
+left none 0 0
+decide 0 8 read false
+left none 0 0
+register k3 none 10
+left k3 0 0
+device admin 11
+left k3 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ none
+left k3 0 0
+register k1 0 false
+left k3 0 0
+wait 8000000
+left k3 0 0
+authorize 10 https://a.example/c write,project:c,project:c,project:c write,project:c,project:c,project:c v2 http://127.0.0.1:2/ none
+left k3 0 0
+logout 0
+left k3 0 0
+use 5 true none
+left k3 0 0
+register k3 9999 false
+left k3 0 0
+refresh https://a.example/c 3.4 none
+left k3 0 0
+register k1 none false
+left k3 0 0
+authorize 0 https://a.example/c write write v1 http://127.0.0.1:1/ none
+left k3 0 0
+device write 12
+left k3 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ none
+left k3 0 0
+poll 9999 expired_token none
+left k3 0 0
+poll 11 expired_token none
+left k3 0 0
+refresh https://a.example/c 3.6 none
+left k3 0 0
+authorize 9999 ownlab-cli read,project:b,project:c read,project:b,project:c v1 http://127.0.0.1:1/ none
+left k3 0 0
+register k2 none false
+left k3 0 0
+poll 9999 expired_token none
+left k3 0 0
+refresh https://a.example/c 3.6 none
+left k3 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ none
+left k3 0 0
+use 7 true none
+left k3 0 0
+case 7
+register k3 none 0
+left k3 0 0
+register k2 9999 false
+left k3 0 0
+authorize 9999 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:2/ none
+left k3 0 0
+device admin 1
+left k3 0 0
+decide 0 1 none true
+left k3 0 0
+poll 9999 expired_token none
+left k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 0 0
+use 9999 false none
+left k3 0 0
+use 9999 false none
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+wait 5
+left k3 0 0
+poll 1 access_denied none
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+register k3 none false
+left k3 0 0
+signout 9999
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+authorize 0 ownlab-cli write,project:c write,project:c v2 http://127.0.0.1:2/ 2
+left k3 0 0
+device read,project:a 3
+left k3 0 0
+register k2 0 true
+left k2,k3 0 0
+login k2 4
+left k2,k3 0 0
+remove k3 true
+left k2 0 0
+code https://a.example/c 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+authorize 4 ownlab-cli write write v1 http://127.0.0.1:1/ 5
+left k2 0 0
+register k1 4 true
+left k1,k2 0 0
+code ownlab-cli 2 v2 http://127.0.0.1:2/ none
+left k1,k2 0 0
+use 9999 false none
+left k1,k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k2 0 0
+device admin 6
+left k1,k2 0 0
+authorize 4 https://a.example/c read read v2 http://127.0.0.1:2/ 7
+left k1,k2 0 0
+device write,project:a,project:b 8
+left k1,k2 0 0
+use 9999 false none
+left k1,k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2 0 0
+remove k3 true
+left k1,k2 0 0
+code ownlab-cli 7 v2 http://127.0.0.1:2/ none
+left k1,k2 0 0
+register k1 none false
+left k1,k2 0 0
+wait 700
+left k1,k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2 0 0
+authorize 0 https://a.example/c write,project:b write,project:b v1 http://127.0.0.1:1/ none
+left k1,k2 0 0
+authorize 4 https://a.example/c admin,project:a,project:c,project:b admin,project:a,project:c,project:b v2 http://127.0.0.1:2/ none
+left k1,k2 0 0
+authorize 4 https://a.example/c write,project:a write,project:a v1 http://127.0.0.1:1/ 9
+left k1,k2 0 0
+authorize 0 ownlab-cli write,project:b,project:a,project:a write,project:b,project:a,project:a v1 http://127.0.0.1:1/ none
+left k1,k2 0 0
+device admin 10
+left k1,k2 0 0
+case 8
+register k2 none 0
+left k2 0 0
+register k3 none false
+left k2 0 0
+authorize 9999 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+device admin 1
+left k2 0 0
+decide 9999 1 read false
+left k2 0 0
+poll 1 authorization_pending none
+left k2 0 0
+device read 2
+left k2 0 0
+poll 2 authorization_pending none
+left k2 0 0
+wait 700
+left k2 0 0
+poll 2 expired_token none
+left k2 0 0
+code ownlab-cli 9999 v2 http://127.0.0.1:1/ none
+left k2 0 0
+login k2 3
+left k2 0 0
+use 9999 true none
+left k2 0 0
+wait 90
+left k2 0 0
+poll 2 expired_token none
+left k2 0 0
+authorize 9999 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k2 0 0
+device admin 4
+left k2 0 0
+register k2 0 true
+left k2 0 0
+authorize 9999 ownlab-cli read,project:a,project:b read,project:a,project:b v2 http://127.0.0.1:2/ none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+decide 3 2 read,project:a false
+left k2 0 0
+use 9999 false none
+left k2 0 0
+poll 9999 expired_token none
+left k2 0 0
+remove k1 true
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+register k1 3 true
+left k1,k2 0 0
+decide 0 4 none true
+left k1,k2 0 0
+code ownlab-cli 9999 v2 http://127.0.0.1:1/ none
+left k1,k2 0 0
+authorize 9999 ownlab-cli read,project:b read,project:b v1 http://127.0.0.1:1/ none
+left k1,k2 0 0
+use 9999 false none
+left k1,k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2 0 0
+use 9999 false none
+left k1,k2 0 0
+use 9999 false none
+left k1,k2 0 0
+wait 90
+left k1,k2 0 0
+logout 0
+left k1,k2 0 0
+poll 4 access_denied none
+left k1,k2 0 0
+wait 4000
+left k1,k2 0 0
+poll 2 expired_token none
+left k1,k2 0 0
+decide 3 9999 write,project:b false
+left k1,k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2 0 0
+remove k2 true
+left k1 0 0
+device write 5
+left k1 0 0
+use 9999 false none
+left k1 0 0
+device write 6
+left k1 0 0
+authorize 3 https://a.example/c admin,project:b,project:b,project:b admin,project:b,project:b,project:b v2 http://127.0.0.1:2/ none
+left k1 0 0
+case 9
+register k3 none 0
+left k3 0 0
+register k2 0 true
+left k2,k3 0 0
+authorize 0 https://a.example/c write write v2 http://127.0.0.1:2/ 1
+left k2,k3 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ 4 2.3
+left k2,k3 1 1
+decide 9999 9999 none false
+left k2,k3 1 1
+poll 9999 expired_token none
+left k2,k3 1 1
+authorize 0 https://a.example/c write,project:c,project:a write,project:c,project:a v2 http://127.0.0.1:2/ 5
+left k2,k3 1 1
+wait 5
+left k2,k3 1 1
+register k1 0 true
+left k1,k2,k3 1 1
+device read 6
+left k1,k2,k3 1 1
+refresh https://a.example/c 2.3 8 2.7
+left k1,k2,k3 1 2
+decide 9999 6 read,project:a false
+left k1,k2,k3 1 2
+decide 0 9999 none false
+left k1,k2,k3 1 2
+signout 2.3
+left k1,k2,k3 0 0
+poll 9999 expired_token none
+left k1,k2,k3 0 0
+authorize 9999 ownlab-cli read read v2 http://127.0.0.1:2/ none
+left k1,k2,k3 0 0
+register k2 0 true
+left k1,k2,k3 0 0
+login k1 9
+left k1,k2,k3 0 0
+decide 0 9999 read,project:a false
+left k1,k2,k3 0 0
+authorize 9999 ownlab-cli write,project:c write,project:c v1 http://127.0.0.1:1/ none
+left k1,k2,k3 0 0
+authorize 9999 https://a.example/c write write v2 http://127.0.0.1:2/ none
+left k1,k2,k3 0 0
+code ownlab-cli 5 v2 http://127.0.0.1:2/ none
+left k1,k2,k3 0 0
+poll 6 authorization_pending none
+left k1,k2,k3 0 0
+decide 0 9999 none false
+left k1,k2,k3 0 0
+refresh https://a.example/c 2.3 none
+left k1,k2,k3 0 0
+refresh https://a.example/c 2.7 none
+left k1,k2,k3 0 0
+code https://a.example/c 9999 v1 http://127.0.0.1:1/ none
+left k1,k2,k3 0 0
+decide 0 6 read,project:a true
+left k1,k2,k3 0 0
+poll 6 approved 12 10.11
+left k1,k2,k3 1 1
+reset
+left none 0 0
+decide 9 6 write,project:b false
+left none 0 0
+refresh https://a.example/c 2.7 none
+left none 0 0
+login k1 none
+left none 0 0
+decide 0 9999 write,project:b false
+left none 0 0
+poll 6 expired_token none
+left none 0 0
+authorize 9 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left none 0 0
+poll 9999 expired_token none
+left none 0 0
+refresh ownlab-cli 10.11 none
+left none 0 0
+refresh ownlab-cli 10.11 none
+left none 0 0
+remove k3 true
+left none 0 0
+use 10.11 false none
+left none 0 0
+code https://a.example/c 5 v2 http://127.0.0.1:2/ none
+left none 0 0
+wait 90
+left none 0 0
+authorize 9 https://a.example/c read read v2 http://127.0.0.1:2/ none
+left none 0 0
+poll 6 expired_token none
+left none 0 0
+refresh https://a.example/c 2.3 none
+left none 0 0
+refresh ownlab-cli 10.11 none
+left none 0 0
+case 10
+register k2 none 0
+left k2 0 0
+register k2 none false
+left k2 0 0
+authorize 0 https://a.example/c write,project:c,project:a,project:b write,project:c,project:a,project:b v2 http://127.0.0.1:2/ 1
+left k2 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ 4 2.3
+left k2 1 1
+decide 0 9999 read,project:a false
+left k2 1 1
+poll 9999 expired_token none
+left k2 1 1
+use 2.3 true none
+left k2 1 1
+device write 5
+left k2 1 1
+authorize 9999 ownlab-cli read,project:c,project:c read,project:c,project:c v1 http://127.0.0.1:1/ none
+left k2 1 1
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 1 1
+authorize 0 https://a.example/c write,project:a write,project:a v1 http://127.0.0.1:1/ 6
+left k2 1 1
+use 2.3 true none
+left k2 1 1
+refresh https://a.example/c 2.3 8 2.7
+left k2 1 2
+refresh https://a.example/c 2.7 10 2.9
+left k2 1 3
+refresh https://a.example/c 2.3 none
+left k2 1 3
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 1 3
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 1 3
+authorize 0 ownlab-cli admin,project:c admin,project:c v1 http://127.0.0.1:1/ none
+left k2 1 3
+wait 5
+left k2 1 3
+poll 5 authorization_pending none
+left k2 1 3
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 1 3
+refresh https://a.example/c 2.9 12 2.11
+left k2 1 4
+register k2 0 true
+left k2 1 4
+remove k3 true
+left k2 1 4
+register k2 none false
+left k2 1 4
+decide 0 5 read,project:a true
+left k2 1 4
+remove k3 true
+left k2 1 4
+login k2 13
+left k2 1 4
+refresh https://a.example/c 2.11 15 2.14
+left k2 1 5
+reset
+left none 0 0
+poll 5 approved none
+left none 0 0
+code https://a.example/c 6 v1 http://127.0.0.1:2/ none
+left none 0 0
+register k2 0 false
+left none 0 0
+authorize 13 https://a.example/c read,project:c,project:a read,project:c,project:a v2 http://127.0.0.1:2/ none
+left none 0 0
+refresh https://a.example/c 2.7 none
+left none 0 0
+refresh https://a.example/c 2.14 none
+left none 0 0
+remove k2 true
+left none 0 0
+decide 13 9999 read false
+left none 0 0
+use 15 true none
+left none 0 0
+authorize 9999 ownlab-cli write,project:c write,project:c v2 http://127.0.0.1:2/ none
+left none 0 0
+login k2 none
+left none 0 0
+register k3 9999 false
+left none 0 0
+use 15 true none
+left none 0 0
+use 12 true none
+left none 0 0
+wait 5
+left none 0 0
+decide 0 5 none false
+left none 0 0
+case 11
+register k1 none 0
+left k1 0 0
+register k3 0 true
+left k1,k3 0 0
+authorize 0 ownlab-cli write,project:c write,project:c v1 http://127.0.0.1:1/ 1
+left k1,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+device read,project:b,project:c 2
+left k1,k3 0 0
+decide 0 2 write,project:b false
+left k1,k3 0 0
+poll 2 authorization_pending none
+left k1,k3 0 0
+authorize 9999 ownlab-cli write,project:a,project:a,project:b write,project:a,project:a,project:b v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+authorize 0 ownlab-cli read,project:c,project:c read,project:c,project:c v2 http://127.0.0.1:2/ 3
+left k1,k3 0 0
+poll 2 slow_down none
+left k1,k3 0 0
+authorize 0 ownlab-cli read read v1 http://127.0.0.1:1/ 4
+left k1,k3 0 0
+use 9999 true none
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+code ownlab-cli 4 v1 http://127.0.0.1:1/ 7 5.6
+left k1,k3 1 1
+use 5.6 false none
+left k1,k3 1 1
+register k2 9999 false
+left k1,k3 1 1
+decide 0 2 write,project:b false
+left k1,k3 1 1
+decide 9999 2 read false
+left k1,k3 1 1
+authorize 0 ownlab-cli write,project:a,project:a,project:b write,project:a,project:a,project:b v2 http://127.0.0.1:2/ 8
+left k1,k3 1 1
+code ownlab-cli 8 v2 http://127.0.0.1:2/ 11 9.10
+left k1,k3 2 2
+refresh ownlab-cli 5.6 13 5.12
+left k1,k3 2 3
+refresh ownlab-cli 5.12 15 5.14
+left k1,k3 2 4
+wait 5
+left k1,k3 2 4
+refresh ownlab-cli 5.14 17 5.16
+left k1,k3 2 5
+poll 9999 expired_token none
+left k1,k3 2 5
+refresh https://a.example/c 5.14 none
+left k1,k3 2 5
+poll 2 authorization_pending none
+left k1,k3 2 5
+use 15 false read
+left k1,k3 2 5
+use 5.16 false none
+left k1,k3 2 5
+use 17 false read
+left k1,k3 2 5
+authorize 0 https://a.example/c admin,project:a admin,project:a v1 http://127.0.0.1:1/ none
+left k1,k3 2 5
+refresh ownlab-cli 5.12 none
+left k1,k3 2 5
+wait 45
+left k1,k3 2 5
+refresh ownlab-cli 9.10 19 9.18
+left k1,k3 2 6
+login k2 none
+left k1,k3 2 6
+authorize 9999 ownlab-cli write,project:c write,project:c v1 http://127.0.0.1:1/ none
+left k1,k3 2 6
+device write 20
+left k1,k3 2 6
+refresh ownlab-cli 9.18 22 9.21
+left k1,k3 2 7
+use 7 false read
+left k1,k3 2 7
+code https://a.example/c 8 v2 http://127.0.0.1:2/ none
+left k1,k3 2 7
+refresh ownlab-cli 9.21 24 9.23
+left k1,k3 2 8
+code ownlab-cli 8 v2 http://127.0.0.1:2/ none
+left k1,k3 2 8
+register k1 9999 false
+left k1,k3 2 8
+authorize 9999 ownlab-cli write,project:c,project:a write,project:c,project:a v2 http://127.0.0.1:2/ none
+left k1,k3 2 8
+refresh ownlab-cli 9.23 26 9.25
+left k1,k3 2 9
+wait 5
+left k1,k3 2 9
+case 12
+register k3 none 0
+left k3 0 0
+register k1 0 true
+left k1,k3 0 0
+authorize 9999 ownlab-cli admin admin v2 http://127.0.0.1:2/ none
+left k1,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+device write,project:a,project:b,project:c 1
+left k1,k3 0 0
+decide 9999 1 write,project:b false
+left k1,k3 0 0
+poll 1 authorization_pending none
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+decide 0 9999 read,project:a false
+left k1,k3 0 0
+login k1 2
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+decide 2 1 none true
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+wait 4000
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+poll 9999 expired_token none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+login k2 none
+left k1,k3 0 0
+poll 1 expired_token none
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+signout 9999
+left k1,k3 0 0
+poll 1 expired_token none
+left k1,k3 0 0
+wait 90
+left k1,k3 0 0
+remove k3 true
+left k1 0 0
+device read 3
+left k1 0 0
+use 9999 false none
+left k1 0 0
+device write 4
+left k1 0 0
+wait 5
+left k1 0 0
+authorize 2 ownlab-cli write,project:a write,project:a v2 http://127.0.0.1:2/ 5
+left k1 0 0
+use 9999 false none
+left k1 0 0
+wait 5
+left k1 0 0
+code ownlab-cli 5 v2 http://127.0.0.1:2/ 8 6.7
+left k1 1 1
+refresh ownlab-cli 6.7 10 6.9
+left k1 1 2
+code ownlab-cli 9999 v1 http://127.0.0.1:2/ none
+left k1 1 2
+use 6.9 false none
+left k1 1 2
+refresh ownlab-cli 6.7 12 6.11
+left k1 1 1
+case 13
+register k2 none 0
+left k2 0 0
+register k2 9999 false
+left k2 0 0
+authorize 0 ownlab-cli write write,project:a v2 http://127.0.0.1:2/ 1
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+device write 2
+left k2 0 0
+decide 9999 2 none false
+left k2 0 0
+poll 2 authorization_pending none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+poll 2 slow_down none
+left k2 0 0
+use 9999 true none
+left k2 0 0
+wait 90
+left k2 0 0
+use 9999 false none
+left k2 0 0
+register k3 0 true
+left k2,k3 0 0
+wait 90
+left k2,k3 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+wait 50000
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k2,k3 0 0
+register k2 none false
+left k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+register k1 9999 false
+left k2,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+authorize 9999 https://a.example/c write,project:a,project:b write,project:a,project:b v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k2,k3 0 0
+authorize 0 ownlab-cli admin write v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k2,k3 0 0
+device admin 3
+left k2,k3 0 0
+register k3 0 false
+left k2,k3 0 0
+wait 50000
+left k2,k3 0 0
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+authorize 0 ownlab-cli admin read v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+register k2 none false
+left k2,k3 0 0
+authorize 9999 https://a.example/c read read v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+register k3 0 false
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+decide 0 9999 none false
+left k2,k3 0 0
+authorize 9999 ownlab-cli admin admin v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+wait 5
+left k2,k3 0 0
+case 14
+register k3 none 0
+left k3 0 0
+register k3 9999 false
+left k3 0 0
+authorize 0 ownlab-cli write,project:c,project:b,project:b write,project:c,project:b,project:b v2 http://127.0.0.1:2/ 1
+left k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 0 0
+device write,project:a 2
+left k3 0 0
+decide 9999 2 read,project:a false
+left k3 0 0
+poll 9999 expired_token none
+left k3 0 0
+poll 2 authorization_pending none
+left k3 0 0
+poll 9999 expired_token none
+left k3 0 0
+wait 5
+left k3 0 0
+reset
+left none 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left none 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left none 0 0
+authorize 0 https://a.example/c write,project:c,project:b write v1 http://127.0.0.1:1/ none
+left none 0 0
+poll 2 authorization_pending none
+left none 0 0
+remove k3 true
+left none 0 0
+authorize 9999 ownlab-cli read read v2 http://127.0.0.1:2/ none
+left none 0 0
+device admin 3
+left none 0 0
+use 9999 false none
+left none 0 0
+refresh ownlab-cli 9999.9999 none
+left none 0 0
+poll 3 authorization_pending none
+left none 0 0
+authorize 0 https://a.example/c write write v2 http://127.0.0.1:2/ none
+left none 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left none 0 0
+refresh ownlab-cli 9999.9999 none
+left none 0 0
+wait 5
+left none 0 0
+refresh ownlab-cli 9999.9999 none
+left none 0 0
+use 9999 false none
+left none 0 0
+poll 3 authorization_pending none
+left none 0 0
+register k3 0 false
+left none 0 0
+use 9999 false none
+left none 0 0
+refresh ownlab-cli 9999.9999 none
+left none 0 0
+refresh ownlab-cli 9999.9999 none
+left none 0 0
+refresh ownlab-cli 9999.9999 none
+left none 0 0
+signout 9999
+left none 0 0
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left none 0 0
+use 9999 false none
+left none 0 0
+register k2 0 false
+left none 0 0
+wait 90
+left none 0 0
+remove k2 true
+left none 0 0
+wait 4000
+left none 0 0
+refresh ownlab-cli 9999.9999 none
+left none 0 0
+authorize 0 https://a.example/c read read v1 http://127.0.0.1:1/ none
+left none 0 0
+decide 0 2 read,project:a false
+left none 0 0
+logout 0
+left none 0 0
+device write,project:c 4
+left none 0 0
+decide 0 3 read,project:a false
+left none 0 0
+case 15
+register k3 none 0
+left k3 0 0
+register k3 0 true
+left k3 0 0
+authorize 0 https://a.example/c write write v1 http://127.0.0.1:1/ 1
+left k3 0 0
+code https://a.example/c 1 v1 http://127.0.0.1:1/ 4 2.3
+left k3 1 1
+device admin 5
+left k3 1 1
+decide 0 5 none true
+left k3 1 1
+poll 9999 expired_token none
+left k3 1 1
+use 4 true write
+left k3 1 1
+refresh https://a.example/c 2.3 7 2.6
+left k3 1 2
+refresh https://a.example/c 2.3 9 2.8
+left k3 1 1
+wait 90
+left k3 1 1
+register k3 0 true
+left k3 1 1
+wait 90
+left k3 1 1
+register k1 0 true
+left k1,k3 1 1
+poll 5 access_denied none
+left k1,k3 1 1
+use 2.6 true none
+left k1,k3 1 1
+authorize 0 ownlab-cli admin,project:b,project:c admin,project:b,project:c v1 http://127.0.0.1:1/ none
+left k1,k3 1 1
+refresh https://a.example/c 2.8 11 2.10
+left k1,k3 1 2
+code ownlab-cli 9999 v2 http://127.0.0.1:2/ none
+left k1,k3 1 2
+register k2 0 true
+left k1,k2,k3 1 2
+wait 90
+left k1,k2,k3 1 2
+authorize 0 https://a.example/c admin admin v1 http://127.0.0.1:1/ 12
+left k1,k2,k3 1 2
+remove k2 true
+left k1,k3 1 2
+use 9 true write
+left k1,k3 1 2
+register k1 9999 false
+left k1,k3 1 2
+refresh https://a.example/c 2.8 14 2.13
+left k1,k3 1 1
+refresh https://a.example/c 2.8 16 2.15
+left k1,k3 1 1
+authorize 9999 https://a.example/c write,project:a write,project:a v1 http://127.0.0.1:1/ none
+left k1,k3 1 1
+wait 50000
+left k1,k3 1 0
+poll 5 expired_token none
+left k1,k3 1 0
+register k3 none false
+left k1,k3 1 0
+poll 5 expired_token none
+left k1,k3 1 0
+remove k1 true
+left k3 1 0
+wait 8000000
+left k3 0 0
+refresh https://a.example/c 2.15 none
+left k3 0 0
+decide 9999 9999 none false
+left k3 0 0
+login k2 none
+left k3 0 0
+refresh https://a.example/c 2.13 none
+left k3 0 0
+login k2 none
+left k3 0 0
+refresh https://a.example/c 2.13 none
+left k3 0 0
+decide 0 5 none false
+left k3 0 0
+remove k1 true
+left k3 0 0
+poll 5 expired_token none
+left k3 0 0
+wait 4000
+left k3 0 0
+use 2.10 true none
+left k3 0 0
+case 16
+register k2 none 0
+left k2 0 0
+register k3 0 true
+left k2,k3 0 0
+authorize 0 https://a.example/c read admin,project:c,project:a,project:a v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+device read,project:a,project:b,project:c 1
+left k2,k3 0 0
+decide 0 9999 read false
+left k2,k3 0 0
+poll 9999 expired_token none
+left k2,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+wait 5
+left k2,k3 0 0
+poll 1 authorization_pending none
+left k2,k3 0 0
+authorize 9999 https://a.example/c read read v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+wait 5
+left k2,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+poll 1 authorization_pending none
+left k2,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:2/ none
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+wait 5
+left k2,k3 0 0
+decide 0 1 read,project:a true
+left k2,k3 0 0
+authorize 9999 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k2,k3 0 0
+wait 90
+left k2,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:2/ none
+left k2,k3 0 0
+wait 5
+left k2,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+device read 2
+left k2,k3 0 0
+signout 9999
+left k2,k3 0 0
+register k2 0 true
+left k2,k3 0 0
+wait 90
+left k2,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ 3
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+wait 700
+left k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k2,k3 0 0
+authorize 0 https://a.example/c admin,project:a,project:c admin,project:a,project:c v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+register k3 none false
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+decide 0 2 none false
+left k2,k3 0 0
+poll 2 expired_token none
+left k2,k3 0 0
+use 9999 false none
+left k2,k3 0 0
+poll 2 expired_token none
+left k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k2,k3 0 0
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ 4
+left k2,k3 0 0
+wait 5
+left k2,k3 0 0
+device write,project:b,project:c 5
+left k2,k3 0 0
+use 9999 true none
+left k2,k3 0 0
+case 17
+register k3 none 0
+left k3 0 0
+register k1 0 true
+left k1,k3 0 0
+authorize 9999 ownlab-cli write,project:b,project:c,project:a read v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+device admin 1
+left k1,k3 0 0
+decide 0 1 read true
+left k1,k3 0 0
+poll 1 approved 4 2.3
+left k1,k3 1 1
+poll 1 expired_token none
+left k1,k3 1 1
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 1 1
+device write 5
+left k1,k3 1 1
+logout 0
+left k1,k3 1 1
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 1 1
+poll 1 expired_token none
+left k1,k3 1 1
+refresh ownlab-cli 2.3 7 2.6
+left k1,k3 1 2
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 1 2
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ none
+left k1,k3 1 2
+device write 8
+left k1,k3 1 2
+logout 0
+left k1,k3 1 2
+authorize 9999 ownlab-cli read read v1 http://127.0.0.1:1/ none
+left k1,k3 1 2
+device write,project:b,project:c 9
+left k1,k3 1 2
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 1 2
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 1 2
+refresh ownlab-cli 2.6 11 2.10
+left k1,k3 1 3
+decide 0 9 read,project:a false
+left k1,k3 1 3
+decide 0 9 read,project:a false
+left k1,k3 1 3
+remove k1 true
+left k3 1 3
+register k3 none false
+left k3 1 3
+authorize 0 https://a.example/c admin,project:c,project:b,project:c admin,project:c,project:b,project:c v1 http://127.0.0.1:1/ none
+left k3 1 3
+use 11 false read
+left k3 1 3
+register k1 0 false
+left k3 1 3
+use 2.10 false none
+left k3 1 3
+login k2 none
+left k3 1 3
+login k3 12
+left k3 1 3
+authorize 12 ownlab-cli read read v1 http://127.0.0.1:1/ 13
+left k3 1 3
+register k3 9999 false
+left k3 1 3
+remove k3 false
+left k3 1 3
+refresh ownlab-cli 2.6 none
+left k3 1 3
+code ownlab-cli 13 v1 http://127.0.0.1:1/ 16 14.15
+left k3 2 4
+refresh ownlab-cli 14.15 18 14.17
+left k3 2 5
+refresh ownlab-cli 14.15 20 14.19
+left k3 2 4
+poll 9 authorization_pending none
+left k3 2 4
+wait 5
+left k3 2 4
+decide 12 8 read true
+left k3 2 4
+wait 5
+left k3 2 4
+register k2 0 false
+left k3 2 4
+use 20 false read
+left k3 2 4
+case 18
+register k2 none 0
+left k2 0 0
+register k3 9999 false
+left k2 0 0
+authorize 0 https://a.example/c read read v2 http://127.0.0.1:2/ 1
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:2/ none
+left k2 0 0
+device write 2
+left k2 0 0
+decide 0 2 read,project:a true
+left k2 0 0
+poll 2 approved 5 3.4
+left k2 1 1
+poll 2 expired_token none
+left k2 1 1
+decide 0 2 none false
+left k2 1 1
+register k2 0 true
+left k2 1 1
+remove k2 false
+left k2 1 1
+refresh ownlab-cli 3.4 7 3.6
+left k2 1 2
+use 3.6 false none
+left k2 1 2
+wait 5
+left k2 1 2
+signout 3.6
+left k2 0 0
+device write 8
+left k2 0 0
+login k3 none
+left k2 0 0
+register k3 0 true
+left k2,k3 0 0
+register k2 0 true
+left k2,k3 0 0
+wait 45
+left k2,k3 0 0
+use 7 false none
+left k2,k3 0 0
+use 3.4 false none
+left k2,k3 0 0
+decide 0 2 read,project:a false
+left k2,k3 0 0
+signout 3.4
+left k2,k3 0 0
+authorize 0 ownlab-cli read write v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+poll 8 authorization_pending none
+left k2,k3 0 0
+use 7 false none
+left k2,k3 0 0
+use 3.4 false none
+left k2,k3 0 0
+poll 9999 expired_token none
+left k2,k3 0 0
+wait 4000
+left k2,k3 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+decide 0 8 read false
+left k2,k3 0 0
+poll 2 expired_token none
+left k2,k3 0 0
+remove k2 true
+left k3 0 0
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k3 0 0
+refresh ownlab-cli 3.6 none
+left k3 0 0
+refresh ownlab-cli 3.6 none
+left k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 0 0
+refresh ownlab-cli 3.6 none
+left k3 0 0
+poll 2 expired_token none
+left k3 0 0
+use 5 false none
+left k3 0 0
+decide 9999 8 write,project:b false
+left k3 0 0
+logout 0
+left k3 0 0
+decide 0 2 read,project:a false
+left k3 0 0
+login k3 9
+left k3 0 0
+refresh ownlab-cli 3.6 none
+left k3 0 0
+refresh ownlab-cli 3.6 none
+left k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 0 0
+case 19
+register k2 none 0
+left k2 0 0
+register k2 none false
+left k2 0 0
+authorize 0 ownlab-cli write,project:c read v2 http://127.0.0.1:2/ none
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+device write 1
+left k2 0 0
+decide 0 9999 read,project:a false
+left k2 0 0
+poll 1 authorization_pending none
+left k2 0 0
+poll 1 slow_down none
+left k2 0 0
+wait 8000000
+left k2 0 0
+reset
+left none 0 0
+use 9999 false none
+left none 0 0
+wait 90
+left none 0 0
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left none 0 0
+remove k1 true
+left none 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left none 0 0
+signout 9999
+left none 0 0
+register k3 0 false
+left none 0 0
+reset
+left none 0 0
+refresh ownlab-cli 9999.9999 none
+left none 0 0
+signout 9999
+left none 0 0
+refresh ownlab-cli 9999.9999 none
+left none 0 0
+poll 1 expired_token none
+left none 0 0
+device read,project:c 2
+left none 0 0
+authorize 9999 ownlab-cli read read v2 http://127.0.0.1:2/ none
+left none 0 0
+use 9999 false none
+left none 0 0
+authorize 0 ownlab-cli read write v1 http://127.0.0.1:1/ none
+left none 0 0
+wait 50000
+left none 0 0
+decide 0 2 write,project:b false
+left none 0 0
+refresh ownlab-cli 9999.9999 none
+left none 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left none 0 0
+device write 3
+left none 0 0
+poll 3 authorization_pending none
+left none 0 0
+authorize 9999 ownlab-cli admin admin v1 http://127.0.0.1:1/ none
+left none 0 0
+register k1 none 4
+left k1 0 0
+register k3 9999 false
+left k1 0 0
+code ownlab-cli 9999 v2 http://127.0.0.1:1/ none
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+remove k1 false
+left k1 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1 0 0
+use 9999 false none
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+register k2 0 false
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+remove k3 true
+left k1 0 0
+wait 50000
+left k1 0 0
+authorize 4 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k1 0 0
+case 20
+register k1 none 0
+left k1 0 0
+register k1 none false
+left k1 0 0
+authorize 9999 ownlab-cli admin,project:c admin,project:c v1 http://127.0.0.1:1/ none
+left k1 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:2/ none
+left k1 0 0
+device admin 1
+left k1 0 0
+decide 0 1 read,project:a true
+left k1 0 0
+poll 9999 expired_token none
+left k1 0 0
+decide 9999 1 none false
+left k1 0 0
+register k2 none false
+left k1 0 0
+register k1 0 true
+left k1 0 0
+wait 5
+left k1 0 0
+wait 45
+left k1 0 0
+device read 2
+left k1 0 0
+register k2 none false
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+wait 90
+left k1 0 0
+authorize 0 ownlab-cli read read v1 http://127.0.0.1:1/ 3
+left k1 0 0
+decide 0 2 write,project:b false
+left k1 0 0
+poll 2 authorization_pending none
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+device read,project:a,project:c 4
+left k1 0 0
+device write 5
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+use 9999 false none
+left k1 0 0
+register k3 0 true
+left k1,k3 0 0
+login k3 6
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+poll 5 authorization_pending none
+left k1,k3 0 0
+decide 6 9999 read false
+left k1,k3 0 0
+authorize 0 ownlab-cli admin admin v1 http://127.0.0.1:1/ 7
+left k1,k3 0 0
+logout 9999
+left k1,k3 0 0
+code https://a.example/c 7 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+wait 90
+left k1,k3 0 0
+register k3 0 true
+left k1,k3 0 0
+poll 5 authorization_pending none
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+poll 4 authorization_pending none
+left k1,k3 0 0
+signout 9999
+left k1,k3 0 0
+authorize 6 ownlab-cli write write v2 http://127.0.0.1:2/ 8
+left k1,k3 0 0
+wait 8000000
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+case 21
+register k2 none 0
+left k2 0 0
+register k3 0 true
+left k2,k3 0 0
+authorize 0 ownlab-cli write,project:a write,project:a v2 http://127.0.0.1:2/ 1
+left k2,k3 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ 4 2.3
+left k2,k3 1 1
+device write,project:a,project:c 5
+left k2,k3 1 1
+decide 0 5 read false
+left k2,k3 1 1
+poll 5 authorization_pending none
+left k2,k3 1 1
+decide 0 9999 read,project:a false
+left k2,k3 1 1
+use 4 false write,project:a
+left k2,k3 1 1
+login k1 none
+left k2,k3 1 1
+poll 5 slow_down none
+left k2,k3 1 1
+wait 45
+left k2,k3 1 1
+decide 0 5 none true
+left k2,k3 1 1
+wait 5
+left k2,k3 1 1
+wait 45
+left k2,k3 1 1
+use 2.3 false none
+left k2,k3 1 1
+login k1 none
+left k2,k3 1 1
+decide 0 5 read false
+left k2,k3 1 1
+use 2.3 false none
+left k2,k3 1 1
+login k2 6
+left k2,k3 1 1
+use 2.3 false none
+left k2,k3 1 1
+logout 6
+left k2,k3 1 1
+use 2.3 false none
+left k2,k3 1 1
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ 7
+left k2,k3 1 1
+decide 6 5 read,project:a false
+left k2,k3 1 1
+login k1 none
+left k2,k3 1 1
+refresh ownlab-cli 2.3 9 2.8
+left k2,k3 1 2
+reset
+left none 0 0
+login k1 none
+left none 0 0
+poll 9999 expired_token none
+left none 0 0
+register k1 0 false
+left none 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left none 0 0
+refresh ownlab-cli 2.3 none
+left none 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left none 0 0
+refresh ownlab-cli 2.8 none
+left none 0 0
+authorize 9999 https://a.example/c write,project:b,project:a,project:b write,project:b,project:a,project:b v2 http://127.0.0.1:2/ none
+left none 0 0
+refresh ownlab-cli 2.3 none
+left none 0 0
+authorize 0 https://a.example/c write write v1 http://127.0.0.1:1/ none
+left none 0 0
+refresh ownlab-cli 2.8 none
+left none 0 0
+decide 0 5 write,project:b false
+left none 0 0
+authorize 9999 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left none 0 0
+poll 9999 expired_token none
+left none 0 0
+wait 90
+left none 0 0
+decide 0 5 none false
+left none 0 0
+poll 9999 expired_token none
+left none 0 0
+case 22
+register k1 none 0
+left k1 0 0
+register k3 0 true
+left k1,k3 0 0
+authorize 0 ownlab-cli read read v1 http://127.0.0.1:1/ 1
+left k1,k3 0 0
+code ownlab-cli 1 v1 http://127.0.0.1:1/ 4 2.3
+left k1,k3 1 1
+device read 5
+left k1,k3 1 1
+decide 9999 5 read,project:a false
+left k1,k3 1 1
+poll 5 authorization_pending none
+left k1,k3 1 1
+poll 5 slow_down none
+left k1,k3 1 1
+code ownlab-cli 1 v1 http://127.0.0.1:1/ none
+left k1,k3 1 1
+refresh ownlab-cli 2.3 7 2.6
+left k1,k3 1 2
+remove k3 true
+left k1 1 2
+poll 9999 expired_token none
+left k1 1 2
+refresh ownlab-cli 2.6 9 2.8
+left k1 1 3
+register k2 0 true
+left k1,k2 1 3
+authorize 0 ownlab-cli admin,project:a,project:a admin,project:a,project:a v1 http://127.0.0.1:1/ none
+left k1,k2 1 3
+authorize 0 ownlab-cli read write,project:c,project:c v2 http://127.0.0.1:2/ none
+left k1,k2 1 3
+refresh ownlab-cli 2.6 11 2.10
+left k1,k2 1 1
+decide 0 9999 write,project:b false
+left k1,k2 1 1
+use 2.6 false none
+left k1,k2 1 1
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ 12
+left k1,k2 1 1
+register k2 none false
+left k1,k2 1 1
+authorize 9999 ownlab-cli write,project:b,project:b write,project:b,project:b v2 http://127.0.0.1:2/ none
+left k1,k2 1 1
+login k2 13
+left k1,k2 1 1
+logout 0
+left k1,k2 1 1
+code ownlab-cli 9999 v2 http://127.0.0.1:1/ none
+left k1,k2 1 1
+refresh ownlab-cli 2.8 none
+left k1,k2 1 1
+use 9 false none
+left k1,k2 1 1
+register k3 0 false
+left k1,k2 1 1
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k1,k2 1 1
+login k3 none
+left k1,k2 1 1
+use 2.3 false none
+left k1,k2 1 1
+wait 4000
+left k1,k2 1 0
+wait 5
+left k1,k2 1 0
+refresh ownlab-cli 2.10 15 2.14
+left k1,k2 1 1
+remove k2 true
+left k1 1 1
+authorize 13 ownlab-cli write,project:c,project:c,project:b write,project:c,project:c,project:b v1 http://127.0.0.1:1/ none
+left k1 1 1
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k1 1 1
+wait 4000
+left k1 1 0
+authorize 0 https://a.example/c read,project:c,project:c,project:a read,project:c,project:c,project:a v1 http://127.0.0.1:1/ none
+left k1 1 0
+refresh ownlab-cli 2.8 none
+left k1 0 0
+remove k1 false
+left k1 0 0
+refresh ownlab-cli 2.14 none
+left k1 0 0
+case 23
+register k3 none 0
+left k3 0 0
+register k1 none false
+left k3 0 0
+authorize 0 ownlab-cli read,project:c read,project:c v2 http://127.0.0.1:2/ 1
+left k3 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ 4 2.3
+left k3 1 1
+device write 5
+left k3 1 1
+decide 0 5 read true
+left k3 1 1
+poll 5 approved 8 6.7
+left k3 2 2
+device write 9
+left k3 2 2
+use 8 false read
+left k3 2 2
+refresh ownlab-cli 2.3 11 2.10
+left k3 2 3
+refresh ownlab-cli 2.10 13 2.12
+left k3 2 4
+use 13 false read,project:c
+left k3 2 4
+wait 8000000
+left k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 0 0
+use 13 false none
+left k3 0 0
+login k2 none
+left k3 0 0
+wait 8000000
+left k3 0 0
+authorize 0 https://a.example/c write,project:a,project:b,project:a write,project:a,project:b,project:a v1 http://127.0.0.1:1/ none
+left k3 0 0
+register k3 9999 false
+left k3 0 0
+refresh ownlab-cli 2.10 none
+left k3 0 0
+poll 9 expired_token none
+left k3 0 0
+register k1 0 false
+left k3 0 0
+poll 9 expired_token none
+left k3 0 0
+decide 0 9 read false
+left k3 0 0
+authorize 0 https://a.example/c admin admin v2 http://127.0.0.1:2/ none
+left k3 0 0
+authorize 9999 https://a.example/c read read v2 http://127.0.0.1:2/ none
+left k3 0 0
+login k3 14
+left k3 0 0
+remove k2 true
+left k3 0 0
+refresh ownlab-cli 2.12 none
+left k3 0 0
+use 2.10 false none
+left k3 0 0
+wait 45
+left k3 0 0
+refresh ownlab-cli 2.3 none
+left k3 0 0
+refresh ownlab-cli 2.12 none
+left k3 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ none
+left k3 0 0
+device write,project:c 15
+left k3 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k3 0 0
+wait 90
+left k3 0 0
+login k1 none
+left k3 0 0
+remove k1 true
+left k3 0 0
+signout 2.12
+left k3 0 0
+use 4 false none
+left k3 0 0
+use 2.12 false none
+left k3 0 0
+refresh ownlab-cli 2.3 none
+left k3 0 0
+use 2.10 false none
+left k3 0 0
+register k3 14 true
+left k3 0 0
+register k2 14 true
+left k2,k3 0 0
+register k3 0 false
+left k2,k3 0 0
+poll 15 authorization_pending none
+left k2,k3 0 0
+case 24
+register k1 none 0
+left k1 0 0
+register k2 0 true
+left k1,k2 0 0
+authorize 9999 ownlab-cli read read v2 http://127.0.0.1:2/ none
+left k1,k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k2 0 0
+device write,project:a,project:c 1
+left k1,k2 0 0
+decide 0 9999 none false
+left k1,k2 0 0
+poll 1 authorization_pending none
+left k1,k2 0 0
+use 9999 false none
+left k1,k2 0 0
+decide 0 1 none true
+left k1,k2 0 0
+decide 0 9999 read,project:a false
+left k1,k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2 0 0
+register k2 0 true
+left k1,k2 0 0
+register k3 none false
+left k1,k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2 0 0
+authorize 0 ownlab-cli read read v1 http://127.0.0.1:1/ 2
+left k1,k2 0 0
+decide 0 1 read false
+left k1,k2 0 0
+remove k1 true
+left k2 0 0
+register k1 0 false
+left k2 0 0
+register k3 0 false
+left k2 0 0
+code ownlab-cli 2 v1 http://127.0.0.1:1/ none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+authorize 0 ownlab-cli admin,project:b,project:b,project:a admin,project:b,project:b,project:a v2 http://127.0.0.1:2/ none
+left k2 0 0
+register k3 0 false
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+register k3 9999 false
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+decide 0 9999 read,project:a false
+left k2 0 0
+authorize 9999 https://a.example/c admin admin v2 http://127.0.0.1:2/ none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+remove k3 true
+left k2 0 0
+wait 4000
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+device write,project:a,project:b 3
+left k2 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k2 0 0
+login k3 none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+authorize 0 https://a.example/c write,project:a,project:b admin,project:b,project:c,project:b v2 http://127.0.0.1:2/ none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+case 25
+register k1 none 0
+left k1 0 0
+register k3 none false
+left k1 0 0
+authorize 9999 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k1 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1 0 0
+device write 1
+left k1 0 0
+decide 0 1 read,project:a true
+left k1 0 0
+poll 1 approved 4 2.3
+left k1 1 1
+use 4 false read,project:a
+left k1 1 1
+refresh ownlab-cli 2.3 6 2.5
+left k1 1 2
+authorize 0 https://a.example/c write write v1 http://127.0.0.1:1/ 7
+left k1 1 2
+code https://a.example/c 7 v2 http://127.0.0.1:1/ none
+left k1 1 2
+reset
+left none 0 0
+use 2.3 false none
+left none 0 0
+register k1 9999 false
+left none 0 0
+code https://a.example/c 7 v1 http://127.0.0.1:2/ none
+left none 0 0
+register k1 9999 false
+left none 0 0
+use 4 false none
+left none 0 0
+use 6 false none
+left none 0 0
+register k2 0 false
+left none 0 0
+register k2 0 false
+left none 0 0
+refresh ownlab-cli 2.3 none
+left none 0 0
+poll 1 expired_token none
+left none 0 0
+wait 5
+left none 0 0
+register k3 0 false
+left none 0 0
+decide 9999 1 read,project:a false
+left none 0 0
+decide 0 1 read,project:a false
+left none 0 0
+login k3 none
+left none 0 0
+register k2 none 8
+left k2 0 0
+poll 9999 expired_token none
+left k2 0 0
+authorize 9999 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k2 0 0
+refresh ownlab-cli 2.3 none
+left k2 0 0
+login k1 none
+left k2 0 0
+wait 5
+left k2 0 0
+authorize 8 https://a.example/c write write v2 http://127.0.0.1:2/ 9
+left k2 0 0
+wait 5
+left k2 0 0
+authorize 8 ownlab-cli read read,project:c,project:b,project:b v1 http://127.0.0.1:1/ 10
+left k2 0 0
+authorize 0 https://a.example/c admin write v1 http://127.0.0.1:1/ none
+left k2 0 0
+register k2 none false
+left k2 0 0
+poll 1 expired_token none
+left k2 0 0
+login k2 11
+left k2 0 0
+authorize 11 ownlab-cli write write v2 http://127.0.0.1:2/ 12
+left k2 0 0
+poll 1 expired_token none
+left k2 0 0
+authorize 11 ownlab-cli write write v1 http://127.0.0.1:1/ 13
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+code ownlab-cli 13 v1 http://127.0.0.1:1/ 16 14.15
+left k2 1 1
+use 14.15 false none
+left k2 1 1
+use 6 false none
+left k2 1 1
+poll 9999 expired_token none
+left k2 1 1
+decide 8 9999 read,project:a false
+left k2 1 1
+case 26
+register k2 none 0
+left k2 0 0
+register k1 0 true
+left k1,k2 0 0
+authorize 0 https://a.example/c write,project:b,project:a,project:b write,project:b,project:a,project:b v2 http://127.0.0.1:2/ 1
+left k1,k2 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ 4 2.3
+left k1,k2 1 1
+device write 5
+left k1,k2 1 1
+decide 0 5 read true
+left k1,k2 1 1
+poll 9999 expired_token none
+left k1,k2 1 1
+remove k3 true
+left k1,k2 1 1
+register k1 0 true
+left k1,k2 1 1
+decide 0 5 read,project:a false
+left k1,k2 1 1
+wait 90
+left k1,k2 1 1
+wait 8000000
+left k1,k2 0 0
+authorize 0 https://a.example/c admin read,project:b,project:b v2 http://127.0.0.1:2/ none
+left k1,k2 0 0
+wait 5
+left k1,k2 0 0
+register k1 9999 false
+left k1,k2 0 0
+refresh ownlab-cli 2.3 none
+left k1,k2 0 0
+poll 9999 expired_token none
+left k1,k2 0 0
+decide 0 5 read,project:a false
+left k1,k2 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ none
+left k1,k2 0 0
+poll 5 expired_token none
+left k1,k2 0 0
+decide 0 5 read false
+left k1,k2 0 0
+refresh https://a.example/c 2.3 none
+left k1,k2 0 0
+register k2 0 false
+left k1,k2 0 0
+poll 5 expired_token none
+left k1,k2 0 0
+refresh https://a.example/c 2.3 none
+left k1,k2 0 0
+device read 6
+left k1,k2 0 0
+poll 6 authorization_pending none
+left k1,k2 0 0
+use 4 true none
+left k1,k2 0 0
+reset
+left none 0 0
+authorize 0 ownlab-cli admin,project:b,project:c,project:b admin,project:b,project:c,project:b v2 http://127.0.0.1:2/ none
+left none 0 0
+logout 9999
+left none 0 0
+decide 0 6 read false
+left none 0 0
+refresh https://a.example/c 2.3 none
+left none 0 0
+refresh https://a.example/c 2.3 none
+left none 0 0
+refresh https://a.example/c 2.3 none
+left none 0 0
+use 4 false none
+left none 0 0
+use 2.3 false none
+left none 0 0
+wait 90
+left none 0 0
+authorize 0 https://a.example/c read read v2 http://127.0.0.1:2/ none
+left none 0 0
+login k2 none
+left none 0 0
+refresh https://a.example/c 2.3 none
+left none 0 0
+register k1 none 7
+left k1 0 0
+poll 6 authorization_pending none
+left k1 0 0
+login k3 none
+left k1 0 0
+wait 700
+left k1 0 0
+poll 9999 expired_token none
+left k1 0 0
+wait 4000
+left k1 0 0
+case 27
+register k1 none 0
+left k1 0 0
+register k2 0 true
+left k1,k2 0 0
+authorize 9999 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k1,k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k2 0 0
+device read 1
+left k1,k2 0 0
+decide 9999 9999 read,project:a false
+left k1,k2 0 0
+poll 1 authorization_pending none
+left k1,k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2 0 0
+authorize 0 ownlab-cli admin,project:b,project:a,project:a write v1 http://127.0.0.1:1/ none
+left k1,k2 0 0
+decide 0 1 read true
+left k1,k2 0 0
+wait 90
+left k1,k2 0 0
+wait 5
+left k1,k2 0 0
+decide 0 1 none false
+left k1,k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k2 0 0
+decide 9999 1 read false
+left k1,k2 0 0
+remove k3 true
+left k1,k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2 0 0
+use 9999 false none
+left k1,k2 0 0
+authorize 0 ownlab-cli write write,project:b v1 http://127.0.0.1:1/ 2
+left k1,k2 0 0
+code ownlab-cli 2 v1 http://127.0.0.1:1/ 5 3.4
+left k1,k2 1 1
+wait 4000
+left k1,k2 1 0
+wait 5
+left k1,k2 1 0
+login k1 6
+left k1,k2 1 0
+authorize 6 ownlab-cli admin admin v2 http://127.0.0.1:2/ 7
+left k1,k2 1 0
+refresh ownlab-cli 3.4 9 3.8
+left k1,k2 1 1
+register k1 6 true
+left k1,k2 1 1
+register k1 0 true
+left k1,k2 1 1
+refresh ownlab-cli 3.8 11 3.10
+left k1,k2 1 2
+code ownlab-cli 7 v2 http://127.0.0.1:2/ 14 12.13
+left k1,k2 2 3
+device admin 15
+left k1,k2 2 3
+signout 14
+left k1,k2 1 2
+poll 15 authorization_pending none
+left k1,k2 1 2
+refresh ownlab-cli 3.10 17 3.16
+left k1,k2 1 3
+use 3.16 true none
+left k1,k2 1 3
+use 3.16 false none
+left k1,k2 1 3
+use 14 false none
+left k1,k2 1 3
+use 3.10 false none
+left k1,k2 1 3
+use 9 false write,project:b
+left k1,k2 1 3
+remove k3 true
+left k1,k2 1 3
+decide 6 1 read false
+left k1,k2 1 3
+refresh ownlab-cli 3.16 19 3.18
+left k1,k2 1 4
+register k2 none false
+left k1,k2 1 4
+use 3.4 false none
+left k1,k2 1 4
+use 17 false write,project:b
+left k1,k2 1 4
+wait 5
+left k1,k2 1 4
+refresh ownlab-cli 12.13 none
+left k1,k2 1 4
+use 17 false write,project:b
+left k1,k2 1 4
+use 11 false write,project:b
+left k1,k2 1 4
+case 28
+register k3 none 0
+left k3 0 0
+register k2 none false
+left k3 0 0
+authorize 9999 ownlab-cli write,project:a,project:b write,project:a,project:b v2 http://127.0.0.1:2/ none
+left k3 0 0
+code ownlab-cli 9999 v2 http://127.0.0.1:1/ none
+left k3 0 0
+device write 1
+left k3 0 0
+decide 0 1 read,project:a true
+left k3 0 0
+poll 1 approved 4 2.3
+left k3 1 1
+refresh ownlab-cli 2.3 6 2.5
+left k3 1 2
+device write,project:a 7
+left k3 1 2
+authorize 0 https://a.example/c write,project:a,project:b,project:b write,project:a,project:b,project:b v2 http://127.0.0.1:2/ 8
+left k3 1 2
+code ownlab-cli 8 v2 http://127.0.0.1:2/ none
+left k3 1 2
+use 2.3 false none
+left k3 1 2
+poll 7 authorization_pending none
+left k3 1 2
+authorize 0 ownlab-cli write,project:a,project:b,project:c write,project:a,project:b,project:c v2 http://127.0.0.1:2/ 9
+left k3 1 2
+refresh ownlab-cli 2.5 11 2.10
+left k3 1 3
+remove k3 false
+left k3 1 3
+wait 5
+left k3 1 3
+decide 9999 7 read,project:a false
+left k3 1 3
+refresh ownlab-cli 2.5 13 2.12
+left k3 1 1
+wait 4000
+left k3 1 0
+register k3 0 true
+left k3 1 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 1 0
+decide 9999 7 none false
+left k3 1 0
+decide 0 7 read,project:a false
+left k3 1 0
+authorize 9999 ownlab-cli read read v2 http://127.0.0.1:2/ none
+left k3 1 0
+wait 4000
+left k3 1 0
+authorize 0 ownlab-cli write admin v1 http://127.0.0.1:1/ none
+left k3 1 0
+authorize 0 ownlab-cli admin read v2 http://127.0.0.1:2/ 14
+left k3 1 0
+wait 8000000
+left k3 0 0
+wait 4000
+left k3 0 0
+wait 700
+left k3 0 0
+wait 90
+left k3 0 0
+poll 7 expired_token none
+left k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:2/ none
+left k3 0 0
+wait 5
+left k3 0 0
+poll 7 expired_token none
+left k3 0 0
+refresh ownlab-cli 2.10 none
+left k3 0 0
+refresh ownlab-cli 2.12 none
+left k3 0 0
+decide 0 9999 write,project:b false
+left k3 0 0
+authorize 0 ownlab-cli write,project:c,project:a,project:a write v2 http://127.0.0.1:2/ none
+left k3 0 0
+poll 9999 expired_token none
+left k3 0 0
+device write,project:b,project:c 15
+left k3 0 0
+decide 0 15 read,project:a false
+left k3 0 0
+poll 15 authorization_pending none
+left k3 0 0
+code ownlab-cli 14 v2 http://127.0.0.1:2/ none
+left k3 0 0
+wait 5
+left k3 0 0
+case 29
+register k1 none 0
+left k1 0 0
+register k3 none false
+left k1 0 0
+authorize 0 https://a.example/c write write v2 http://127.0.0.1:2/ 1
+left k1 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ 4 2.3
+left k1 1 1
+device write 5
+left k1 1 1
+decide 0 5 write,project:b true
+left k1 1 1
+poll 5 approved 8 6.7
+left k1 2 2
+login k2 none
+left k1 2 2
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ 9
+left k1 2 2
+decide 9999 5 read,project:a false
+left k1 2 2
+refresh https://a.example/c 2.3 11 2.10
+left k1 2 3
+authorize 0 ownlab-cli admin admin v1 http://127.0.0.1:1/ 12
+left k1 2 3
+wait 90
+left k1 2 3
+poll 5 expired_token none
+left k1 2 3
+device write 13
+left k1 2 3
+use 11 true write
+left k1 2 3
+use 8 false write,project:b
+left k1 2 3
+authorize 0 ownlab-cli read,project:a read,project:a v1 http://127.0.0.1:1/ 14
+left k1 2 3
+decide 0 5 write,project:b false
+left k1 2 3
+remove k1 false
+left k1 2 3
+decide 0 13 write,project:b true
+left k1 2 3
+remove k3 true
+left k1 2 3
+device read 15
+left k1 2 3
+use 11 true write
+left k1 2 3
+refresh ownlab-cli 6.7 17 6.16
+left k1 2 4
+poll 13 approved 20 18.19
+left k1 3 5
+device write 21
+left k1 3 5
+register k3 0 true
+left k1,k3 3 5
+use 20 false write,project:b
+left k1,k3 3 5
+code ownlab-cli 14 v1 http://127.0.0.1:1/ 24 22.23
+left k1,k3 4 6
+register k3 none false
+left k1,k3 4 6
+refresh ownlab-cli 18.19 26 18.25
+left k1,k3 4 7
+use 18.25 false none
+left k1,k3 4 7
+device write,project:a,project:b 27
+left k1,k3 4 7
+use 18.25 false none
+left k1,k3 4 7
+remove k3 true
+left k1 4 7
+code ownlab-cli 9999 v2 http://127.0.0.1:1/ none
+left k1 4 7
+poll 9999 expired_token none
+left k1 4 7
+refresh ownlab-cli 18.25 29 18.28
+left k1 4 8
+authorize 0 ownlab-cli admin admin v2 http://127.0.0.1:2/ 30
+left k1 4 8
+wait 4000
+left k1 4 0
+use 22.23 false none
+left k1 4 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ 31
+left k1 4 0
+use 24 false none
+left k1 4 0
+refresh ownlab-cli 18.25 33 18.32
+left k1 4 1
+code ownlab-cli 30 v2 http://127.0.0.1:2/ none
+left k1 4 1
+use 18.32 false none
+left k1 4 1
+case 30
+register k3 none 0
+left k3 0 0
+register k1 0 true
+left k1,k3 0 0
+authorize 0 ownlab-cli read,project:a read,project:a v2 http://127.0.0.1:2/ 1
+left k1,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:2/ none
+left k1,k3 0 0
+device read 2
+left k1,k3 0 0
+decide 0 2 write,project:b false
+left k1,k3 0 0
+poll 2 authorization_pending none
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+device write 3
+left k1,k3 0 0
+poll 3 authorization_pending none
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+authorize 0 https://a.example/c write write v1 http://127.0.0.1:1/ 4
+left k1,k3 0 0
+code ownlab-cli 4 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+register k3 0 true
+left k1,k3 0 0
+poll 9999 expired_token none
+left k1,k3 0 0
+code https://a.example/c 4 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+poll 3 slow_down none
+left k1,k3 0 0
+code https://a.example/c 4 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+authorize 9999 ownlab-cli admin,project:a,project:b admin,project:a,project:b v2 http://127.0.0.1:2/ none
+left k1,k3 0 0
+login k1 5
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+poll 9999 expired_token none
+left k1,k3 0 0
+register k1 0 true
+left k1,k3 0 0
+authorize 5 ownlab-cli write,project:a write,project:a v1 http://127.0.0.1:1/ 6
+left k1,k3 0 0
+use 9999 true none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+register k2 5 true
+left k1,k2,k3 0 0
+wait 90
+left k1,k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2,k3 0 0
+use 9999 false none
+left k1,k2,k3 0 0
+use 9999 false none
+left k1,k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2,k3 0 0
+login k3 7
+left k1,k2,k3 0 0
+remove k2 true
+left k1,k3 0 0
+remove k3 true
+left k1 0 0
+use 9999 false none
+left k1 0 0
+register k1 0 false
+left k1 0 0
+register k1 9999 false
+left k1 0 0
+use 9999 false none
+left k1 0 0
+use 9999 false none
+left k1 0 0
+case 31
+register k1 none 0
+left k1 0 0
+register k1 none false
+left k1 0 0
+authorize 0 ownlab-cli write,project:b,project:c write,project:b,project:c v2 http://127.0.0.1:2/ 1
+left k1 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ 4 2.3
+left k1 1 1
+device write,project:a,project:c 5
+left k1 1 1
+decide 0 5 read,project:a true
+left k1 1 1
+poll 5 approved 8 6.7
+left k1 2 2
+use 8 false read,project:a
+left k1 2 2
+wait 90
+left k1 2 2
+register k3 0 true
+left k1,k3 2 2
+use 8 false read,project:a
+left k1,k3 2 2
+refresh ownlab-cli 2.3 10 2.9
+left k1,k3 2 3
+use 2.9 false none
+left k1,k3 2 3
+register k1 0 true
+left k1,k3 2 3
+decide 0 5 read,project:a false
+left k1,k3 2 3
+use 6.7 false none
+left k1,k3 2 3
+refresh https://a.example/c 2.9 none
+left k1,k3 2 3
+refresh ownlab-cli 2.9 12 2.11
+left k1,k3 2 4
+refresh ownlab-cli 2.9 14 2.13
+left k1,k3 2 2
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k1,k3 2 2
+authorize 9999 ownlab-cli read write v1 http://127.0.0.1:1/ none
+left k1,k3 2 2
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k1,k3 2 2
+refresh ownlab-cli 2.13 16 2.15
+left k1,k3 2 3
+register k3 none false
+left k1,k3 2 3
+register k2 0 true
+left k1,k2,k3 2 3
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k1,k2,k3 2 3
+poll 9999 expired_token none
+left k1,k2,k3 2 3
+wait 90
+left k1,k2,k3 2 3
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k1,k2,k3 2 3
+device admin 17
+left k1,k2,k3 2 3
+refresh ownlab-cli 2.13 19 2.18
+left k1,k2,k3 2 2
+register k2 none false
+left k1,k2,k3 2 2
+refresh ownlab-cli 2.15 none
+left k1,k2,k3 2 2
+refresh ownlab-cli 2.18 21 2.20
+left k1,k2,k3 2 3
+wait 4000
+left k1,k2,k3 2 0
+wait 50000
+left k1,k2,k3 2 0
+wait 700
+left k1,k2,k3 2 0
+use 14 false none
+left k1,k2,k3 2 0
+use 12 false none
+left k1,k2,k3 2 0
+refresh ownlab-cli 2.20 23 2.22
+left k1,k2,k3 2 1
+decide 0 17 none false
+left k1,k2,k3 2 1
+refresh ownlab-cli 2.20 25 2.24
+left k1,k2,k3 2 1
+decide 0 17 none false
+left k1,k2,k3 2 1
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k1,k2,k3 2 1
+poll 17 expired_token none
+left k1,k2,k3 2 1
+decide 0 5 read false
+left k1,k2,k3 2 1
+case 32
+register k2 none 0
+left k2 0 0
+register k2 0 true
+left k2 0 0
+authorize 0 ownlab-cli read,project:a,project:b,project:b read,project:a,project:b,project:b v2 http://127.0.0.1:2/ 1
+left k2 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ 4 2.3
+left k2 1 1
+device admin 5
+left k2 1 1
+decide 9999 9999 read false
+left k2 1 1
+poll 5 authorization_pending none
+left k2 1 1
+use 2.3 false none
+left k2 1 1
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k2 1 1
+wait 5
+left k2 1 1
+authorize 0 https://a.example/c write write v1 http://127.0.0.1:1/ 6
+left k2 1 1
+authorize 9999 ownlab-cli admin admin v2 http://127.0.0.1:2/ none
+left k2 1 1
+decide 9999 5 write,project:b false
+left k2 1 1
+wait 700
+left k2 1 1
+authorize 0 ownlab-cli write,project:a,project:c,project:b write,project:a,project:c,project:b v1 http://127.0.0.1:1/ 7
+left k2 1 1
+decide 0 5 read,project:a false
+left k2 1 1
+remove k1 true
+left k2 1 1
+use 2.3 false none
+left k2 1 1
+code https://a.example/c 7 v2 http://127.0.0.1:1/ none
+left k2 1 1
+wait 4000
+left k2 1 0
+authorize 0 https://a.example/c write admin v1 http://127.0.0.1:1/ none
+left k2 1 0
+authorize 0 ownlab-cli write,project:a,project:c,project:b write,project:a,project:c,project:b v2 http://127.0.0.1:2/ 8
+left k2 1 0
+poll 5 expired_token none
+left k2 1 0
+refresh ownlab-cli 2.3 10 2.9
+left k2 1 1
+use 4 false none
+left k2 1 1
+decide 0 9999 read,project:a false
+left k2 1 1
+refresh ownlab-cli 2.3 12 2.11
+left k2 1 1
+refresh ownlab-cli 2.11 14 2.13
+left k2 1 2
+authorize 0 https://a.example/c read,project:b,project:c,project:b write v2 http://127.0.0.1:2/ none
+left k2 1 2
+remove k3 true
+left k2 1 2
+use 2.13 false none
+left k2 1 2
+register k1 none false
+left k2 1 2
+refresh ownlab-cli 2.13 16 2.15
+left k2 1 3
+refresh ownlab-cli 2.13 18 2.17
+left k2 1 1
+authorize 0 https://a.example/c write,project:b,project:c,project:c write,project:b,project:c,project:c v1 http://127.0.0.1:1/ 19
+left k2 1 1
+use 18 false read,project:a,project:b
+left k2 1 1
+remove k1 true
+left k2 1 1
+use 18 false read,project:a,project:b
+left k2 1 1
+register k2 0 true
+left k2 1 1
+wait 90
+left k2 1 1
+use 2.17 false none
+left k2 1 1
+refresh ownlab-cli 2.13 none
+left k2 0 0
+decide 0 5 read,project:a false
+left k2 0 0
+refresh ownlab-cli 2.13 none
+left k2 0 0
+wait 50000
+left k2 0 0
+case 33
+register k2 none 0
+left k2 0 0
+register k2 none false
+left k2 0 0
+authorize 9999 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+device write 1
+left k2 0 0
+decide 0 1 read true
+left k2 0 0
+poll 1 approved 4 2.3
+left k2 1 1
+refresh ownlab-cli 2.3 6 2.5
+left k2 1 2
+register k2 9999 false
+left k2 1 2
+wait 4000
+left k2 1 0
+refresh ownlab-cli 2.3 8 2.7
+left k2 1 1
+code ownlab-cli 9999 v2 http://127.0.0.1:1/ none
+left k2 1 1
+device read,project:a 9
+left k2 1 1
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 1 1
+authorize 0 https://a.example/c write write v2 http://127.0.0.1:2/ 10
+left k2 1 1
+signout 8
+left k2 0 0
+code ownlab-cli 9999 v2 http://127.0.0.1:1/ none
+left k2 0 0
+remove k1 true
+left k2 0 0
+remove k1 true
+left k2 0 0
+register k1 0 true
+left k1,k2 0 0
+decide 0 9 read,project:a true
+left k1,k2 0 0
+use 6 false none
+left k1,k2 0 0
+use 2.5 false none
+left k1,k2 0 0
+wait 5
+left k1,k2 0 0
+signout 2.7
+left k1,k2 0 0
+register k3 9999 false
+left k1,k2 0 0
+remove k2 true
+left k1 0 0
+use 2.5 false none
+left k1 0 0
+authorize 0 ownlab-cli admin admin v2 http://127.0.0.1:2/ none
+left k1 0 0
+refresh ownlab-cli 2.5 none
+left k1 0 0
+refresh ownlab-cli 2.7 none
+left k1 0 0
+signout 2.5
+left k1 0 0
+authorize 0 ownlab-cli read,project:b read,project:b v1 http://127.0.0.1:1/ none
+left k1 0 0
+code ownlab-cli 10 v2 http://127.0.0.1:2/ none
+left k1 0 0
+remove k1 false
+left k1 0 0
+refresh ownlab-cli 2.7 none
+left k1 0 0
+poll 9 approved none
+left k1 0 0
+poll 9 expired_token none
+left k1 0 0
+register k3 0 false
+left k1 0 0
+use 2.3 false none
+left k1 0 0
+authorize 0 https://a.example/c read read v1 http://127.0.0.1:1/ none
+left k1 0 0
+use 2.7 false none
+left k1 0 0
+use 2.5 false none
+left k1 0 0
+authorize 0 ownlab-cli write,project:a,project:b write,project:a,project:b v2 http://127.0.0.1:2/ none
+left k1 0 0
+refresh ownlab-cli 2.7 none
+left k1 0 0
+code https://a.example/c 10 v2 http://127.0.0.1:2/ none
+left k1 0 0
+case 34
+register k3 none 0
+left k3 0 0
+register k2 0 true
+left k2,k3 0 0
+authorize 0 https://a.example/c write write v2 http://127.0.0.1:2/ 1
+left k2,k3 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ 4 2.3
+left k2,k3 1 1
+device admin 5
+left k2,k3 1 1
+decide 0 5 none true
+left k2,k3 1 1
+poll 5 access_denied none
+left k2,k3 1 1
+refresh https://a.example/c 2.3 7 2.6
+left k2,k3 1 2
+register k2 0 true
+left k2,k3 1 2
+signout 2.6
+left k2,k3 0 0
+register k1 none false
+left k2,k3 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+wait 50000
+left k2,k3 0 0
+poll 5 expired_token none
+left k2,k3 0 0
+logout 0
+left k2,k3 0 0
+use 2.3 true none
+left k2,k3 0 0
+authorize 0 https://a.example/c admin admin v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+use 2.3 true none
+left k2,k3 0 0
+device write,project:a,project:b 8
+left k2,k3 0 0
+use 7 true none
+left k2,k3 0 0
+register k1 0 false
+left k2,k3 0 0
+refresh https://a.example/c 2.6 none
+left k2,k3 0 0
+poll 8 authorization_pending none
+left k2,k3 0 0
+decide 9999 5 write,project:b false
+left k2,k3 0 0
+authorize 0 ownlab-cli write,project:a,project:c write,project:a,project:c v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+refresh https://a.example/c 2.6 none
+left k2,k3 0 0
+remove k1 true
+left k2,k3 0 0
+poll 8 slow_down none
+left k2,k3 0 0
+poll 8 slow_down none
+left k2,k3 0 0
+wait 90
+left k2,k3 0 0
+register k2 9999 false
+left k2,k3 0 0
+use 7 true none
+left k2,k3 0 0
+signout 2.3
+left k2,k3 0 0
+decide 0 8 read,project:a false
+left k2,k3 0 0
+use 7 true none
+left k2,k3 0 0
+use 7 true none
+left k2,k3 0 0
+use 4 true none
+left k2,k3 0 0
+use 2.6 true none
+left k2,k3 0 0
+use 2.3 true none
+left k2,k3 0 0
+device admin 9
+left k2,k3 0 0
+refresh https://a.example/c 2.6 none
+left k2,k3 0 0
+device read 10
+left k2,k3 0 0
+decide 9999 9 read,project:a false
+left k2,k3 0 0
+case 35
+register k2 none 0
+left k2 0 0
+register k2 none false
+left k2 0 0
+authorize 0 ownlab-cli admin,project:c,project:a,project:b admin,project:c,project:a,project:b v2 http://127.0.0.1:2/ none
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+device write 1
+left k2 0 0
+decide 0 1 none true
+left k2 0 0
+poll 1 access_denied none
+left k2 0 0
+decide 0 9999 read,project:a false
+left k2 0 0
+decide 0 9999 read false
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+device read 2
+left k2 0 0
+decide 0 9999 read false
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+wait 8000000
+left k2 0 0
+decide 9999 2 read false
+left k2 0 0
+remove k2 false
+left k2 0 0
+device read 3
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+wait 45
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+authorize 0 https://a.example/c admin,project:c,project:a,project:b admin,project:c,project:a,project:b v2 http://127.0.0.1:2/ none
+left k2 0 0
+wait 8000000
+left k2 0 0
+poll 3 expired_token none
+left k2 0 0
+register k3 0 false
+left k2 0 0
+register k3 none false
+left k2 0 0
+poll 3 expired_token none
+left k2 0 0
+device write 4
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+register k3 0 false
+left k2 0 0
+poll 4 authorization_pending none
+left k2 0 0
+authorize 9999 ownlab-cli read,project:b read,project:b v2 http://127.0.0.1:2/ none
+left k2 0 0
+register k3 9999 false
+left k2 0 0
+decide 0 4 read,project:a false
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+authorize 9999 ownlab-cli write,project:a,project:b,project:a write,project:a,project:b,project:a v1 http://127.0.0.1:1/ none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+authorize 9999 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k2 0 0
+authorize 0 ownlab-cli admin read,project:c v1 http://127.0.0.1:1/ none
+left k2 0 0
+case 36
+register k1 none 0
+left k1 0 0
+register k2 0 true
+left k1,k2 0 0
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ 1
+left k1,k2 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ 4 2.3
+left k1,k2 1 1
+decide 0 9999 read,project:a false
+left k1,k2 1 1
+poll 9999 expired_token none
+left k1,k2 1 1
+refresh ownlab-cli 2.3 6 2.5
+left k1,k2 1 2
+wait 45
+left k1,k2 1 2
+authorize 0 ownlab-cli write,project:a,project:a write,project:a,project:a v1 http://127.0.0.1:1/ 7
+left k1,k2 1 2
+remove k1 true
+left k2 0 0
+decide 9999 9999 read,project:a false
+left k2 0 0
+authorize 0 ownlab-cli read read v1 http://127.0.0.1:1/ none
+left k2 0 0
+wait 90
+left k2 0 0
+device admin 8
+left k2 0 0
+authorize 9999 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k2 0 0
+refresh ownlab-cli 2.5 none
+left k2 0 0
+register k2 0 false
+left k2 0 0
+authorize 0 https://a.example/c read read v2 http://127.0.0.1:2/ none
+left k2 0 0
+poll 8 authorization_pending none
+left k2 0 0
+signout 4
+left k2 0 0
+refresh ownlab-cli 2.5 none
+left k2 0 0
+remove k3 true
+left k2 0 0
+register k2 0 false
+left k2 0 0
+device admin 9
+left k2 0 0
+poll 9 authorization_pending none
+left k2 0 0
+refresh ownlab-cli 2.5 none
+left k2 0 0
+authorize 9999 ownlab-cli write,project:a,project:a,project:b admin v1 http://127.0.0.1:1/ none
+left k2 0 0
+login k2 10
+left k2 0 0
+register k2 none false
+left k2 0 0
+poll 8 slow_down none
+left k2 0 0
+refresh ownlab-cli 2.5 none
+left k2 0 0
+reset
+left none 0 0
+login k1 none
+left none 0 0
+decide 10 8 read,project:a false
+left none 0 0
+register k2 0 false
+left none 0 0
+use 6 false none
+left none 0 0
+refresh ownlab-cli 2.5 none
+left none 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left none 0 0
+decide 0 9999 read,project:a false
+left none 0 0
+refresh ownlab-cli 2.3 none
+left none 0 0
+decide 0 9 write,project:b false
+left none 0 0
+poll 9 slow_down none
+left none 0 0
+refresh ownlab-cli 2.5 none
+left none 0 0
+wait 45
+left none 0 0
+refresh ownlab-cli 2.3 none
+left none 0 0
+case 37
+register k3 none 0
+left k3 0 0
+register k3 0 true
+left k3 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ 1
+left k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 0 0
+device write,project:a,project:b 2
+left k3 0 0
+decide 0 2 read false
+left k3 0 0
+poll 2 authorization_pending none
+left k3 0 0
+use 9999 false none
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+remove k2 true
+left k3 0 0
+authorize 0 https://a.example/c write write v2 http://127.0.0.1:2/ 3
+left k3 0 0
+poll 2 slow_down none
+left k3 0 0
+register k1 0 true
+left k1,k3 0 0
+wait 5
+left k1,k3 0 0
+register k1 0 true
+left k1,k3 0 0
+reset
+left none 0 0
+code https://a.example/c 3 v2 http://127.0.0.1:2/ none
+left none 0 0
+poll 2 authorization_pending none
+left none 0 0
+register k3 none 4
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+logout 4
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+code https://a.example/c 3 v2 http://127.0.0.1:2/ none
+left k3 0 0
+use 9999 false none
+left k3 0 0
+use 9999 false none
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+decide 4 2 none false
+left k3 0 0
+use 9999 false none
+left k3 0 0
+register k1 9999 false
+left k3 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k3 0 0
+wait 8000000
+left k3 0 0
+use 9999 false none
+left k3 0 0
+use 9999 false none
+left k3 0 0
+decide 0 9999 read false
+left k3 0 0
+use 9999 false none
+left k3 0 0
+remove k3 false
+left k3 0 0
+wait 90
+left k3 0 0
+use 9999 false none
+left k3 0 0
+register k1 9999 false
+left k3 0 0
+register k1 0 false
+left k3 0 0
+wait 5
+left k3 0 0
+code https://a.example/c 3 v2 http://127.0.0.1:2/ none
+left k3 0 0
+register k2 0 false
+left k3 0 0
+code ownlab-cli 1 v1 http://127.0.0.1:1/ none
+left k3 0 0
+case 38
+register k3 none 0
+left k3 0 0
+register k3 0 true
+left k3 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ 1
+left k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 0 0
+decide 9999 9999 none false
+left k3 0 0
+poll 9999 expired_token none
+left k3 0 0
+authorize 0 ownlab-cli admin admin v2 http://127.0.0.1:2/ 2
+left k3 0 0
+use 9999 false none
+left k3 0 0
+register k1 9999 false
+left k3 0 0
+authorize 0 ownlab-cli admin admin v2 http://127.0.0.1:2/ 3
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+poll 9999 expired_token none
+left k3 0 0
+signout 9999
+left k3 0 0
+poll 9999 expired_token none
+left k3 0 0
+poll 9999 expired_token none
+left k3 0 0
+poll 9999 expired_token none
+left k3 0 0
+use 9999 false none
+left k3 0 0
+authorize 0 https://a.example/c write write v2 http://127.0.0.1:2/ 4
+left k3 0 0
+code https://a.example/c 4 v2 http://127.0.0.1:2/ 7 5.6
+left k3 1 1
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ 8
+left k3 1 1
+poll 9999 expired_token none
+left k3 1 1
+register k3 0 true
+left k3 1 1
+use 5.6 true none
+left k3 1 1
+poll 9999 expired_token none
+left k3 1 1
+device write,project:a,project:b,project:c 9
+left k3 1 1
+register k2 0 true
+left k2,k3 1 1
+decide 0 9 none true
+left k2,k3 1 1
+poll 9999 expired_token none
+left k2,k3 1 1
+authorize 9999 ownlab-cli admin write,project:c v2 http://127.0.0.1:2/ none
+left k2,k3 1 1
+decide 9999 9 read false
+left k2,k3 1 1
+refresh https://a.example/c 5.6 11 5.10
+left k2,k3 1 2
+wait 90
+left k2,k3 1 2
+poll 9 access_denied none
+left k2,k3 1 2
+authorize 9999 https://a.example/c read read v2 http://127.0.0.1:2/ none
+left k2,k3 1 2
+poll 9999 expired_token none
+left k2,k3 1 2
+refresh https://a.example/c 5.10 13 5.12
+left k2,k3 1 3
+poll 9999 expired_token none
+left k2,k3 1 3
+code ownlab-cli 8 v2 http://127.0.0.1:1/ none
+left k2,k3 1 3
+use 5.10 false none
+left k2,k3 1 3
+refresh https://a.example/c 5.12 15 5.14
+left k2,k3 1 4
+reset
+left none 0 0
+authorize 0 https://a.example/c admin admin v2 http://127.0.0.1:2/ none
+left none 0 0
+code ownlab-cli 8 v1 http://127.0.0.1:1/ none
+left none 0 0
+poll 9 expired_token none
+left none 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left none 0 0
+case 39
+register k2 none 0
+left k2 0 0
+register k3 0 true
+left k2,k3 0 0
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ 1
+left k2,k3 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ 4 2.3
+left k2,k3 1 1
+device write,project:b,project:c 5
+left k2,k3 1 1
+decide 9999 9999 read false
+left k2,k3 1 1
+poll 5 authorization_pending none
+left k2,k3 1 1
+poll 5 slow_down none
+left k2,k3 1 1
+decide 0 9999 read,project:a false
+left k2,k3 1 1
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2,k3 1 1
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2,k3 1 1
+login k3 6
+left k2,k3 1 1
+use 2.3 false none
+left k2,k3 1 1
+device read,project:a,project:b 7
+left k2,k3 1 1
+authorize 6 ownlab-cli write write v1 http://127.0.0.1:1/ 8
+left k2,k3 1 1
+device write 9
+left k2,k3 1 1
+logout 0
+left k2,k3 1 1
+code ownlab-cli 8 v1 http://127.0.0.1:1/ 12 10.11
+left k2,k3 2 2
+poll 9 authorization_pending none
+left k2,k3 2 2
+logout 6
+left k2,k3 2 2
+poll 7 authorization_pending none
+left k2,k3 2 2
+decide 0 9 none false
+left k2,k3 2 2
+refresh ownlab-cli 10.11 14 10.13
+left k2,k3 2 3
+refresh ownlab-cli 10.13 16 10.15
+left k2,k3 2 4
+wait 5
+left k2,k3 2 4
+refresh ownlab-cli 10.15 18 10.17
+left k2,k3 2 5
+decide 6 9999 write,project:b false
+left k2,k3 2 5
+poll 9 authorization_pending none
+left k2,k3 2 5
+use 14 false write
+left k2,k3 2 5
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k2,k3 2 5
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k2,k3 2 5
+register k1 9999 false
+left k2,k3 2 5
+wait 700
+left k2,k3 2 5
+wait 8000000
+left k2,k3 0 0
+wait 5
+left k2,k3 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+device admin 19
+left k2,k3 0 0
+wait 8000000
+left k2,k3 0 0
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+refresh ownlab-cli 10.17 none
+left k2,k3 0 0
+login k2 20
+left k2,k3 0 0
+refresh ownlab-cli 10.17 none
+left k2,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+authorize 0 ownlab-cli admin,project:b,project:b,project:c admin,project:b,project:b,project:c v2 http://127.0.0.1:2/ none
+left k2,k3 0 0
+wait 5
+left k2,k3 0 0
+wait 5
+left k2,k3 0 0
+use 10.17 false none
+left k2,k3 0 0
+device write 21
+left k2,k3 0 0
+case 40
+register k3 none 0
+left k3 0 0
+register k1 0 true
+left k1,k3 0 0
+authorize 9999 ownlab-cli write write,project:b,project:c v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+device write 1
+left k1,k3 0 0
+decide 0 1 read,project:a true
+left k1,k3 0 0
+poll 1 approved 4 2.3
+left k1,k3 1 1
+login k1 5
+left k1,k3 1 1
+authorize 5 ownlab-cli read,project:b,project:b read,project:b,project:b v2 http://127.0.0.1:2/ 6
+left k1,k3 1 1
+poll 1 expired_token none
+left k1,k3 1 1
+use 4 false read,project:a
+left k1,k3 1 1
+code https://a.example/c 6 v2 http://127.0.0.1:2/ none
+left k1,k3 1 1
+use 2.3 false none
+left k1,k3 1 1
+wait 5
+left k1,k3 1 1
+wait 5
+left k1,k3 1 1
+authorize 5 ownlab-cli read read v1 http://127.0.0.1:1/ 7
+left k1,k3 1 1
+refresh ownlab-cli 2.3 9 2.8
+left k1,k3 1 2
+authorize 5 https://a.example/c admin,project:c,project:b admin,project:c,project:b v1 http://127.0.0.1:1/ none
+left k1,k3 1 2
+register k1 5 true
+left k1,k3 1 2
+code ownlab-cli 6 v2 http://127.0.0.1:2/ none
+left k1,k3 1 2
+login k1 10
+left k1,k3 1 2
+poll 1 expired_token none
+left k1,k3 1 2
+remove k1 true
+left k3 1 2
+register k3 none false
+left k3 1 2
+decide 5 1 none false
+left k3 1 2
+refresh ownlab-cli 2.3 12 2.11
+left k3 1 1
+refresh ownlab-cli 2.11 14 2.13
+left k3 1 2
+wait 4000
+left k3 1 0
+refresh ownlab-cli 2.13 16 2.15
+left k3 1 1
+decide 5 9999 write,project:b false
+left k3 1 1
+use 2.15 true none
+left k3 1 1
+register k3 5 false
+left k3 1 1
+refresh ownlab-cli 2.15 18 2.17
+left k3 1 2
+decide 10 1 none false
+left k3 1 2
+authorize 5 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k3 1 2
+device read 19
+left k3 1 2
+wait 5
+left k3 1 2
+use 2.15 false none
+left k3 1 2
+poll 1 expired_token none
+left k3 1 2
+poll 19 authorization_pending none
+left k3 1 2
+authorize 10 ownlab-cli admin admin v2 http://127.0.0.1:2/ none
+left k3 1 2
+poll 1 expired_token none
+left k3 1 2
+poll 1 expired_token none
+left k3 1 2
+register k2 none false
+left k3 1 2
+authorize 5 https://a.example/c write admin v2 http://127.0.0.1:2/ none
+left k3 1 2
+case 41
+register k3 none 0
+left k3 0 0
+register k1 none false
+left k3 0 0
+authorize 0 https://a.example/c read,project:c,project:c read,project:c,project:c v1 http://127.0.0.1:1/ 1
+left k3 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:1/ none
+left k3 0 0
+device write,project:a,project:b 2
+left k3 0 0
+decide 0 2 read false
+left k3 0 0
+poll 2 authorization_pending none
+left k3 0 0
+code https://a.example/c 1 v1 http://127.0.0.1:2/ none
+left k3 0 0
+decide 0 2 read,project:a true
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+use 9999 false none
+left k3 0 0
+decide 0 2 read false
+left k3 0 0
+register k1 0 true
+left k1,k3 0 0
+poll 2 approved 5 3.4
+left k1,k3 1 1
+register k1 0 true
+left k1,k3 1 1
+use 5 false read,project:a
+left k1,k3 1 1
+refresh ownlab-cli 3.4 7 3.6
+left k1,k3 1 2
+poll 2 expired_token none
+left k1,k3 1 2
+register k3 9999 false
+left k1,k3 1 2
+use 7 false read,project:a
+left k1,k3 1 2
+decide 9999 2 read,project:a false
+left k1,k3 1 2
+use 3.6 false none
+left k1,k3 1 2
+wait 50000
+left k1,k3 1 0
+logout 0
+left k1,k3 1 0
+login k2 none
+left k1,k3 1 0
+refresh ownlab-cli 3.6 9 3.8
+left k1,k3 1 1
+use 3.8 false none
+left k1,k3 1 1
+register k1 9999 false
+left k1,k3 1 1
+decide 9999 2 read,project:a false
+left k1,k3 1 1
+poll 2 expired_token none
+left k1,k3 1 1
+wait 90
+left k1,k3 1 1
+refresh ownlab-cli 3.8 11 3.10
+left k1,k3 1 2
+code https://a.example/c 1 v1 http://127.0.0.1:1/ none
+left k1,k3 1 2
+remove k2 true
+left k1,k3 1 2
+register k2 0 false
+left k1,k3 1 2
+register k1 9999 false
+left k1,k3 1 2
+poll 9999 expired_token none
+left k1,k3 1 2
+register k1 0 false
+left k1,k3 1 2
+refresh ownlab-cli 3.8 13 3.12
+left k1,k3 1 1
+login k2 none
+left k1,k3 1 1
+refresh ownlab-cli 3.10 none
+left k1,k3 1 1
+signout 3.8
+left k1,k3 0 0
+case 42
+register k1 none 0
+left k1 0 0
+register k2 9999 false
+left k1 0 0
+authorize 0 https://a.example/c write,project:b,project:b,project:a write,project:b,project:b,project:a v1 http://127.0.0.1:1/ 1
+left k1 0 0
+code ownlab-cli 9999 v2 http://127.0.0.1:1/ none
+left k1 0 0
+device write 2
+left k1 0 0
+decide 0 9999 read,project:a false
+left k1 0 0
+poll 2 authorization_pending none
+left k1 0 0
+poll 2 slow_down none
+left k1 0 0
+decide 0 9999 read,project:a false
+left k1 0 0
+authorize 0 https://a.example/c write,project:b write,project:b v1 http://127.0.0.1:1/ 3
+left k1 0 0
+authorize 0 ownlab-cli admin admin v1 http://127.0.0.1:1/ 4
+left k1 0 0
+device write 5
+left k1 0 0
+register k3 0 true
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+poll 5 authorization_pending none
+left k1,k3 0 0
+poll 9999 expired_token none
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+code ownlab-cli 4 v1 http://127.0.0.1:2/ none
+left k1,k3 0 0
+authorize 9999 https://a.example/c write,project:a,project:c,project:c write,project:a,project:c,project:c v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+login k1 6
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+authorize 6 https://a.example/c admin admin v2 http://127.0.0.1:2/ 7
+left k1,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+poll 5 slow_down none
+left k1,k3 0 0
+reset
+left none 0 0
+login k3 none
+left none 0 0
+login k1 none
+left none 0 0
+use 9999 false none
+left none 0 0
+decide 0 5 write,project:b false
+left none 0 0
+use 9999 false none
+left none 0 0
+use 9999 false none
+left none 0 0
+use 9999 false none
+left none 0 0
+wait 8000000
+left none 0 0
+wait 8000000
+left none 0 0
+remove k2 true
+left none 0 0
+refresh ownlab-cli 9999.9999 none
+left none 0 0
+authorize 9999 https://a.example/c write write v2 http://127.0.0.1:2/ none
+left none 0 0
+code ownlab-cli 4 v1 http://127.0.0.1:1/ none
+left none 0 0
+refresh ownlab-cli 9999.9999 none
+left none 0 0
+authorize 6 ownlab-cli admin admin v1 http://127.0.0.1:1/ none
+left none 0 0
+device read 8
+left none 0 0
+authorize 6 https://a.example/c write,project:a read,project:c,project:a v2 http://127.0.0.1:2/ none
+left none 0 0
+case 43
+register k3 none 0
+left k3 0 0
+register k1 0 true
+left k1,k3 0 0
+authorize 0 ownlab-cli write,project:b,project:b,project:a write,project:b,project:b,project:a v2 http://127.0.0.1:2/ 1
+left k1,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+device write,project:a,project:c 2
+left k1,k3 0 0
+decide 9999 2 read,project:a false
+left k1,k3 0 0
+poll 2 authorization_pending none
+left k1,k3 0 0
+register k3 0 true
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+decide 9999 9999 write,project:b false
+left k1,k3 0 0
+login k3 3
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+login k1 4
+left k1,k3 0 0
+use 9999 false none
+left k1,k3 0 0
+remove k3 true
+left k1 0 0
+authorize 4 ownlab-cli admin admin v1 http://127.0.0.1:1/ 5
+left k1 0 0
+wait 50000
+left k1 0 0
+remove k3 true
+left k1 0 0
+wait 90
+left k1 0 0
+wait 5
+left k1 0 0
+authorize 4 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k1 0 0
+wait 700
+left k1 0 0
+remove k2 true
+left k1 0 0
+authorize 9999 ownlab-cli admin,project:b,project:a,project:c admin,project:b,project:a,project:c v2 http://127.0.0.1:2/ none
+left k1 0 0
+register k2 4 false
+left k1 0 0
+register k1 none false
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+code ownlab-cli 5 v1 http://127.0.0.1:1/ none
+left k1 0 0
+remove k3 true
+left k1 0 0
+wait 45
+left k1 0 0
+register k3 4 false
+left k1 0 0
+wait 700
+left k1 0 0
+code ownlab-cli 5 v1 http://127.0.0.1:1/ none
+left k1 0 0
+decide 4 9999 none false
+left k1 0 0
+authorize 9999 ownlab-cli write,project:b write,project:b v1 http://127.0.0.1:1/ none
+left k1 0 0
+register k3 9999 false
+left k1 0 0
+use 9999 false none
+left k1 0 0
+register k3 4 false
+left k1 0 0
+register k1 4 false
+left k1 0 0
+wait 90
+left k1 0 0
+register k2 4 false
+left k1 0 0
+use 9999 false none
+left k1 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k1 0 0
+authorize 4 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k1 0 0
+authorize 4 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k1 0 0
+use 9999 false none
+left k1 0 0
+authorize 0 ownlab-cli write,project:b write,project:b v2 http://127.0.0.1:2/ none
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+case 44
+register k2 none 0
+left k2 0 0
+register k1 9999 false
+left k2 0 0
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ 1
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+device admin 2
+left k2 0 0
+decide 0 2 read,project:a true
+left k2 0 0
+poll 2 approved 5 3.4
+left k2 1 1
+device write,project:c 6
+left k2 1 1
+code ownlab-cli 1 v2 http://127.0.0.1:2/ 9 7.8
+left k2 2 2
+authorize 9999 ownlab-cli write,project:c,project:b,project:c write,project:c,project:b,project:c v1 http://127.0.0.1:1/ none
+left k2 2 2
+decide 0 6 none true
+left k2 2 2
+refresh ownlab-cli 7.8 11 7.10
+left k2 2 3
+use 9 false write
+left k2 2 3
+refresh ownlab-cli 7.8 13 7.12
+left k2 2 2
+login k3 none
+left k2 2 2
+poll 6 access_denied none
+left k2 2 2
+poll 6 expired_token none
+left k2 2 2
+use 11 false none
+left k2 2 2
+code ownlab-cli 9999 v2 http://127.0.0.1:1/ none
+left k2 2 2
+login k3 none
+left k2 2 2
+decide 0 2 read false
+left k2 2 2
+refresh ownlab-cli 7.10 none
+left k2 2 2
+authorize 9999 https://a.example/c write write v2 http://127.0.0.1:2/ none
+left k2 2 2
+register k2 9999 false
+left k2 2 2
+decide 0 6 read,project:a false
+left k2 2 2
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ 14
+left k2 2 2
+poll 6 expired_token none
+left k2 2 2
+register k3 0 true
+left k2,k3 2 2
+use 11 false none
+left k2,k3 2 2
+wait 50000
+left k2,k3 2 0
+use 7.12 false none
+left k2,k3 2 0
+refresh ownlab-cli 7.10 none
+left k2,k3 1 0
+refresh ownlab-cli 7.10 none
+left k2,k3 1 0
+use 13 false none
+left k2,k3 1 0
+decide 0 2 none false
+left k2,k3 1 0
+wait 90
+left k2,k3 1 0
+decide 0 6 read false
+left k2,k3 1 0
+decide 0 9999 write,project:b false
+left k2,k3 1 0
+decide 0 6 read false
+left k2,k3 1 0
+poll 6 expired_token none
+left k2,k3 1 0
+decide 0 2 read,project:a false
+left k2,k3 1 0
+code ownlab-cli 14 v2 http://127.0.0.1:2/ none
+left k2,k3 1 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2,k3 1 0
+poll 2 expired_token none
+left k2,k3 1 0
+register k3 none false
+left k2,k3 1 0
+case 45
+register k3 none 0
+left k3 0 0
+register k2 none false
+left k3 0 0
+authorize 9999 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 0 0
+device write 1
+left k3 0 0
+decide 0 1 read,project:a true
+left k3 0 0
+poll 1 approved 4 2.3
+left k3 1 1
+login k3 5
+left k3 1 1
+authorize 0 ownlab-cli admin,project:a,project:a admin,project:a,project:a v1 http://127.0.0.1:1/ none
+left k3 1 1
+register k2 5 true
+left k2,k3 1 1
+login k1 none
+left k2,k3 1 1
+use 2.3 false none
+left k2,k3 1 1
+device write,project:b 6
+left k2,k3 1 1
+register k3 none false
+left k2,k3 1 1
+reset
+left none 0 0
+wait 700
+left none 0 0
+poll 6 expired_token none
+left none 0 0
+wait 90
+left none 0 0
+device write,project:a,project:c 7
+left none 0 0
+signout 4
+left none 0 0
+decide 5 7 read,project:a false
+left none 0 0
+login k1 none
+left none 0 0
+logout 5
+left none 0 0
+logout 0
+left none 0 0
+use 2.3 false none
+left none 0 0
+device write,project:b 8
+left none 0 0
+authorize 5 https://a.example/c write,project:b,project:b write,project:b,project:b v2 http://127.0.0.1:2/ none
+left none 0 0
+use 4 false none
+left none 0 0
+authorize 0 https://a.example/c read,project:b read,project:b v2 http://127.0.0.1:2/ none
+left none 0 0
+remove k3 true
+left none 0 0
+register k2 5 false
+left none 0 0
+poll 8 authorization_pending none
+left none 0 0
+poll 7 authorization_pending none
+left none 0 0
+device admin 9
+left none 0 0
+refresh ownlab-cli 2.3 none
+left none 0 0
+decide 0 9999 read,project:a false
+left none 0 0
+wait 5
+left none 0 0
+wait 8000000
+left none 0 0
+refresh ownlab-cli 2.3 none
+left none 0 0
+signout 4
+left none 0 0
+remove k1 true
+left none 0 0
+poll 9 expired_token none
+left none 0 0
+refresh https://a.example/c 2.3 none
+left none 0 0
+login k2 none
+left none 0 0
+refresh ownlab-cli 2.3 none
+left none 0 0
+refresh ownlab-cli 2.3 none
+left none 0 0
+refresh ownlab-cli 2.3 none
+left none 0 0
+decide 0 8 read false
+left none 0 0
+case 46
+register k1 none 0
+left k1 0 0
+register k1 0 true
+left k1 0 0
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ 1
+left k1 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1 0 0
+device write,project:a 2
+left k1 0 0
+decide 0 2 read,project:a true
+left k1 0 0
+poll 2 approved 5 3.4
+left k1 1 1
+refresh ownlab-cli 3.4 7 3.6
+left k1 1 2
+device write,project:c 8
+left k1 1 2
+code ownlab-cli 1 v2 http://127.0.0.1:2/ 11 9.10
+left k1 2 3
+refresh ownlab-cli 3.4 13 3.12
+left k1 2 2
+register k2 0 true
+left k1,k2 2 2
+authorize 0 ownlab-cli read,project:c,project:b,project:c read,project:c,project:b,project:c v1 http://127.0.0.1:1/ 14
+left k1,k2 2 2
+use 3.12 false none
+left k1,k2 2 2
+code https://a.example/c 1 v2 http://127.0.0.1:2/ none
+left k1,k2 2 2
+authorize 0 https://a.example/c admin,project:a,project:a,project:b write v1 http://127.0.0.1:1/ none
+left k1,k2 2 2
+authorize 9999 ownlab-cli admin admin v2 http://127.0.0.1:2/ none
+left k1,k2 2 2
+wait 90
+left k1,k2 2 2
+decide 0 9999 none false
+left k1,k2 2 2
+authorize 0 ownlab-cli read,project:b read,project:b v2 http://127.0.0.1:2/ 15
+left k1,k2 2 2
+register k3 none false
+left k1,k2 2 2
+login k3 none
+left k1,k2 2 2
+wait 5
+left k1,k2 2 2
+wait 4000
+left k1,k2 2 0
+authorize 0 ownlab-cli write,project:b,project:a write,project:b,project:a v2 http://127.0.0.1:2/ 16
+left k1,k2 2 0
+decide 0 8 none false
+left k1,k2 2 0
+register k1 0 true
+left k1,k2 2 0
+poll 8 expired_token none
+left k1,k2 2 0
+register k2 0 true
+left k1,k2 2 0
+decide 0 9999 none false
+left k1,k2 2 0
+refresh ownlab-cli 3.12 18 3.17
+left k1,k2 2 1
+refresh ownlab-cli 3.17 20 3.19
+left k1,k2 2 2
+wait 5
+left k1,k2 2 2
+poll 9999 expired_token none
+left k1,k2 2 2
+login k1 21
+left k1,k2 2 2
+login k1 22
+left k1,k2 2 2
+poll 9999 expired_token none
+left k1,k2 2 2
+use 11 false none
+left k1,k2 2 2
+refresh ownlab-cli 3.12 none
+left k1,k2 2 2
+register k2 22 true
+left k1,k2 2 2
+decide 0 8 read,project:a false
+left k1,k2 2 2
+device write 23
+left k1,k2 2 2
+register k1 22 true
+left k1,k2 2 2
+case 47
+register k1 none 0
+left k1 0 0
+register k2 9999 false
+left k1 0 0
+authorize 0 https://a.example/c write write v2 http://127.0.0.1:2/ 1
+left k1 0 0
+code https://a.example/c 1 v2 http://127.0.0.1:2/ 4 2.3
+left k1 1 1
+decide 0 9999 read,project:a false
+left k1 1 1
+poll 9999 expired_token none
+left k1 1 1
+decide 0 9999 read,project:a false
+left k1 1 1
+refresh https://a.example/c 2.3 6 2.5
+left k1 1 2
+code https://a.example/c 1 v2 http://127.0.0.1:2/ none
+left k1 1 2
+refresh https://a.example/c 2.5 8 2.7
+left k1 1 3
+refresh https://a.example/c 2.7 10 2.9
+left k1 1 4
+use 2.9 true none
+left k1 1 4
+use 2.9 true none
+left k1 1 4
+remove k2 true
+left k1 1 4
+decide 0 9999 read,project:a false
+left k1 1 4
+refresh https://a.example/c 2.9 12 2.11
+left k1 1 5
+decide 0 9999 read,project:a false
+left k1 1 5
+code https://a.example/c 1 v2 http://127.0.0.1:2/ none
+left k1 1 5
+use 4 true write
+left k1 1 5
+register k2 9999 false
+left k1 1 5
+use 2.11 false none
+left k1 1 5
+login k3 none
+left k1 1 5
+register k1 9999 false
+left k1 1 5
+use 4 true write
+left k1 1 5
+use 8 true write
+left k1 1 5
+signout 2.3
+left k1 1 5
+refresh https://a.example/c 2.11 14 2.13
+left k1 1 6
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k1 1 6
+refresh https://a.example/c 2.11 16 2.15
+left k1 1 1
+code https://a.example/c 1 v2 http://127.0.0.1:2/ none
+left k1 1 1
+authorize 9999 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k1 1 1
+use 2.3 true none
+left k1 1 1
+poll 9999 expired_token none
+left k1 1 1
+decide 0 9999 none false
+left k1 1 1
+logout 0
+left k1 1 1
+use 6 true none
+left k1 1 1
+register k1 0 false
+left k1 1 1
+poll 9999 expired_token none
+left k1 1 1
+use 2.15 true none
+left k1 1 1
+login k2 none
+left k1 1 1
+register k1 none false
+left k1 1 1
+authorize 0 ownlab-cli read admin,project:b v1 http://127.0.0.1:1/ none
+left k1 1 1
+authorize 9999 ownlab-cli read read v1 http://127.0.0.1:1/ none
+left k1 1 1
+use 8 true none
+left k1 1 1
+use 8 false none
+left k1 1 1
+case 48
+register k1 none 0
+left k1 0 0
+register k2 0 true
+left k1,k2 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ 1
+left k1,k2 0 0
+code ownlab-cli 1 v1 http://127.0.0.1:1/ 4 2.3
+left k1,k2 1 1
+decide 0 9999 read false
+left k1,k2 1 1
+poll 9999 expired_token none
+left k1,k2 1 1
+use 4 false write
+left k1,k2 1 1
+authorize 0 ownlab-cli read read v1 http://127.0.0.1:1/ 5
+left k1,k2 1 1
+device write,project:a,project:b 6
+left k1,k2 1 1
+remove k2 true
+left k1 1 1
+device write 7
+left k1 1 1
+authorize 0 https://a.example/c write write v1 http://127.0.0.1:1/ 8
+left k1 1 1
+decide 0 7 read,project:a true
+left k1 1 1
+register k2 0 true
+left k1,k2 1 1
+authorize 0 https://a.example/c write,project:b,project:a write,project:b,project:a v2 http://127.0.0.1:2/ 9
+left k1,k2 1 1
+refresh ownlab-cli 2.3 11 2.10
+left k1,k2 1 2
+use 2.10 false none
+left k1,k2 1 2
+use 2.3 false none
+left k1,k2 1 2
+logout 0
+left k1,k2 1 2
+poll 6 authorization_pending none
+left k1,k2 1 2
+decide 0 7 write,project:b false
+left k1,k2 1 2
+signout 2.3
+left k1,k2 0 0
+wait 700
+left k1,k2 0 0
+decide 9999 7 read,project:a false
+left k1,k2 0 0
+use 2.10 false none
+left k1,k2 0 0
+remove k2 true
+left k1 0 0
+code https://a.example/c 9 v2 http://127.0.0.1:2/ none
+left k1 0 0
+decide 0 7 none false
+left k1 0 0
+register k1 0 false
+left k1 0 0
+register k1 none false
+left k1 0 0
+decide 0 7 read,project:a false
+left k1 0 0
+authorize 0 https://a.example/c write,project:a,project:c write v2 http://127.0.0.1:2/ none
+left k1 0 0
+code https://a.example/c 8 v1 http://127.0.0.1:1/ none
+left k1 0 0
+logout 9999
+left k1 0 0
+use 11 false none
+left k1 0 0
+remove k1 false
+left k1 0 0
+authorize 0 https://a.example/c admin,project:a admin,project:a v1 http://127.0.0.1:1/ none
+left k1 0 0
+code https://a.example/c 8 v1 http://127.0.0.1:1/ none
+left k1 0 0
+refresh ownlab-cli 2.10 none
+left k1 0 0
+refresh ownlab-cli 2.10 none
+left k1 0 0
+decide 0 7 read,project:a false
+left k1 0 0
+poll 9999 expired_token none
+left k1 0 0
+refresh ownlab-cli 2.3 none
+left k1 0 0
+authorize 0 ownlab-cli read read v1 http://127.0.0.1:1/ none
+left k1 0 0
+refresh ownlab-cli 2.10 none
+left k1 0 0
+authorize 9999 ownlab-cli read read v2 http://127.0.0.1:2/ none
+left k1 0 0
+decide 0 7 read,project:a false
+left k1 0 0
+refresh ownlab-cli 2.10 none
+left k1 0 0
+case 49
+register k2 none 0
+left k2 0 0
+register k2 0 true
+left k2 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ 1
+left k2 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:1/ none
+left k2 0 0
+device write 2
+left k2 0 0
+decide 0 2 none true
+left k2 0 0
+poll 2 access_denied none
+left k2 0 0
+register k3 none false
+left k2 0 0
+code ownlab-cli 1 v1 http://127.0.0.1:1/ none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+use 9999 false none
+left k2 0 0
+register k1 0 true
+left k1,k2 0 0
+decide 0 9999 write,project:b false
+left k1,k2 0 0
+device admin 3
+left k1,k2 0 0
+device read 4
+left k1,k2 0 0
+use 9999 false none
+left k1,k2 0 0
+login k2 5
+left k1,k2 0 0
+decide 5 4 read,project:a true
+left k1,k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k2 0 0
+poll 9999 expired_token none
+left k1,k2 0 0
+remove k2 true
+left k1 0 0
+decide 0 4 write,project:b false
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+remove k3 true
+left k1 0 0
+authorize 0 ownlab-cli read,project:a,project:a,project:b read,project:a,project:a,project:b v1 http://127.0.0.1:1/ none
+left k1 0 0
+login k3 none
+left k1 0 0
+use 9999 false none
+left k1 0 0
+register k1 5 false
+left k1 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+code ownlab-cli 1 v1 http://127.0.0.1:1/ none
+left k1 0 0
+remove k1 false
+left k1 0 0
+code ownlab-cli 1 v1 http://127.0.0.1:1/ none
+left k1 0 0
+decide 9999 4 write,project:b false
+left k1 0 0
+code ownlab-cli 1 v1 http://127.0.0.1:1/ none
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+code ownlab-cli 1 v1 http://127.0.0.1:1/ none
+left k1 0 0
+decide 0 9999 none false
+left k1 0 0
+device admin 6
+left k1 0 0
+refresh ownlab-cli 9999.9999 none
+left k1 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1 0 0
+register k1 none false
+left k1 0 0
+case 50
+register k3 none 0
+left k3 0 0
+register k2 9999 false
+left k3 0 0
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ 1
+left k3 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ 4 2.3
+left k3 1 1
+device read,project:a 5
+left k3 1 1
+decide 0 9999 read,project:a false
+left k3 1 1
+poll 5 authorization_pending none
+left k3 1 1
+login k3 6
+left k3 1 1
+refresh ownlab-cli 2.3 8 2.7
+left k3 1 2
+authorize 0 ownlab-cli admin admin v2 http://127.0.0.1:2/ 9
+left k3 1 2
+decide 6 5 write,project:b false
+left k3 1 2
+use 2.3 false none
+left k3 1 2
+refresh ownlab-cli 2.7 11 2.10
+left k3 1 3
+authorize 0 https://a.example/c write write v2 http://127.0.0.1:2/ 12
+left k3 1 3
+authorize 9999 https://a.example/c admin,project:c,project:c,project:a admin,project:c,project:c,project:a v1 http://127.0.0.1:1/ none
+left k3 1 3
+poll 5 slow_down none
+left k3 1 3
+remove k3 false
+left k3 1 3
+refresh ownlab-cli 2.7 14 2.13
+left k3 1 1
+decide 6 9999 read,project:a false
+left k3 1 1
+use 2.10 false none
+left k3 1 1
+authorize 6 ownlab-cli admin admin v1 http://127.0.0.1:1/ 15
+left k3 1 1
+use 8 true none
+left k3 1 1
+wait 50000
+left k3 1 0
+refresh ownlab-cli 2.13 17 2.16
+left k3 1 1
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 1 1
+decide 0 5 read,project:a false
+left k3 1 1
+device admin 18
+left k3 1 1
+remove k3 false
+left k3 1 1
+authorize 0 ownlab-cli read,project:c,project:c,project:a read,project:c,project:c,project:a v1 http://127.0.0.1:1/ none
+left k3 1 1
+wait 4000
+left k3 1 0
+code ownlab-cli 15 v1 http://127.0.0.1:1/ none
+left k3 1 0
+use 14 false none
+left k3 1 0
+authorize 6 ownlab-cli admin,project:c,project:a,project:c admin,project:c,project:a,project:c v1 http://127.0.0.1:1/ none
+left k3 1 0
+register k3 none false
+left k3 1 0
+code ownlab-cli 15 v1 http://127.0.0.1:1/ none
+left k3 1 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 1 0
+login k2 none
+left k3 1 0
+code ownlab-cli 15 v1 http://127.0.0.1:1/ none
+left k3 1 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 1 0
+use 17 false none
+left k3 1 0
+login k1 none
+left k3 1 0
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k3 1 0
+code ownlab-cli 15 v1 http://127.0.0.1:1/ none
+left k3 1 0
+authorize 0 ownlab-cli read,project:c,project:b,project:c read,project:c,project:b,project:c v1 http://127.0.0.1:1/ none
+left k3 1 0
+refresh ownlab-cli 2.13 20 2.19
+left k3 1 1
+register k2 6 false
+left k3 1 1
+refresh ownlab-cli 2.19 22 2.21
+left k3 1 2
+refresh ownlab-cli 2.21 24 2.23
+left k3 1 3
+case 51
+register k3 none 0
+left k3 0 0
+register k2 0 true
+left k2,k3 0 0
+authorize 0 https://a.example/c write,project:b write,project:b v2 http://127.0.0.1:2/ 1
+left k2,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+device read 2
+left k2,k3 0 0
+decide 0 2 read,project:a true
+left k2,k3 0 0
+poll 2 approved 5 3.4
+left k2,k3 1 1
+authorize 9999 ownlab-cli admin admin v2 http://127.0.0.1:2/ none
+left k2,k3 1 1
+wait 4000
+left k2,k3 1 0
+use 5 false none
+left k2,k3 1 0
+authorize 0 ownlab-cli write,project:a write,project:a v1 http://127.0.0.1:1/ 6
+left k2,k3 1 0
+refresh ownlab-cli 3.4 8 3.7
+left k2,k3 1 1
+decide 9999 2 write,project:b false
+left k2,k3 1 1
+use 3.4 false none
+left k2,k3 1 1
+device read,project:b,project:c 9
+left k2,k3 1 1
+remove k1 true
+left k2,k3 1 1
+authorize 9999 https://a.example/c read read v1 http://127.0.0.1:1/ none
+left k2,k3 1 1
+wait 50000
+left k2,k3 1 0
+wait 90
+left k2,k3 1 0
+decide 0 2 read,project:a false
+left k2,k3 1 0
+register k3 0 false
+left k2,k3 1 0
+refresh ownlab-cli 3.7 11 3.10
+left k2,k3 1 1
+decide 0 9999 none false
+left k2,k3 1 1
+refresh ownlab-cli 3.10 13 3.12
+left k2,k3 1 2
+use 3.10 false none
+left k2,k3 1 2
+remove k3 true
+left k2 0 0
+decide 0 9 read false
+left k2 0 0
+authorize 0 https://a.example/c write,project:a write,project:a v2 http://127.0.0.1:2/ none
+left k2 0 0
+login k3 none
+left k2 0 0
+login k1 none
+left k2 0 0
+authorize 0 https://a.example/c write read v1 http://127.0.0.1:1/ none
+left k2 0 0
+authorize 0 https://a.example/c admin admin v1 http://127.0.0.1:1/ none
+left k2 0 0
+wait 50000
+left k2 0 0
+login k1 none
+left k2 0 0
+poll 9999 expired_token none
+left k2 0 0
+refresh ownlab-cli 3.4 none
+left k2 0 0
+code ownlab-cli 6 v1 http://127.0.0.1:1/ none
+left k2 0 0
+poll 9 expired_token none
+left k2 0 0
+authorize 0 https://a.example/c read,project:c,project:a read,project:c,project:a v2 http://127.0.0.1:2/ none
+left k2 0 0
+login k3 none
+left k2 0 0
+decide 0 9999 none false
+left k2 0 0
+signout 13
+left k2 0 0
+refresh ownlab-cli 3.4 none
+left k2 0 0
+authorize 0 https://a.example/c write write v2 http://127.0.0.1:2/ none
+left k2 0 0
+case 52
+register k1 none 0
+left k1 0 0
+register k1 0 true
+left k1 0 0
+authorize 0 ownlab-cli write,project:b write,project:b v2 http://127.0.0.1:2/ 1
+left k1 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ 4 2.3
+left k1 1 1
+device read 5
+left k1 1 1
+decide 9999 5 none false
+left k1 1 1
+poll 5 authorization_pending none
+left k1 1 1
+decide 0 5 read true
+left k1 1 1
+use 2.3 false none
+left k1 1 1
+code ownlab-cli 1 v2 http://127.0.0.1:2/ none
+left k1 1 1
+authorize 0 ownlab-cli write,project:b,project:c write,project:b,project:c v1 http://127.0.0.1:1/ 6
+left k1 1 1
+refresh ownlab-cli 2.3 8 2.7
+left k1 1 2
+use 2.3 false none
+left k1 1 2
+use 2.7 false none
+left k1 1 2
+decide 9999 5 read,project:a false
+left k1 1 2
+refresh ownlab-cli 2.3 10 2.9
+left k1 1 1
+use 2.9 false none
+left k1 1 1
+use 2.7 false none
+left k1 1 1
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ 11
+left k1 1 1
+use 10 false write,project:b
+left k1 1 1
+use 2.7 false none
+left k1 1 1
+code ownlab-cli 11 v2 http://127.0.0.1:2/ 14 12.13
+left k1 2 2
+refresh ownlab-cli 2.9 16 2.15
+left k1 2 3
+login k2 none
+left k1 2 3
+authorize 0 https://a.example/c admin admin v2 http://127.0.0.1:2/ 17
+left k1 2 3
+refresh ownlab-cli 12.13 19 12.18
+left k1 2 4
+authorize 0 https://a.example/c write write v2 http://127.0.0.1:2/ 20
+left k1 2 4
+register k2 0 true
+left k1,k2 2 4
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ 21
+left k1,k2 2 4
+decide 0 5 read false
+left k1,k2 2 4
+device write,project:a,project:b,project:c 22
+left k1,k2 2 4
+wait 5
+left k1,k2 2 4
+wait 4000
+left k1,k2 2 0
+use 2.3 false none
+left k1,k2 2 0
+refresh ownlab-cli 12.18 24 12.23
+left k1,k2 2 1
+authorize 0 ownlab-cli write,project:b,project:b write,project:b,project:b v2 http://127.0.0.1:2/ 25
+left k1,k2 2 1
+authorize 9999 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left k1,k2 2 1
+device write 26
+left k1,k2 2 1
+refresh ownlab-cli 12.18 28 12.27
+left k1,k2 2 1
+login k1 29
+left k1,k2 2 1
+register k3 9999 false
+left k1,k2 2 1
+poll 26 authorization_pending none
+left k1,k2 2 1
+use 2.9 false none
+left k1,k2 2 1
+device write 30
+left k1,k2 2 1
+authorize 0 ownlab-cli write,project:b,project:b write,project:b,project:b v1 http://127.0.0.1:1/ 31
+left k1,k2 2 1
+decide 29 9999 read false
+left k1,k2 2 1
+case 53
+register k2 none 0
+left k2 0 0
+register k1 9999 false
+left k2 0 0
+authorize 9999 https://a.example/c write write v1 http://127.0.0.1:1/ none
+left k2 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k2 0 0
+device read,project:a,project:b 1
+left k2 0 0
+decide 0 1 read,project:a true
+left k2 0 0
+poll 9999 expired_token none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+refresh ownlab-cli 9999.9999 none
+left k2 0 0
+poll 1 approved 4 2.3
+left k2 1 1
+remove k2 false
+left k2 1 1
+reset
+left none 0 0
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ none
+left none 0 0
+use 4 false none
+left none 0 0
+poll 1 expired_token none
+left none 0 0
+wait 90
+left none 0 0
+login k1 none
+left none 0 0
+authorize 0 ownlab-cli admin admin v1 http://127.0.0.1:1/ none
+left none 0 0
+register k3 0 false
+left none 0 0
+wait 90
+left none 0 0
+decide 9999 9999 write,project:b false
+left none 0 0
+refresh ownlab-cli 2.3 none
+left none 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left none 0 0
+decide 0 1 write,project:b false
+left none 0 0
+device read 5
+left none 0 0
+authorize 0 https://a.example/c write write v1 http://127.0.0.1:1/ none
+left none 0 0
+poll 1 expired_token none
+left none 0 0
+refresh ownlab-cli 2.3 none
+left none 0 0
+use 4 false none
+left none 0 0
+signout 2.3
+left none 0 0
+authorize 0 ownlab-cli admin,project:b,project:a admin,project:b,project:a v2 http://127.0.0.1:2/ none
+left none 0 0
+device write,project:a 6
+left none 0 0
+use 4 false none
+left none 0 0
+authorize 0 ownlab-cli admin admin v1 http://127.0.0.1:1/ none
+left none 0 0
+use 2.3 false none
+left none 0 0
+use 2.3 false none
+left none 0 0
+register k1 9999 false
+left none 0 0
+poll 6 authorization_pending none
+left none 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left none 0 0
+poll 5 authorization_pending none
+left none 0 0
+poll 6 slow_down none
+left none 0 0
+authorize 0 ownlab-cli write write v1 http://127.0.0.1:1/ none
+left none 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left none 0 0
+decide 0 5 write,project:b false
+left none 0 0
+remove k3 true
+left none 0 0
+poll 9999 expired_token none
+left none 0 0
+login k1 none
+left none 0 0
+wait 90
+left none 0 0
+case 54
+register k1 none 0
+left k1 0 0
+register k2 0 true
+left k1,k2 0 0
+authorize 0 ownlab-cli read read v1 http://127.0.0.1:1/ 1
+left k1,k2 0 0
+code ownlab-cli 1 v1 http://127.0.0.1:1/ 4 2.3
+left k1,k2 1 1
+device write 5
+left k1,k2 1 1
+decide 9999 9999 read,project:a false
+left k1,k2 1 1
+poll 9999 expired_token none
+left k1,k2 1 1
+authorize 0 ownlab-cli read,project:c,project:a,project:b read,project:c,project:a,project:b v1 http://127.0.0.1:1/ 6
+left k1,k2 1 1
+remove k2 true
+left k1 1 1
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ 7
+left k1 1 1
+register k1 0 true
+left k1 1 1
+code ownlab-cli 7 v2 http://127.0.0.1:2/ 10 8.9
+left k1 2 2
+device read,project:a,project:b 11
+left k1 2 2
+device read,project:a 12
+left k1 2 2
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ 13
+left k1 2 2
+authorize 0 https://a.example/c read,project:a read,project:a v2 http://127.0.0.1:2/ 14
+left k1 2 2
+use 8.9 false none
+left k1 2 2
+login k1 15
+left k1 2 2
+decide 9999 12 read false
+left k1 2 2
+poll 12 authorization_pending none
+left k1 2 2
+refresh ownlab-cli 2.3 17 2.16
+left k1 2 3
+authorize 0 https://a.example/c read read v1 http://127.0.0.1:1/ 18
+left k1 2 3
+authorize 15 ownlab-cli read read v2 http://127.0.0.1:2/ 19
+left k1 2 3
+register k2 15 true
+left k1,k2 2 3
+refresh ownlab-cli 2.16 21 2.20
+left k1,k2 2 4
+poll 11 authorization_pending none
+left k1,k2 2 4
+wait 5
+left k1,k2 2 4
+refresh ownlab-cli 2.20 23 2.22
+left k1,k2 2 5
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k2 2 5
+wait 5
+left k1,k2 2 5
+refresh ownlab-cli 2.20 25 2.24
+left k1,k2 2 2
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ 26
+left k1,k2 2 2
+device write,project:a,project:b 27
+left k1,k2 2 2
+device write,project:a 28
+left k1,k2 2 2
+use 25 true none
+left k1,k2 2 2
+wait 5
+left k1,k2 2 2
+register k1 none false
+left k1,k2 2 2
+code ownlab-cli 26 v2 http://127.0.0.1:2/ 31 29.30
+left k1,k2 3 3
+wait 5
+left k1,k2 3 3
+authorize 9999 ownlab-cli write,project:b,project:a,project:c write,project:b,project:a,project:c v1 http://127.0.0.1:1/ none
+left k1,k2 3 3
+use 31 false write
+left k1,k2 3 3
+decide 9999 27 read false
+left k1,k2 3 3
+decide 15 28 read,project:a true
+left k1,k2 3 3
+wait 4000
+left k1,k2 3 0
+device read 32
+left k1,k2 3 0
+case 55
+register k1 none 0
+left k1 0 0
+register k2 none false
+left k1 0 0
+authorize 0 ownlab-cli admin admin v2 http://127.0.0.1:2/ 1
+left k1 0 0
+code ownlab-cli 1 v2 http://127.0.0.1:2/ 4 2.3
+left k1 1 1
+device read 5
+left k1 1 1
+decide 0 5 none true
+left k1 1 1
+poll 5 access_denied none
+left k1 1 1
+remove k1 false
+left k1 1 1
+refresh ownlab-cli 2.3 7 2.6
+left k1 1 2
+use 2.6 false none
+left k1 1 2
+authorize 9999 ownlab-cli admin,project:a admin,project:a v1 http://127.0.0.1:1/ none
+left k1 1 2
+wait 90
+left k1 1 2
+decide 0 5 none false
+left k1 1 2
+refresh ownlab-cli 2.3 9 2.8
+left k1 1 1
+signout 2.8
+left k1 0 0
+use 9 false none
+left k1 0 0
+wait 5
+left k1 0 0
+use 2.6 false none
+left k1 0 0
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ 10
+left k1 0 0
+authorize 0 https://a.example/c read read v1 http://127.0.0.1:1/ 11
+left k1 0 0
+decide 0 5 none false
+left k1 0 0
+logout 0
+left k1 0 0
+decide 0 5 write,project:b false
+left k1 0 0
+use 2.8 false none
+left k1 0 0
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k1 0 0
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ none
+left k1 0 0
+refresh ownlab-cli 2.3 none
+left k1 0 0
+use 2.6 false none
+left k1 0 0
+authorize 0 https://a.example/c read admin v1 http://127.0.0.1:1/ none
+left k1 0 0
+device admin 12
+left k1 0 0
+refresh ownlab-cli 2.6 none
+left k1 0 0
+login k1 13
+left k1 0 0
+use 9 false none
+left k1 0 0
+use 4 false none
+left k1 0 0
+register k1 13 true
+left k1 0 0
+use 2.6 false none
+left k1 0 0
+decide 13 12 write,project:b true
+left k1 0 0
+decide 13 12 write,project:b false
+left k1 0 0
+wait 5
+left k1 0 0
+decide 13 5 write,project:b false
+left k1 0 0
+authorize 13 ownlab-cli write write v2 http://127.0.0.1:2/ 14
+left k1 0 0
+use 7 false none
+left k1 0 0
+remove k1 false
+left k1 0 0
+logout 0
+left k1 0 0
+remove k1 false
+left k1 0 0
+case 56
+register k3 none 0
+left k3 0 0
+register k3 0 true
+left k3 0 0
+authorize 0 https://a.example/c write write v2 http://127.0.0.1:2/ 1
+left k3 0 0
+code https://a.example/c 9999 v1 http://127.0.0.1:1/ none
+left k3 0 0
+decide 0 9999 read,project:a false
+left k3 0 0
+poll 9999 expired_token none
+left k3 0 0
+authorize 0 ownlab-cli write,project:c write,project:c v1 http://127.0.0.1:1/ 2
+left k3 0 0
+wait 90
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+register k1 none false
+left k3 0 0
+use 9999 false none
+left k3 0 0
+decide 0 9999 none false
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+code ownlab-cli 9999 v2 http://127.0.0.1:1/ none
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+wait 5
+left k3 0 0
+register k1 none false
+left k3 0 0
+login k1 none
+left k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k3 0 0
+register k2 0 true
+left k2,k3 0 0
+wait 700
+left k2,k3 0 0
+wait 5
+left k2,k3 0 0
+code ownlab-cli 2 v1 http://127.0.0.1:1/ none
+left k2,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k2,k3 0 0
+authorize 0 ownlab-cli read read v1 http://127.0.0.1:1/ 3
+left k2,k3 0 0
+code ownlab-cli 3 v1 http://127.0.0.1:1/ 6 4.5
+left k2,k3 1 1
+refresh ownlab-cli 4.5 8 4.7
+left k2,k3 1 2
+refresh ownlab-cli 4.7 10 4.9
+left k2,k3 1 3
+authorize 0 https://a.example/c read read v2 http://127.0.0.1:2/ 11
+left k2,k3 1 3
+remove k1 true
+left k2,k3 1 3
+refresh ownlab-cli 4.5 none
+left k2,k3 1 3
+authorize 0 ownlab-cli read read v1 http://127.0.0.1:1/ 12
+left k2,k3 1 3
+poll 9999 expired_token none
+left k2,k3 1 3
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ 13
+left k2,k3 1 3
+use 8 false read
+left k2,k3 1 3
+refresh ownlab-cli 4.9 15 4.14
+left k2,k3 1 4
+remove k3 true
+left k2 0 0
+wait 5
+left k2 0 0
+device write 16
+left k2 0 0
+device write,project:a 17
+left k2 0 0
+wait 4000
+left k2 0 0
+authorize 0 https://a.example/c read write v1 http://127.0.0.1:1/ none
+left k2 0 0
+poll 9999 expired_token none
+left k2 0 0
+case 57
+register k1 none 0
+left k1 0 0
+register k3 9999 false
+left k1 0 0
+authorize 0 https://a.example/c read,project:b read,project:b v1 http://127.0.0.1:1/ 1
+left k1 0 0
+code https://a.example/c 1 v1 http://127.0.0.1:1/ 4 2.3
+left k1 1 1
+decide 0 9999 none false
+left k1 1 1
+poll 9999 expired_token none
+left k1 1 1
+wait 5
+left k1 1 1
+poll 9999 expired_token none
+left k1 1 1
+authorize 0 ownlab-cli write,project:a,project:b write,project:a,project:b v1 http://127.0.0.1:1/ 5
+left k1 1 1
+login k1 6
+left k1 1 1
+register k2 0 true
+left k1,k2 1 1
+refresh https://a.example/c 2.3 8 2.7
+left k1,k2 1 2
+refresh https://a.example/c 2.3 10 2.9
+left k1,k2 1 1
+poll 9999 expired_token none
+left k1,k2 1 1
+code ownlab-cli 5 v1 http://127.0.0.1:1/ 13 11.12
+left k1,k2 2 2
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k2 2 2
+code ownlab-cli 5 v2 http://127.0.0.1:2/ none
+left k1,k2 2 2
+decide 6 9999 read,project:a false
+left k1,k2 2 2
+login k3 none
+left k1,k2 2 2
+refresh ownlab-cli 11.12 15 11.14
+left k1,k2 2 3
+poll 9999 expired_token none
+left k1,k2 2 3
+authorize 9999 https://a.example/c admin,project:b,project:c,project:c admin,project:b,project:c,project:c v1 http://127.0.0.1:1/ none
+left k1,k2 2 3
+authorize 0 ownlab-cli read,project:a admin,project:b,project:b,project:a v2 http://127.0.0.1:2/ none
+left k1,k2 2 3
+use 15 true none
+left k1,k2 2 3
+wait 5
+left k1,k2 2 3
+use 11.14 false none
+left k1,k2 2 3
+refresh ownlab-cli 11.14 17 11.16
+left k1,k2 2 4
+authorize 6 https://a.example/c admin,project:c admin,project:c v2 http://127.0.0.1:2/ none
+left k1,k2 2 4
+remove k1 true
+left k2 0 0
+poll 9999 expired_token none
+left k2 0 0
+refresh ownlab-cli 11.14 none
+left k2 0 0
+login k1 none
+left k2 0 0
+logout 6
+left k2 0 0
+refresh ownlab-cli 11.16 none
+left k2 0 0
+authorize 0 ownlab-cli admin write,project:c,project:b,project:a v2 http://127.0.0.1:2/ none
+left k2 0 0
+wait 5
+left k2 0 0
+register k3 9999 false
+left k2 0 0
+device write 18
+left k2 0 0
+remove k1 true
+left k2 0 0
+wait 90
+left k2 0 0
+decide 0 18 read,project:a false
+left k2 0 0
+device read 19
+left k2 0 0
+remove k1 true
+left k2 0 0
+register k2 9999 false
+left k2 0 0
+case 58
+register k3 none 0
+left k3 0 0
+register k3 0 true
+left k3 0 0
+authorize 0 ownlab-cli read,project:a read,project:a v1 http://127.0.0.1:1/ 1
+left k3 0 0
+code ownlab-cli 1 v1 http://127.0.0.1:1/ 4 2.3
+left k3 1 1
+device read,project:c 5
+left k3 1 1
+decide 0 9999 read,project:a false
+left k3 1 1
+poll 5 authorization_pending none
+left k3 1 1
+decide 9999 5 read,project:a false
+left k3 1 1
+login k2 none
+left k3 1 1
+authorize 9999 https://a.example/c write write v2 http://127.0.0.1:2/ none
+left k3 1 1
+decide 9999 5 read false
+left k3 1 1
+decide 9999 5 write,project:b false
+left k3 1 1
+refresh ownlab-cli 2.3 7 2.6
+left k3 1 2
+code ownlab-cli 1 v1 http://127.0.0.1:1/ none
+left k3 1 2
+remove k2 true
+left k3 1 2
+refresh ownlab-cli 2.6 9 2.8
+left k3 1 3
+poll 5 slow_down none
+left k3 1 3
+authorize 9999 ownlab-cli read read v1 http://127.0.0.1:1/ none
+left k3 1 3
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ 10
+left k3 1 3
+authorize 0 ownlab-cli admin,project:b,project:c admin,project:b,project:c v1 http://127.0.0.1:1/ none
+left k3 1 3
+decide 0 5 read,project:a false
+left k3 1 3
+decide 0 5 read false
+left k3 1 3
+wait 90
+left k3 1 3
+remove k3 false
+left k3 1 3
+authorize 9999 https://a.example/c write write v1 http://127.0.0.1:1/ none
+left k3 1 3
+refresh ownlab-cli 2.8 12 2.11
+left k3 1 4
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 1 4
+refresh ownlab-cli 2.3 none
+left k3 1 4
+use 2.11 false none
+left k3 1 4
+use 2.11 false none
+left k3 1 4
+refresh ownlab-cli 2.11 14 2.13
+left k3 1 5
+authorize 0 ownlab-cli write,project:a,project:b write,project:a,project:b v2 http://127.0.0.1:2/ 15
+left k3 1 5
+poll 9999 expired_token none
+left k3 1 5
+use 14 false read,project:a
+left k3 1 5
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 1 5
+authorize 0 ownlab-cli admin admin v1 http://127.0.0.1:1/ 16
+left k3 1 5
+use 2.13 false none
+left k3 1 5
+decide 0 9999 write,project:b false
+left k3 1 5
+code ownlab-cli 15 v2 http://127.0.0.1:2/ 19 17.18
+left k3 2 6
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 2 6
+refresh ownlab-cli 17.18 21 17.20
+left k3 2 7
+wait 90
+left k3 2 7
+remove k3 false
+left k3 2 7
+authorize 0 ownlab-cli write write v2 http://127.0.0.1:2/ 22
+left k3 2 7
+poll 5 authorization_pending none
+left k3 2 7
+authorize 0 ownlab-cli read read v2 http://127.0.0.1:2/ 23
+left k3 2 7
+wait 90
+left k3 2 7
+case 59
+register k3 none 0
+left k3 0 0
+register k1 0 true
+left k1,k3 0 0
+authorize 9999 ownlab-cli admin,project:a admin,project:a v2 http://127.0.0.1:2/ none
+left k1,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:2/ none
+left k1,k3 0 0
+device write 1
+left k1,k3 0 0
+decide 0 9999 read,project:a false
+left k1,k3 0 0
+poll 1 authorization_pending none
+left k1,k3 0 0
+register k3 0 true
+left k1,k3 0 0
+wait 5
+left k1,k3 0 0
+authorize 9999 ownlab-cli write,project:b,project:c write,project:b,project:c v2 http://127.0.0.1:2/ none
+left k1,k3 0 0
+decide 0 1 read,project:a true
+left k1,k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 0 0
+refresh ownlab-cli 9999.9999 none
+left k1,k3 0 0
+decide 0 1 write,project:b false
+left k1,k3 0 0
+code ownlab-cli 9999 v2 http://127.0.0.1:1/ none
+left k1,k3 0 0
+remove k1 true
+left k3 0 0
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 0 0
+poll 1 approved 4 2.3
+left k3 1 1
+login k1 none
+left k3 1 1
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k3 1 1
+refresh ownlab-cli 2.3 6 2.5
+left k3 1 2
+register k3 none false
+left k3 1 2
+register k1 0 true
+left k1,k3 1 2
+wait 700
+left k1,k3 1 2
+refresh ownlab-cli 2.3 8 2.7
+left k1,k3 1 1
+wait 5
+left k1,k3 1 1
+decide 0 1 read,project:a false
+left k1,k3 1 1
+decide 0 1 read false
+left k1,k3 1 1
+refresh ownlab-cli 2.7 10 2.9
+left k1,k3 1 2
+code ownlab-cli 9999 v1 http://127.0.0.1:1/ none
+left k1,k3 1 2
+refresh https://a.example/c 2.9 none
+left k1,k3 1 2
+device read 11
+left k1,k3 1 2
+poll 11 authorization_pending none
+left k1,k3 1 2
+refresh ownlab-cli 2.9 13 2.12
+left k1,k3 1 3
+poll 11 slow_down none
+left k1,k3 1 3
+remove k3 true
+left k1 0 0
+refresh ownlab-cli 2.12 none
+left k1 0 0
+authorize 0 ownlab-cli read,project:c,project:c read,project:c,project:c v2 http://127.0.0.1:2/ none
+left k1 0 0
+refresh ownlab-cli 2.12 none
+left k1 0 0
+refresh ownlab-cli 2.12 none
+left k1 0 0
+remove k2 true
+left k1 0 0
+register k1 none false
+left k1 0 0
+refresh ownlab-cli 2.9 none
+left k1 0 0
+use 13 true none
+left k1 0 0
+remove k3 true
+left k1 0 0
+register k2 none false
+left k1 0 0

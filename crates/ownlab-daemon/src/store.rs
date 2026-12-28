@@ -215,9 +215,10 @@ pub struct GrantRecord {
     /// The one before, until the client is known to have the next.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<String>,
-    /// The last one that must not be used again.
+    /// The secret that all of them start with: any but those two was used
+    /// before. Grants from before there was one get it when they are renewed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub spent: Option<String>,
+    pub family: Option<String>,
 }
 
 /// A passkey that signs in to the web console. The `WebAuthn` states are

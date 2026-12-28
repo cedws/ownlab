@@ -10,6 +10,7 @@ import Ownlab.Policy
 import Ownlab.PolicyText
 import Ownlab.Listing
 import Ownlab.Published
+import Ownlab.SignIn
 import Ownlab.Sigv4
 import Ownlab.Storage
 import Ownlab.Small
@@ -913,6 +914,9 @@ def rangeCases : Gen String := do
 
 deriving instance Inhabited for Published.Ip
 deriving instance Inhabited for Storage.Condition
+deriving instance Inhabited for Web.Level
+deriving instance Inhabited for Web.Scope
+deriving instance Inhabited for SignIn.Token
 instance : Inhabited Storage.Upload := ⟨⟨"", fun _ => none⟩⟩
 
 /-! ## Published ports -/
@@ -1059,6 +1063,195 @@ def storageCases : Gen String := do
         s!" {k} {m.etag} {hexBytes b}")]
   return "\n".intercalate out ++ "\n"
 
+/-! ## The console -/
+
+def some' (f : α → String) : Option α → String := fun o => (o.map f).getD "none"
+
+def commas (l : List String) : String := if l.isEmpty then "none" else ",".intercalate l
+
+def levelText : Web.Level → String
+  | .read => "read" | .write => "write" | .admin => "admin"
+
+/-- As OAuth writes it, but with commas. -/
+def scopeText (s : Web.Scope) : String :=
+  ",".intercalate (levelText s.level :: s.projects.map ("project:" ++ ·))
+
+def anyScope : Gen Web.Scope := do
+  let level ← pick [.read, .write, .write, .admin]
+  let projects ← if ← chance 50 then pure [] else upTo 3 (pick ["a", "b", "c"])
+  return ⟨level, projects⟩
+
+def scopeCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 400 do
+    let asked ← anyScope
+    let granted ← anyScope
+    let need ← pick [Web.Level.read, .write, .admin]
+    let project ← pick [none, some "a", some "b"]
+    out := out ++ [s!"{scopeText asked} {scopeText granted} {some' scopeText (Web.approve asked granted)} " ++
+      s!"{levelText need} {some' id project} {asked.allows need project}"]
+  return "\n".intercalate out ++ "\n"
+
+def requestCases : Gen String := do
+  let mut out : List String := []
+  let site : Web.Site := ⟨"box.ts.net:5080", "https://box.ts.net:5080"⟩
+  let header (h : Option (Option String)) := match h with
+    | none => "none"
+    | some none => "bad"
+    | some (some v) => "=" ++ v
+  for _ in List.range 600 do
+    let host ← pick [some site.authority, some site.authority, some site.authority,
+      some site.authority, some "box.ts.net", some "evil.example", none]
+    let origin ← pick [none, none, some (some site.origin), some (some site.origin),
+      some (some "https://evil.example"), some (some "null"), some none, some (some "")]
+    let authorization ← pick [none, none, none, some (some "Bearer t1"), some (some "bearer  t2 "),
+      some (some "Basic t3"), some (some "Bearer"), some (some ""), some none]
+    let cookies ← upTo 3 (pick ["__Host-ownlab-session=s1", "a=b; __Host-ownlab-session=s2",
+      "__Host-ownlab-sessions=s3", "__Host-ownlab-session", "x__Host-ownlab-session=s4",
+      "a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6", "", "__Host-ownlab-session="])
+    let r : Web.Request := {
+      host, origin, authorization, cookies
+      writes := ← chance 60
+      upgrade := ← chance 20
+      path := ← pick ["/api/v1/info", "/auth/logout", "/oauth/token", "/oauth", "/mcp", "/mcp/x"] }
+    let verdict := match Web.check site r with
+      | .answered => "ok" | .misdirected => "misdirected" | .crossOrigin => "cross-origin"
+    out := out ++ ["\t".intercalate [if r.writes then "POST" else "GET", toString r.upgrade, r.path,
+      some' ("=" ++ ·) host, header origin, header authorization, commas (cookies.map ("=" ++ ·)), verdict,
+      some' ("=" ++ ·) r.bearer, some' ("=" ++ ·) r.session]]
+  return "\n".intercalate out ++ "\n"
+
+def tokenText : SignIn.Token → String
+  | .one n => s!"{n}"
+  | .refresh g n => s!"{g}.{n}"
+
+/-- What happened, and the state that is left. -/
+def signInCases : Gen String := do
+  let mut out : List String := []
+  let clients := [SignIn.cli, SignIn.cli, "https://a.example/c"]
+  let keys := ["k1", "k2", "k3"]
+  for k in List.range 60 do
+    out := out ++ [s!"case {k}"]
+    let mut s : SignIn.State := {}
+    -- Everything that was ever handed out.
+    let mut sessions : List Nat := []
+    let mut tokens : List (String × SignIn.Token) := []
+    let mut codes : List (Nat × String × String × String) := []
+    let mut devices : List Nat := []
+    for i in List.range 50 do
+      let session ← pick (sessions.take 3 ++ sessions.take 2 ++ sessions.take 2 ++ [9999])
+      let recent := tokens.take 4 ++ tokens.take 2 ++ tokens
+      let (owner, token) ← pick (if recent.isEmpty then [(SignIn.cli, .one 9999)] else recent)
+      let mut line := ""
+      let given (r : Option (Nat × SignIn.Token)) := some' (fun (a, t) => s!"{a} {tokenText t}") r
+      let handed (c : String) (r : Option (Nat × SignIn.Token)) (ts : List (String × SignIn.Token)) :=
+        match r with
+        | some (a, t) => (c, SignIn.Token.one a) :: (c, t) :: ts
+        | none => ts
+      let op ← pick ["wait", "wait", "login", "register", "register", "remove", "reset", "logout",
+        "authorize", "authorize", "authorize", "code", "code", "device", "decide", "decide", "poll",
+        "poll", "refresh", "refresh", "refresh", "refresh", "use", "use", "use", "signout"]
+      -- Something to go on.
+      let op := ["register", "register", "authorize", "code", "device", "decide", "poll"].getD i op
+      if op == "wait" then
+        let t ← pick [5, 5, 5, 45, 90, 90, 90, 700, 4000, 4000, 50000, 8000000]
+        s := { s with now := s.now + t }
+        line := s!"wait {t}"
+      else if op == "login" then
+        let key ← pick keys
+        let (s', r) := SignIn.login s key
+        s := s'
+        sessions := r.toList ++ sessions
+        line := s!"login {key} {some' toString r}"
+      else if op == "register" then
+        let key ← pick keys
+        let via ← if i == 0 then pure none else pick [none, some session, some session, some session]
+        let n := s.next
+        let (s', r) := SignIn.register s key via
+        s := s'
+        if s.next > n then sessions := n :: sessions
+        line := s!"register {key} {some' toString via} {if s.next > n then toString n else toString r}"
+      else if op == "remove" then
+        let key ← pick keys
+        let (s', r) := SignIn.removePasskey s key
+        s := s'
+        line := s!"remove {key} {r}"
+      else if op == "reset" then
+        if ← chance 15 then
+          s := SignIn.reset s
+          line := "reset"
+      else if op == "logout" then
+        if ← chance 30 then
+          s := SignIn.logout s session
+          line := s!"logout {session}"
+      else if op == "authorize" then
+        let (client, verifier, redirect) ← pick (clients.flatMap fun c =>
+          [(c, "v1", "http://127.0.0.1:1/"), (c, "v2", "http://127.0.0.1:2/")])
+        let asked ← anyScope
+        let granted ← if ← chance 85 then pure asked else anyScope
+        let (s', r) := SignIn.authorize s session client asked granted verifier redirect
+        s := s'
+        codes := (r.toList.map fun n => (n, client, verifier, redirect)) ++ codes
+        line := s!"authorize {session} {client} {scopeText asked} {scopeText granted} " ++
+          s!"{verifier} {redirect} {some' toString r}"
+      else if op == "code" then
+        let (n, client, verifier, redirect) ← pick (codes.take 2 ++ codes.take 1 ++ codes.take 1 ++
+          [(9999, SignIn.cli, "v1", "http://127.0.0.1:1/")])
+        let client ← if ← chance 90 then pure client else pick clients
+        let verifier ← if ← chance 90 then pure verifier else pure "v2"
+        let redirect ← if ← chance 90 then pure redirect else pure "http://127.0.0.1:2/"
+        let (s', r) := SignIn.tokenByCode s client n verifier redirect
+        s := s'
+        tokens := handed client r tokens
+        line := s!"code {client} {n} {verifier} {redirect} {given r}"
+      else if op == "device" then
+        let asked ← anyScope
+        match asked.normal with
+        | none => pure ()
+        | some asked =>
+          let (s', n) := SignIn.startDevice s asked
+          s := s'
+          devices := n :: devices
+          line := s!"device {scopeText asked} {n}"
+      else if op == "decide" then
+        let n ← pick (devices.take 2 ++ devices.take 1 ++ devices.take 1 ++ [9999])
+        let granted ← pick [none, some ⟨.read, ["a"]⟩, some (⟨.read, []⟩ : Web.Scope), some ⟨.read, ["a"]⟩, some ⟨.write, ["b"]⟩]
+        let (s', r) := SignIn.decide s session n granted
+        s := s'
+        line := s!"decide {session} {n} {some' scopeText granted} {r}"
+      else if op == "poll" then
+        let n ← pick (devices.take 2 ++ devices.take 1 ++ devices.take 1 ++ [9999])
+        let what := match (SignIn.poll s n).2 with
+          | .approved _ => "approved" | .pending => "authorization_pending"
+          | .slowDown => "slow_down" | .denied => "access_denied" | .expired => "expired_token"
+        let (s', r) := SignIn.tokenByDevice s n
+        s := s'
+        tokens := handed SignIn.cli r tokens
+        line := s!"poll {n} {what} {given r}"
+      else if op == "refresh" then
+        -- Not an access token: that is no refresh token.
+        let ts := tokens.filter fun (_, t) => match t with | .refresh _ _ => true | _ => false
+        let (owner, token) ← pick (if ts.isEmpty then [(SignIn.cli, .refresh 9999 9999)]
+          else ts.take 1 ++ ts.take 1 ++ ts.take 2 ++ ts.take 4)
+        let client ← if ← chance 95 then pure owner else pick clients
+        let (s', r) := SignIn.refresh s client token
+        s := s'
+        tokens := handed client r tokens
+        line := s!"refresh {client} {tokenText token} {given r}"
+      else if op == "use" then
+        let mcp ← if ← chance 85 then pure (owner != SignIn.cli) else chance 50
+        let (s', r) := SignIn.use s token mcp
+        s := s'
+        line := s!"use {tokenText token} {mcp} {some' scopeText r}"
+      else if ← chance 30 then
+        s := SignIn.signOut s token
+        line := s!"signout {tokenText token}"
+      if line != "" then
+        let live := s.grants.filter (SignIn.live s)
+        out := out ++ [line, s!"left {commas (s.passkeys.eraseDups.mergeSort fun a b => decide (a ≤ b))} " ++
+          s!"{live.length} {(s.access.filter fun a => s.now < a.expires).length}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -1086,6 +1279,9 @@ def main : IO Unit := do
   write "ownlab-s3" "ranges" 19 rangeCases
   write "ownlab-daemon" "published" 20 publishedCases
   write "ownlab-s3" "storage" 21 storageCases
+  write "ownlab-daemon" "scopes" 22 scopeCases
+  write "ownlab-daemon" "requests" 23 requestCases
+  write "ownlab-daemon" "sign_in" 24 signInCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

@@ -13,9 +13,11 @@ import Ownlab.Loads
 import Ownlab.PolicyText
 import Ownlab.Listing
 import Ownlab.Published
+import Ownlab.SignIn
 import Ownlab.Sigv4
 import Ownlab.Small
 import Ownlab.Storage
+import Ownlab.Web
 
 /-!
 # What the proofs rest on
@@ -68,6 +70,9 @@ open Ownlab
   Listing.full_spec Listing.page_spec Listing.pages_full Listing.parseRange_within
   Storage.commit_atomic Storage.delete_atomic Storage.reachable_whole Storage.condition_sound
   Storage.complete_spec
+  Web.within_iff Web.approve_sound Web.session_same_origin Web.answered_host Web.token_or_session
+  SignIn.access_was_approved SignIn.authorize_approves SignIn.removed_ends SignIn.reuse_ends
+  SignIn.renews SignIn.used_spends SignIn.code_once
   -- Ranges and addresses
   Cidr.prefix_iff_interval Cidr.publicPart_public Cidr.publicPart_explicit
   Cidr.publicPart_disjoint Ranges.lookup_elements

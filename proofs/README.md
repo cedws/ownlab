@@ -58,6 +58,13 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Storage.reachable_whole` | No object is ever without its data, or with that of another |
 | `Storage.condition_sound` | A conditional write happens exactly if what is there meets the condition |
 | `Storage.complete_spec` | An upload in parts becomes the parts that the client names, in order, each the one with the ETag it gives |
+| `SignIn.access_was_approved` | An access token gives what someone signed in to the console approved, no more, for an hour at most, only while the passkey they had is registered, and to the API or to MCP but not both |
+| `SignIn.authorize_approves`, `Web.within_iff` | Only a session of the console approves, and nothing that wasn't asked for |
+| `SignIn.reuse_ends`, `SignIn.used_spends` | A refresh token that is used again ends the access it was for, however old it is |
+| `SignIn.renews` | A client that didn't get an answer can ask again |
+| `SignIn.code_once` | A code works once, for the client, address, and verifier it was made for |
+| `SignIn.removed_ends` | Removing a passkey ends its sessions, and all access that was approved with it |
+| `Web.session_same_origin`, `Web.answered_host` | Other sites can't change anything through a signed-in browser |
 | `Cidr.publicPart_*` | `public_part` keeps exactly a range's public addresses, in ranges that don't overlap, and leaves a range inside a non-public one whole |
 | `Ranges.lookup_elements` | The markers `ranges` makes describe the same addresses as the ranges it was given |
 | `Ipam.*` | Addresses and subnets handed out are free, allocation fails only when none is, and different IPv4 addresses give different IPv6 ones |
@@ -84,6 +91,9 @@ there depends on anything but Lean's standard axioms.
 - **The daemon's settings stay the same** for `Published.no_clash`: a project that
   was fine may have a port that clashes with the registry's once that has moved.
   The daemon then says that it can't bind it.
+- **The WebAuthn library** says rightly whether a browser has a passkey, secrets
+  can't be guessed, and no two have the same hash. What takes a lock is taken to
+  happen at once.
 - **Renaming and removing files is atomic and lasts in order**, for
   `Storage.*`, and every write gets a file name of its own (a random UUID).
 - **Rules are loaded when something changes.** The theorems are about the rules
@@ -95,7 +105,7 @@ there depends on anything but Lean's standard axioms.
 
 What the DNS server does between reading a query and answering it, what Tailscale
 says about a device, the relay's own checks, storage and databases, the daemon's
-reconciling, the web console and its sign-in, and the virtual machine monitor.
+reconciling, the MCP server's tools and what clients publish about themselves, and the virtual machine monitor.
 
 ## Findings
 
@@ -150,3 +160,20 @@ could be found out. The answer is the same now (`Buckets.hidden`).
 that clients give for the parts weren't looked at. A part that was uploaded again
 in between went into the object silently. S3 refuses that, and so does ownlab now
 (`Storage.complete_spec`).
+
+**A copied refresh token could go unnoticed.** Using one again ends the access it
+was for, as it must have been copied. But only the last one used was remembered.
+Whoever copied one while the client was away for a few hours, and renewed it more
+than once, kept the access: the client's own token wasn't known any more, so it
+was just asked to sign in again. All refresh tokens of a client now share a part
+that tells what they belong to (`SignIn.reuse_ends`).
+
+**The console's cookie counted in requests with a token.** Requests that change
+something must come from the console's own pages, unless they carry a token, which
+is then all that counts. For managing passkeys and approving access the cookie
+counted anyway. Browsers don't let other sites send such requests, so nobody could
+use this, but nothing in ownlab prevented it (`Web.session_same_origin`).
+
+**A passkey could outlive `ownlab web reset`.** If one was being registered in a
+session at the very moment of the reset, it could be added right after. Now the
+session is looked at again when the passkey is added.

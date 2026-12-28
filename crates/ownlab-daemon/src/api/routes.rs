@@ -374,7 +374,7 @@ impl Api {
 }
 
 /// Whether `caller` may call an operation, on `project` if its path names one.
-fn authorize(
+pub(crate) fn authorize(
     caller: Option<&Caller>,
     project: Option<&str>,
     need: Level,

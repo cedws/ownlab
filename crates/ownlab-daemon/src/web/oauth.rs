@@ -71,6 +71,20 @@ fn random_token(prefix: &str) -> String {
     format!("{prefix}{}", hex::encode(b))
 }
 
+/// A refresh token of a grant: a secret that all of the grant's have in common,
+/// so that a copy of any one is noticed, and one of its own.
+fn refresh_token(family: &str) -> String {
+    format!("olg_{family}{}", random_token(""))
+}
+
+/// What a refresh token has in common with the grant's others.
+fn family(token: &str) -> Option<&str> {
+    let secrets = token.strip_prefix("olg_")?;
+    secrets
+        .get(..64)
+        .filter(|_| secrets.len() == 128 && secrets.is_ascii())
+}
+
 /// Eight letters to read off one screen and type on another: no vowels (so
 /// no words) and nothing that looks like something else.
 fn user_code() -> String {
@@ -281,9 +295,8 @@ impl OAuth {
     fn confirm(&self, grant: &str, refresh: &str) -> Result<()> {
         if let Some(mut g) = self.store.grant(grant)?
             && g.refresh == refresh
-            && let Some(p) = g.previous.take()
+            && g.previous.take().is_some()
         {
-            g.spent = Some(p);
             self.store.put_grant(&g)?;
         }
         Ok(())
@@ -339,7 +352,8 @@ impl OAuth {
             return Err(invalid_grant("the passkey that approved this was removed"));
         }
         self.end_locked(&mut access, |g| g.last_used + GRANT_TTL <= now)?;
-        let refresh = random_token("olg_");
+        let family = random_token("");
+        let refresh = refresh_token(&family);
         let grant = GrantRecord {
             id: random_token("")[..12].to_owned(),
             client_id: approval.client_id,
@@ -350,7 +364,7 @@ impl OAuth {
             last_used: now,
             refresh: hex::encode(hash(&refresh)),
             previous: None,
-            spent: None,
+            family: Some(hex::encode(hash(&family))),
         };
         self.store.put_grant(&grant)?;
         tracing::info!(client = grant.client, scope = %grant.scope, "oauth: access given");
@@ -368,13 +382,18 @@ impl OAuth {
         let mut access = lock(&self.access);
         let mut grants = self.grants()?;
         let is = |h: &Option<String>| h.as_ref() == Some(&hashed);
+        let family = family(token);
+        let family_hash = family.map(|f| hex::encode(hash(f)));
         let Some(i) = grants.iter().position(|g| {
-            g.client_id == client_id && (g.refresh == hashed || is(&g.previous) || is(&g.spent))
+            g.client_id == client_id
+                && (g.refresh == hashed
+                    || is(&g.previous)
+                    || (family_hash.is_some() && g.family == family_hash))
         }) else {
             return Err(gone());
         };
         let mut g = grants.swap_remove(i);
-        if is(&g.spent) {
+        if g.refresh != hashed && !is(&g.previous) {
             if OffsetDateTime::now_utc() - g.last_used < RACE {
                 return Err(gone());
             }
@@ -386,13 +405,15 @@ impl OAuth {
             return Err(gone());
         }
         if g.refresh == hashed {
-            g.spent = g.previous.take();
             g.previous = Some(hashed);
         } else {
             // Nobody got the tokens that came after this one.
             access.retain(|_, a| a.grant != g.id);
         }
-        let refresh = random_token("olg_");
+        // Grants from before tokens had a family get one now.
+        let family = family.map_or_else(|| random_token(""), str::to_owned);
+        g.family = Some(hex::encode(hash(&family)));
+        let refresh = refresh_token(&family);
         g.refresh = hex::encode(hash(&refresh));
         g.last_used = OffsetDateTime::now_utc();
         self.store.put_grant(&g)?;
@@ -534,6 +555,28 @@ impl OAuth {
                     && matches!(d.decision, Decision::Waiting)
             })
             .map(f)
+    }
+
+    /// The person's answer to the device sign-in under a user code: what they
+    /// give, or nothing to refuse it. `None` if none is waiting there.
+    fn decide(
+        &self,
+        user_code: &str,
+        granted: Option<&Scope>,
+        passkey: &str,
+    ) -> Option<Result<()>> {
+        self.with_device(user_code, |d| {
+            d.decision = match granted {
+                None => Decision::Denied,
+                Some(scope) => Decision::Approved(Approval {
+                    client_id: CLIENT_ID.into(),
+                    client: d.client.clone(),
+                    scope: approve(&d.scope, scope)?,
+                    passkey: passkey.to_owned(),
+                }),
+            };
+            Ok(())
+        })
     }
 }
 
@@ -898,19 +941,8 @@ async fn decide_device(
     Path(code): Path<String>,
     Json(q): Json<DeviceDecision>,
 ) -> Response {
-    let done = d.web_auth.oauth.with_device(&code, |d| {
-        d.decision = match q.granted {
-            None => Decision::Denied,
-            Some(scope) => Decision::Approved(Approval {
-                client_id: CLIENT_ID.into(),
-                client: d.client.clone(),
-                scope: approve(&d.scope, &scope)?,
-                passkey,
-            }),
-        };
-        anyhow::Ok(())
-    });
-    match done {
+    let oauth = &d.web_auth.oauth;
+    match oauth.decide(&code, q.granted.as_ref(), &passkey) {
         Some(Ok(())) => Json(serde_json::json!({ "ok": true })).into_response(),
         Some(Err(e)) => super::anyhow_error(StatusCode::BAD_REQUEST, &e),
         None => error(StatusCode::NOT_FOUND, NO_DEVICE),
@@ -1065,6 +1097,36 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_is_noticed_however_old() {
+        let (o, _dir) = oauth();
+        let first = o.issue(approval("k1")).unwrap();
+        // Whoever copied it renews it while the client is away.
+        let mut theirs = first.clone();
+        for _ in 0..3 {
+            theirs = o.refresh(CLIENT_ID, &theirs.refresh_token).unwrap();
+            assert!(o.authenticate(&theirs.access_token, false).is_some());
+        }
+        let mut g = o.store.grants().unwrap().remove(0);
+        g.last_used -= RACE;
+        o.store.put_grant(&g).unwrap();
+        assert!(o.refresh(CLIENT_ID, &first.refresh_token).is_err());
+        assert!(o.authenticate(&theirs.access_token, false).is_none());
+        assert!(o.refresh(CLIENT_ID, &theirs.refresh_token).is_err());
+    }
+
+    #[test]
+    fn grants_from_before_token_families_go_on() {
+        let (o, _dir) = oauth();
+        o.issue(approval("k1")).unwrap();
+        let mut g = o.store.grants().unwrap().remove(0);
+        (g.refresh, g.family) = (hex::encode(hash("olg_old")), None);
+        o.store.put_grant(&g).unwrap();
+        let next = o.refresh(CLIENT_ID, "olg_old").unwrap();
+        assert!(o.authenticate(&next.access_token, false).is_some());
+        assert!(o.refresh(CLIENT_ID, &next.refresh_token).is_ok());
+    }
+
+    #[test]
     fn grants_end_with_their_passkey() {
         let (o, _dir) = oauth();
         let a = o.issue(approval("k1")).unwrap();
@@ -1146,6 +1208,181 @@ mod tests {
         assert!(ok("write", s("read project:shop")));
         assert!(!ok("read", s("write")));
         assert!(!ok("write project:shop", s("write")));
+    }
+
+    /// As in the vectors, with commas.
+    fn scope(s: &str) -> Scope {
+        let (level, projects) = s.split_once(',').unwrap_or((s, ""));
+        let projects = projects.split(',').filter(|p| !p.is_empty());
+        Scope {
+            level: level.parse::<Scope>().unwrap().level,
+            projects: projects
+                .map(|p| p.strip_prefix("project:").unwrap().parse().unwrap())
+                .collect(),
+        }
+    }
+
+    /// The model is `proofs/Ownlab/Web.lean`.
+    #[test]
+    fn scopes_are_within_as_the_model_says() {
+        for line in include_str!("../../testdata/scopes.txt").lines().skip(2) {
+            let w: Vec<&str> = line.split(' ').collect();
+            let (asked, granted) = (scope(w[0]), scope(w[1]));
+            let given = approve(&asked, &granted).ok();
+            let given = given.map_or("none".into(), |s| s.to_string().replace(' ', ","));
+            assert_eq!(given, w[2], "{line}");
+            let caller = Caller {
+                client: None,
+                scope: asked,
+            };
+            let project = Some(w[4]).filter(|p| *p != "none");
+            let allowed =
+                crate::api::routes::authorize(Some(&caller), project, scope(w[3]).level, false);
+            assert_eq!(allowed.is_ok().to_string(), w[5], "{line}");
+        }
+    }
+
+    impl OAuth {
+        /// As if everything had happened this much earlier.
+        fn wait(&self, t: Duration) {
+            let back = |i: &mut Instant| *i = i.checked_sub(t).unwrap();
+            for mut g in self.store.grants().unwrap() {
+                g.last_used -= t;
+                self.store.put_grant(&g).unwrap();
+            }
+            for a in lock(&self.access).values_mut() {
+                back(&mut a.expires);
+            }
+            for c in lock(&self.codes).values_mut() {
+                back(&mut c.expires);
+            }
+            for d in lock(&self.devices).values_mut() {
+                back(&mut d.expires);
+                d.polled.iter_mut().for_each(back);
+            }
+        }
+    }
+
+    /// The model is `proofs/Ownlab/SignIn.lean`.
+    #[test]
+    fn access_is_given_as_the_model_says() {
+        let text = include_str!("../../testdata/sign_in.txt");
+        for case in text.split("case ").skip(1) {
+            let dir = tempfile::tempdir().unwrap();
+            let auth = super::super::auth::Auth::new(Store::open(&dir.path().join("db")).unwrap());
+            let o = &auth.oauth;
+            // The secrets, and the codes that devices show, by the model's
+            // names for them.
+            let mut secrets = HashMap::<String, String>::new();
+            let mut shown = HashMap::<String, String>::new();
+            for line in case.lines().skip(1) {
+                let w: Vec<&str> = line.split(' ').collect();
+                let at = format!("{line} in case {case}");
+                let secret = |n: &str| secrets.get(n).cloned().unwrap_or_else(|| "nope".into());
+                // Secrets that this made, by name.
+                let mut made: Vec<(&str, String)> = Vec::new();
+                let mut tokens = |t: Result<TokenResponse, Refused>, w: &[&'static str]| match t {
+                    Ok(t) => {
+                        assert_eq!(w.len(), 2, "{at}");
+                        made.push((w[0], t.access_token));
+                        made.push((w[1], t.refresh_token));
+                    }
+                    Err(e) => assert_eq!(w, ["none"], "{at}: {e:?}"),
+                };
+                match w[0] {
+                    "wait" => {
+                        let t = Duration::from_secs(w[1].parse().unwrap());
+                        auth.wait(t);
+                        o.wait(t);
+                    }
+                    "login" => match auth.log_in(w[1]) {
+                        Some(token) => made.push((w[2], token)),
+                        None => assert_eq!(w[2], "none", "{at}"),
+                    },
+                    "register" => {
+                        let session = (w[2] != "none").then(|| secret(w[2]));
+                        match auth.add(w[1], session.as_deref()) {
+                            Ok(Some(token)) => made.push((w[3], token)),
+                            r => assert_eq!(r.is_ok().to_string(), w[3], "{at}"),
+                        }
+                    }
+                    "remove" => {
+                        assert_eq!(auth.remove_passkey(w[1]).is_ok().to_string(), w[2], "{at}");
+                    }
+                    "reset" => drop(auth.reset().unwrap()),
+                    "logout" => auth.end_session(&secret(w[1])),
+                    "authorize" => {
+                        let code = auth.session_passkey(&secret(w[1])).and_then(|passkey| {
+                            let approval = Approval {
+                                client_id: w[2].into(),
+                                client: "test".into(),
+                                scope: approve(&scope(w[3]), &scope(w[4])).ok()?,
+                                passkey,
+                            };
+                            let challenge =
+                                base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hash(w[5]));
+                            Some(o.new_code(approval, challenge, w[6].into()))
+                        });
+                        match code {
+                            Some(code) => made.push((w[7], code)),
+                            None => assert_eq!(w[7], "none", "{at}"),
+                        }
+                    }
+                    "code" => {
+                        let a = o.redeem(w[1], &secret(w[2]), w[3], w[4]);
+                        tokens(a.and_then(|a| o.issue(a)), &w[5..]);
+                    }
+                    "device" => {
+                        let d = o.start_device("test".into(), scope(w[1]), w[2], None);
+                        let (code, user_code) = d.unwrap();
+                        made.push((w[2], code));
+                        shown.insert(w[2].into(), user_code);
+                    }
+                    "decide" => {
+                        let code = shown.get(w[2]).map_or("nope", String::as_str);
+                        let granted = (w[3] != "none").then(|| scope(w[3]));
+                        let done = auth
+                            .session_passkey(&secret(w[1]))
+                            .and_then(|k| o.decide(code, granted.as_ref(), &k))
+                            .is_some_and(|r| r.is_ok());
+                        assert_eq!(done.to_string(), w[4], "{at}");
+                    }
+                    "poll" => {
+                        let a = o.poll_device(&secret(w[1]));
+                        assert_eq!(
+                            a.as_ref().map_or_else(|e| e.0, |_| "approved"),
+                            w[2],
+                            "{at}"
+                        );
+                        tokens(a.and_then(|a| o.issue(a)), &w[3..]);
+                    }
+                    "refresh" => tokens(o.refresh(w[1], &secret(w[2])), &w[3..]),
+                    "use" => {
+                        let caller = o.authenticate(&secret(w[1]), w[2] == "true");
+                        let scope = caller.map(|c| c.scope.to_string().replace(' ', ","));
+                        assert_eq!(scope.as_deref().unwrap_or("none"), w[3], "{at}");
+                    }
+                    "signout" => o.sign_out(&secret(w[1])).unwrap(),
+                    "left" => {
+                        let keys: Vec<_> =
+                            auth.passkeys().unwrap().into_iter().map(|k| k.id).collect();
+                        let keys = if keys.is_empty() {
+                            "none".into()
+                        } else {
+                            keys.join(",")
+                        };
+                        assert_eq!(keys, w[1], "{case}");
+                        assert_eq!(o.grants().unwrap().len().to_string(), w[2], "{case}");
+                        let access = lock(&o.access);
+                        let now = Instant::now();
+                        let good = access.values().filter(|a| a.expires > now).count();
+                        assert_eq!(good.to_string(), w[3], "{case}");
+                    }
+                    other => panic!("{other}"),
+                }
+                secrets.extend(made.into_iter().map(|(n, s)| (n.to_owned(), s)));
+            }
+        }
     }
 
     #[test]

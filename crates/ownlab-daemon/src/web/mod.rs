@@ -148,36 +148,8 @@ async fn guard(State(d): D, req: Request, next: Next) -> Response {
             "the node isn't on a tailnet yet",
         );
     };
-    let host = req
-        .headers()
-        .get(header::HOST)
-        .and_then(|h| h.to_str().ok());
-    if host != Some(site.authority().as_str()) {
-        return error(
-            StatusCode::MISDIRECTED_REQUEST,
-            &format!("open the console at {}", site.origin()),
-        );
-    }
-    let changes_state = !matches!(*req.method(), Method::GET | Method::HEAD)
-        || req.headers().contains_key(header::UPGRADE);
-    if changes_state {
-        let origin = req
-            .headers()
-            .get(header::ORIGIN)
-            .and_then(|h| h.to_str().ok());
-        let own = match origin {
-            Some(o) => o == site.origin(),
-            None => {
-                !req.headers().contains_key(header::ORIGIN)
-                    && (bearer_token(req.headers()).is_some()
-                        // These don't look at the cookie.
-                        || req.uri().path().starts_with("/oauth/")
-                        || req.uri().path() == "/mcp")
-            }
-        };
-        if !own {
-            return error(StatusCode::FORBIDDEN, "cross-origin request refused");
-        }
+    if let Err((status, why)) = check_origin(&site, req.method(), req.uri().path(), req.headers()) {
+        return error(status, &why);
     }
     let mut resp = next.run(req).await;
     let h = resp.headers_mut();
@@ -197,7 +169,12 @@ async fn guard(State(d): D, req: Request, next: Next) -> Response {
     resp
 }
 
+/// The session of the console a request is made in. One with an access token
+/// is in none, whatever its cookie: it may come from anywhere (see [`guard`]).
 fn session_token(headers: &HeaderMap) -> Option<&str> {
+    if headers.contains_key(header::AUTHORIZATION) {
+        return None;
+    }
     headers
         .get_all(header::COOKIE)
         .iter()
@@ -293,6 +270,36 @@ fn anyhow_error(status: StatusCode, e: &anyhow::Error) -> Response {
     error(status, &format!("{e:#}"))
 }
 
+/// Whether the console answers a request at all.
+fn check_origin(
+    site: &Site,
+    method: &Method,
+    path: &str,
+    headers: &HeaderMap,
+) -> Result<(), (StatusCode, String)> {
+    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok());
+    if host != Some(site.authority().as_str()) {
+        let why = format!("open the console at {}", site.origin());
+        return Err((StatusCode::MISDIRECTED_REQUEST, why));
+    }
+    let changes_state =
+        !matches!(*method, Method::GET | Method::HEAD) || headers.contains_key(header::UPGRADE);
+    let own = match headers.get(header::ORIGIN) {
+        Some(o) => o.to_str().is_ok_and(|o| o == site.origin()),
+        None => {
+            bearer_token(headers).is_some()
+                // These don't look at the cookie.
+                || path.starts_with("/oauth/")
+                || path == "/mcp"
+        }
+    };
+    if changes_state && !own {
+        let why = "cross-origin request refused".to_owned();
+        return Err((StatusCode::FORBIDDEN, why));
+    }
+    Ok(())
+}
+
 fn with_cookie(mut resp: Response, cookie: &str) -> Response {
     if let Ok(v) = HeaderValue::from_str(cookie) {
         resp.headers_mut().append(header::SET_COOKIE, v);
@@ -334,11 +341,12 @@ fn peer(headers: &HeaderMap) -> &str {
         .unwrap_or_default()
 }
 
-/// Registering takes a session, except for the first passkey.
-fn may_register(d: &Daemon, headers: &HeaderMap) -> anyhow::Result<(bool, bool)> {
-    let signed_in = session_token(headers).is_some_and(|t| d.web_auth.valid_session(t));
+/// Registering takes a session, except for the first passkey. Returns the
+/// session, or `None` if this may not register one.
+fn may_register<'a>(d: &Daemon, headers: &'a HeaderMap) -> anyhow::Result<Option<Option<&'a str>>> {
+    let session = session_token(headers).filter(|t| d.web_auth.valid_session(t));
     let first = !d.web_auth.has_passkeys()?;
-    Ok((signed_in || first, first && !signed_in))
+    Ok((session.is_some() || first).then_some(session))
 }
 
 async fn register_options(State(d): D, headers: HeaderMap) -> Response {
@@ -346,11 +354,11 @@ async fn register_options(State(d): D, headers: HeaderMap) -> Response {
         return error(StatusCode::SERVICE_UNAVAILABLE, "not on a tailnet");
     };
     match may_register(&d, &headers) {
-        Ok((true, _)) => match d.web_auth.register_options(&site, peer(&headers)) {
+        Ok(Some(_)) => match d.web_auth.register_options(&site, peer(&headers)) {
             Ok(v) => axum::Json(v).into_response(),
             Err(e) => anyhow_error(StatusCode::INTERNAL_SERVER_ERROR, &e),
         },
-        Ok((false, _)) => error(StatusCode::UNAUTHORIZED, "sign in to add a passkey"),
+        Ok(None) => error(StatusCode::UNAUTHORIZED, "sign in to add a passkey"),
         Err(e) => anyhow_error(StatusCode::INTERNAL_SERVER_ERROR, &e),
     }
 }
@@ -359,15 +367,13 @@ async fn register(State(d): D, headers: HeaderMap, body: Bytes) -> Response {
     let Some(site) = site(&d) else {
         return error(StatusCode::SERVICE_UNAVAILABLE, "not on a tailnet");
     };
-    let (allowed, first) = match may_register(&d, &headers) {
-        Ok(v) => v,
+    let session = match may_register(&d, &headers) {
+        Ok(Some(session)) => session,
+        Ok(None) => return error(StatusCode::UNAUTHORIZED, "sign in to add a passkey"),
         Err(e) => return anyhow_error(StatusCode::INTERNAL_SERVER_ERROR, &e),
     };
-    if !allowed {
-        return error(StatusCode::UNAUTHORIZED, "sign in to add a passkey");
-    }
     let label = tailnet_user(&headers).unwrap_or_else(|| "passkey".to_owned());
-    let session = match d.web_auth.register(&site, &body, &label, first) {
+    let session = match d.web_auth.register(&site, &body, &label, session) {
         Ok(s) => s,
         Err(e) => return anyhow_error(StatusCode::BAD_REQUEST, &e),
     };
@@ -516,5 +522,50 @@ async fn asset(req: Request) -> Response {
              in web/ before building it.",
         )
             .into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The model is `proofs/Ownlab/Web.lean`.
+    #[test]
+    fn requests_are_answered_as_the_model_says() {
+        let site = Site {
+            host: "box.ts.net".into(),
+            port: 5080,
+        };
+        for line in include_str!("../../testdata/requests.txt").lines().skip(2) {
+            let w: Vec<&str> = line.split('\t').collect();
+            let mut headers = HeaderMap::new();
+            let mut add = |name, value: &str| {
+                let value = match value {
+                    "none" => return,
+                    "bad" => HeaderValue::from_bytes(b"Bearer \xff").unwrap(),
+                    v => HeaderValue::from_str(v.strip_prefix('=').unwrap()).unwrap(),
+                };
+                headers.append(name, value);
+            };
+            if w[1] == "true" {
+                add(header::UPGRADE, "=websocket");
+            }
+            add(header::HOST, w[3]);
+            add(header::ORIGIN, w[4]);
+            add(header::AUTHORIZATION, w[5]);
+            for c in w[6].split(',').filter(|c| *c != "none") {
+                add(header::COOKIE, c);
+            }
+            let method = Method::from_bytes(w[0].as_bytes()).unwrap();
+            let verdict = match check_origin(&site, &method, w[2], &headers) {
+                Ok(()) => "ok",
+                Err((StatusCode::MISDIRECTED_REQUEST, _)) => "misdirected",
+                Err(_) => "cross-origin",
+            };
+            assert_eq!(verdict, w[7], "{line}");
+            let show = |v: Option<&str>| v.map_or("none".to_owned(), |v| format!("={v}"));
+            assert_eq!(show(bearer_token(&headers)), w[8], "{line}");
+            assert_eq!(show(session_token(&headers)), w[9], "{line}");
+        }
     }
 }

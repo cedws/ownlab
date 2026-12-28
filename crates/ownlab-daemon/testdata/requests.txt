@@ -1,0 +1,602 @@
+# Test vectors: requests
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+POST	false	/mcp	=box.ts.net	=	=bearer  t2 	=x__Host-ownlab-session=s4	misdirected	=t2	none
+POST	false	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	none	none	ok	none	none
+GET	true	/api/v1/info	=box.ts.net	=	=	=a=b; __Host-ownlab-session=s2	misdirected	=	none
+POST	true	/oauth	=evil.example	bad	bad	=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session	misdirected	=	none
+GET	false	/oauth/token	none	=https://evil.example	=bearer  t2 	=__Host-ownlab-session=,=__Host-ownlab-session=s1,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=t2	none
+GET	false	/mcp	none	=https://box.ts.net:5080	none	=__Host-ownlab-session,=__Host-ownlab-session=	misdirected	none	=
+POST	false	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	=Basic t3	none	ok	=	none
+POST	false	/auth/logout	none	=https://box.ts.net:5080	bad	=__Host-ownlab-sessions=s3,=__Host-ownlab-session=	misdirected	=	none
+GET	false	/mcp	=evil.example	=null	none	none	misdirected	none	none
+POST	true	/auth/logout	=box.ts.net:5080	bad	none	=__Host-ownlab-session=s1,=__Host-ownlab-sessions=s3	cross-origin	none	=s1
+POST	false	/oauth/token	=box.ts.net:5080	=null	none	=__Host-ownlab-session=s1	cross-origin	none	=s1
+GET	false	/api/v1/info	=evil.example	none	none	none	misdirected	none	none
+GET	false	/mcp/x	=box.ts.net:5080	=https://evil.example	=Bearer t1	=__Host-ownlab-session,=__Host-ownlab-session	ok	=t1	none
+GET	false	/api/v1/info	=evil.example	=https://evil.example	none	=__Host-ownlab-session=s1	misdirected	none	=s1
+POST	false	/oauth/token	=evil.example	=	=Bearer t1	none	misdirected	=t1	none
+GET	false	/oauth/token	=box.ts.net:5080	=https://evil.example	none	=__Host-ownlab-sessions=s3,=__Host-ownlab-session=	ok	none	=
+GET	false	/oauth/token	=box.ts.net:5080	none	=	none	ok	=	none
+GET	false	/oauth/token	=box.ts.net:5080	=https://evil.example	=	=a=b; __Host-ownlab-session=s2,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session	ok	=	none
+POST	false	/mcp/x	none	bad	none	=x__Host-ownlab-session=s4,=__Host-ownlab-sessions=s3,=__Host-ownlab-sessions=s3	misdirected	none	none
+GET	true	/oauth	=box.ts.net:5080	=https://evil.example	=bearer  t2 	=__Host-ownlab-session=s1,=,=__Host-ownlab-session=s1	cross-origin	=t2	none
+POST	false	/mcp/x	=box.ts.net:5080	=null	=Bearer	=__Host-ownlab-session=,=a=b; __Host-ownlab-session=s2	cross-origin	=	none
+GET	true	/mcp/x	=box.ts.net:5080	bad	none	=__Host-ownlab-session=s1	cross-origin	none	=s1
+POST	false	/auth/logout	=evil.example	=null	bad	=__Host-ownlab-session=,=__Host-ownlab-session=s1	misdirected	=	none
+GET	false	/mcp	=box.ts.net	=https://box.ts.net:5080	=bearer  t2 	none	misdirected	=t2	none
+GET	false	/oauth	=evil.example	none	bad	=a=b; __Host-ownlab-session=s2,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-sessions=s3	misdirected	=	none
+POST	false	/oauth/token	=box.ts.net:5080	=https://evil.example	=bearer  t2 	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=	cross-origin	=t2	none
+POST	false	/mcp/x	=box.ts.net	bad	=Basic t3	=__Host-ownlab-session,=a=b; __Host-ownlab-session=s2	misdirected	=	none
+POST	false	/oauth	=evil.example	=https://box.ts.net:5080	=bearer  t2 	=x__Host-ownlab-session=s4,=__Host-ownlab-session=,=__Host-ownlab-session=	misdirected	=t2	none
+POST	false	/mcp	=evil.example	=https://box.ts.net:5080	=Basic t3	none	misdirected	=	none
+POST	true	/oauth/token	=box.ts.net:5080	=null	=Bearer t1	=	cross-origin	=t1	none
+GET	false	/mcp	=box.ts.net	=https://box.ts.net:5080	bad	none	misdirected	=	none
+GET	false	/mcp	none	none	=	none	misdirected	=	none
+POST	false	/oauth	=box.ts.net:5080	none	none	=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session=,=a=b; __Host-ownlab-session=s2	cross-origin	none	=s2
+GET	false	/oauth	none	=null	none	=__Host-ownlab-session=s1,=a=b; __Host-ownlab-session=s2	misdirected	none	=s1
+POST	false	/api/v1/info	=box.ts.net	none	=Bearer t1	none	misdirected	=t1	none
+POST	false	/oauth	=evil.example	=	=bearer  t2 	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=t2	none
+GET	false	/api/v1/info	=box.ts.net	none	=	=	misdirected	=	none
+POST	false	/mcp	=evil.example	none	bad	=__Host-ownlab-session	misdirected	=	none
+POST	false	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	bad	=__Host-ownlab-session	ok	=	none
+POST	false	/mcp	=evil.example	=null	none	=__Host-ownlab-sessions=s3	misdirected	none	none
+GET	false	/oauth	=evil.example	none	=Bearer t1	=__Host-ownlab-sessions=s3,=__Host-ownlab-session,=__Host-ownlab-session=s1	misdirected	=t1	none
+GET	false	/oauth	=box.ts.net	=null	=	none	misdirected	=	none
+POST	false	/mcp/x	=evil.example	=null	=Bearer t1	=,=,=x__Host-ownlab-session=s4	misdirected	=t1	none
+POST	false	/oauth	=box.ts.net:5080	=null	none	=__Host-ownlab-session=	cross-origin	none	=
+POST	true	/auth/logout	=box.ts.net:5080	=null	=Bearer t1	=a=b; __Host-ownlab-session=s2,=x__Host-ownlab-session=s4,=__Host-ownlab-session=	cross-origin	=t1	none
+POST	true	/api/v1/info	=box.ts.net:5080	none	none	=,=a=b; __Host-ownlab-session=s2	cross-origin	none	=s2
+GET	false	/mcp	none	=https://box.ts.net:5080	none	none	misdirected	none	none
+POST	false	/api/v1/info	=evil.example	=https://box.ts.net:5080	none	=__Host-ownlab-session=s1	misdirected	none	=s1
+GET	true	/oauth/token	=box.ts.net	=	bad	none	misdirected	=	none
+POST	false	/mcp/x	=box.ts.net:5080	=null	=bearer  t2 	none	cross-origin	=t2	none
+POST	false	/oauth	=box.ts.net	none	=bearer  t2 	=a=b; __Host-ownlab-session=s2,=x__Host-ownlab-session=s4	misdirected	=t2	none
+GET	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	none	none	ok	none	none
+POST	false	/mcp/x	=box.ts.net:5080	=https://evil.example	=Basic t3	=x__Host-ownlab-session=s4,=__Host-ownlab-session	cross-origin	=	none
+POST	false	/mcp/x	=box.ts.net:5080	=null	none	none	cross-origin	none	none
+GET	false	/mcp/x	=box.ts.net:5080	=https://evil.example	bad	none	ok	=	none
+GET	true	/mcp/x	=evil.example	=null	=	none	misdirected	=	none
+POST	true	/mcp/x	=box.ts.net	none	=Bearer t1	=__Host-ownlab-session,=__Host-ownlab-session	misdirected	=t1	none
+POST	true	/oauth	=box.ts.net	bad	none	=__Host-ownlab-session=	misdirected	none	=
+POST	true	/api/v1/info	=evil.example	=	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	none	=s5
+GET	false	/auth/logout	none	none	=Basic t3	=__Host-ownlab-session,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session=	misdirected	=	none
+POST	false	/mcp/x	none	=	=Basic t3	=a=b; __Host-ownlab-session=s2	misdirected	=	none
+POST	false	/oauth	=box.ts.net:5080	none	=Basic t3	=	ok	=	none
+POST	false	/mcp	=box.ts.net:5080	none	=Bearer	=__Host-ownlab-session=s1,=x__Host-ownlab-session=s4,=__Host-ownlab-session=s1	ok	=	none
+GET	false	/oauth/token	=box.ts.net:5080	none	none	=	ok	none	none
+GET	true	/auth/logout	=box.ts.net	bad	=Basic t3	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=	none
+POST	false	/api/v1/info	=box.ts.net	none	none	=__Host-ownlab-session=s1,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session=	misdirected	none	=s1
+GET	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	=Basic t3	=,=__Host-ownlab-sessions=s3,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	=	none
+GET	false	/auth/logout	=box.ts.net:5080	bad	=	=__Host-ownlab-session=,=a=b; __Host-ownlab-session=s2	ok	=	none
+POST	false	/api/v1/info	=box.ts.net:5080	bad	=Bearer	none	cross-origin	=	none
+POST	false	/mcp	=box.ts.net	none	none	=x__Host-ownlab-session=s4,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	none	=s5
+POST	false	/auth/logout	=box.ts.net:5080	none	=Bearer	=a=b; __Host-ownlab-session=s2	ok	=	none
+GET	false	/mcp/x	=box.ts.net	none	none	=__Host-ownlab-session,=	misdirected	none	none
+GET	false	/auth/logout	=evil.example	=https://box.ts.net:5080	=Bearer	=__Host-ownlab-session=	misdirected	=	none
+POST	false	/mcp	=evil.example	none	bad	none	misdirected	=	none
+POST	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer t1	none	ok	=t1	none
+POST	false	/oauth	none	bad	bad	=__Host-ownlab-sessions=s3,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=	none
+GET	true	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	=bearer  t2 	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session=s1,=__Host-ownlab-sessions=s3	ok	=t2	none
+GET	false	/mcp/x	=evil.example	none	none	=__Host-ownlab-session=s1,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	none	=s1
+GET	false	/auth/logout	=box.ts.net:5080	=	none	=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session	ok	none	=s2
+POST	false	/api/v1/info	=evil.example	=	=Bearer	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-sessions=s3,=__Host-ownlab-session=	misdirected	=	none
+POST	false	/api/v1/info	=box.ts.net:5080	=null	=bearer  t2 	=,=__Host-ownlab-session=	cross-origin	=t2	none
+POST	false	/oauth/token	none	=https://evil.example	=Bearer	=x__Host-ownlab-session=s4,=x__Host-ownlab-session=s4,=__Host-ownlab-session=	misdirected	=	none
+POST	false	/auth/logout	none	none	=	none	misdirected	=	none
+POST	true	/api/v1/info	=box.ts.net	none	=Bearer	=__Host-ownlab-session=	misdirected	=	none
+POST	false	/auth/logout	=box.ts.net	none	=Bearer	none	misdirected	=	none
+POST	false	/mcp	=box.ts.net:5080	=null	none	=__Host-ownlab-session	cross-origin	none	none
+POST	false	/oauth/token	=evil.example	=https://evil.example	none	=__Host-ownlab-session,=	misdirected	none	none
+POST	false	/mcp/x	none	=https://evil.example	=	=x__Host-ownlab-session=s4	misdirected	=	none
+POST	true	/oauth/token	=box.ts.net:5080	none	=bearer  t2 	=a=b; __Host-ownlab-session=s2,=a=b; __Host-ownlab-session=s2	ok	=t2	none
+POST	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	=bearer  t2 	=__Host-ownlab-session,=__Host-ownlab-sessions=s3,=__Host-ownlab-session=	ok	=t2	none
+GET	false	/mcp/x	=box.ts.net	none	=Bearer t1	=__Host-ownlab-sessions=s3,=__Host-ownlab-session=s1	misdirected	=t1	none
+POST	false	/oauth/token	none	=null	none	none	misdirected	none	none
+POST	false	/oauth/token	none	=https://box.ts.net:5080	=Bearer	=a=b; __Host-ownlab-session=s2,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=x__Host-ownlab-session=s4	misdirected	=	none
+GET	true	/oauth/token	none	=https://box.ts.net:5080	=Bearer	=x__Host-ownlab-session=s4	misdirected	=	none
+POST	true	/api/v1/info	=box.ts.net:5080	none	=bearer  t2 	none	ok	=t2	none
+POST	false	/mcp/x	=evil.example	none	=bearer  t2 	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session	misdirected	=t2	none
+POST	true	/mcp	=box.ts.net	=null	none	none	misdirected	none	none
+POST	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	none	=a=b; __Host-ownlab-session=s2,=a=b; __Host-ownlab-session=s2	ok	none	=s2
+POST	false	/auth/logout	=box.ts.net	=https://box.ts.net:5080	none	=__Host-ownlab-session=s1,=a=b; __Host-ownlab-session=s2	misdirected	none	=s1
+POST	false	/mcp	none	none	=bearer  t2 	=__Host-ownlab-session=s1,=a=b; __Host-ownlab-session=s2	misdirected	=t2	none
+GET	false	/oauth/token	=box.ts.net	=	=	=a=b; __Host-ownlab-session=s2	misdirected	=	none
+POST	false	/oauth/token	=box.ts.net:5080	none	bad	none	ok	=	none
+POST	false	/oauth/token	=evil.example	bad	none	none	misdirected	none	none
+POST	true	/oauth/token	=evil.example	=https://box.ts.net:5080	=	=x__Host-ownlab-session=s4,=__Host-ownlab-session=	misdirected	=	none
+POST	false	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	none	=,=x__Host-ownlab-session=s4	ok	none	none
+GET	false	/api/v1/info	=box.ts.net:5080	none	=bearer  t2 	=x__Host-ownlab-session=s4	ok	=t2	none
+GET	false	/oauth	=evil.example	bad	=	none	misdirected	=	none
+POST	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	=bearer  t2 	=,=x__Host-ownlab-session=s4	ok	=t2	none
+POST	false	/oauth/token	=box.ts.net:5080	none	none	=,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	none	=s5
+POST	false	/mcp/x	=evil.example	=https://evil.example	none	=,=__Host-ownlab-session	misdirected	none	none
+GET	true	/oauth/token	=box.ts.net	none	=Bearer	=x__Host-ownlab-session=s4,=	misdirected	=	none
+POST	true	/oauth/token	=box.ts.net:5080	=null	none	=x__Host-ownlab-session=s4	cross-origin	none	none
+POST	false	/mcp	=box.ts.net:5080	=	=Basic t3	=x__Host-ownlab-session=s4,=__Host-ownlab-sessions=s3	cross-origin	=	none
+GET	false	/mcp	=evil.example	=	bad	=,=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session=	misdirected	=	none
+GET	true	/mcp	=box.ts.net	none	=Bearer t1	=__Host-ownlab-session=,=x__Host-ownlab-session=s4,=x__Host-ownlab-session=s4	misdirected	=t1	none
+GET	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	bad	=a=b; __Host-ownlab-session=s2	ok	=	none
+POST	false	/auth/logout	none	=	=Bearer	=__Host-ownlab-session=,=__Host-ownlab-session=,=__Host-ownlab-session=	misdirected	=	none
+GET	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	bad	=__Host-ownlab-sessions=s3,=x__Host-ownlab-session=s4	ok	=	none
+POST	false	/api/v1/info	=box.ts.net:5080	=https://box.ts.net:5080	=	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=a=b; __Host-ownlab-session=s2	ok	=	none
+POST	true	/mcp/x	=evil.example	=https://box.ts.net:5080	=Basic t3	none	misdirected	=	none
+POST	false	/mcp/x	=box.ts.net:5080	=	none	none	cross-origin	none	none
+GET	false	/oauth/token	none	=null	=Bearer t1	=x__Host-ownlab-session=s4,=,=__Host-ownlab-session=s1	misdirected	=t1	none
+GET	false	/auth/logout	=box.ts.net	=null	=Bearer t1	none	misdirected	=t1	none
+POST	false	/mcp	none	=https://box.ts.net:5080	=Bearer t1	none	misdirected	=t1	none
+GET	false	/mcp/x	=box.ts.net	=https://box.ts.net:5080	none	=a=b; __Host-ownlab-session=s2,=x__Host-ownlab-session=s4	misdirected	none	=s2
+GET	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session=s1,=__Host-ownlab-session=s1,=a=b; __Host-ownlab-session=s2	ok	none	=s1
+POST	false	/api/v1/info	=box.ts.net:5080	=null	=bearer  t2 	none	cross-origin	=t2	none
+POST	false	/oauth	=box.ts.net	bad	none	none	misdirected	none	none
+POST	true	/api/v1/info	=box.ts.net	bad	none	=__Host-ownlab-session=s1	misdirected	none	=s1
+GET	false	/oauth	=box.ts.net:5080	none	=Bearer t1	=__Host-ownlab-sessions=s3	ok	=t1	none
+GET	false	/mcp	=box.ts.net:5080	none	none	=__Host-ownlab-session,=,=x__Host-ownlab-session=s4	ok	none	none
+GET	false	/mcp/x	none	=	=Bearer	none	misdirected	=	none
+POST	false	/mcp	=box.ts.net:5080	=https://evil.example	=Bearer t1	=,=,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	cross-origin	=t1	none
+GET	false	/api/v1/info	=box.ts.net:5080	none	none	none	ok	none	none
+POST	true	/api/v1/info	=box.ts.net:5080	=https://evil.example	=Bearer	=__Host-ownlab-session=s1,=x__Host-ownlab-session=s4	cross-origin	=	none
+POST	false	/mcp/x	=box.ts.net:5080	none	none	none	cross-origin	none	none
+POST	false	/mcp	=box.ts.net:5080	=null	bad	=a=b; __Host-ownlab-session=s2	cross-origin	=	none
+POST	false	/mcp/x	=box.ts.net:5080	=null	none	=__Host-ownlab-session=s1	cross-origin	none	=s1
+POST	false	/oauth/token	=box.ts.net:5080	=https://evil.example	=Bearer	=__Host-ownlab-session=,=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session	cross-origin	=	none
+POST	false	/mcp	=box.ts.net:5080	none	none	=x__Host-ownlab-session=s4	ok	none	none
+GET	true	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer	none	ok	=	none
+GET	false	/api/v1/info	=box.ts.net:5080	=	=	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	=	none
+GET	true	/oauth	=box.ts.net:5080	bad	=	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	cross-origin	=	none
+GET	false	/auth/logout	none	=https://box.ts.net:5080	=Bearer t1	=	misdirected	=t1	none
+POST	false	/mcp/x	=box.ts.net:5080	none	bad	=__Host-ownlab-session=s1,=__Host-ownlab-session=s1	ok	=	none
+GET	false	/oauth/token	=box.ts.net:5080	none	=Basic t3	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session=	ok	=	none
+POST	false	/oauth/token	=box.ts.net	=	none	=x__Host-ownlab-session=s4,=a=b; __Host-ownlab-session=s2	misdirected	none	=s2
+POST	false	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session=s1	ok	none	=s1
+POST	true	/mcp/x	=box.ts.net	=null	=Bearer t1	=a=b; __Host-ownlab-session=s2,=,=__Host-ownlab-session	misdirected	=t1	none
+POST	false	/mcp	=box.ts.net:5080	=https://evil.example	bad	=__Host-ownlab-sessions=s3,=__Host-ownlab-session=s1,=__Host-ownlab-session	cross-origin	=	none
+POST	false	/oauth	=box.ts.net:5080	none	=	none	ok	=	none
+POST	false	/oauth/token	=box.ts.net:5080	bad	=Bearer t1	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=a=b; __Host-ownlab-session=s2	cross-origin	=t1	none
+POST	true	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer	=x__Host-ownlab-session=s4,=__Host-ownlab-session	ok	=	none
+GET	false	/auth/logout	none	=null	=Bearer	=__Host-ownlab-session=,=a=b; __Host-ownlab-session=s2,=a=b; __Host-ownlab-session=s2	misdirected	=	none
+POST	true	/oauth	=box.ts.net:5080	=null	=bearer  t2 	none	cross-origin	=t2	none
+POST	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	=bearer  t2 	=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session=s1,=__Host-ownlab-session=s1	ok	=t2	none
+GET	false	/api/v1/info	none	none	none	=x__Host-ownlab-session=s4	misdirected	none	none
+GET	false	/oauth	=box.ts.net	=https://evil.example	=Basic t3	none	misdirected	=	none
+POST	false	/oauth	=box.ts.net:5080	=null	=Bearer t1	none	cross-origin	=t1	none
+GET	false	/mcp	=box.ts.net:5080	=	bad	none	ok	=	none
+POST	false	/oauth/token	=box.ts.net:5080	bad	none	=,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	cross-origin	none	=s5
+POST	false	/oauth/token	=evil.example	=https://box.ts.net:5080	none	=,=__Host-ownlab-session,=__Host-ownlab-session	misdirected	none	none
+GET	false	/api/v1/info	=box.ts.net	=https://evil.example	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session=,=__Host-ownlab-session=s1	misdirected	none	=s5
+POST	false	/oauth/token	=evil.example	=	none	none	misdirected	none	none
+GET	false	/oauth/token	=box.ts.net:5080	=https://evil.example	=Bearer	=__Host-ownlab-session,=__Host-ownlab-sessions=s3,=__Host-ownlab-sessions=s3	ok	=	none
+GET	true	/mcp	=box.ts.net:5080	bad	none	none	cross-origin	none	none
+POST	false	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer	none	ok	=	none
+POST	true	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer t1	none	ok	=t1	none
+GET	true	/mcp/x	=box.ts.net:5080	=null	=Basic t3	=__Host-ownlab-session,=__Host-ownlab-session=,=__Host-ownlab-session	cross-origin	=	none
+POST	false	/oauth	none	none	none	=__Host-ownlab-session,=__Host-ownlab-session=	misdirected	none	=
+POST	false	/mcp/x	=box.ts.net:5080	none	=	=,=a=b; __Host-ownlab-session=s2	ok	=	none
+GET	false	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	bad	none	ok	=	none
+GET	false	/mcp	=evil.example	=https://evil.example	none	=a=b; __Host-ownlab-session=s2	misdirected	none	=s2
+POST	false	/api/v1/info	=box.ts.net:5080	=null	=	none	cross-origin	=	none
+GET	true	/mcp/x	=box.ts.net:5080	=	=Bearer	=__Host-ownlab-sessions=s3	cross-origin	=	none
+GET	false	/oauth/token	=box.ts.net:5080	none	=Bearer t1	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	=t1	none
+POST	false	/oauth/token	=box.ts.net:5080	bad	=Bearer	=__Host-ownlab-sessions=s3,=__Host-ownlab-sessions=s3,=x__Host-ownlab-session=s4	cross-origin	=	none
+GET	true	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	none	=a=b; __Host-ownlab-session=s2,=,=__Host-ownlab-session=	ok	none	=s2
+POST	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session,=__Host-ownlab-session,=__Host-ownlab-session=s1	ok	none	=s1
+POST	false	/auth/logout	none	=	=Bearer	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=	misdirected	=	none
+POST	true	/api/v1/info	=box.ts.net:5080	none	=bearer  t2 	=__Host-ownlab-session=s1	ok	=t2	none
+GET	false	/mcp/x	=evil.example	=null	none	none	misdirected	none	none
+GET	false	/auth/logout	=box.ts.net	none	=bearer  t2 	=__Host-ownlab-session=s1	misdirected	=t2	none
+GET	false	/mcp/x	=box.ts.net	bad	bad	none	misdirected	=	none
+GET	false	/auth/logout	=box.ts.net:5080	=https://evil.example	=Bearer t1	=a=b; __Host-ownlab-session=s2	ok	=t1	none
+POST	false	/oauth/token	=box.ts.net:5080	=	none	=x__Host-ownlab-session=s4	cross-origin	none	none
+POST	false	/oauth/token	none	none	=Basic t3	=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session=s1,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=	none
+POST	false	/mcp/x	=evil.example	=https://box.ts.net:5080	none	none	misdirected	none	none
+POST	false	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session,=__Host-ownlab-sessions=s3	ok	none	none
+GET	false	/oauth/token	=evil.example	=null	=bearer  t2 	none	misdirected	=t2	none
+POST	false	/mcp/x	=evil.example	bad	none	=__Host-ownlab-session=s1,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	none	=s1
+POST	false	/oauth/token	none	none	=bearer  t2 	=__Host-ownlab-sessions=s3,=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session	misdirected	=t2	none
+POST	false	/mcp	=box.ts.net	=null	=Bearer t1	none	misdirected	=t1	none
+GET	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=a=b; __Host-ownlab-session=s2	ok	none	=s5
+POST	false	/auth/logout	=box.ts.net:5080	=https://evil.example	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-sessions=s3,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	cross-origin	none	=s5
+POST	true	/oauth	=box.ts.net:5080	none	=Bearer	none	ok	=	none
+POST	false	/mcp/x	=evil.example	=https://box.ts.net:5080	bad	=__Host-ownlab-session	misdirected	=	none
+POST	false	/auth/logout	=box.ts.net	=https://box.ts.net:5080	none	=	misdirected	none	none
+GET	false	/api/v1/info	=evil.example	=https://evil.example	=	=,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=	none
+POST	false	/api/v1/info	=box.ts.net:5080	=null	=bearer  t2 	=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session	cross-origin	=t2	none
+POST	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	none	=x__Host-ownlab-session=s4,=__Host-ownlab-session,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	none	=s5
+POST	false	/api/v1/info	=box.ts.net:5080	=https://box.ts.net:5080	none	none	ok	none	none
+POST	true	/oauth/token	=box.ts.net:5080	=	=bearer  t2 	none	cross-origin	=t2	none
+GET	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	=	none	ok	=	none
+GET	false	/auth/logout	=box.ts.net	=https://box.ts.net:5080	=Basic t3	none	misdirected	=	none
+POST	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	=bearer  t2 	=,=__Host-ownlab-session=s1	ok	=t2	none
+GET	true	/mcp	=box.ts.net	=null	=Bearer	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=x__Host-ownlab-session=s4,=x__Host-ownlab-session=s4	misdirected	=	none
+GET	true	/auth/logout	=box.ts.net:5080	none	=	=x__Host-ownlab-session=s4,=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session	ok	=	none
+POST	true	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	none	=s5
+POST	false	/api/v1/info	=box.ts.net:5080	=https://box.ts.net:5080	=	=__Host-ownlab-session	ok	=	none
+POST	false	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	=Basic t3	none	ok	=	none
+GET	false	/oauth/token	=box.ts.net:5080	none	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	none	=s5
+GET	false	/auth/logout	=box.ts.net:5080	=null	bad	=a=b; __Host-ownlab-session=s2,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	=	none
+POST	false	/mcp/x	none	bad	=	none	misdirected	=	none
+POST	false	/mcp/x	=box.ts.net	=null	none	none	misdirected	none	none
+POST	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	=Basic t3	none	ok	=	none
+POST	false	/mcp/x	=evil.example	=https://box.ts.net:5080	=bearer  t2 	none	misdirected	=t2	none
+GET	false	/mcp/x	=box.ts.net:5080	none	=Basic t3	none	ok	=	none
+GET	true	/api/v1/info	=box.ts.net:5080	none	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	cross-origin	none	=s5
+POST	false	/mcp/x	=box.ts.net	=null	none	none	misdirected	none	none
+GET	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer t1	=x__Host-ownlab-session=s4	ok	=t1	none
+GET	false	/mcp/x	=evil.example	=https://evil.example	=Bearer t1	=a=b; __Host-ownlab-session=s2,=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session=	misdirected	=t1	none
+POST	false	/mcp/x	none	=null	=Bearer t1	=__Host-ownlab-session	misdirected	=t1	none
+POST	false	/mcp	=evil.example	=https://evil.example	bad	=,=x__Host-ownlab-session=s4	misdirected	=	none
+POST	false	/auth/logout	=box.ts.net:5080	none	none	=x__Host-ownlab-session=s4,=__Host-ownlab-session	cross-origin	none	none
+POST	false	/oauth/token	=evil.example	=https://evil.example	=Basic t3	=__Host-ownlab-session=s1,=x__Host-ownlab-session=s4,=	misdirected	=	none
+POST	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer	none	ok	=	none
+GET	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session=	ok	none	=
+GET	false	/oauth/token	none	=https://box.ts.net:5080	=Bearer	=__Host-ownlab-session,=a=b; __Host-ownlab-session=s2	misdirected	=	none
+POST	true	/oauth	=box.ts.net:5080	=null	=Basic t3	=__Host-ownlab-session=s1	cross-origin	=	none
+POST	false	/mcp	=box.ts.net	=https://box.ts.net:5080	none	=a=b; __Host-ownlab-session=s2,=,=__Host-ownlab-sessions=s3	misdirected	none	=s2
+POST	false	/mcp	=box.ts.net	=null	bad	=__Host-ownlab-session=	misdirected	=	none
+GET	false	/api/v1/info	none	none	=	=,=__Host-ownlab-session=,=__Host-ownlab-session=s1	misdirected	=	none
+POST	false	/auth/logout	=box.ts.net	=	=Basic t3	=x__Host-ownlab-session=s4,=__Host-ownlab-session=	misdirected	=	none
+POST	false	/oauth/token	=box.ts.net:5080	bad	=Bearer t1	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	cross-origin	=t1	none
+GET	false	/auth/logout	=evil.example	=https://box.ts.net:5080	none	=__Host-ownlab-session,=__Host-ownlab-session=,=a=b; __Host-ownlab-session=s2	misdirected	none	=
+POST	false	/oauth/token	=box.ts.net:5080	none	none	none	ok	none	none
+POST	false	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	=	=__Host-ownlab-session=s1	ok	=	none
+POST	false	/mcp	=box.ts.net:5080	bad	none	=a=b; __Host-ownlab-session=s2,=	cross-origin	none	=s2
+GET	false	/api/v1/info	=box.ts.net:5080	=null	=Basic t3	=__Host-ownlab-session=	ok	=	none
+GET	false	/oauth/token	none	=https://box.ts.net:5080	=Bearer t1	=__Host-ownlab-session=s1,=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session	misdirected	=t1	none
+GET	false	/mcp/x	=box.ts.net	none	none	=__Host-ownlab-sessions=s3	misdirected	none	none
+POST	true	/mcp/x	=box.ts.net:5080	none	=bearer  t2 	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=x__Host-ownlab-session=s4	ok	=t2	none
+POST	false	/oauth/token	=box.ts.net:5080	none	bad	none	ok	=	none
+POST	false	/api/v1/info	=box.ts.net:5080	none	=bearer  t2 	=__Host-ownlab-sessions=s3,=__Host-ownlab-session=s1,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	=t2	none
+POST	true	/api/v1/info	=box.ts.net:5080	bad	=bearer  t2 	=__Host-ownlab-sessions=s3,=x__Host-ownlab-session=s4	cross-origin	=t2	none
+POST	false	/auth/logout	=box.ts.net:5080	bad	none	=x__Host-ownlab-session=s4,=__Host-ownlab-session,=__Host-ownlab-session=	cross-origin	none	=
+POST	false	/mcp/x	=box.ts.net	=null	bad	=__Host-ownlab-sessions=s3	misdirected	=	none
+POST	true	/auth/logout	=evil.example	=https://evil.example	=	=__Host-ownlab-session=,=__Host-ownlab-sessions=s3	misdirected	=	none
+GET	false	/auth/logout	=box.ts.net:5080	none	=bearer  t2 	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	=t2	none
+POST	false	/oauth/token	=evil.example	=	bad	none	misdirected	=	none
+POST	false	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session,=__Host-ownlab-session=	ok	none	=
+POST	false	/mcp/x	none	none	=Bearer t1	none	misdirected	=t1	none
+POST	false	/mcp/x	=box.ts.net:5080	=https://evil.example	none	=a=b; __Host-ownlab-session=s2,=,=	cross-origin	none	=s2
+GET	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	none	=x__Host-ownlab-session=s4,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=x__Host-ownlab-session=s4	ok	none	=s5
+GET	false	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	bad	none	ok	=	none
+POST	false	/oauth/token	=box.ts.net:5080	bad	none	=__Host-ownlab-sessions=s3	cross-origin	none	none
+GET	false	/mcp/x	=evil.example	=https://evil.example	none	=__Host-ownlab-session,=x__Host-ownlab-session=s4,=__Host-ownlab-session=	misdirected	none	=
+GET	false	/oauth	=box.ts.net	=https://box.ts.net:5080	=Bearer t1	none	misdirected	=t1	none
+GET	false	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	=Basic t3	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	=	none
+GET	true	/auth/logout	=box.ts.net	none	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session	misdirected	none	=s5
+POST	false	/oauth	=evil.example	=https://box.ts.net:5080	=bearer  t2 	none	misdirected	=t2	none
+GET	true	/mcp	=box.ts.net	=https://evil.example	bad	=__Host-ownlab-session	misdirected	=	none
+GET	false	/mcp/x	=box.ts.net	=	bad	=x__Host-ownlab-session=s4,=__Host-ownlab-sessions=s3,=__Host-ownlab-sessions=s3	misdirected	=	none
+GET	false	/auth/logout	=box.ts.net:5080	none	bad	=__Host-ownlab-session=	ok	=	none
+GET	false	/api/v1/info	=box.ts.net:5080	none	=Bearer	=__Host-ownlab-session,=__Host-ownlab-session=	ok	=	none
+POST	false	/oauth	=box.ts.net:5080	=null	=bearer  t2 	=,=__Host-ownlab-session=,=__Host-ownlab-sessions=s3	cross-origin	=t2	none
+GET	false	/api/v1/info	=box.ts.net:5080	=https://evil.example	none	=__Host-ownlab-session=s1,=__Host-ownlab-sessions=s3	ok	none	=s1
+GET	true	/api/v1/info	=box.ts.net:5080	none	bad	=__Host-ownlab-session=s1,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session	ok	=	none
+GET	false	/mcp	=box.ts.net:5080	none	=Basic t3	none	ok	=	none
+GET	false	/mcp	=box.ts.net	none	=	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=	none
+POST	true	/oauth	=evil.example	=	=Basic t3	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=	none
+POST	false	/mcp	=box.ts.net:5080	=	=Bearer t1	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=	cross-origin	=t1	none
+GET	true	/mcp/x	none	=https://box.ts.net:5080	=Basic t3	none	misdirected	=	none
+POST	false	/mcp/x	=box.ts.net:5080	bad	=Bearer t1	=a=b; __Host-ownlab-session=s2,=,=x__Host-ownlab-session=s4	cross-origin	=t1	none
+POST	false	/auth/logout	=box.ts.net:5080	=https://evil.example	bad	=a=b; __Host-ownlab-session=s2	cross-origin	=	none
+GET	false	/oauth/token	=box.ts.net	none	=	=__Host-ownlab-session=s1,=,=__Host-ownlab-session=s1	misdirected	=	none
+POST	false	/api/v1/info	=evil.example	=https://box.ts.net:5080	=bearer  t2 	=__Host-ownlab-session=s1,=a=b; __Host-ownlab-session=s2,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=t2	none
+POST	false	/api/v1/info	=evil.example	=https://evil.example	=Bearer t1	=__Host-ownlab-session=	misdirected	=t1	none
+GET	false	/mcp	=evil.example	bad	=Basic t3	=__Host-ownlab-session	misdirected	=	none
+POST	false	/api/v1/info	=box.ts.net	=https://box.ts.net:5080	=bearer  t2 	none	misdirected	=t2	none
+POST	true	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session=s1	ok	none	=s5
+POST	false	/api/v1/info	=box.ts.net:5080	=	bad	=__Host-ownlab-sessions=s3,=__Host-ownlab-session	cross-origin	=	none
+POST	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	=	=x__Host-ownlab-session=s4,=x__Host-ownlab-session=s4	ok	=	none
+POST	false	/oauth	=box.ts.net:5080	none	none	=x__Host-ownlab-session=s4,=__Host-ownlab-session=s1	cross-origin	none	=s1
+POST	false	/auth/logout	=box.ts.net:5080	none	=Bearer	none	ok	=	none
+POST	false	/auth/logout	=box.ts.net	none	none	=__Host-ownlab-sessions=s3	misdirected	none	none
+POST	false	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	=	=__Host-ownlab-session=,=__Host-ownlab-session=	ok	=	none
+POST	false	/oauth/token	=evil.example	=https://box.ts.net:5080	=Bearer t1	=__Host-ownlab-sessions=s3,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=	misdirected	=t1	none
+POST	false	/auth/logout	=box.ts.net:5080	=	=Bearer t1	=__Host-ownlab-session	cross-origin	=t1	none
+GET	false	/auth/logout	=box.ts.net:5080	=null	=Bearer	=__Host-ownlab-session=	ok	=	none
+POST	false	/oauth	none	=null	=bearer  t2 	none	misdirected	=t2	none
+POST	false	/mcp	=box.ts.net	bad	bad	=,=__Host-ownlab-session=,=__Host-ownlab-session	misdirected	=	none
+POST	false	/auth/logout	none	=https://evil.example	none	none	misdirected	none	none
+GET	false	/auth/logout	=evil.example	=https://box.ts.net:5080	=Bearer	none	misdirected	=	none
+GET	true	/oauth/token	=box.ts.net	=https://box.ts.net:5080	none	=__Host-ownlab-sessions=s3	misdirected	none	none
+POST	false	/mcp/x	=box.ts.net:5080	=null	none	=__Host-ownlab-session=,=__Host-ownlab-session=s1,=__Host-ownlab-session=s1	cross-origin	none	=
+GET	false	/mcp/x	=box.ts.net:5080	none	none	=x__Host-ownlab-session=s4,=__Host-ownlab-session=s1	ok	none	=s1
+POST	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	=bearer  t2 	=__Host-ownlab-session=,=a=b; __Host-ownlab-session=s2,=	ok	=t2	none
+POST	false	/oauth	=box.ts.net:5080	=https://evil.example	=bearer  t2 	=__Host-ownlab-session,=x__Host-ownlab-session=s4	cross-origin	=t2	none
+POST	false	/auth/logout	none	=	=	=__Host-ownlab-session=,=__Host-ownlab-sessions=s3	misdirected	=	none
+POST	false	/mcp/x	none	bad	=bearer  t2 	=a=b; __Host-ownlab-session=s2	misdirected	=t2	none
+POST	false	/oauth/token	=box.ts.net	none	=Bearer t1	=__Host-ownlab-session=s1,=__Host-ownlab-session=s1,=__Host-ownlab-session=	misdirected	=t1	none
+GET	false	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer	=__Host-ownlab-session,=a=b; __Host-ownlab-session=s2	ok	=	none
+GET	false	/mcp/x	=box.ts.net:5080	none	none	=__Host-ownlab-session=s1,=__Host-ownlab-session	ok	none	=s1
+POST	false	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	none	none	ok	none	none
+POST	false	/mcp/x	=box.ts.net:5080	=https://evil.example	bad	none	cross-origin	=	none
+POST	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer	none	ok	=	none
+POST	false	/api/v1/info	=box.ts.net	none	=	=	misdirected	=	none
+POST	true	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	=	=__Host-ownlab-session,=a=b; __Host-ownlab-session=s2,=	ok	=	none
+POST	true	/auth/logout	none	none	bad	=__Host-ownlab-session=s1,=__Host-ownlab-session=	misdirected	=	none
+POST	false	/oauth	none	none	=Bearer	none	misdirected	=	none
+GET	false	/api/v1/info	=box.ts.net:5080	none	=Bearer	=,=x__Host-ownlab-session=s4,=a=b; __Host-ownlab-session=s2	ok	=	none
+GET	false	/auth/logout	=evil.example	=	=Bearer	none	misdirected	=	none
+POST	false	/mcp/x	=evil.example	=https://evil.example	=Basic t3	=__Host-ownlab-session=,=__Host-ownlab-session	misdirected	=	none
+GET	false	/oauth/token	=box.ts.net:5080	bad	=Bearer	none	ok	=	none
+GET	false	/oauth/token	=box.ts.net	none	bad	=x__Host-ownlab-session=s4,=__Host-ownlab-session,=a=b; __Host-ownlab-session=s2	misdirected	=	none
+POST	true	/oauth/token	=evil.example	=https://box.ts.net:5080	=Bearer	none	misdirected	=	none
+GET	false	/auth/logout	=evil.example	=https://box.ts.net:5080	none	=__Host-ownlab-session=,=__Host-ownlab-session	misdirected	none	=
+POST	true	/auth/logout	=box.ts.net	none	=	=a=b; __Host-ownlab-session=s2,=a=b; __Host-ownlab-session=s2	misdirected	=	none
+GET	true	/oauth	=box.ts.net:5080	none	bad	none	ok	=	none
+POST	false	/mcp	=evil.example	=https://evil.example	none	=__Host-ownlab-session,=__Host-ownlab-session	misdirected	none	none
+GET	true	/api/v1/info	=box.ts.net	bad	bad	=__Host-ownlab-sessions=s3,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=x__Host-ownlab-session=s4	misdirected	=	none
+GET	true	/oauth	none	none	=Bearer t1	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=t1	none
+POST	false	/mcp/x	=box.ts.net:5080	none	=Bearer t1	none	ok	=t1	none
+POST	true	/mcp/x	=box.ts.net:5080	none	none	=__Host-ownlab-session=s1,=__Host-ownlab-session=s1,=a=b; __Host-ownlab-session=s2	cross-origin	none	=s1
+POST	false	/auth/logout	=box.ts.net	=null	=bearer  t2 	=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session=s1	misdirected	=t2	none
+POST	true	/api/v1/info	=evil.example	=	=Basic t3	=__Host-ownlab-sessions=s3,=__Host-ownlab-session=	misdirected	=	none
+POST	false	/mcp	=box.ts.net:5080	bad	none	=__Host-ownlab-session=s1,=__Host-ownlab-sessions=s3,=__Host-ownlab-session=	cross-origin	none	=s1
+GET	false	/mcp/x	none	none	bad	=a=b; __Host-ownlab-session=s2	misdirected	=	none
+GET	false	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer	=x__Host-ownlab-session=s4	ok	=	none
+GET	false	/mcp	=box.ts.net	=https://box.ts.net:5080	=Bearer	none	misdirected	=	none
+GET	true	/mcp	=box.ts.net:5080	=	bad	none	cross-origin	=	none
+GET	true	/auth/logout	=box.ts.net:5080	=https://evil.example	=Bearer	=__Host-ownlab-session=,=	cross-origin	=	none
+GET	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer t1	=__Host-ownlab-sessions=s3	ok	=t1	none
+POST	false	/mcp	=box.ts.net:5080	=https://evil.example	none	=__Host-ownlab-session=,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	cross-origin	none	=
+GET	true	/api/v1/info	=box.ts.net:5080	=	=Bearer t1	=x__Host-ownlab-session=s4,=__Host-ownlab-session,=a=b; __Host-ownlab-session=s2	cross-origin	=t1	none
+POST	false	/api/v1/info	=box.ts.net:5080	none	none	none	cross-origin	none	none
+POST	false	/oauth/token	=box.ts.net:5080	=https://evil.example	none	none	cross-origin	none	none
+POST	true	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer t1	none	ok	=t1	none
+POST	false	/api/v1/info	=box.ts.net:5080	none	none	none	cross-origin	none	none
+POST	true	/mcp/x	none	=null	=Bearer t1	=__Host-ownlab-session=,=a=b; __Host-ownlab-session=s2	misdirected	=t1	none
+POST	false	/mcp	=box.ts.net	=https://evil.example	none	none	misdirected	none	none
+POST	false	/api/v1/info	=box.ts.net:5080	=https://box.ts.net:5080	bad	=__Host-ownlab-session=s1,=x__Host-ownlab-session=s4,=	ok	=	none
+GET	false	/mcp	=box.ts.net:5080	=null	=Bearer t1	=__Host-ownlab-session=,=__Host-ownlab-session=s1,=__Host-ownlab-session	ok	=t1	none
+GET	false	/auth/logout	=evil.example	=https://box.ts.net:5080	none	=x__Host-ownlab-session=s4,=x__Host-ownlab-session=s4,=__Host-ownlab-session=	misdirected	none	=
+GET	false	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	bad	none	ok	=	none
+GET	true	/oauth/token	=box.ts.net:5080	none	none	=	ok	none	none
+POST	true	/mcp	=box.ts.net:5080	=	=	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session=s1	cross-origin	=	none
+POST	false	/auth/logout	=box.ts.net:5080	=	=Bearer	=__Host-ownlab-sessions=s3	cross-origin	=	none
+POST	false	/api/v1/info	none	none	bad	none	misdirected	=	none
+POST	false	/api/v1/info	=box.ts.net:5080	=https://evil.example	none	=__Host-ownlab-sessions=s3,=__Host-ownlab-session=s1,=__Host-ownlab-sessions=s3	cross-origin	none	=s1
+GET	false	/api/v1/info	=box.ts.net:5080	=https://box.ts.net:5080	=Basic t3	none	ok	=	none
+POST	false	/api/v1/info	=box.ts.net:5080	none	=	none	ok	=	none
+GET	false	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer t1	=__Host-ownlab-session,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=x__Host-ownlab-session=s4	ok	=t1	none
+GET	false	/auth/logout	=box.ts.net:5080	=	=Basic t3	=__Host-ownlab-session,=a=b; __Host-ownlab-session=s2	ok	=	none
+POST	true	/api/v1/info	=box.ts.net	=https://box.ts.net:5080	bad	=__Host-ownlab-sessions=s3,=,=a=b; __Host-ownlab-session=s2	misdirected	=	none
+POST	false	/oauth/token	=box.ts.net:5080	=https://evil.example	=Bearer t1	=__Host-ownlab-session=	cross-origin	=t1	none
+POST	false	/mcp	=evil.example	none	none	=__Host-ownlab-sessions=s3,=	misdirected	none	none
+GET	true	/api/v1/info	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session=,=a=b; __Host-ownlab-session=s2	ok	none	=
+POST	false	/api/v1/info	none	bad	bad	none	misdirected	=	none
+GET	false	/oauth/token	none	=	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	none	=s5
+POST	true	/oauth	=box.ts.net:5080	bad	bad	=__Host-ownlab-sessions=s3,=__Host-ownlab-session	cross-origin	=	none
+POST	true	/api/v1/info	=box.ts.net:5080	=null	none	=__Host-ownlab-sessions=s3,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session=s1	cross-origin	none	=s5
+GET	false	/auth/logout	=evil.example	=null	none	=,=x__Host-ownlab-session=s4,=a=b; __Host-ownlab-session=s2	misdirected	none	=s2
+POST	true	/auth/logout	=box.ts.net:5080	=null	=Bearer t1	=,=a=b; __Host-ownlab-session=s2,=	cross-origin	=t1	none
+GET	false	/mcp/x	=box.ts.net:5080	bad	none	none	ok	none	none
+POST	true	/api/v1/info	=box.ts.net	=https://box.ts.net:5080	none	=__Host-ownlab-session,=x__Host-ownlab-session=s4	misdirected	none	none
+GET	false	/auth/logout	=box.ts.net	none	bad	none	misdirected	=	none
+POST	true	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session,=__Host-ownlab-session=s1	ok	none	=s1
+POST	true	/mcp/x	=box.ts.net	=	=bearer  t2 	=__Host-ownlab-session=s1,=__Host-ownlab-session=s1	misdirected	=t2	none
+GET	false	/mcp	=box.ts.net:5080	bad	=Bearer t1	=,=__Host-ownlab-session	ok	=t1	none
+POST	false	/mcp/x	=box.ts.net	=https://box.ts.net:5080	=bearer  t2 	none	misdirected	=t2	none
+POST	false	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	none	none	ok	none	none
+GET	false	/auth/logout	=evil.example	=	=bearer  t2 	=a=b; __Host-ownlab-session=s2	misdirected	=t2	none
+POST	false	/api/v1/info	none	=https://box.ts.net:5080	none	=x__Host-ownlab-session=s4	misdirected	none	none
+GET	false	/mcp/x	=box.ts.net	=https://evil.example	=Bearer t1	none	misdirected	=t1	none
+POST	false	/mcp	=box.ts.net:5080	=	bad	=x__Host-ownlab-session=s4	cross-origin	=	none
+POST	false	/oauth/token	=box.ts.net:5080	=null	none	=,=a=b; __Host-ownlab-session=s2	cross-origin	none	=s2
+POST	false	/mcp	=evil.example	none	none	=__Host-ownlab-sessions=s3	misdirected	none	none
+POST	false	/auth/logout	=box.ts.net:5080	=https://evil.example	=Bearer	none	cross-origin	=	none
+GET	false	/oauth/token	=evil.example	=null	=	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=	none
+POST	false	/api/v1/info	=box.ts.net:5080	none	=bearer  t2 	=__Host-ownlab-session=,=__Host-ownlab-sessions=s3,=__Host-ownlab-session=s1	ok	=t2	none
+GET	false	/api/v1/info	=box.ts.net	=null	=Bearer	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=	none
+GET	false	/mcp/x	=box.ts.net:5080	none	bad	none	ok	=	none
+POST	true	/auth/logout	=box.ts.net:5080	=null	=Bearer t1	=__Host-ownlab-sessions=s3	cross-origin	=t1	none
+POST	false	/oauth/token	=box.ts.net:5080	bad	=	=a=b; __Host-ownlab-session=s2	cross-origin	=	none
+POST	false	/auth/logout	=box.ts.net	=https://box.ts.net:5080	=Bearer t1	=a=b; __Host-ownlab-session=s2	misdirected	=t1	none
+GET	false	/oauth/token	=box.ts.net:5080	=null	none	=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session=	ok	none	=s2
+POST	false	/oauth	=box.ts.net:5080	=	=Bearer t1	=__Host-ownlab-session,=x__Host-ownlab-session=s4	cross-origin	=t1	none
+GET	false	/api/v1/info	=box.ts.net:5080	none	=Basic t3	none	ok	=	none
+POST	false	/oauth	=box.ts.net:5080	=	=	=__Host-ownlab-session	cross-origin	=	none
+POST	false	/oauth/token	=box.ts.net:5080	=null	bad	none	cross-origin	=	none
+GET	true	/mcp	=box.ts.net:5080	bad	=Basic t3	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=a=b; __Host-ownlab-session=s2,=	cross-origin	=	none
+POST	false	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	none	=a=b; __Host-ownlab-session=s2	ok	none	=s2
+POST	false	/oauth/token	none	=https://box.ts.net:5080	bad	none	misdirected	=	none
+POST	false	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	=	=,=	ok	=	none
+GET	false	/auth/logout	=box.ts.net:5080	=null	=Basic t3	=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session,=__Host-ownlab-session=s1	ok	=	none
+GET	false	/mcp	=evil.example	=	none	=x__Host-ownlab-session=s4,=__Host-ownlab-session,=__Host-ownlab-session	misdirected	none	none
+GET	false	/oauth/token	=box.ts.net:5080	none	=Bearer t1	=	ok	=t1	none
+POST	false	/auth/logout	=box.ts.net:5080	none	none	=	cross-origin	none	none
+POST	true	/oauth	=box.ts.net:5080	none	bad	=x__Host-ownlab-session=s4	ok	=	none
+POST	false	/api/v1/info	=box.ts.net:5080	none	=bearer  t2 	=__Host-ownlab-session=s1,=a=b; __Host-ownlab-session=s2	ok	=t2	none
+POST	false	/oauth	=box.ts.net	=https://evil.example	bad	=__Host-ownlab-session	misdirected	=	none
+GET	true	/mcp/x	=box.ts.net:5080	=https://evil.example	bad	none	cross-origin	=	none
+POST	false	/oauth/token	none	none	=Bearer	none	misdirected	=	none
+GET	false	/mcp	=box.ts.net	=null	none	=,=__Host-ownlab-session,=__Host-ownlab-session	misdirected	none	none
+POST	false	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	=	=x__Host-ownlab-session=s4	ok	=	none
+POST	false	/oauth/token	none	bad	bad	none	misdirected	=	none
+GET	false	/mcp/x	=box.ts.net:5080	=null	=Bearer	none	ok	=	none
+POST	false	/oauth	=box.ts.net:5080	=	=Basic t3	=__Host-ownlab-session,=__Host-ownlab-sessions=s3,=	cross-origin	=	none
+POST	false	/oauth/token	=box.ts.net	bad	=Bearer t1	=x__Host-ownlab-session=s4,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-sessions=s3	misdirected	=t1	none
+POST	false	/oauth/token	=evil.example	=https://box.ts.net:5080	none	=__Host-ownlab-session=s1,=__Host-ownlab-session=,=__Host-ownlab-session	misdirected	none	=s1
+GET	false	/api/v1/info	=box.ts.net:5080	none	none	=__Host-ownlab-session,=x__Host-ownlab-session=s4,=__Host-ownlab-session=	ok	none	=
+POST	false	/oauth/token	=box.ts.net:5080	none	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	none	=s5
+GET	false	/mcp/x	=box.ts.net	none	none	none	misdirected	none	none
+POST	false	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	=bearer  t2 	=a=b; __Host-ownlab-session=s2,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session	ok	=t2	none
+POST	false	/auth/logout	=box.ts.net:5080	=null	=Bearer t1	=__Host-ownlab-session,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	cross-origin	=t1	none
+POST	false	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-sessions=s3	ok	none	none
+POST	false	/auth/logout	=box.ts.net:5080	=	=Bearer t1	=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session=s1,=__Host-ownlab-session=s1	cross-origin	=t1	none
+GET	false	/auth/logout	=box.ts.net:5080	=https://evil.example	=	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	=	none
+GET	false	/api/v1/info	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session=s1,=,=	ok	none	=s1
+GET	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	=Basic t3	=a=b; __Host-ownlab-session=s2	ok	=	none
+GET	false	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	=	=,=__Host-ownlab-sessions=s3,=__Host-ownlab-session=	ok	=	none
+POST	false	/api/v1/info	=box.ts.net	bad	=bearer  t2 	none	misdirected	=t2	none
+POST	false	/mcp	none	=https://box.ts.net:5080	none	=x__Host-ownlab-session=s4,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	none	=s5
+POST	false	/api/v1/info	=box.ts.net:5080	=https://evil.example	=Basic t3	none	cross-origin	=	none
+POST	false	/oauth/token	=box.ts.net	=null	=Bearer	=__Host-ownlab-session=s1,=__Host-ownlab-session=	misdirected	=	none
+POST	false	/auth/logout	none	bad	=	none	misdirected	=	none
+POST	false	/auth/logout	=box.ts.net:5080	bad	=Bearer	=__Host-ownlab-session,=__Host-ownlab-session=,=__Host-ownlab-session	cross-origin	=	none
+GET	false	/oauth/token	=evil.example	=https://box.ts.net:5080	=bearer  t2 	=__Host-ownlab-sessions=s3	misdirected	=t2	none
+GET	false	/oauth/token	=box.ts.net:5080	=https://evil.example	=Basic t3	=	ok	=	none
+GET	false	/api/v1/info	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session=,=__Host-ownlab-session=s1,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	none	=
+GET	false	/auth/logout	=box.ts.net	=https://box.ts.net:5080	=Basic t3	=__Host-ownlab-session=	misdirected	=	none
+GET	true	/auth/logout	=box.ts.net:5080	bad	none	=a=b; __Host-ownlab-session=s2	cross-origin	none	=s2
+GET	false	/mcp	none	=https://box.ts.net:5080	=Basic t3	=__Host-ownlab-sessions=s3,=__Host-ownlab-sessions=s3	misdirected	=	none
+POST	false	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer	=x__Host-ownlab-session=s4	ok	=	none
+POST	false	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	none	=x__Host-ownlab-session=s4,=__Host-ownlab-sessions=s3,=__Host-ownlab-session=s1	ok	none	=s1
+GET	false	/auth/logout	none	=https://box.ts.net:5080	none	=x__Host-ownlab-session=s4	misdirected	none	none
+POST	false	/oauth/token	=box.ts.net:5080	none	none	=__Host-ownlab-session=s1,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=x__Host-ownlab-session=s4	ok	none	=s1
+POST	false	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	=Basic t3	=__Host-ownlab-session=,=__Host-ownlab-sessions=s3	ok	=	none
+POST	false	/api/v1/info	=box.ts.net:5080	=	bad	none	cross-origin	=	none
+GET	false	/mcp/x	=box.ts.net:5080	=https://evil.example	=Bearer t1	=x__Host-ownlab-session=s4,=__Host-ownlab-session,=a=b; __Host-ownlab-session=s2	ok	=t1	none
+GET	false	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	bad	=__Host-ownlab-session,=x__Host-ownlab-session=s4,=__Host-ownlab-session=s1	ok	=	none
+GET	false	/oauth/token	none	none	none	none	misdirected	none	none
+GET	false	/mcp/x	=evil.example	bad	=Bearer t1	none	misdirected	=t1	none
+POST	true	/mcp	=box.ts.net:5080	bad	bad	=__Host-ownlab-session,=__Host-ownlab-session=,=	cross-origin	=	none
+GET	false	/api/v1/info	=box.ts.net:5080	none	bad	none	ok	=	none
+POST	false	/oauth	=box.ts.net:5080	bad	=bearer  t2 	=a=b; __Host-ownlab-session=s2,=,=	cross-origin	=t2	none
+POST	true	/mcp/x	=box.ts.net	=	=Bearer	=x__Host-ownlab-session=s4,=__Host-ownlab-session=	misdirected	=	none
+GET	false	/mcp	=box.ts.net	=null	=bearer  t2 	none	misdirected	=t2	none
+GET	false	/mcp/x	none	=https://box.ts.net:5080	none	=__Host-ownlab-sessions=s3,=x__Host-ownlab-session=s4,=__Host-ownlab-session=s1	misdirected	none	=s1
+POST	false	/oauth/token	=box.ts.net:5080	=null	none	=__Host-ownlab-sessions=s3,=	cross-origin	none	none
+GET	true	/api/v1/info	=box.ts.net	=https://box.ts.net:5080	=	=__Host-ownlab-sessions=s3,=__Host-ownlab-session	misdirected	=	none
+GET	false	/oauth	none	=null	bad	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-sessions=s3	misdirected	=	none
+GET	false	/oauth/token	none	=	=Basic t3	none	misdirected	=	none
+POST	false	/mcp/x	=box.ts.net:5080	=null	none	=x__Host-ownlab-session=s4,=__Host-ownlab-session=s1,=__Host-ownlab-session=s1	cross-origin	none	=s1
+GET	false	/api/v1/info	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer	none	ok	=	none
+GET	true	/auth/logout	=evil.example	bad	=Bearer t1	none	misdirected	=t1	none
+GET	false	/oauth	=evil.example	bad	none	none	misdirected	none	none
+POST	true	/api/v1/info	=box.ts.net:5080	bad	none	none	cross-origin	none	none
+POST	false	/oauth	=box.ts.net:5080	=https://evil.example	none	=__Host-ownlab-session=s1,=__Host-ownlab-session,=__Host-ownlab-session	cross-origin	none	=s1
+POST	false	/api/v1/info	=evil.example	=https://box.ts.net:5080	=bearer  t2 	=__Host-ownlab-session,=	misdirected	=t2	none
+GET	false	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	=bearer  t2 	=a=b; __Host-ownlab-session=s2	ok	=t2	none
+GET	false	/mcp	=evil.example	=https://box.ts.net:5080	=bearer  t2 	=a=b; __Host-ownlab-session=s2,=a=b; __Host-ownlab-session=s2	misdirected	=t2	none
+POST	true	/api/v1/info	=box.ts.net	=https://box.ts.net:5080	none	none	misdirected	none	none
+GET	false	/oauth/token	=box.ts.net:5080	bad	=	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	=	none
+POST	false	/mcp	=box.ts.net	=https://evil.example	none	=,=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session=s1	misdirected	none	=s2
+GET	true	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session=s1,=	ok	none	=s1
+GET	false	/mcp/x	=box.ts.net	=https://box.ts.net:5080	=Bearer t1	=a=b; __Host-ownlab-session=s2	misdirected	=t1	none
+POST	false	/mcp/x	=box.ts.net	none	=	=__Host-ownlab-session=	misdirected	=	none
+POST	false	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer	none	ok	=	none
+POST	false	/oauth	none	=https://evil.example	=Bearer t1	=x__Host-ownlab-session=s4,=	misdirected	=t1	none
+POST	false	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	none	none	ok	none	none
+POST	false	/oauth	=box.ts.net:5080	none	=Basic t3	=	ok	=	none
+POST	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	none	=x__Host-ownlab-session=s4	ok	none	none
+GET	false	/auth/logout	=box.ts.net:5080	=https://box.ts.net:5080	none	=x__Host-ownlab-session=s4	ok	none	none
+POST	true	/api/v1/info	=box.ts.net:5080	none	none	none	cross-origin	none	none
+GET	true	/auth/logout	=box.ts.net:5080	=null	=Bearer	=	cross-origin	=	none
+GET	false	/api/v1/info	=box.ts.net:5080	none	=bearer  t2 	none	ok	=t2	none
+POST	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	=Basic t3	none	ok	=	none
+GET	false	/oauth/token	=evil.example	bad	=	=x__Host-ownlab-session=s4,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=	none
+GET	false	/oauth/token	=box.ts.net	bad	=	none	misdirected	=	none
+POST	false	/mcp	=box.ts.net	=https://evil.example	bad	=__Host-ownlab-sessions=s3,=__Host-ownlab-sessions=s3	misdirected	=	none
+POST	false	/auth/logout	=box.ts.net	=https://box.ts.net:5080	none	=__Host-ownlab-session=s1,=__Host-ownlab-session=s1	misdirected	none	=s1
+GET	true	/api/v1/info	=evil.example	=https://box.ts.net:5080	none	=__Host-ownlab-sessions=s3	misdirected	none	none
+GET	false	/mcp/x	=box.ts.net:5080	none	none	=x__Host-ownlab-session=s4,=__Host-ownlab-session	ok	none	none
+POST	false	/mcp	=box.ts.net:5080	=https://evil.example	=bearer  t2 	none	cross-origin	=t2	none
+GET	false	/mcp/x	=box.ts.net:5080	=	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	none	=s5
+POST	false	/auth/logout	=box.ts.net:5080	=	=Basic t3	=x__Host-ownlab-session=s4,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session=s1	cross-origin	=	none
+GET	false	/mcp	=box.ts.net:5080	bad	=Bearer	none	ok	=	none
+GET	false	/api/v1/info	=box.ts.net	=https://box.ts.net:5080	=Basic t3	=__Host-ownlab-sessions=s3,=__Host-ownlab-session=s1	misdirected	=	none
+POST	false	/mcp/x	=box.ts.net:5080	none	=Bearer	none	ok	=	none
+POST	false	/auth/logout	=evil.example	bad	=	=__Host-ownlab-session=	misdirected	=	none
+POST	false	/auth/logout	=box.ts.net:5080	=https://evil.example	=	none	cross-origin	=	none
+POST	false	/mcp	=box.ts.net:5080	=null	=Bearer	=	cross-origin	=	none
+POST	false	/oauth/token	=box.ts.net:5080	=https://evil.example	=bearer  t2 	none	cross-origin	=t2	none
+POST	true	/mcp	=box.ts.net:5080	bad	bad	=x__Host-ownlab-session=s4	cross-origin	=	none
+GET	false	/mcp	=box.ts.net:5080	=	none	=x__Host-ownlab-session=s4	ok	none	none
+GET	false	/oauth/token	=evil.example	bad	=Basic t3	=,=__Host-ownlab-session=s1,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=	none
+GET	true	/oauth	=box.ts.net	=https://evil.example	=bearer  t2 	=__Host-ownlab-sessions=s3	misdirected	=t2	none
+POST	false	/oauth/token	=evil.example	bad	none	=a=b; __Host-ownlab-session=s2,=a=b; __Host-ownlab-session=s2,=a=b; __Host-ownlab-session=s2	misdirected	none	=s2
+GET	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	=	none	ok	=	none
+GET	false	/oauth/token	none	none	=Bearer t1	=__Host-ownlab-sessions=s3,=a=b; __Host-ownlab-session=s2	misdirected	=t1	none
+POST	false	/auth/logout	=box.ts.net:5080	none	=Bearer t1	=__Host-ownlab-session,=__Host-ownlab-sessions=s3	ok	=t1	none
+POST	true	/oauth	=box.ts.net:5080	=https://evil.example	=bearer  t2 	=__Host-ownlab-session=,=a=b; __Host-ownlab-session=s2	cross-origin	=t2	none
+GET	false	/oauth	=box.ts.net:5080	=https://evil.example	none	=__Host-ownlab-session=s1,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session=	ok	none	=s1
+POST	false	/api/v1/info	=evil.example	=https://box.ts.net:5080	=Bearer	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=	misdirected	=	none
+POST	true	/oauth	=box.ts.net:5080	bad	=Bearer t1	=x__Host-ownlab-session=s4,=a=b; __Host-ownlab-session=s2	cross-origin	=t1	none
+POST	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer	=,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=a=b; __Host-ownlab-session=s2	ok	=	none
+GET	false	/mcp	none	=https://box.ts.net:5080	bad	=,=__Host-ownlab-session=,=__Host-ownlab-session=s1	misdirected	=	none
+POST	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session,=,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	none	=s5
+POST	false	/auth/logout	=box.ts.net:5080	bad	=bearer  t2 	=,=a=b; __Host-ownlab-session=s2	cross-origin	=t2	none
+GET	true	/api/v1/info	=box.ts.net:5080	=	=	=a=b; __Host-ownlab-session=s2	cross-origin	=	none
+POST	true	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	none	=,=a=b; __Host-ownlab-session=s2	ok	none	=s2
+POST	false	/mcp/x	=box.ts.net	bad	=	=__Host-ownlab-sessions=s3	misdirected	=	none
+GET	false	/api/v1/info	none	none	=bearer  t2 	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=t2	none
+POST	false	/auth/logout	=box.ts.net	=https://box.ts.net:5080	=bearer  t2 	=__Host-ownlab-session=s1	misdirected	=t2	none
+GET	false	/api/v1/info	=box.ts.net:5080	=https://box.ts.net:5080	none	=__Host-ownlab-session,=__Host-ownlab-session,=x__Host-ownlab-session=s4	ok	none	none
+POST	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	=	=__Host-ownlab-session=s1,=__Host-ownlab-session=s1,=a=b; __Host-ownlab-session=s2	ok	=	none
+GET	true	/auth/logout	=box.ts.net:5080	=null	=	none	cross-origin	=	none
+POST	true	/oauth	=box.ts.net:5080	=	=Bearer	none	cross-origin	=	none
+GET	false	/oauth	=box.ts.net:5080	bad	=bearer  t2 	=__Host-ownlab-session=s1,=a=b; __Host-ownlab-session=s2,=__Host-ownlab-sessions=s3	ok	=t2	none
+GET	false	/mcp/x	none	none	=Bearer	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session	misdirected	=	none
+POST	true	/api/v1/info	=box.ts.net:5080	=null	=Basic t3	=,=__Host-ownlab-session=s1,=__Host-ownlab-sessions=s3	cross-origin	=	none
+POST	true	/api/v1/info	=box.ts.net	bad	none	=,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session	misdirected	none	=s5
+POST	false	/api/v1/info	none	=null	=Bearer t1	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	=t1	none
+GET	false	/oauth	none	none	=bearer  t2 	=__Host-ownlab-sessions=s3	misdirected	=t2	none
+GET	false	/oauth/token	=box.ts.net:5080	=	=	=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session=	ok	=	none
+POST	false	/mcp/x	none	=null	none	=a=b; __Host-ownlab-session=s2	misdirected	none	=s2
+GET	false	/oauth/token	=box.ts.net:5080	none	=Bearer t1	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session	ok	=t1	none
+POST	false	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer t1	=__Host-ownlab-session=,=__Host-ownlab-session=	ok	=t1	none
+POST	false	/auth/logout	=evil.example	=https://box.ts.net:5080	none	=a=b; __Host-ownlab-session=s2,=x__Host-ownlab-session=s4,=	misdirected	none	=s2
+POST	true	/auth/logout	=box.ts.net:5080	=	=	=x__Host-ownlab-session=s4,=x__Host-ownlab-session=s4	cross-origin	=	none
+POST	false	/mcp	none	=https://box.ts.net:5080	none	=__Host-ownlab-session	misdirected	none	none
+POST	false	/oauth	=evil.example	=	=	none	misdirected	=	none
+POST	false	/auth/logout	=evil.example	=	=Bearer	=__Host-ownlab-session=s1,=	misdirected	=	none
+POST	false	/mcp/x	=box.ts.net:5080	none	=	=__Host-ownlab-session=s1	ok	=	none
+GET	false	/oauth/token	=evil.example	=null	=bearer  t2 	=x__Host-ownlab-session=s4,=__Host-ownlab-session,=x__Host-ownlab-session=s4	misdirected	=t2	none
+POST	true	/oauth/token	=box.ts.net:5080	=null	=Basic t3	=	cross-origin	=	none
+GET	false	/auth/logout	=box.ts.net:5080	bad	none	none	ok	none	none
+GET	true	/auth/logout	=evil.example	=https://box.ts.net:5080	none	=,=x__Host-ownlab-session=s4,=__Host-ownlab-sessions=s3	misdirected	none	none
+POST	false	/mcp/x	=box.ts.net	=	=bearer  t2 	=x__Host-ownlab-session=s4	misdirected	=t2	none
+POST	false	/auth/logout	=box.ts.net:5080	bad	=Basic t3	none	cross-origin	=	none
+GET	false	/api/v1/info	=box.ts.net	none	none	=__Host-ownlab-session=,=__Host-ownlab-session=s1,=	misdirected	none	=
+POST	false	/oauth/token	=box.ts.net:5080	=https://evil.example	=Bearer t1	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session	cross-origin	=t1	none
+GET	false	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	=Basic t3	none	ok	=	none
+GET	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	=Basic t3	=x__Host-ownlab-session=s4,=a=b; __Host-ownlab-session=s2,=a=b; __Host-ownlab-session=s2	ok	=	none
+POST	true	/oauth	=box.ts.net:5080	=https://box.ts.net:5080	=bearer  t2 	=__Host-ownlab-session,=__Host-ownlab-session=s1,=__Host-ownlab-sessions=s3	ok	=t2	none
+POST	false	/oauth	=box.ts.net:5080	none	=bearer  t2 	=__Host-ownlab-session,=,=a=b; __Host-ownlab-session=s2	ok	=t2	none
+GET	false	/auth/logout	=evil.example	=https://box.ts.net:5080	=	=__Host-ownlab-session,=a=b; __Host-ownlab-session=s2	misdirected	=	none
+POST	true	/oauth/token	=box.ts.net:5080	bad	bad	none	cross-origin	=	none
+GET	false	/mcp/x	=box.ts.net	=https://box.ts.net:5080	none	=,=,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	none	=s5
+POST	false	/api/v1/info	=box.ts.net:5080	none	=Bearer t1	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=__Host-ownlab-session	ok	=t1	none
+POST	false	/oauth	=box.ts.net:5080	=https://evil.example	none	=__Host-ownlab-sessions=s3	cross-origin	none	none
+POST	false	/oauth	=evil.example	=https://box.ts.net:5080	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=,=__Host-ownlab-session=s1	misdirected	none	=s5
+POST	false	/auth/logout	none	=null	bad	none	misdirected	=	none
+GET	false	/oauth/token	=evil.example	=	=Basic t3	=__Host-ownlab-session=s1	misdirected	=	none
+POST	false	/oauth/token	=box.ts.net:5080	=null	none	none	cross-origin	none	none
+GET	false	/api/v1/info	none	bad	none	=__Host-ownlab-session,=x__Host-ownlab-session=s4,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	misdirected	none	=s5
+GET	false	/mcp	=box.ts.net:5080	=null	none	=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session	ok	none	=s2
+GET	false	/oauth	=box.ts.net:5080	bad	none	=__Host-ownlab-session	ok	none	none
+POST	true	/auth/logout	=evil.example	=null	=Bearer t1	none	misdirected	=t1	none
+POST	false	/auth/logout	=evil.example	none	=Bearer	=__Host-ownlab-session=,=__Host-ownlab-sessions=s3,=__Host-ownlab-sessions=s3	misdirected	=	none
+POST	false	/oauth/token	=box.ts.net:5080	=https://box.ts.net:5080	none	=	ok	none	none
+POST	false	/mcp/x	=evil.example	none	none	none	misdirected	none	none
+POST	false	/mcp/x	=box.ts.net	bad	=Basic t3	=x__Host-ownlab-session=s4	misdirected	=	none
+POST	true	/mcp/x	none	=null	none	=__Host-ownlab-sessions=s3,=	misdirected	none	none
+POST	false	/api/v1/info	=box.ts.net:5080	none	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	cross-origin	none	=s5
+POST	false	/mcp/x	=box.ts.net	none	none	none	misdirected	none	none
+POST	false	/auth/logout	=box.ts.net:5080	=https://evil.example	none	=__Host-ownlab-session=s1,=	cross-origin	none	=s1
+POST	false	/api/v1/info	=box.ts.net:5080	=null	=bearer  t2 	=__Host-ownlab-session=,=__Host-ownlab-session,=__Host-ownlab-session=	cross-origin	=t2	none
+POST	false	/oauth	=box.ts.net:5080	none	none	=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	cross-origin	none	=s5
+POST	true	/oauth/token	=box.ts.net:5080	=	none	none	cross-origin	none	none
+POST	false	/mcp	=box.ts.net	=https://box.ts.net:5080	none	none	misdirected	none	none
+POST	false	/mcp	=box.ts.net:5080	=https://evil.example	=bearer  t2 	=a=b; __Host-ownlab-session=s2,=__Host-ownlab-session=s1,=__Host-ownlab-sessions=s3	cross-origin	=t2	none
+GET	false	/mcp	none	=	none	=__Host-ownlab-session=	misdirected	none	=
+GET	false	/oauth/token	=evil.example	=https://box.ts.net:5080	=bearer  t2 	=__Host-ownlab-session=,=__Host-ownlab-session,=__Host-ownlab-sessions=s3	misdirected	=t2	none
+POST	false	/oauth	=evil.example	=https://box.ts.net:5080	none	=,=__Host-ownlab-session	misdirected	none	none
+POST	false	/mcp/x	=evil.example	=https://box.ts.net:5080	none	none	misdirected	none	none
+GET	false	/mcp	=box.ts.net:5080	=https://box.ts.net:5080	=	=a=b; __Host-ownlab-session=s2,=x__Host-ownlab-session=s4,=	ok	=	none
+GET	false	/auth/logout	=evil.example	=https://box.ts.net:5080	none	=,=__Host-ownlab-sessions=s3,=__Host-ownlab-sessions=s3	misdirected	none	none
+GET	false	/api/v1/info	=box.ts.net:5080	=https://box.ts.net:5080	bad	=,=a=1;__Host-ownlab-session=s5 ; __Host-ownlab-session=s6	ok	=	none
+GET	false	/api/v1/info	=box.ts.net:5080	=null	none	none	ok	none	none
+GET	true	/auth/logout	none	=null	=Basic t3	=__Host-ownlab-session=,=x__Host-ownlab-session=s4,=__Host-ownlab-sessions=s3	misdirected	=	none
+POST	false	/mcp/x	=box.ts.net	=	=Basic t3	=,=__Host-ownlab-session=,=__Host-ownlab-sessions=s3	misdirected	=	none
+GET	true	/oauth/token	=box.ts.net:5080	none	=	=__Host-ownlab-sessions=s3,=x__Host-ownlab-session=s4,=__Host-ownlab-sessions=s3	ok	=	none
+GET	true	/mcp	=evil.example	=https://evil.example	none	=__Host-ownlab-sessions=s3,=__Host-ownlab-session	misdirected	none	none
+POST	true	/mcp/x	=box.ts.net:5080	=https://box.ts.net:5080	=Bearer t1	=	ok	=t1	none
+GET	true	/oauth	=box.ts.net:5080	=https://evil.example	=	=__Host-ownlab-session,=__Host-ownlab-sessions=s3,=__Host-ownlab-session	cross-origin	=	none
+POST	false	/mcp	=evil.example	bad	none	=a=b; __Host-ownlab-session=s2,=a=b; __Host-ownlab-session=s2,=x__Host-ownlab-session=s4	misdirected	none	=s2
+POST	false	/oauth/token	=box.ts.net	none	none	none	misdirected	none	none
+POST	true	/oauth	=box.ts.net:5080	bad	none	none	cross-origin	none	none
+POST	false	/oauth	=box.ts.net:5080	=null	none	=__Host-ownlab-session=s1,=__Host-ownlab-sessions=s3,=x__Host-ownlab-session=s4	cross-origin	none	=s1
+POST	false	/oauth/token	=box.ts.net	=https://box.ts.net:5080	none	none	misdirected	none	none
+POST	false	/mcp/x	=box.ts.net:5080	=null	=Bearer	=x__Host-ownlab-session=s4	cross-origin	=	none
+GET	false	/auth/logout	=box.ts.net:5080	=null	=Bearer	=__Host-ownlab-sessions=s3	ok	=	none
+GET	false	/oauth	=evil.example	=null	=	=x__Host-ownlab-session=s4	misdirected	=	none
+GET	false	/auth/logout	=box.ts.net:5080	none	none	none	ok	none	none
+POST	false	/api/v1/info	=box.ts.net:5080	bad	=	=__Host-ownlab-session=s1	cross-origin	=	none

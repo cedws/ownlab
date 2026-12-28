@@ -94,13 +94,20 @@ pub struct Auth {
     /// Access for other clients, which passkeys approve.
     pub oauth: OAuth,
     /// By the SHA-256 of their tokens.
-    sessions: Mutex<HashMap<[u8; 32], Session>>,
+    sessions: Mutex<Sessions>,
 }
 
 struct Session {
     /// The passkey it was opened with; removing that ends it.
     passkey: String,
     expires: Instant,
+}
+
+type Sessions = HashMap<[u8; 32], Session>;
+
+fn valid<'a>(sessions: &'a Sessions, token: &str) -> Option<&'a Session> {
+    let session = sessions.get(&hash(token));
+    session.filter(|s| s.expires > Instant::now())
 }
 
 impl std::fmt::Debug for Auth {
@@ -232,14 +239,15 @@ impl Auth {
     }
 
     /// Finish registering a passkey from the browser's response (its
-    /// `toJSON()` form). `first` registers it only if there are no others,
-    /// and signs its holder in: returns the session's token.
+    /// `toJSON()` form), in a session. Without one it is registered only if
+    /// there are no others, and signs its holder in: returns the new
+    /// session's token.
     pub fn register(
         &self,
         site: &Site,
         response: &[u8],
         label: &str,
-        first: bool,
+        session: Option<&str>,
     ) -> Result<Option<String>> {
         let registration = Registration::from_json_relaxed(response)
             .map_err(|e| anyhow!("the passkey response is malformed: {e}"))?;
@@ -269,12 +277,20 @@ impl Auth {
             static_state: hex::encode(static_state),
             dynamic_state: hex::encode(dynamic_state),
         };
-        if !first {
-            self.store.put_passkey(&record)?;
+        self.add_passkey(&record, session)
+    }
+
+    fn add_passkey(&self, record: &PasskeyRecord, session: Option<&str>) -> Result<Option<String>> {
+        if let Some(token) = session {
+            // It may have ended since the request came, with all the
+            // passkeys: then this one mustn't be left behind.
+            let sessions = lock(&self.sessions);
+            valid(&sessions, token).context("sign in to add a passkey")?;
+            self.store.put_passkey(record)?;
             return Ok(None);
         }
         self.new_session(&record.id, || {
-            if !self.store.add_first_passkey(&record)? {
+            if !self.store.add_first_passkey(record)? {
                 bail!("a passkey is already registered: sign in with it");
             }
             Ok(())
@@ -386,10 +402,7 @@ impl Auth {
 
     /// The passkey a session was opened with, if it is a valid one.
     pub fn session_passkey(&self, token: &str) -> Option<String> {
-        lock(&self.sessions)
-            .get(&hash(token))
-            .filter(|s| s.expires > Instant::now())
-            .map(|s| s.passkey.clone())
+        valid(&lock(&self.sessions), token).map(|s| s.passkey.clone())
     }
 
     pub fn end_session(&self, token: &str) {
@@ -413,6 +426,43 @@ impl Auth {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn record(id: &str) -> PasskeyRecord {
+        PasskeyRecord {
+            id: id.into(),
+            label: "test".into(),
+            created_at: OffsetDateTime::now_utc(),
+            last_used: None,
+            static_state: String::new(),
+            dynamic_state: String::new(),
+        }
+    }
+
+    /// For passkeys that the browser has shown it has.
+    impl Auth {
+        /// As if everything had happened this much earlier.
+        pub(in crate::web) fn wait(&self, t: Duration) {
+            for s in lock(&self.sessions).values_mut() {
+                s.expires = s.expires.checked_sub(t).unwrap();
+            }
+        }
+
+        pub(in crate::web) fn add(
+            &self,
+            id: &str,
+            session: Option<&str>,
+        ) -> Result<Option<String>> {
+            self.add_passkey(&record(id), session)
+        }
+
+        pub(in crate::web) fn log_in(&self, id: &str) -> Option<String> {
+            let save = || {
+                let there = self.store.update_passkey(&record(id))?;
+                there.then_some(()).context("this passkey was removed")
+            };
+            self.new_session(id, save).ok()
+        }
+    }
 
     fn auth() -> (Auth, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
@@ -455,14 +505,7 @@ mod tests {
     fn sessions() {
         let (a, _dir) = auth();
         let open = |id: &str| {
-            let record = PasskeyRecord {
-                id: id.into(),
-                label: "test".into(),
-                created_at: OffsetDateTime::now_utc(),
-                last_used: None,
-                static_state: String::new(),
-                dynamic_state: String::new(),
-            };
+            let record = record(id);
             a.new_session(id, || a.store.put_passkey(&record)).unwrap()
         };
         let t = open("k1");
@@ -485,6 +528,9 @@ mod tests {
 
         assert_eq!(a.reset().unwrap(), 1);
         assert!(!a.valid_session(&t2));
+        // Nor does a session that ended add another.
+        assert!(a.add("k3", Some(&t2)).is_err());
+        assert!(!a.has_passkeys().unwrap());
         // No session for a passkey that is gone by then.
         assert!(a.new_session("k2", || bail!("gone")).is_err());
         assert!(lock(&a.sessions).is_empty());
@@ -503,7 +549,7 @@ mod tests {
     #[test]
     fn bad_responses_are_refused() {
         let (a, _dir) = auth();
-        assert!(a.register(&site(), b"{}", "x", true).is_err());
+        assert!(a.register(&site(), b"{}", "x", None).is_err());
         assert!(a.login(&site(), b"not json").is_err());
         assert!(!a.has_passkeys().unwrap());
     }

@@ -261,6 +261,21 @@ impl ChunkSigner {
         true
     }
 
+    /// A signer that signs, for the tests: the chunk or trailing headers
+    /// after what has the signature `prev`.
+    #[cfg(test)]
+    pub fn sign_after(&self, prev: &str, kind: &str, data: &[u8]) -> String {
+        let signer = Self {
+            prev: prev.to_owned(),
+            ..self.clone()
+        };
+        let hash = hex::encode(Sha256::digest(data));
+        match kind {
+            "chunk" => signer.sign("PAYLOAD", &format!("{EMPTY_SHA256}\n{hash}")),
+            _ => signer.sign("TRAILER", &hash),
+        }
+    }
+
     /// Check the signature of the trailing headers, canonicalized as sorted
     /// `name:value\n` lines.
     pub fn verify_trailer(&self, canonical: &[u8], signature: &str) -> bool {

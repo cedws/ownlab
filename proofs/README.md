@@ -44,6 +44,9 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Dns.response_matches` | Only a message with the query's ID that asks for the same name is taken for its answer |
 | `Dns.response_addresses` | A response has the addresses it was made of, of the type asked for |
 | `Dns.flowOf_packet` | The tailnet's policy is asked about the addresses, protocol, and port that the held packet has |
+| `Sigv4.same_request`, `Sigv4.keys_signed` | S3 requests with the same signed text are the same request: method, path, parameters, payload hash, and every header that says what a request does |
+| `Chunked.signed_body` | A signed `aws-chunked` body is accepted as it was signed or not at all: chunks can't be altered, dropped, added, or moved |
+| `Chunked.decode_write` | What a client writes in chunks is read back, whatever is in it |
 | `Cidr.publicPart_*` | `public_part` keeps exactly a range's public addresses, in ranges that don't overlap, and leaves a range inside a non-public one whole |
 | `Ranges.lookup_elements` | The markers `ranges` makes describe the same addresses as the ranges it was given |
 | `Ipam.*` | Addresses and subnets handed out are free, allocation fails only when none is, and different IPv4 addresses give different IPv6 ones |
@@ -65,6 +68,8 @@ there depends on anything but Lean's standard axioms.
   have the same one (`World.Unique`, which `isolation` asks for).
 - **Libraries read and write addresses consistently** (`NetText.Lawful`): what
   they write they read as the same range, and they don't care about case.
+- **Signatures can't be forged**, and no two texts have the same one. SHA-256 and
+  HMAC aren't modelled.
 - **Rules are loaded when something changes.** The theorems are about the rules
   for the state at hand, not about the moments until `refresh` has loaded them.
 - **No instance has a link-local address** (`World.Routable`): they are all from
@@ -72,7 +77,8 @@ there depends on anything but Lean's standard axioms.
 
 ## What is not covered
 
-Publishing ports on the host, S3 (signatures, chunked bodies), what the DNS
+Publishing ports on the host, the rest of S3 (what is done with a request that is
+signed and allowed), what the DNS
 server does between reading a query and answering it, what Tailscale says about a
 device, the relay's own checks, storage and databases, the daemon's reconciling, the web console and its sign-in, and the
 virtual machine monitor.
@@ -108,3 +114,14 @@ on an equal IPv4 subnet were looked at. A deleted project's IPv6 subnet can go t
 a new project with another IPv4 subnet, though, where some project has one that
 was chosen by hand. A new instance could then get the IPv6 address of one that
 was still stopping, which passed for it (`Daemon.addresses_unique`).
+
+**S3 signatures didn't cover all that a request does.** Whoever saw a signed
+request could make another of it that passed for signed, for 15 minutes. A signed
+header that isn't text was left out of what is signed, so with a second `Host`
+before the real one the request went to another bucket. `x-amz-*` headers didn't
+have to be signed, but were acted on: `x-amz-copy-source` made a write a copy.
+A header on two lines is signed like one with a comma, but only the first line
+was read. And the order of a parameter that is given twice isn't signed, but the
+last one counted. All `x-amz-*` headers must be signed now, which AWS requires
+too, and these requests are refused (`Sigv4.same_request`), or mean the same in
+either order (`Sigv4.params_perm`).

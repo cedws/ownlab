@@ -350,4 +350,70 @@ mod tests {
             );
         }
     }
+
+    fn replace(b: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut at = 0;
+        while at < b.len() {
+            if b[at..].starts_with(from) {
+                out.extend_from_slice(to);
+                at += from.len();
+            } else {
+                out.push(b[at]);
+                at += 1;
+            }
+        }
+        out
+    }
+
+    /// The model is `proofs/Ownlab/Chunked.lean`. Its signatures are
+    /// stand-ins: `sign` lines say what each is of.
+    #[tokio::test]
+    async fn bodies_match_the_model() {
+        let unhex = |s: &str| match s {
+            "-" => Vec::new(),
+            s => hex::decode(s).unwrap(),
+        };
+        let seed = "e".repeat(64);
+        let mut signed = false;
+        // Stand-ins, and what they stand for.
+        let mut signatures: Vec<(Vec<u8>, String)> = Vec::new();
+        let mut body = Vec::new();
+        for line in include_str!("../testdata/chunked.txt").lines().skip(2) {
+            let words: Vec<&str> = line.split(' ').collect();
+            match words[0] {
+                "case" => {
+                    signed = words[2] == "true";
+                    signatures = vec![(seed.clone().into_bytes(), seed.clone())];
+                }
+                "sign" => {
+                    let prev = unhex(words[3]);
+                    let (_, prev) = signatures.iter().find(|(s, _)| *s == prev).unwrap();
+                    let real = signer(&seed).sign_after(prev, words[1], &unhex(words[4]));
+                    signatures.push((unhex(words[2]), real));
+                }
+                "body" => {
+                    body = unhex(words[1]);
+                    for (stand_in, real) in &signatures {
+                        body = replace(&body, stand_in, real.as_bytes());
+                    }
+                }
+                "decoded" => {
+                    let got = run(&body, signed.then(|| signer(&seed))).await.ok();
+                    let expected = (words[1] != "none").then(|| unhex(words[1]));
+                    assert_eq!(got, expected, "{}", String::from_utf8_lossy(&body));
+                }
+                "line" => {
+                    let mut text = unhex(words[1]);
+                    text.push(b'\n');
+                    let got = parse_chunk_meta(&text).map_or("none".to_owned(), |m| {
+                        let sig = m.signature.map_or("-".to_owned(), hex::encode);
+                        format!("{} {sig}", m.size)
+                    });
+                    assert_eq!(got, words[2..].join(" "), "{line}");
+                }
+                other => panic!("{other}"),
+            }
+        }
+    }
 }

@@ -1,3 +1,4 @@
+import Ownlab.Chunked
 import Ownlab.Daemon
 import Ownlab.Dns
 import Ownlab.Grants
@@ -732,6 +733,76 @@ def canonicalCases : Gen String := do
        s!"enough {Sigv4.signsEnough (signed.map (·.toList)) (headers.map (·.1.toList))}"]
   return "\n".intercalate out ++ "\n"
 
+/-- Not a signature, but as good as one here: other statements have others. The
+Rust test puts the real ones in their place. -/
+def standIn (s : Chunked.Statement) : Sigv4.Bytes :=
+  let bytes := match s with
+    | .chunk prev data => 1 :: prev ++ data
+    | .trailer prev text => 2 :: prev ++ (chars text).toUTF8.toList
+  let n := bytes.foldl (fun n b => (n * 1000003 + b.toNat + 1) % (2 ^ 256 - 189)) 7
+  ((Nat.toDigits 16 (2 ^ 256 + n)).drop 1).map fun c => UInt8.ofNat c.toNat
+
+def chunkedCases : Gen String := do
+  let mut out : List String := []
+  let bytes (s : String) := s.toUTF8.toList
+  for k in List.range 250 do
+    let signed ← chance 60
+    let mac : Option Chunked.Mac := if signed then some standIn else none
+    let seed := Chunked.ascii (String.ofList (List.replicate 64 'e'))
+    let cs ← upTo 3 do
+      times (1 + (← below 20)) (return UInt8.ofNat (← pick [13, 10, 48, 59, 97, 255, ← below 256]))
+    let ss := Chunked.statements mac seed cs
+    let last := match ss.getLast? with
+      | some s => standIn s
+      | none => seed
+    -- Trailing headers, in the order they are signed in or not.
+    let trailers ← upTo 2 (pick ["x-amz-checksum-crc32c:sOO8/Q==", "X-Amz-B : 1", "a:b:c", "a:"])
+    let canonical := (trailers.map fun t =>
+      match t with
+      | "X-Amz-B : 1" => "x-amz-b:1\n"
+      | t => t ++ "\n").mergeSort (fun a b => decide (a.toList ≤ b.toList))
+    let ts := Chunked.Statement.trailer last (String.join canonical).toList
+    let withTrailers := !trailers.isEmpty && (← chance 60)
+    let block ← if !withTrailers then pure [] else do
+      let sig := if ← chance 90 then bytes "x-amz-trailer-signature:" ++ standIn ts ++ [13, 10] else []
+      pure ((trailers.flatMap fun t => bytes t ++ [13, 10]) ++ if signed then sig else [])
+    let sent := (Chunked.write mac seed cs).dropLast.dropLast ++ block ++ [13, 10]
+    -- Then someone changes it.
+    let mut b := sent
+    match ← pick [0, 0, 1, 1, 2, 3, 4, 5] with
+    | 0 => pure ()
+    | 1 => b := b.set (← below b.length) (UInt8.ofNat (← pick [13, 10, 48, 49, 50, 65, 59, 43, 255]))
+    | 2 => b := b.take (← below (b.length + 1))
+    | 3 =>
+      -- Chunks left out, repeated, or in another order.
+      let whole := fun (p : Sigv4.Bytes × Sigv4.Bytes) =>
+        Chunked.writeChunk (mac.map fun _ => p.2) p.1 ++ [13, 10]
+      let parts := (ss.map fun s => (s.data, standIn s)).map whole
+      b := (← times (parts.length) (pick parts)).flatten ++ whole ([], last)
+    | 4 => b := b.take (← below b.length) ++ b.drop (← below b.length)
+    | _ =>
+      let i ← below b.length
+      b := b.take i ++ [UInt8.ofNat (← pick [48, 43, 97, 59, 10])] ++ b.drop i
+    out := out ++ [s!"case {k} {signed}"]
+    if signed then
+      out := out ++ (ss ++ if withTrailers then [ts] else []).map fun s => match s with
+        | .chunk prev data => s!"sign chunk {hexBytes (standIn s)} {hexBytes prev} {hexBytes data}"
+        | .trailer prev text => s!"sign trailer {hexBytes (standIn s)} {hexBytes prev} {hexBytes (bytes (chars text))}"
+    out := out ++ [s!"body {hexBytes b}", "decoded " ++ match Chunked.decode mac seed b with
+      | none => "none"
+      | some ss => hexBytes (Chunked.body ss)]
+  -- Lines around the limits.
+  for line in ["10", "0010", "+10", "+", "", "g", "0000000000000010", "00000000000000010", "10;", "10;x",
+      "10;chunk-signature=" ++ String.ofList (List.replicate 64 'A'),
+      "10;chunk-signature=" ++ String.ofList (List.replicate 63 'A'),
+      "10;chunk-signature=" ++ String.ofList (List.replicate 64 'g'), "10 ", "1a", "1A", "1`", "1@", "1G", "1/", "1:"] do
+    for ending in [[13], [], [13, 13]] do
+      out := out ++ [s!"line {hexBytes (bytes line ++ ending)} " ++
+        match Chunked.parseMeta (bytes line ++ ending) with
+        | none => "none"
+        | some m => s!"{m.size} {(m.signature.map hexBytes).getD "-"}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -753,6 +824,7 @@ def main : IO Unit := do
   write "ownlab-daemon" "network" 9 (cases 80 networkCase)
   write "ownlab-daemon" "grants" 11 grantsCases
   write "ownlab-s3" "canonical" 15 canonicalCases
+  write "ownlab-s3" "chunked" 16 chunkedCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

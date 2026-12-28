@@ -1,5 +1,6 @@
 import Lean.Elab.Command
 import Lean.Util.CollectAxioms
+import Ownlab.Chunked
 import Ownlab.Daemon
 import Ownlab.Dns
 import Ownlab.Grants
@@ -56,6 +57,7 @@ open Ownlab
   PolicyText.lines_apart PolicyText.egress_print PolicyText.parseRule_ok
   -- S3
   Sigv4.same_request Sigv4.keys_signed Sigv4.params_perm
+  Chunked.signed_body Chunked.decode_write
   -- Ranges and addresses
   Cidr.prefix_iff_interval Cidr.publicPart_public Cidr.publicPart_explicit
   Cidr.publicPart_disjoint Ranges.lookup_elements

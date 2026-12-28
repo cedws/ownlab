@@ -9,6 +9,7 @@ import Ownlab.Learned
 import Ownlab.Limiter
 import Ownlab.Loads
 import Ownlab.PolicyText
+import Ownlab.Sigv4
 import Ownlab.Small
 
 /-!
@@ -53,6 +54,8 @@ open Ownlab
   Policy.effective_buckets_once
   PolicyText.parse_printRule PolicyText.parse_print_parse PolicyText.parse_printPolicy
   PolicyText.lines_apart PolicyText.egress_print PolicyText.parseRule_ok
+  -- S3
+  Sigv4.same_request Sigv4.keys_signed Sigv4.params_perm
   -- Ranges and addresses
   Cidr.prefix_iff_interval Cidr.publicPart_public Cidr.publicPart_explicit
   Cidr.publicPart_disjoint Ranges.lookup_elements

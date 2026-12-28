@@ -14,6 +14,7 @@ import Ownlab.Nft
 import Ownlab.Policy
 import Ownlab.PolicyText
 import Ownlab.Ranges
+import Ownlab.Sigv4
 import Ownlab.Small
 import Ownlab.Wire
 import Ownlab.Axioms

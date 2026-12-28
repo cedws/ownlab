@@ -363,4 +363,54 @@ mod tests {
         );
         assert_eq!(canonical_query("uploads"), "uploads=");
     }
+
+    /// The model is `proofs/Ownlab/Sigv4.lean`.
+    #[test]
+    fn canonical_requests_match_the_model() {
+        let vectors = include_str!("../testdata/canonical.txt");
+        for case in vectors.split("request ").skip(1) {
+            let mut lines = case.lines();
+            let request: Vec<&str> = lines.next().unwrap().split(' ').collect();
+            let mut headers = HeaderMap::new();
+            let mut auth = AuthHeader {
+                access_key: String::new(),
+                date: String::new(),
+                region: String::new(),
+                service: String::new(),
+                signed_headers: Vec::new(),
+                signature: String::new(),
+            };
+            for line in lines {
+                let (kind, text) = line.split_once(' ').unwrap();
+                match kind {
+                    "signed" => auth.signed_headers = text.split(';').map(str::to_owned).collect(),
+                    "header" => {
+                        let (name, value) = text.split_once(':').unwrap();
+                        let value = value.replace("\\t", "\t");
+                        let value = HeaderValue::from_bytes(value.as_bytes()).unwrap();
+                        let name: axum::http::HeaderName = name.parse().unwrap();
+                        headers.append(name, value);
+                    }
+                    "canonical" => {
+                        let req = RequestParts {
+                            method: &request[0].parse().unwrap(),
+                            path: request[1],
+                            query: request[2],
+                            headers: &headers,
+                        };
+                        let got = canonical_request(&auth.signed_headers, &req);
+                        let expected = (text != "none")
+                            .then(|| text.replace("\\n", "\n").replace("\\t", "\t"));
+                        assert_eq!(got, expected, "case {case}");
+                    }
+                    "enough" => assert_eq!(
+                        missing_signed_header(&auth, &headers).is_none().to_string(),
+                        text,
+                        "case {case}"
+                    ),
+                    other => panic!("{other}"),
+                }
+            }
+        }
+    }
 }

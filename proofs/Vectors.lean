@@ -6,6 +6,7 @@ import Ownlab.Learned
 import Ownlab.Limiter
 import Ownlab.Policy
 import Ownlab.PolicyText
+import Ownlab.Sigv4
 import Ownlab.Small
 import Ownlab.Wire
 
@@ -692,6 +693,45 @@ def policyTextCases : Gen String := do
       out := out ++ [s!"line {escape t} = {ruleLine t}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## S3 requests -/
+
+def signedHeaders : List String := ["host", "x-amz-content-sha256", "x-amz-date", "x-amz-meta-k",
+  "x-amz-copy-source", "range", "accept"]
+
+def canonicalCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 200 do
+    let query ← upTo 4 (return (← pick ["prefix", "uploads", "a", "a", "b c", "", "Ä", "~x"],
+      ← pick ["", "1", "2", "a/b", "&=%", "+ ", "é\n", "Az09-_.~"]))
+    -- Written with more or less encoded, and no `=` where it isn't needed.
+    let raw (s : String) : Gen String := do
+      let bs ← s.toUTF8.toList.mapM fun b => do
+        if Sigv4.unreserved b && (← chance 80) then return chars [Char.ofNat b.toNat]
+        else return "%" ++ (if ← chance 50 then hexBytes [b] else (hexBytes [b]).toUpper)
+      return String.join bs
+    let queryText ← query.mapM fun (k, v) => do
+      let k' ← raw k
+      if v == "" && k != "" && (← chance 50) then return k' else return k' ++ "=" ++ (← raw v)
+    let headers ← times 6 (return (← pick signedHeaders,
+      ← pick ["a", "b,c", " a  b ", "a\tb", "", "x y z", "*", "é"]))
+    let headers ← if ← chance 60 then pure (headers.filter (·.2 != "é")) else pure headers
+    let once := headers.foldl (fun hs h => if hs.any (·.1 == h.1) then hs else hs ++ [h]) []
+    let headers ← if ← chance 60 then pure once else pure headers
+    let signed := signedHeaders.take (1 + (← below 7))
+    let r : Sigv4.Request := {
+      method := (← pick ["GET", "PUT"]).toList
+      path := (← pick ["/", "/b/k%20x", "/b//k", "/%C3%A9"]).toList
+      query := query.map fun (k, v) => (k.toUTF8.toList, v.toUTF8.toList)
+      header := fun n => (headers.filter (·.1.toList == n)).map fun (_, v) =>
+        if v == "é" then none else some v.toList }
+    let escape (s : String) := (s.replace "\t" "\\t").replace "\n" "\\n"
+    out := out ++ [s!"request {chars r.method} {chars r.path} {"&".intercalate queryText}",
+      s!"signed {";".intercalate signed}"] ++
+      headers.map (fun (n, v) => s!"header {n}:{escape v}") ++
+      [s!"canonical {((Sigv4.canonical (signed.map (·.toList)) r).map (escape ∘ chars)).getD "none"}",
+       s!"enough {Sigv4.signsEnough (signed.map (·.toList)) (headers.map (·.1.toList))}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -712,6 +752,7 @@ def main : IO Unit := do
   write "ownlab-api" "name" 7 nameCases
   write "ownlab-daemon" "network" 9 (cases 80 networkCase)
   write "ownlab-daemon" "grants" 11 grantsCases
+  write "ownlab-s3" "canonical" 15 canonicalCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

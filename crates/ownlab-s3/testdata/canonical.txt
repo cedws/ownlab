@@ -1,0 +1,1732 @@
+# Test vectors: canonical
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+request GET /%C3%A9 %7ex=%2b%20&~x=2
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-meta-k:a\tb
+header range:*
+header x-amz-content-sha256:a\tb
+header accept:
+canonical GET\n/%C3%A9\n~x=%2B%20&~x=2\nhost:\nx-amz-content-sha256:a b\nx-amz-date:\nx-amz-meta-k:a b\nx-amz-copy-source:\nrange:*\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\na\tb
+enough true
+request PUT / %75p%6coads&upl%6fads=%2b%20&uploads=a%2F%62
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-meta-k:b,c
+header x-amz-date: a  b 
+header range:a\tb
+header x-amz-copy-source:a
+header x-amz-content-sha256:
+canonical PUT\n/\nuploads=&uploads=%2B%20&uploads=a%2Fb\nhost:\nx-amz-content-sha256:\nx-amz-date:a b\nx-amz-meta-k:b,c\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\n
+enough false
+request GET /b//k uploa%64s=a%2fb&up%6Co%61%64s=2&%C3%84=
+signed host;x-amz-content-sha256
+header host:é
+header accept:a\tb
+header x-amz-meta-k:x y z
+header x-amz-content-sha256:x y z
+header x-amz-copy-source:x y z
+header x-amz-date:b,c
+canonical none
+enough false
+request GET /%C3%A9 a=%C3%a9%0A&%7ex=%26%3D%25
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-meta-k:a
+header x-amz-meta-k:é
+header accept: a  b 
+header accept:é
+header range:a\tb
+header host:a
+canonical GET\n/%C3%A9\na=%C3%A9%0A&~x=%26%3D%25\nhost:a\nx-amz-content-sha256:\nx-amz-date:\n\nhost;x-amz-content-sha256;x-amz-date\nUNSIGNED-PAYLOAD
+enough false
+request PUT /%C3%A9 a=1&=%41z%309%2D_.~
+signed host;x-amz-content-sha256
+header x-amz-content-sha256:x y z
+header accept:
+header x-amz-copy-source:*
+header range:*
+header x-amz-copy-source:é
+header x-amz-date:
+canonical PUT\n/%C3%A9\n=Az09-_.~&a=1\nhost:\nx-amz-content-sha256:x y z\n\nhost;x-amz-content-sha256\nx y z
+enough false
+request PUT /%C3%A9 b%20c=Az09-%5F.~&=
+signed host;x-amz-content-sha256;x-amz-date
+header range: a  b 
+header x-amz-content-sha256:a\tb
+header x-amz-date:
+header x-amz-meta-k:x y z
+canonical PUT\n/%C3%A9\n=&b%20c=Az09-_.~\nhost:\nx-amz-content-sha256:a b\nx-amz-date:\n\nhost;x-amz-content-sha256;x-amz-date\na\tb
+enough false
+request PUT / a=2&a=%26%3D%25&uploa%64s=%32
+signed host;x-amz-content-sha256
+header x-amz-content-sha256:a\tb
+header x-amz-content-sha256:x y z
+header x-amz-meta-k:a
+header x-amz-copy-source:a
+header x-amz-copy-source:a\tb
+header host:b,c
+canonical none
+enough false
+request PUT /%C3%A9 b%20c=1&%61=Az09%2D_%2e~&=%2B%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-date: a  b 
+header x-amz-content-sha256:x y z
+header host:x y z
+header range:a\tb
+header x-amz-content-sha256: a  b 
+canonical none
+enough true
+request GET /%C3%A9 upload%73=2
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header accept:a\tb
+header host:b,c
+header x-amz-date:x y z
+canonical GET\n/%C3%A9\nuploads=2\nhost:b,c\nx-amz-content-sha256:\nx-amz-date:x y z\nx-amz-meta-k:\nx-amz-copy-source:\nrange:\naccept:a b\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\nUNSIGNED-PAYLOAD
+enough true
+request PUT /%C3%A9 %C3%84
+signed host
+header x-amz-content-sha256:x y z
+header x-amz-date: a  b 
+header x-amz-meta-k:x y z
+header host:*
+header accept:*
+header x-amz-meta-k:*
+canonical PUT\n/%C3%A9\n%C3%84=\nhost:*\n\nhost\nx y z
+enough false
+request PUT /b/k%20x u%70l%6Fads=%31&a=%2b%20&a
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header range:*
+header accept:x y z
+header range:a
+header host: a  b 
+header x-amz-meta-k:a
+canonical PUT\n/b/k%20x\na=&a=%2B%20&uploads=1\nhost:a b\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:a\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nUNSIGNED-PAYLOAD
+enough true
+request PUT /%C3%A9 ~x=2&a=a%2Fb
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header range:a\tb
+header x-amz-copy-source:é
+header x-amz-copy-source:a\tb
+header x-amz-copy-source:a
+header range:a\tb
+header accept:a
+canonical PUT\n/%C3%A9\na=a%2Fb&~x=2\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nUNSIGNED-PAYLOAD
+enough false
+request PUT /b/k%20x upl%6F%61ds=%61%2Fb
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header x-amz-date:a\tb
+header accept:x y z
+header host: a  b 
+header x-amz-meta-k: a  b 
+header x-amz-copy-source:
+canonical PUT\n/b/k%20x\nuploads=a%2Fb\nhost:a b\nx-amz-content-sha256:\nx-amz-date:a b\nx-amz-meta-k:a b\nx-amz-copy-source:\nrange:\naccept:x y z\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\nUNSIGNED-PAYLOAD
+enough true
+request GET /b/k%20x ~x=%2B%20&a=2&a=%2b%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header accept:
+header range:a
+header x-amz-meta-k:
+header x-amz-content-sha256:b,c
+header x-amz-copy-source: a  b 
+canonical GET\n/b/k%20x\na=%2B%20&a=2&~x=%2B%20\nhost:\nx-amz-content-sha256:b,c\nx-amz-date:\nx-amz-meta-k:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nb,c
+enough false
+request PUT /b//k %61=1&%61
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-content-sha256:*
+header x-amz-meta-k:x y z
+header x-amz-date:a
+canonical PUT\n/b//k\na=&a=1\nhost:\nx-amz-content-sha256:*\nx-amz-date:a\n\nhost;x-amz-content-sha256;x-amz-date\n*
+enough false
+request GET /b/k%20x 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header x-amz-meta-k:*
+header range:a\tb
+header x-amz-content-sha256: a  b 
+header x-amz-date:é
+header host: a  b 
+canonical none
+enough true
+request GET /%C3%A9 =2&%62%20c=%26%3d%25&a=%26%3D%25
+signed host
+header host: a  b 
+header x-amz-meta-k:
+header range:b,c
+header x-amz-meta-k: a  b 
+header x-amz-date:a\tb
+header x-amz-date:b,c
+canonical GET\n/%C3%A9\n=2&a=%26%3D%25&b%20c=%26%3D%25\nhost:a b\n\nhost\nUNSIGNED-PAYLOAD
+enough false
+request PUT /b/k%20x a=%C3%A9%0A&~x=a%2Fb&%62%20%63&a=a%2Fb
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header accept:a\tb
+header x-amz-copy-source:é
+header x-amz-content-sha256:a\tb
+header x-amz-copy-source:b,c
+header host:a\tb
+header range:a
+canonical PUT\n/b/k%20x\na=%C3%A9%0A&a=a%2Fb&b%20c=&~x=a%2Fb\nhost:a b\nx-amz-content-sha256:a b\nx-amz-date:\nx-amz-meta-k:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\na\tb
+enough false
+request PUT /%C3%A9 b%20c=Az%309-_.~&%75p%6coads=%61%2Fb&pr%65%66ix=1
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-meta-k: a  b 
+header x-amz-copy-source:é
+header x-amz-copy-source:
+header accept:a
+header x-amz-copy-source:é
+header x-amz-meta-k:a
+canonical none
+enough true
+request GET /b//k =Az09%2d_.~&~x=%C3%a9%0A&a=%61%2fb&%C3%84=1
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-copy-source: a  b 
+header accept: a  b 
+header range:*
+header x-amz-meta-k:a\tb
+canonical GET\n/b//k\n=Az09-_.~&%C3%84=1&a=a%2Fb&~x=%C3%A9%0A\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:a b\nx-amz-copy-source:a b\nrange:*\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nUNSIGNED-PAYLOAD
+enough true
+request PUT /%C3%A9 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-copy-source:*
+header x-amz-date:x y z
+canonical PUT\n/%C3%A9\n\nhost:\nx-amz-content-sha256:\nx-amz-date:x y z\nx-amz-meta-k:\nx-amz-copy-source:*\nrange:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nUNSIGNED-PAYLOAD
+enough true
+request PUT /%C3%A9 uploads=Az09%2D%5F.~
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header range:*
+header accept:
+header x-amz-content-sha256:b,c
+header host:a
+canonical PUT\n/%C3%A9\nuploads=Az09-_.~\nhost:a\nx-amz-content-sha256:b,c\nx-amz-date:\nx-amz-meta-k:\nx-amz-copy-source:\nrange:*\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nb,c
+enough true
+request GET /b//k a&=1
+signed host;x-amz-content-sha256
+header accept:b,c
+header x-amz-date:
+header accept:
+header x-amz-copy-source:b,c
+canonical GET\n/b//k\n=1&a=\nhost:\nx-amz-content-sha256:\n\nhost;x-amz-content-sha256\nUNSIGNED-PAYLOAD
+enough false
+request PUT /b//k %C3%84=Az09-_.%7E&b%20c=&a=Az09-%5f.~&a=%61%2F%62
+signed host;x-amz-content-sha256;x-amz-date
+header accept: a  b 
+header x-amz-content-sha256: a  b 
+header x-amz-copy-source:a\tb
+header x-amz-meta-k:a\tb
+canonical PUT\n/b//k\n%C3%84=Az09-_.~&a=Az09-_.~&a=a%2Fb&b%20c=\nhost:\nx-amz-content-sha256:a b\nx-amz-date:\n\nhost;x-amz-content-sha256;x-amz-date\n a  b 
+enough false
+request GET / ~x=a%2fb&%7E%78=1&b%20%63=
+signed host
+header accept:é
+header range:b,c
+header host:
+header x-amz-meta-k:a
+canonical GET\n/\nb%20c=&~x=1&~x=a%2Fb\nhost:\n\nhost\nUNSIGNED-PAYLOAD
+enough false
+request GET /b/k%20x %62%20c=2
+signed host;x-amz-content-sha256
+header accept:a\tb
+header x-amz-copy-source:b,c
+header x-amz-date:b,c
+canonical GET\n/b/k%20x\nb%20c=2\nhost:\nx-amz-content-sha256:\n\nhost;x-amz-content-sha256\nUNSIGNED-PAYLOAD
+enough false
+request PUT / ~%78=a%2fb&u%70l%6fa%64s=%c3%A9%0A
+signed host
+header host:*
+header range:x y z
+header x-amz-date:x y z
+header x-amz-date:x y z
+header x-amz-copy-source:
+header x-amz-meta-k:b,c
+canonical PUT\n/\nuploads=%C3%A9%0A&~x=a%2Fb\nhost:*\n\nhost\nUNSIGNED-PAYLOAD
+enough false
+request PUT /b/k%20x 
+signed host
+header x-amz-copy-source:b,c
+header x-amz-copy-source:
+header x-amz-content-sha256:*
+header x-amz-date:b,c
+header x-amz-copy-source:a\tb
+header x-amz-meta-k: a  b 
+canonical PUT\n/b/k%20x\n\nhost:\n\nhost\n*
+enough false
+request GET / %61=%C3%a9%0a&a=%26%3d%25&~x=%31
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-date:b,c
+header range:é
+header x-amz-content-sha256:b,c
+header host:*
+header x-amz-copy-source:a\tb
+canonical GET\n/\na=%26%3D%25&a=%C3%A9%0A&~x=1\nhost:*\nx-amz-content-sha256:b,c\nx-amz-date:b,c\nx-amz-meta-k:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nb,c
+enough false
+request GET /b/k%20x uplo%61ds=1
+signed host
+header range: a  b 
+header range:*
+header x-amz-content-sha256:*
+header host:b,c
+header x-amz-date:x y z
+header x-amz-meta-k:b,c
+canonical GET\n/b/k%20x\nuploads=1\nhost:b,c\n\nhost\n*
+enough false
+request PUT /%C3%A9 
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-copy-source: a  b 
+header x-amz-content-sha256:a
+header x-amz-meta-k:a
+header range:
+canonical PUT\n/%C3%A9\n\nhost:\nx-amz-content-sha256:a\nx-amz-date:\n\nhost;x-amz-content-sha256;x-amz-date\na
+enough false
+request GET /%C3%A9 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-date:b,c
+header accept:x y z
+header host:x y z
+header x-amz-meta-k:b,c
+header range:b,c
+canonical GET\n/%C3%A9\n\nhost:x y z\nx-amz-content-sha256:\nx-amz-date:b,c\nx-amz-meta-k:b,c\nx-amz-copy-source:\nrange:b,c\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nUNSIGNED-PAYLOAD
+enough true
+request PUT /%C3%A9 %c3%84=%2b%20&b%20c=Az0%39-_.~
+signed host;x-amz-content-sha256
+header x-amz-copy-source:
+header accept:a\tb
+header x-amz-date:b,c
+canonical PUT\n/%C3%A9\n%C3%84=%2B%20&b%20c=Az09-_.~\nhost:\nx-amz-content-sha256:\n\nhost;x-amz-content-sha256\nUNSIGNED-PAYLOAD
+enough false
+request PUT /b/k%20x a=&uploa%64s=%C3%a9%0A&%c3%84=%2b%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-copy-source: a  b 
+header range:x y z
+header x-amz-copy-source:*
+header x-amz-content-sha256:é
+header range:x y z
+header x-amz-copy-source:a\tb
+canonical none
+enough true
+request PUT /%C3%A9 prefix=%26%3d%25&%61=%26%3d%25
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header host:b,c
+header x-amz-meta-k:b,c
+header accept:x y z
+header x-amz-copy-source:
+header x-amz-content-sha256:b,c
+canonical PUT\n/%C3%A9\na=%26%3D%25&prefix=%26%3D%25\nhost:b,c\nx-amz-content-sha256:b,c\nx-amz-date:\nx-amz-meta-k:b,c\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nb,c
+enough false
+request PUT /%C3%A9 
+signed host;x-amz-content-sha256
+header host:*
+header accept:b,c
+header x-amz-date:
+header host:
+header host: a  b 
+canonical none
+enough false
+request PUT /%C3%A9 prefix=2
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-meta-k: a  b 
+header x-amz-content-sha256:x y z
+header x-amz-content-sha256:
+header x-amz-meta-k:b,c
+header x-amz-content-sha256:a\tb
+header x-amz-copy-source: a  b 
+canonical none
+enough false
+request GET / p%72%65%66ix=a%2fb&~x=a%2fb&%61=%C3%A9%0A&%C3%84=a%2F%62
+signed host;x-amz-content-sha256
+header x-amz-meta-k:a\tb
+header x-amz-content-sha256:a
+header host: a  b 
+canonical GET\n/\n%C3%84=a%2Fb&a=%C3%A9%0A&prefix=a%2Fb&~x=a%2Fb\nhost:a b\nx-amz-content-sha256:a\n\nhost;x-amz-content-sha256\na
+enough false
+request PUT /b//k ~x=%61%2Fb&b%20c=2
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header x-amz-date:a\tb
+header x-amz-meta-k:a\tb
+header host:a
+header x-amz-copy-source:
+header accept:x y z
+canonical PUT\n/b//k\nb%20c=2&~x=a%2Fb\nhost:a\nx-amz-content-sha256:\nx-amz-date:a b\nx-amz-meta-k:a b\nx-amz-copy-source:\nrange:\naccept:x y z\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\nUNSIGNED-PAYLOAD
+enough true
+request PUT /b/k%20x b%20c=a%2Fb&u%70loads=%C3%a9%0a
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-meta-k:a
+header x-amz-content-sha256:*
+header host:a\tb
+header x-amz-copy-source:x y z
+canonical PUT\n/b/k%20x\nb%20c=a%2Fb&uploads=%C3%A9%0A\nhost:a b\nx-amz-content-sha256:*\nx-amz-date:\nx-amz-meta-k:a\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\n*
+enough false
+request PUT / %7Ex=%26%3D%25&%C3%84=%26%3D%25
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-content-sha256:*
+header range:x y z
+header accept: a  b 
+canonical PUT\n/\n%C3%84=%26%3D%25&~x=%26%3D%25\nhost:\nx-amz-content-sha256:*\nx-amz-date:\nx-amz-meta-k:\nx-amz-copy-source:\nrange:x y z\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\n*
+enough true
+request PUT /%C3%A9 %c3%84=A%7a%309-_.~&%61=%2b%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-content-sha256:
+header range:a
+header x-amz-meta-k:x y z
+header accept:
+canonical PUT\n/%C3%A9\n%C3%84=Az09-_.~&a=%2B%20\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:x y z\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\n
+enough true
+request GET /%C3%A9 %c3%84
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header host: a  b 
+header x-amz-date:
+header x-amz-meta-k:b,c
+header x-amz-copy-source:b,c
+canonical GET\n/%C3%A9\n%C3%84=\nhost:a b\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:b,c\nx-amz-copy-source:b,c\nrange:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nUNSIGNED-PAYLOAD
+enough true
+request PUT /%C3%A9 a=a%2F%62
+signed host;x-amz-content-sha256
+header x-amz-content-sha256:x y z
+header accept:
+header range:x y z
+header x-amz-date:x y z
+header x-amz-copy-source:a\tb
+header host:é
+canonical none
+enough false
+request PUT /b/k%20x 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header x-amz-meta-k:
+header accept:a
+header x-amz-content-sha256: a  b 
+header x-amz-copy-source:*
+header x-amz-date:x y z
+canonical PUT\n/b/k%20x\n\nhost:\nx-amz-content-sha256:a b\nx-amz-date:x y z\nx-amz-meta-k:\nx-amz-copy-source:*\nrange:\naccept:a\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\n a  b 
+enough true
+request PUT /b/k%20x a=%26%3d%25&a=%c3%a9%0a&b%20c=%26%3d%25
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-content-sha256:*
+header host: a  b 
+header accept:é
+header range:x y z
+header x-amz-copy-source:
+canonical PUT\n/b/k%20x\na=%26%3D%25&a=%C3%A9%0A&b%20c=%26%3D%25\nhost:a b\nx-amz-content-sha256:*\nx-amz-date:\nx-amz-meta-k:\nx-amz-copy-source:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\n*
+enough true
+request PUT /%C3%A9 %75%70loads=%c3%a9%0A
+signed host;x-amz-content-sha256
+header host:
+header x-amz-content-sha256: a  b 
+header accept:a\tb
+header x-amz-copy-source:
+header x-amz-date:a
+canonical PUT\n/%C3%A9\nuploads=%C3%A9%0A\nhost:\nx-amz-content-sha256:a b\n\nhost;x-amz-content-sha256\n a  b 
+enough false
+request GET /b/k%20x =%32
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-content-sha256: a  b 
+header x-amz-date:é
+header accept:x y z
+canonical none
+enough true
+request PUT / 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header range:x y z
+header accept:*
+header x-amz-date:a\tb
+header x-amz-content-sha256:a\tb
+canonical PUT\n/\n\nhost:\nx-amz-content-sha256:a b\nx-amz-date:a b\nx-amz-meta-k:\nx-amz-copy-source:\nrange:x y z\naccept:*\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\na\tb
+enough true
+request GET /%C3%A9 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-copy-source:*
+header range:a\tb
+header x-amz-date:
+header accept: a  b 
+canonical GET\n/%C3%A9\n\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:\nx-amz-copy-source:*\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\nUNSIGNED-PAYLOAD
+enough true
+request GET / %70%72efi%78=%c3%a9%0A
+signed host
+header host:
+header x-amz-meta-k:é
+header host:a\tb
+header x-amz-meta-k:
+header x-amz-date:
+header x-amz-date:a
+canonical none
+enough false
+request GET /%C3%A9 %62%20c=%2B%20&uploads=%26%3d%25&~x=%c3%A9%0a&prefix=%2b%20
+signed host;x-amz-content-sha256
+header host:b,c
+header accept:b,c
+header range:*
+header x-amz-content-sha256:a\tb
+canonical GET\n/%C3%A9\nb%20c=%2B%20&prefix=%2B%20&uploads=%26%3D%25&~x=%C3%A9%0A\nhost:b,c\nx-amz-content-sha256:a b\n\nhost;x-amz-content-sha256\na\tb
+enough true
+request GET /b//k a=%2B%20&uplo%61ds=%2B%20&a=%C3%a9%0a&a=2
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-date:a
+header x-amz-meta-k: a  b 
+header x-amz-content-sha256:b,c
+header range:a
+header accept:*
+header x-amz-meta-k:b,c
+canonical none
+enough true
+request PUT / %C3%84=%C3%A9%0A&%c3%84=%2b%20&%c3%84=%c3%a9%0A
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header accept:a
+header range:é
+header accept:a
+header x-amz-copy-source:b,c
+header accept:a
+header x-amz-content-sha256:a\tb
+canonical none
+enough true
+request PUT / b%20c=%C3%A9%0a&upl%6F%61ds=2
+signed host
+header x-amz-content-sha256:x y z
+header x-amz-copy-source:*
+header host:a
+header range:b,c
+canonical PUT\n/\nb%20c=%C3%A9%0A&uploads=2\nhost:a\n\nhost\nx y z
+enough false
+request PUT /b//k %C3%84=A%7a09%2D%5F.~&=a%2F%62&~x=Az0%39-_.~
+signed host;x-amz-content-sha256
+header host:*
+header range:a
+header x-amz-date:x y z
+header x-amz-meta-k:a
+canonical PUT\n/b//k\n=a%2Fb&%C3%84=Az09-_.~&~x=Az09-_.~\nhost:*\nx-amz-content-sha256:\n\nhost;x-amz-content-sha256\nUNSIGNED-PAYLOAD
+enough false
+request PUT /b//k a=%C3%A9%0A
+signed host;x-amz-content-sha256
+header x-amz-meta-k:b,c
+header host:
+header x-amz-date: a  b 
+header x-amz-date:x y z
+header range:a\tb
+canonical PUT\n/b//k\na=%C3%A9%0A\nhost:\nx-amz-content-sha256:\n\nhost;x-amz-content-sha256\nUNSIGNED-PAYLOAD
+enough false
+request GET /b/k%20x 
+signed host;x-amz-content-sha256;x-amz-date
+header host:
+header range: a  b 
+header x-amz-content-sha256:a\tb
+header host:é
+header x-amz-meta-k:a
+header accept: a  b 
+canonical none
+enough false
+request GET /b//k ~x=Az09-_.~&~x=2&uploads=%32&a=Az%309-_%2E~
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-content-sha256:b,c
+header host:a\tb
+header range:*
+header range:*
+canonical GET\n/b//k\na=Az09-_.~&uploads=2&~x=2&~x=Az09-_.~\nhost:a b\nx-amz-content-sha256:b,c\nx-amz-date:\nx-amz-meta-k:\nx-amz-copy-source:\nrange:*,*\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nb,c
+enough true
+request GET /b/k%20x %C3%84=%2b%20&upl%6fad%73=%61%2Fb&%C3%84=%C3%A9%0A&a=%26%3d%25
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-meta-k:x y z
+header x-amz-copy-source:x y z
+header x-amz-date:a
+canonical GET\n/b/k%20x\n%C3%84=%2B%20&%C3%84=%C3%A9%0A&a=%26%3D%25&uploads=a%2Fb\nhost:\nx-amz-content-sha256:\nx-amz-date:a\nx-amz-meta-k:x y z\nx-amz-copy-source:x y z\nrange:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nUNSIGNED-PAYLOAD
+enough true
+request GET / %C3%84
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header host:b,c
+header x-amz-copy-source:x y z
+header x-amz-copy-source: a  b 
+header x-amz-content-sha256:a\tb
+header x-amz-meta-k:a\tb
+header range: a  b 
+canonical none
+enough true
+request PUT /%C3%A9 =a%2F%62&uploads=%2B%20&%61=2
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-meta-k:x y z
+header x-amz-copy-source:x y z
+header x-amz-date:x y z
+header host:*
+canonical PUT\n/%C3%A9\n=a%2Fb&a=2&uploads=%2B%20\nhost:*\nx-amz-content-sha256:\nx-amz-date:x y z\nx-amz-meta-k:x y z\nx-amz-copy-source:x y z\nrange:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nUNSIGNED-PAYLOAD
+enough true
+request GET /b/k%20x b%20c=1&b%20%63=%C3%a9%0a
+signed host
+header accept:*
+header accept:*
+header x-amz-content-sha256:a\tb
+header accept:a
+header x-amz-date:*
+header x-amz-date: a  b 
+canonical GET\n/b/k%20x\nb%20c=%C3%A9%0A&b%20c=1\nhost:\n\nhost\na\tb
+enough false
+request GET / ~%78=1&up%6coads=%2B%20&=%26%3d%25
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-date:
+header host:b,c
+header host:
+header x-amz-copy-source:a\tb
+header host:b,c
+header host:é
+canonical none
+enough true
+request PUT /%C3%A9 
+signed host;x-amz-content-sha256
+header host:é
+header range:b,c
+header x-amz-meta-k:*
+header x-amz-meta-k:*
+header x-amz-date:é
+header range:b,c
+canonical none
+enough false
+request GET /b//k =%2B%20
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-date:
+header x-amz-date: a  b 
+header x-amz-copy-source:*
+header range: a  b 
+header x-amz-copy-source:b,c
+header x-amz-meta-k:a
+canonical none
+enough false
+request PUT / %c3%84=%2b%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-date:a
+header x-amz-meta-k:a
+header x-amz-content-sha256: a  b 
+header range:a\tb
+header range: a  b 
+header x-amz-copy-source:a
+canonical PUT\n/\n%C3%84=%2B%20\nhost:\nx-amz-content-sha256:a b\nx-amz-date:a\nx-amz-meta-k:a\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\n a  b 
+enough false
+request GET /%C3%A9 ~x=%C3%a9%0a&%61=Az09-_.%7E
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header accept: a  b 
+header accept:*
+header range:x y z
+header x-amz-content-sha256:
+header x-amz-content-sha256:b,c
+header range: a  b 
+canonical none
+enough true
+request GET / p%72e%66ix=%32&~x=%2b%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header accept: a  b 
+header range:a\tb
+header x-amz-meta-k:b,c
+header x-amz-content-sha256:
+canonical GET\n/\nprefix=2&~x=%2B%20\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:b,c\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\n
+enough true
+request GET / 
+signed host;x-amz-content-sha256
+header accept:a
+header x-amz-meta-k:é
+header x-amz-copy-source:x y z
+header host:x y z
+header x-amz-date:
+canonical GET\n/\n\nhost:x y z\nx-amz-content-sha256:\n\nhost;x-amz-content-sha256\nUNSIGNED-PAYLOAD
+enough false
+request GET /%C3%A9 =%32&=%31&%C3%84=Az09-_.~
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header accept:x y z
+header x-amz-meta-k:
+header x-amz-copy-source:é
+header host:a
+header range:b,c
+canonical none
+enough true
+request PUT / b%20%63=A%7A%309-%5F.~
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header host: a  b 
+header x-amz-copy-source:b,c
+header x-amz-copy-source:a\tb
+header x-amz-meta-k:
+header accept:x y z
+header x-amz-copy-source:
+canonical none
+enough true
+request GET /b//k ~%78=&a=%2b%20&=%61%2fb
+signed host;x-amz-content-sha256
+header x-amz-date:x y z
+header host:é
+header x-amz-copy-source:*
+header range:a\tb
+canonical none
+enough false
+request GET /b/k%20x %C3%84&uploads=Az0%39-_.~
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-copy-source:a\tb
+header range:a\tb
+header x-amz-copy-source:a\tb
+header host: a  b 
+header x-amz-date:a
+header x-amz-content-sha256:
+canonical GET\n/b/k%20x\n%C3%84=&uploads=Az09-_.~\nhost:a b\nx-amz-content-sha256:\nx-amz-date:a\nx-amz-meta-k:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\n
+enough false
+request GET /b//k =&prefix=a%2Fb&a
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header host:
+header x-amz-copy-source:a
+header x-amz-meta-k: a  b 
+header accept:a
+canonical GET\n/b//k\n=&a=&prefix=a%2Fb\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:a b\nx-amz-copy-source:a\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\nUNSIGNED-PAYLOAD
+enough true
+request PUT / 
+signed host
+header x-amz-copy-source:a\tb
+header x-amz-content-sha256:a\tb
+header accept:b,c
+header accept:*
+header x-amz-content-sha256:b,c
+header x-amz-date: a  b 
+canonical PUT\n/\n\nhost:\n\nhost\na\tb
+enough false
+request GET / a=1&%7ex=%2B%20&%62%20c=2&a=%31
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-date:x y z
+header accept:x y z
+header x-amz-meta-k: a  b 
+header x-amz-copy-source:a
+canonical GET\n/\na=1&a=1&b%20c=2&~x=%2B%20\nhost:\nx-amz-content-sha256:\nx-amz-date:x y z\nx-amz-meta-k:a b\nx-amz-copy-source:a\nrange:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nUNSIGNED-PAYLOAD
+enough true
+request GET / a=&%C3%84=a%2fb&b%20c=1&%61=2
+signed host
+header host:b,c
+header x-amz-copy-source:*
+header x-amz-meta-k:a
+canonical GET\n/\n%C3%84=a%2Fb&a=&a=2&b%20c=1\nhost:b,c\n\nhost\nUNSIGNED-PAYLOAD
+enough false
+request GET /b/k%20x =Az%309-_.%7e&a=%C3%A9%0A
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header host:a
+header x-amz-content-sha256: a  b 
+header x-amz-copy-source:b,c
+header x-amz-date:a\tb
+canonical GET\n/b/k%20x\n=Az09-_.~&a=%C3%A9%0A\nhost:a\nx-amz-content-sha256:a b\nx-amz-date:a b\nx-amz-meta-k:\nx-amz-copy-source:b,c\nrange:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\n a  b 
+enough true
+request PUT /b/k%20x a=%26%3d%25
+signed host
+header x-amz-content-sha256:b,c
+header x-amz-copy-source:é
+header x-amz-meta-k:*
+header host:b,c
+header accept: a  b 
+header x-amz-meta-k: a  b 
+canonical PUT\n/b/k%20x\na=%26%3D%25\nhost:b,c\n\nhost\nb,c
+enough false
+request GET /b/k%20x 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header host:*
+header host:a\tb
+header accept:a
+header x-amz-content-sha256:*
+header host:a\tb
+header host:a
+canonical none
+enough true
+request GET /b//k %62%20%63=%2b%20&uplo%61%64%73=a%2fb&a=%26%3d%25&prefi%78=1
+signed host
+header x-amz-content-sha256: a  b 
+header x-amz-date:a\tb
+header accept:b,c
+header range:*
+header range: a  b 
+canonical GET\n/b//k\na=%26%3D%25&b%20c=%2B%20&prefix=1&uploads=a%2Fb\nhost:\n\nhost\n a  b 
+enough false
+request GET /b/k%20x ~%78&uploads=Az0%39-%5F.~&p%72efix=2&%70%72e%66ix=%61%2Fb
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-meta-k:*
+header host:x y z
+header x-amz-date:a
+header accept:x y z
+header x-amz-content-sha256:a\tb
+canonical GET\n/b/k%20x\nprefix=2&prefix=a%2Fb&uploads=Az09-_.~&~x=\nhost:x y z\nx-amz-content-sha256:a b\nx-amz-date:a\n\nhost;x-amz-content-sha256;x-amz-date\na\tb
+enough false
+request PUT / b%20c=a%2fb
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-copy-source:x y z
+header x-amz-meta-k:
+header host:*
+header x-amz-date: a  b 
+header x-amz-content-sha256:a
+header x-amz-copy-source:*
+canonical none
+enough true
+request GET / %70%72efix=Az09-_.%7E&=a%2Fb&a=Az%309-_.~
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-meta-k:x y z
+header x-amz-copy-source: a  b 
+header x-amz-content-sha256:a
+header host:
+header range:
+canonical GET\n/\n=a%2Fb&a=Az09-_.~&prefix=Az09-_.~\nhost:\nx-amz-content-sha256:a\nx-amz-date:\nx-amz-meta-k:x y z\nx-amz-copy-source:a b\nrange:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\na
+enough true
+request GET / a=%31
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header accept:a
+header x-amz-copy-source:*
+header x-amz-meta-k:b,c
+header host:b,c
+header range:
+canonical GET\n/\na=1\nhost:b,c\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:b,c\nx-amz-copy-source:*\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\nUNSIGNED-PAYLOAD
+enough true
+request GET /b/k%20x a=%c3%A9%0A
+signed host
+header x-amz-date:x y z
+header x-amz-content-sha256:x y z
+header x-amz-copy-source:a\tb
+header x-amz-date:*
+header x-amz-meta-k: a  b 
+header range:a\tb
+canonical GET\n/b/k%20x\na=%C3%A9%0A\nhost:\n\nhost\nx y z
+enough false
+request GET /b/k%20x a=%26%3d%25&a=Az09-_.~&uplo%61ds=%2B%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-date:é
+header x-amz-copy-source: a  b 
+header accept:
+header range:*
+header host: a  b 
+canonical none
+enough true
+request GET / b%20c=a%2Fb&p%72efix=1&%C3%84=%c3%a9%0A&b%20c=%C3%A9%0a
+signed host;x-amz-content-sha256
+header host:x y z
+header x-amz-copy-source:b,c
+header x-amz-meta-k:a
+header range:é
+header x-amz-date:*
+header x-amz-content-sha256:
+canonical GET\n/\n%C3%84=%C3%A9%0A&b%20c=%C3%A9%0A&b%20c=a%2Fb&prefix=1\nhost:x y z\nx-amz-content-sha256:\n\nhost;x-amz-content-sha256\n
+enough false
+request PUT /b//k uplo%61d%73=%C3%a9%0A&%70re%66i%78
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-content-sha256:x y z
+header x-amz-date:x y z
+header host:x y z
+canonical PUT\n/b//k\nprefix=&uploads=%C3%A9%0A\nhost:x y z\nx-amz-content-sha256:x y z\nx-amz-date:x y z\n\nhost;x-amz-content-sha256;x-amz-date\nx y z
+enough true
+request PUT /b/k%20x %61=Az09%2d%5F%2e~
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-meta-k:a
+header x-amz-copy-source:
+header x-amz-meta-k:x y z
+header accept: a  b 
+header x-amz-meta-k:a\tb
+canonical PUT\n/b/k%20x\na=Az09-_.~\nhost:\nx-amz-content-sha256:\nx-amz-date:\n\nhost;x-amz-content-sha256;x-amz-date\nUNSIGNED-PAYLOAD
+enough false
+request GET / %C3%84=%32&%62%20c=Az09-_.%7e&b%20c=2
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header host:*
+header x-amz-content-sha256:a
+header accept:
+header host:a\tb
+header x-amz-date:a
+header accept:x y z
+canonical none
+enough true
+request GET /b/k%20x 
+signed host
+header x-amz-date:a
+header x-amz-date:a
+header x-amz-meta-k:b,c
+header range:*
+header range:a
+header x-amz-content-sha256:x y z
+canonical GET\n/b/k%20x\n\nhost:\n\nhost\nx y z
+enough false
+request PUT /%C3%A9 %70refix=1&=&a=2
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header accept:x y z
+header x-amz-date:x y z
+header x-amz-content-sha256:b,c
+header accept:a\tb
+header range:a\tb
+header x-amz-meta-k: a  b 
+canonical PUT\n/%C3%A9\n=&a=2&prefix=1\nhost:\nx-amz-content-sha256:b,c\nx-amz-date:x y z\nx-amz-meta-k:a b\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nb,c
+enough true
+request PUT /b/k%20x %62%20c=%26%3D%25&b%20c=2&a=1
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-date:*
+header accept:b,c
+header x-amz-copy-source:
+header host:a\tb
+header accept:*
+header host: a  b 
+canonical none
+enough false
+request PUT /%C3%A9 a=a%2Fb
+signed host
+header x-amz-copy-source:é
+header x-amz-date:a
+header x-amz-date:b,c
+header x-amz-copy-source:
+header x-amz-copy-source:b,c
+header range:x y z
+canonical PUT\n/%C3%A9\na=a%2Fb\nhost:\n\nhost\nUNSIGNED-PAYLOAD
+enough false
+request PUT /b/k%20x =%2B%20&a=%26%3D%25
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-date:x y z
+header range:*
+header accept:a
+header x-amz-meta-k: a  b 
+canonical PUT\n/b/k%20x\n=%2B%20&a=%26%3D%25\nhost:\nx-amz-content-sha256:\nx-amz-date:x y z\n\nhost;x-amz-content-sha256;x-amz-date\nUNSIGNED-PAYLOAD
+enough false
+request PUT /b//k a=1
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header range:*
+header host:a
+header accept:x y z
+header x-amz-meta-k:a\tb
+canonical PUT\n/b//k\na=1\nhost:a\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:a b\nx-amz-copy-source:\nrange:*\naccept:x y z\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\nUNSIGNED-PAYLOAD
+enough true
+request GET /%C3%A9 =%31
+signed host
+header range:a\tb
+header accept:
+header x-amz-copy-source:a\tb
+header host:*
+canonical GET\n/%C3%A9\n=1\nhost:*\n\nhost\nUNSIGNED-PAYLOAD
+enough false
+request PUT / prefix
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header x-amz-content-sha256:x y z
+header range:a\tb
+header host:x y z
+header x-amz-date:*
+header accept:a\tb
+canonical PUT\n/\nprefix=\nhost:x y z\nx-amz-content-sha256:x y z\nx-amz-date:*\nx-amz-meta-k:\nx-amz-copy-source:\nrange:a b\naccept:a b\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\nx y z
+enough true
+request PUT /b//k 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header range:
+header x-amz-meta-k:*
+header x-amz-date:
+header x-amz-copy-source:a\tb
+header host:*
+canonical PUT\n/b//k\n\nhost:*\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:*\nx-amz-copy-source:a b\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\nUNSIGNED-PAYLOAD
+enough true
+request GET /%C3%A9 pre%66ix=%c3%a9%0A&u%70%6coads=1&b%20c=%26%3d%25
+signed host
+header accept:a\tb
+header host: a  b 
+header x-amz-copy-source:a\tb
+header x-amz-content-sha256:a\tb
+canonical GET\n/%C3%A9\nb%20c=%26%3D%25&prefix=%C3%A9%0A&uploads=1\nhost:a b\n\nhost\na\tb
+enough false
+request GET /b/k%20x b%20c&p%72e%66%69x=%c3%A9%0a&a=%26%3D%25&~%78=Az0%39%2D_.~
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header host:x y z
+header x-amz-copy-source:a\tb
+header x-amz-date: a  b 
+canonical GET\n/b/k%20x\na=%26%3D%25&b%20c=&prefix=%C3%A9%0A&~x=Az09-_.~\nhost:x y z\nx-amz-content-sha256:\nx-amz-date:a b\nx-amz-meta-k:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nUNSIGNED-PAYLOAD
+enough false
+request PUT /%C3%A9 pr%65fix=%2B%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-copy-source:x y z
+header range:a
+canonical PUT\n/%C3%A9\nprefix=%2B%20\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nUNSIGNED-PAYLOAD
+enough false
+request GET / 
+signed host
+header accept:a\tb
+header x-amz-copy-source:a
+header x-amz-copy-source:x y z
+header accept:a
+header range:x y z
+header x-amz-content-sha256:
+canonical GET\n/\n\nhost:\n\nhost\n
+enough false
+request GET /b/k%20x b%20c=%2B%20&u%70loads=a%2F%62&prefix=%26%3d%25&=%31
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header host:b,c
+header x-amz-content-sha256:*
+canonical GET\n/b/k%20x\n=1&b%20c=%2B%20&prefix=%26%3D%25&uploads=a%2Fb\nhost:b,c\nx-amz-content-sha256:*\nx-amz-date:\nx-amz-meta-k:\nx-amz-copy-source:\nrange:\naccept:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\n*
+enough true
+request GET /%C3%A9 %C3%84=
+signed host;x-amz-content-sha256;x-amz-date
+header accept:a
+header host:a
+header x-amz-copy-source:*
+header range: a  b 
+canonical GET\n/%C3%A9\n%C3%84=\nhost:a\nx-amz-content-sha256:\nx-amz-date:\n\nhost;x-amz-content-sha256;x-amz-date\nUNSIGNED-PAYLOAD
+enough false
+request PUT /%C3%A9 
+signed host;x-amz-content-sha256;x-amz-date
+header range:b,c
+header x-amz-date:*
+header x-amz-meta-k:a\tb
+canonical PUT\n/%C3%A9\n\nhost:\nx-amz-content-sha256:\nx-amz-date:*\n\nhost;x-amz-content-sha256;x-amz-date\nUNSIGNED-PAYLOAD
+enough false
+request GET / a=%c3%a9%0A&pr%65f%69x=%41z09-_.~
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-date:x y z
+header range:x y z
+header accept:a
+canonical GET\n/\na=%C3%A9%0A&prefix=Az09-_.~\nhost:\nx-amz-content-sha256:\nx-amz-date:x y z\nx-amz-meta-k:\nx-amz-copy-source:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\nUNSIGNED-PAYLOAD
+enough true
+request GET /b/k%20x ~x=1&a=%31&a=a%2fb&upl%6fa%64s=%2B%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header x-amz-copy-source:a\tb
+header x-amz-content-sha256:*
+header range: a  b 
+header x-amz-date:*
+canonical GET\n/b/k%20x\na=1&a=a%2Fb&uploads=%2B%20&~x=1\nhost:\nx-amz-content-sha256:*\nx-amz-date:*\nx-amz-meta-k:\nx-amz-copy-source:a b\nrange:a b\naccept:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\n*
+enough true
+request PUT /b/k%20x b%20c=%2b%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-meta-k:
+header accept:a\tb
+header x-amz-copy-source:a\tb
+header x-amz-copy-source:é
+header x-amz-date:b,c
+header x-amz-meta-k:
+canonical none
+enough true
+request GET /b/k%20x ~x=%c3%A9%0A&a=%32&%C3%84=A%7a09-_.~&%C3%84=2
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-date:*
+header x-amz-content-sha256:*
+header x-amz-meta-k:x y z
+header host:x y z
+header range:*
+header accept:*
+canonical GET\n/b/k%20x\n%C3%84=2&%C3%84=Az09-_.~&a=2&~x=%C3%A9%0A\nhost:x y z\nx-amz-content-sha256:*\nx-amz-date:*\nx-amz-meta-k:x y z\nx-amz-copy-source:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\n*
+enough true
+request GET /b/k%20x 
+signed host;x-amz-content-sha256
+header x-amz-content-sha256: a  b 
+header x-amz-meta-k:a
+header x-amz-content-sha256:
+header x-amz-meta-k: a  b 
+header x-amz-meta-k:a\tb
+header range:x y z
+canonical none
+enough false
+request GET /b/k%20x =%C3%a9%0A&%c3%84=%31&a=Az09-%5F.~
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-meta-k:*
+header host:
+header range:*
+canonical GET\n/b/k%20x\n=%C3%A9%0A&%C3%84=1&a=Az09-_.~\nhost:\nx-amz-content-sha256:\nx-amz-date:\n\nhost;x-amz-content-sha256;x-amz-date\nUNSIGNED-PAYLOAD
+enough false
+request PUT /%C3%A9 =Az09-_.~
+signed host;x-amz-content-sha256
+header range:*
+header x-amz-content-sha256: a  b 
+header host:a
+header x-amz-meta-k:b,c
+header accept:
+canonical PUT\n/%C3%A9\n=Az09-_.~\nhost:a\nx-amz-content-sha256:a b\n\nhost;x-amz-content-sha256\n a  b 
+enough false
+request GET /b/k%20x 
+signed host;x-amz-content-sha256
+header x-amz-date:
+header x-amz-meta-k:x y z
+header x-amz-copy-source:é
+header accept:a\tb
+canonical GET\n/b/k%20x\n\nhost:\nx-amz-content-sha256:\n\nhost;x-amz-content-sha256\nUNSIGNED-PAYLOAD
+enough false
+request PUT / %C3%84=%C3%a9%0A&a=%c3%a9%0a
+signed host
+header x-amz-meta-k:*
+header x-amz-date:x y z
+header x-amz-date:
+header range: a  b 
+header x-amz-date:x y z
+canonical PUT\n/\n%C3%84=%C3%A9%0A&a=%C3%A9%0A\nhost:\n\nhost\nUNSIGNED-PAYLOAD
+enough false
+request PUT / ~x&b%20c=%c3%a9%0A&up%6coa%64s=1
+signed host;x-amz-content-sha256
+header x-amz-copy-source:a
+header accept:a
+header x-amz-content-sha256:a
+header x-amz-meta-k:*
+header x-amz-date:*
+canonical PUT\n/\nb%20c=%C3%A9%0A&uploads=1&~x=\nhost:\nx-amz-content-sha256:a\n\nhost;x-amz-content-sha256\na
+enough false
+request PUT /b//k a=%26%3d%25&~x
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header range:a\tb
+header x-amz-meta-k:*
+header accept:b,c
+header x-amz-copy-source:x y z
+header host:a
+canonical PUT\n/b//k\na=%26%3D%25&~x=\nhost:a\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:*\nx-amz-copy-source:x y z\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\nUNSIGNED-PAYLOAD
+enough true
+request GET /b/k%20x prefix=2&a=%32&a=%2b%20
+signed host
+header x-amz-copy-source:
+header x-amz-date:*
+header x-amz-meta-k:*
+header accept:a
+canonical GET\n/b/k%20x\na=%2B%20&a=2&prefix=2\nhost:\n\nhost\nUNSIGNED-PAYLOAD
+enough false
+request GET /%C3%A9 %c3%84=%c3%A9%0A
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-content-sha256:
+header x-amz-meta-k:
+header accept: a  b 
+canonical GET\n/%C3%A9\n%C3%84=%C3%A9%0A\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:\nx-amz-copy-source:\nrange:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\n
+enough true
+request GET / ~x=1&a=%26%3d%25
+signed host
+header x-amz-copy-source:é
+header x-amz-content-sha256:x y z
+header accept:a
+header x-amz-copy-source: a  b 
+header x-amz-meta-k:a\tb
+header x-amz-meta-k:*
+canonical GET\n/\na=%26%3D%25&~x=1\nhost:\n\nhost\nx y z
+enough false
+request GET /%C3%A9 uploads=1
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-meta-k:*
+header x-amz-copy-source:a
+header range:*
+canonical GET\n/%C3%A9\nuploads=1\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:*\nx-amz-copy-source:a\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\nUNSIGNED-PAYLOAD
+enough true
+request GET /b//k %c3%84=%c3%A9%0A&=%32&b%20c=%31
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header x-amz-copy-source:a
+header range:b,c
+header x-amz-meta-k:*
+header accept:b,c
+canonical GET\n/b//k\n=2&%C3%84=%C3%A9%0A&b%20c=1\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:*\nx-amz-copy-source:a\nrange:b,c\naccept:b,c\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\nUNSIGNED-PAYLOAD
+enough true
+request PUT /%C3%A9 %C3%84&a=%26%3D%25&%c3%84=%31
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header accept:x y z
+header range:x y z
+header x-amz-date:x y z
+header x-amz-meta-k:b,c
+header x-amz-copy-source:a\tb
+canonical PUT\n/%C3%A9\n%C3%84=&%C3%84=1&a=%26%3D%25\nhost:\nx-amz-content-sha256:\nx-amz-date:x y z\nx-amz-meta-k:b,c\nx-amz-copy-source:a b\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\nUNSIGNED-PAYLOAD
+enough true
+request PUT /b/k%20x pr%65%66ix=Az09-%5F.~&=Az09%2d%5f%2E~
+signed host
+header x-amz-content-sha256:x y z
+header x-amz-meta-k: a  b 
+header host:b,c
+header range:a\tb
+canonical PUT\n/b/k%20x\n=Az09-_.~&prefix=Az09-_.~\nhost:b,c\n\nhost\nx y z
+enough false
+request GET /%C3%A9 b%20c=a%2fb
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-copy-source:
+header accept:x y z
+header x-amz-copy-source:x y z
+header accept:*
+header x-amz-content-sha256:
+header x-amz-copy-source:*
+canonical GET\n/%C3%A9\nb%20c=a%2Fb\nhost:\nx-amz-content-sha256:\nx-amz-date:\n\nhost;x-amz-content-sha256;x-amz-date\n
+enough false
+request PUT /%C3%A9 a=%26%3d%25&%61&=%26%3d%25
+signed host;x-amz-content-sha256
+header host:a
+header x-amz-meta-k:x y z
+header x-amz-copy-source:b,c
+header range:
+canonical PUT\n/%C3%A9\n=%26%3D%25&a=&a=%26%3D%25\nhost:a\nx-amz-content-sha256:\n\nhost;x-amz-content-sha256\nUNSIGNED-PAYLOAD
+enough false
+request GET / =2&prefix=%26%3d%25
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-date:x y z
+header x-amz-meta-k:*
+header x-amz-content-sha256:b,c
+header range:a\tb
+canonical GET\n/\n=2&prefix=%26%3D%25\nhost:\nx-amz-content-sha256:b,c\nx-amz-date:x y z\nx-amz-meta-k:*\nx-amz-copy-source:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\nb,c
+enough true
+request GET /%C3%A9 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header host:b,c
+header range:x y z
+header x-amz-copy-source:b,c
+header x-amz-date: a  b 
+header accept:
+canonical GET\n/%C3%A9\n\nhost:b,c\nx-amz-content-sha256:\nx-amz-date:a b\nx-amz-meta-k:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nUNSIGNED-PAYLOAD
+enough false
+request PUT /b//k %75pl%6fa%64s=&~x=%26%3d%25
+signed host;x-amz-content-sha256
+header host:b,c
+header accept:*
+header host:b,c
+header x-amz-content-sha256:x y z
+header range:*
+header host:a\tb
+canonical none
+enough true
+request GET /b/k%20x upl%6Fa%64s=1
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header host:*
+header x-amz-meta-k:a\tb
+header x-amz-date:
+header range:b,c
+canonical GET\n/b/k%20x\nuploads=1\nhost:*\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:a b\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nUNSIGNED-PAYLOAD
+enough true
+request GET / %7Ex=1&%62%20c=a%2Fb&b%20c=1&a=a%2F%62
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header range:
+header x-amz-copy-source:a\tb
+header x-amz-meta-k: a  b 
+header x-amz-date:
+canonical GET\n/\na=a%2Fb&b%20c=1&b%20c=a%2Fb&~x=1\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:a b\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nUNSIGNED-PAYLOAD
+enough false
+request GET /b/k%20x uploads
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header range: a  b 
+header x-amz-content-sha256:b,c
+header accept:
+header host:a\tb
+canonical GET\n/b/k%20x\nuploads=\nhost:a b\nx-amz-content-sha256:b,c\nx-amz-date:\nx-amz-meta-k:\nx-amz-copy-source:\nrange:a b\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nb,c
+enough true
+request GET /b/k%20x b%20c=%26%3D%25&a=2&%7ex=%2b%20
+signed host
+header accept:*
+header x-amz-date: a  b 
+header x-amz-meta-k:b,c
+header host:é
+header x-amz-content-sha256:
+canonical none
+enough false
+request GET /%C3%A9 
+signed host
+header host:
+header x-amz-copy-source:b,c
+header x-amz-date:b,c
+header x-amz-content-sha256:*
+canonical GET\n/%C3%A9\n\nhost:\n\nhost\n*
+enough false
+request GET /b//k =&%C3%84=%C3%A9%0a
+signed host
+header x-amz-content-sha256:b,c
+header accept:a
+header x-amz-content-sha256: a  b 
+header range:*
+header x-amz-copy-source:b,c
+canonical GET\n/b//k\n=&%C3%84=%C3%A9%0A\nhost:\n\nhost\nb,c
+enough false
+request GET /%C3%A9 u%70load%73=%26%3d%25&=a%2fb&a=
+signed host
+header x-amz-content-sha256: a  b 
+header x-amz-date:a
+header x-amz-meta-k:a
+header range:x y z
+header x-amz-meta-k:a
+header x-amz-copy-source:a\tb
+canonical GET\n/%C3%A9\n=a%2Fb&a=&uploads=%26%3D%25\nhost:\n\nhost\n a  b 
+enough false
+request PUT /b/k%20x 
+signed host
+header x-amz-date:a\tb
+header x-amz-meta-k:*
+header x-amz-copy-source:a\tb
+canonical PUT\n/b/k%20x\n\nhost:\n\nhost\nUNSIGNED-PAYLOAD
+enough false
+request GET /b//k pr%65fi%78=1&%61=1&b%20c
+signed host
+header range:a
+header host: a  b 
+header accept:x y z
+header x-amz-content-sha256:é
+header x-amz-copy-source:a\tb
+canonical none
+enough false
+request PUT /b//k 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header x-amz-date: a  b 
+header x-amz-copy-source:b,c
+header host:a
+header range:x y z
+canonical PUT\n/b//k\n\nhost:a\nx-amz-content-sha256:\nx-amz-date:a b\nx-amz-meta-k:\nx-amz-copy-source:b,c\nrange:x y z\naccept:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\nUNSIGNED-PAYLOAD
+enough true
+request PUT /b/k%20x %c3%84=a%2Fb&%62%20c=2&b%20%63=2&b%20c=%32
+signed host
+header x-amz-content-sha256:a\tb
+header x-amz-meta-k:
+header host:*
+header x-amz-meta-k: a  b 
+header x-amz-date:x y z
+header host:
+canonical none
+enough false
+request PUT / 
+signed host;x-amz-content-sha256
+header host:*
+header range:a\tb
+header x-amz-meta-k:*
+header x-amz-content-sha256:b,c
+canonical PUT\n/\n\nhost:*\nx-amz-content-sha256:b,c\n\nhost;x-amz-content-sha256\nb,c
+enough false
+request PUT /b/k%20x =%2B%20&=%26%3d%25
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-date:a
+header range: a  b 
+header x-amz-meta-k:a
+header x-amz-copy-source:
+header accept:a\tb
+canonical PUT\n/b/k%20x\n=%26%3D%25&=%2B%20\nhost:\nx-amz-content-sha256:\nx-amz-date:a\nx-amz-meta-k:a\nx-amz-copy-source:\nrange:a b\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nUNSIGNED-PAYLOAD
+enough true
+request PUT /b//k %61=%C3%A9%0A&pref%69x=%2b%20&a=1&a=
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-date:b,c
+header range:*
+header x-amz-content-sha256:*
+header host:a
+canonical PUT\n/b//k\na=&a=%C3%A9%0A&a=1&prefix=%2B%20\nhost:a\nx-amz-content-sha256:*\nx-amz-date:b,c\nx-amz-meta-k:\nx-amz-copy-source:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\n*
+enough true
+request PUT /b//k %75%70l%6Fads=2&a=
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header host:
+header x-amz-copy-source:a
+header accept:*
+canonical PUT\n/b//k\na=&uploads=2\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:\nx-amz-copy-source:a\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\nUNSIGNED-PAYLOAD
+enough true
+request GET /%C3%A9 %C3%84=%2b%20&%61=%26%3d%25
+signed host
+header x-amz-copy-source:
+header host:a\tb
+header x-amz-meta-k:a
+header accept:
+header x-amz-content-sha256:
+canonical GET\n/%C3%A9\n%C3%84=%2B%20&a=%26%3D%25\nhost:a b\n\nhost\n
+enough false
+request GET /b/k%20x ~x=1&a=%26%3D%25
+signed host;x-amz-content-sha256
+header accept: a  b 
+header x-amz-date:b,c
+header x-amz-date:*
+header x-amz-meta-k:b,c
+canonical GET\n/b/k%20x\na=%26%3D%25&~x=1\nhost:\nx-amz-content-sha256:\n\nhost;x-amz-content-sha256\nUNSIGNED-PAYLOAD
+enough false
+request GET /b/k%20x 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header accept:*
+header range:
+header x-amz-content-sha256:a\tb
+header host:*
+canonical GET\n/b/k%20x\n\nhost:*\nx-amz-content-sha256:a b\nx-amz-date:\nx-amz-meta-k:\nx-amz-copy-source:\nrange:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\na\tb
+enough true
+request GET /%C3%A9 %62%20%63=2&a=%61%2Fb&b%20c=%26%3D%25
+signed host;x-amz-content-sha256;x-amz-date
+header range:*
+header host:x y z
+header accept:a
+header x-amz-date:a
+canonical GET\n/%C3%A9\na=a%2Fb&b%20c=%26%3D%25&b%20c=2\nhost:x y z\nx-amz-content-sha256:\nx-amz-date:a\n\nhost;x-amz-content-sha256;x-amz-date\nUNSIGNED-PAYLOAD
+enough true
+request GET /b//k a=%32&%70ref%69x=%32&~x=&=1
+signed host
+header range: a  b 
+header x-amz-date:b,c
+header x-amz-meta-k: a  b 
+header x-amz-meta-k: a  b 
+header x-amz-copy-source:
+canonical GET\n/b//k\n=1&a=2&prefix=2&~x=\nhost:\n\nhost\nUNSIGNED-PAYLOAD
+enough false
+request GET / %c3%84=%31
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header host:x y z
+header x-amz-date:a\tb
+header x-amz-copy-source: a  b 
+canonical GET\n/\n%C3%84=1\nhost:x y z\nx-amz-content-sha256:\nx-amz-date:a b\nx-amz-meta-k:\nx-amz-copy-source:a b\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\nUNSIGNED-PAYLOAD
+enough true
+request PUT /b/k%20x pr%65fix=%2B%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-content-sha256:a\tb
+header x-amz-date:a
+header host:é
+header x-amz-meta-k: a  b 
+canonical none
+enough true
+request GET / up%6coa%64s=%26%3d%25
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header host:a
+header range:*
+header x-amz-date:*
+header x-amz-copy-source:b,c
+header x-amz-copy-source:é
+header x-amz-copy-source:b,c
+canonical none
+enough true
+request GET /%C3%A9 
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-meta-k:
+header range:a
+header x-amz-copy-source:a
+header x-amz-date:
+header x-amz-date:b,c
+header x-amz-date:a\tb
+canonical none
+enough false
+request GET /b//k uploa%64%73
+signed host
+header host:x y z
+header x-amz-copy-source: a  b 
+header x-amz-copy-source:
+header x-amz-meta-k:*
+canonical GET\n/b//k\nuploads=\nhost:x y z\n\nhost\nUNSIGNED-PAYLOAD
+enough false
+request GET / 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header host:a\tb
+header x-amz-copy-source:a\tb
+header x-amz-copy-source:*
+header x-amz-meta-k:*
+canonical GET\n/\n\nhost:a b\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:*\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nUNSIGNED-PAYLOAD
+enough false
+request GET /b/k%20x pref%69x=%41z09-%5f.~&uploads=2&a=%61%2f%62&b%20c=1
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-copy-source: a  b 
+header x-amz-copy-source:x y z
+header x-amz-meta-k:é
+header range:*
+header accept: a  b 
+header accept:é
+canonical GET\n/b/k%20x\na=a%2Fb&b%20c=1&prefix=Az09-_.~&uploads=2\nhost:\nx-amz-content-sha256:\nx-amz-date:\n\nhost;x-amz-content-sha256;x-amz-date\nUNSIGNED-PAYLOAD
+enough false
+request PUT / 
+signed host
+header accept:x y z
+header x-amz-date: a  b 
+header x-amz-meta-k:b,c
+header x-amz-content-sha256:x y z
+canonical PUT\n/\n\nhost:\n\nhost\nx y z
+enough false
+request PUT /b/k%20x 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header x-amz-content-sha256:a\tb
+header accept:
+header host:a\tb
+header x-amz-date:a
+canonical PUT\n/b/k%20x\n\nhost:a b\nx-amz-content-sha256:a b\nx-amz-date:a\nx-amz-meta-k:\nx-amz-copy-source:\nrange:\naccept:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\na\tb
+enough true
+request PUT /b/k%20x 
+signed host
+header x-amz-meta-k:x y z
+header x-amz-copy-source:b,c
+header range: a  b 
+header accept:x y z
+canonical PUT\n/b/k%20x\n\nhost:\n\nhost\nUNSIGNED-PAYLOAD
+enough false
+request GET /b/k%20x upload%73=%31&u%70load%73=&uploads=%c3%a9%0A
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-meta-k:x y z
+header x-amz-copy-source:x y z
+header x-amz-copy-source:a
+canonical GET\n/b/k%20x\nuploads=&uploads=%C3%A9%0A&uploads=1\nhost:\nx-amz-content-sha256:\nx-amz-date:\n\nhost;x-amz-content-sha256;x-amz-date\nUNSIGNED-PAYLOAD
+enough false
+request PUT /b/k%20x %75pl%6Fads=%2B%20
+signed host;x-amz-content-sha256
+header x-amz-content-sha256:x y z
+header range:b,c
+header x-amz-date:b,c
+canonical PUT\n/b/k%20x\nuploads=%2B%20\nhost:\nx-amz-content-sha256:x y z\n\nhost;x-amz-content-sha256\nx y z
+enough false
+request GET /b/k%20x ~x=%26%3D%25&=%2B%20&up%6coa%64s=1&a
+signed host
+header x-amz-meta-k:b,c
+header x-amz-date:b,c
+header range:a\tb
+header x-amz-copy-source:a\tb
+header x-amz-content-sha256:x y z
+canonical GET\n/b/k%20x\n=%2B%20&a=&uploads=1&~x=%26%3D%25\nhost:\n\nhost\nx y z
+enough false
+request PUT /b//k %75%70lo%61ds=%61%2F%62&b%20c=&upload%73=a%2fb
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header range:
+header x-amz-meta-k:a\tb
+header host:x y z
+header host:a
+header x-amz-meta-k:
+header host:
+canonical none
+enough true
+request GET /%C3%A9 a=Az%309-_.~&b%20c=A%7a09-%5f%2E~&a=a%2Fb
+signed host
+header x-amz-date:
+header accept:x y z
+header x-amz-date: a  b 
+header x-amz-meta-k:a\tb
+header x-amz-content-sha256:x y z
+canonical GET\n/%C3%A9\na=Az09-_.~&a=a%2Fb&b%20c=Az09-_.~\nhost:\n\nhost\nx y z
+enough false
+request PUT /%C3%A9 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-date:é
+header host:
+header x-amz-content-sha256:é
+header host:b,c
+header range:é
+header x-amz-content-sha256: a  b 
+canonical none
+enough true
+request PUT /b//k b%20%63=%31&%61=%61%2Fb&uploads=a%2Fb
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-content-sha256:
+header host:
+header x-amz-meta-k:*
+header x-amz-meta-k:a
+canonical none
+enough true
+request GET /b//k uploads=%32
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-meta-k:
+header x-amz-meta-k:a
+header x-amz-date:a
+header accept:*
+header host:b,c
+header range:
+canonical none
+enough true
+request PUT /b//k 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-meta-k:b,c
+header host:a\tb
+header x-amz-copy-source:a
+header accept:é
+canonical PUT\n/b//k\n\nhost:a b\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:b,c\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nUNSIGNED-PAYLOAD
+enough false
+request GET /b/k%20x b%20c=%26%3d%25&%7ex=%2B%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header x-amz-meta-k:b,c
+header x-amz-copy-source:*
+header accept:x y z
+canonical GET\n/b/k%20x\nb%20c=%26%3D%25&~x=%2B%20\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:b,c\nx-amz-copy-source:*\nrange:\naccept:x y z\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\nUNSIGNED-PAYLOAD
+enough true
+request PUT / a=2&uploads=&a=&a=%2b%20
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-meta-k:*
+header accept:b,c
+header range:b,c
+header x-amz-date:a
+header host:
+canonical PUT\n/\na=&a=%2B%20&a=2&uploads=\nhost:\nx-amz-content-sha256:\nx-amz-date:a\n\nhost;x-amz-content-sha256;x-amz-date\nUNSIGNED-PAYLOAD
+enough false
+request GET /%C3%A9 %c3%84=%c3%a9%0A&pr%65fix=1&a=
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-copy-source:*
+header host:
+header x-amz-date:
+header accept:*
+canonical GET\n/%C3%A9\n%C3%84=%C3%A9%0A&a=&prefix=1\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:\nx-amz-copy-source:*\nrange:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nUNSIGNED-PAYLOAD
+enough true
+request GET /b/k%20x a=%2b%20&%61=2&%75%70loads=1&%62%20c=Az0%39-_.~
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-copy-source: a  b 
+header range:*
+header x-amz-date:
+canonical GET\n/b/k%20x\na=%2B%20&a=2&b%20c=Az09-_.~&uploads=1\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nUNSIGNED-PAYLOAD
+enough false
+request GET /b//k uplo%61ds=%41z0%39-_.~
+signed host;x-amz-content-sha256
+header host:
+header x-amz-date:b,c
+header range:x y z
+header x-amz-content-sha256:a\tb
+header x-amz-meta-k:
+header accept:x y z
+canonical GET\n/b//k\nuploads=Az09-_.~\nhost:\nx-amz-content-sha256:a b\n\nhost;x-amz-content-sha256\na\tb
+enough false
+request PUT /b//k b%20c=%2B%20&%C3%84=a%2f%62
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-date: a  b 
+header x-amz-copy-source:
+header x-amz-meta-k:é
+header x-amz-content-sha256:b,c
+canonical none
+enough true
+request PUT /%C3%A9 %c3%84=%c3%a9%0A&a=2&=%61%2fb
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-meta-k:a\tb
+header x-amz-date:
+header range: a  b 
+header x-amz-meta-k:a\tb
+header x-amz-date:b,c
+header accept:*
+canonical none
+enough true
+request GET /b//k %c3%84&=
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header host:
+header x-amz-meta-k: a  b 
+header range:a\tb
+header x-amz-meta-k:b,c
+header x-amz-copy-source:x y z
+canonical none
+enough true
+request PUT /%C3%A9 %C3%84=%41z09-_%2e%7e&%70refix
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-date:*
+header host:x y z
+header x-amz-content-sha256:b,c
+header x-amz-copy-source:x y z
+header x-amz-meta-k:
+canonical PUT\n/%C3%A9\n%C3%84=Az09-_.~&prefix=\nhost:x y z\nx-amz-content-sha256:b,c\nx-amz-date:*\nx-amz-meta-k:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nb,c
+enough false
+request GET / p%72efi%78=1
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header accept:a
+header host:b,c
+header x-amz-meta-k:b,c
+canonical GET\n/\nprefix=1\nhost:b,c\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:b,c\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k\nUNSIGNED-PAYLOAD
+enough true
+request PUT /b//k %7Ex=%61%2Fb
+signed host
+header x-amz-copy-source:x y z
+header x-amz-content-sha256:*
+header x-amz-date:a\tb
+header range:b,c
+header accept:a\tb
+header host:
+canonical PUT\n/b//k\n~x=a%2Fb\nhost:\n\nhost\n*
+enough false
+request GET /b/k%20x 
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header x-amz-copy-source:b,c
+header range:a
+header accept:x y z
+header range:a
+header x-amz-content-sha256:a
+header accept:*
+canonical GET\n/b/k%20x\n\nhost:\nx-amz-content-sha256:a\nx-amz-date:\nx-amz-meta-k:\nx-amz-copy-source:b,c\nrange:a,a\naccept:x y z,*\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\na
+enough true
+request PUT / 
+signed host
+header range: a  b 
+header x-amz-copy-source:a
+header x-amz-meta-k:*
+canonical PUT\n/\n\nhost:\n\nhost\nUNSIGNED-PAYLOAD
+enough false
+request PUT /%C3%A9 =2&prefix=%2b%20&p%72efix=a%2fb&%62%20c=%41z%30%39-_.~
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k
+header x-amz-content-sha256:x y z
+header range:
+header host: a  b 
+header range:a\tb
+header accept:é
+header host:
+canonical none
+enough true
+request PUT / %62%20c=a%2Fb
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-copy-source:a
+header x-amz-meta-k:x y z
+header host:a\tb
+header x-amz-content-sha256:a
+header x-amz-date:b,c
+canonical PUT\n/\nb%20c=a%2Fb\nhost:a b\nx-amz-content-sha256:a\nx-amz-date:b,c\nx-amz-meta-k:x y z\nx-amz-copy-source:a\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\na
+enough true
+request GET /%C3%A9 =1&a=%26%3D%25&a=2&prefix
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-meta-k:a\tb
+header accept:
+header range:*
+canonical GET\n/%C3%A9\n=1&a=%26%3D%25&a=2&prefix=\nhost:\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:a b\nx-amz-copy-source:\nrange:*\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nUNSIGNED-PAYLOAD
+enough true
+request GET /b/k%20x =%C3%a9%0A&a=Az%309%2D_.~
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header x-amz-meta-k:a
+header x-amz-content-sha256:a
+header range: a  b 
+header accept:a
+header x-amz-copy-source:a
+canonical GET\n/b/k%20x\n=%C3%A9%0A&a=Az09-_.~\nhost:\nx-amz-content-sha256:a\nx-amz-date:\nx-amz-meta-k:a\nx-amz-copy-source:a\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\na
+enough true
+request PUT /b/k%20x b%20c=%32
+signed host;x-amz-content-sha256
+header x-amz-meta-k:*
+header x-amz-copy-source:
+header range:a
+header x-amz-date:
+header host:a
+canonical PUT\n/b/k%20x\nb%20c=2\nhost:a\nx-amz-content-sha256:\n\nhost;x-amz-content-sha256\nUNSIGNED-PAYLOAD
+enough false
+request GET /b//k 
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-date:b,c
+header accept:a
+header x-amz-copy-source: a  b 
+header x-amz-meta-k:*
+canonical GET\n/b//k\n\nhost:\nx-amz-content-sha256:\nx-amz-date:b,c\n\nhost;x-amz-content-sha256;x-amz-date\nUNSIGNED-PAYLOAD
+enough false
+request GET /%C3%A9 =&%70r%65fix=&a=2&prefix=%C3%A9%0A
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source
+header range:a\tb
+header x-amz-meta-k:x y z
+header accept:é
+header x-amz-content-sha256:a\tb
+canonical GET\n/%C3%A9\n=&a=2&prefix=&prefix=%C3%A9%0A\nhost:\nx-amz-content-sha256:a b\nx-amz-date:\nx-amz-meta-k:x y z\nx-amz-copy-source:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source\na\tb
+enough true
+request GET /%C3%A9 %C3%84=%C3%A9%0a&%c3%84&p%72efix=1&a=a%2F%62
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header host:é
+header accept:a\tb
+header range:b,c
+header x-amz-content-sha256:b,c
+canonical none
+enough true
+request GET /b//k ~x=a%2fb
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header host:*
+header range:b,c
+header x-amz-content-sha256:
+header accept:
+header x-amz-date:b,c
+header range:
+canonical GET\n/b//k\n~x=a%2Fb\nhost:*\nx-amz-content-sha256:\nx-amz-date:b,c\nx-amz-meta-k:\nx-amz-copy-source:\nrange:b,c,\naccept:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\n
+enough true
+request GET / ~x=%c3%a9%0a&prefix=%2B%20&prefix=1
+signed host;x-amz-content-sha256;x-amz-date
+header host:x y z
+header accept:x y z
+header range:b,c
+header x-amz-date:x y z
+header x-amz-date:b,c
+canonical none
+enough true
+request PUT /b//k b%20c=%2b%20&a=%26%3D%25
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header x-amz-date:
+header accept: a  b 
+header accept: a  b 
+header x-amz-date:a
+canonical none
+enough true
+request GET / 
+signed host;x-amz-content-sha256
+header host:x y z
+header accept:x y z
+header x-amz-copy-source:b,c
+canonical GET\n/\n\nhost:x y z\nx-amz-content-sha256:\n\nhost;x-amz-content-sha256\nUNSIGNED-PAYLOAD
+enough false
+request GET /%C3%A9 %61=2
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-date: a  b 
+header x-amz-content-sha256:a\tb
+header x-amz-meta-k:
+header host:
+canonical GET\n/%C3%A9\na=2\nhost:\nx-amz-content-sha256:a b\nx-amz-date:a b\n\nhost;x-amz-content-sha256;x-amz-date\na\tb
+enough false
+request PUT /b//k =%2B%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range
+header x-amz-date:b,c
+header host:a
+canonical PUT\n/b//k\n=%2B%20\nhost:a\nx-amz-content-sha256:\nx-amz-date:b,c\nx-amz-meta-k:\nx-amz-copy-source:\nrange:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range\nUNSIGNED-PAYLOAD
+enough true
+request GET /b//k p%72%65%66ix=%C3%A9%0A
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header accept: a  b 
+header x-amz-date:a
+header x-amz-content-sha256:x y z
+header range:b,c
+canonical GET\n/b//k\nprefix=%C3%A9%0A\nhost:\nx-amz-content-sha256:x y z\nx-amz-date:a\nx-amz-meta-k:\nx-amz-copy-source:\nrange:b,c\naccept:a b\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\nx y z
+enough true
+request PUT /b/k%20x %61=2&%7E%78=%26%3D%25&%C3%84=%2B%20
+signed host;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept
+header x-amz-copy-source:
+header host:a\tb
+header range:x y z
+header x-amz-meta-k:x y z
+canonical PUT\n/b/k%20x\n%C3%84=%2B%20&a=2&~x=%26%3D%25\nhost:a b\nx-amz-content-sha256:\nx-amz-date:\nx-amz-meta-k:x y z\nx-amz-copy-source:\nrange:x y z\naccept:\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-k;x-amz-copy-source;range;accept\nUNSIGNED-PAYLOAD
+enough true
+request PUT /b/k%20x =%61%2fb&p%72efi%78=1&=2
+signed host;x-amz-content-sha256;x-amz-date
+header x-amz-meta-k:a
+header host:a\tb
+header x-amz-copy-source: a  b 
+canonical PUT\n/b/k%20x\n=2&=a%2Fb&prefix=1\nhost:a b\nx-amz-content-sha256:\nx-amz-date:\n\nhost;x-amz-content-sha256;x-amz-date\nUNSIGNED-PAYLOAD
+enough false

@@ -2,7 +2,8 @@
 //!
 //! Supports the subset of S3 that SDKs and common tools use: `ListBuckets`,
 //! `HeadBucket`, `ListObjects(V2)`, `GetObject` (with ranges), `HeadObject`,
-//! `PutObject`, `CopyObject`, `DeleteObject(s)`, and multipart uploads.
+//! `PutObject`, `CopyObject`, `DeleteObject(s)`, and multipart uploads
+//! (including `UploadPartCopy`).
 //! Requests must be signed with `SigV4` (header auth). Bodies are verified
 //! against the signed `x-amz-content-sha256`: a SHA-256 of the body, or for
 //! `aws-chunked` bodies (see `chunked.rs`) a chain of chunk and trailer
@@ -38,7 +39,7 @@ use md5::Md5;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufReader};
 use tokio_util::io::{ReaderStream, StreamReader};
 
 use store::Precondition;
@@ -144,6 +145,20 @@ impl S3Error {
     }
     fn bad(msg: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, "InvalidRequest", msg)
+    }
+    fn too_large(limit: u64) -> Self {
+        Self::new(
+            StatusCode::BAD_REQUEST,
+            "EntityTooLarge",
+            format!("objects and parts are limited to {limit} bytes"),
+        )
+    }
+    fn storage_full(e: &std::io::Error) -> Self {
+        Self::new(
+            StatusCode::INSUFFICIENT_STORAGE,
+            "InsufficientStorage",
+            e.to_string(),
+        )
     }
     fn internal(e: impl std::fmt::Display) -> Self {
         Self::new(
@@ -484,8 +499,23 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
         }
         (&Method::PUT, Some(key)) => {
             authorize(&ctx, true)?;
+            // An unreadable source is an error: ignoring the header would
+            // store the copy request's empty body.
+            let source = headers
+                .get("x-amz-copy-source")
+                .map(|v| {
+                    v.to_str()
+                        .map_err(|_| S3Error::bad("bad x-amz-copy-source"))
+                })
+                .transpose()?;
             if let (Some(n), Some(id)) = (ctx.query.get("partNumber"), ctx.query.get("uploadId")) {
                 let n: u32 = n.parse().map_err(|_| S3Error::bad("bad partNumber"))?;
+                if let Some(src) = source {
+                    return upload_part_copy(
+                        s, &ctx, &project, &bucket, &key, id, n, src, &headers,
+                    )
+                    .await;
+                }
                 return upload_part(
                     s,
                     &project,
@@ -499,10 +529,7 @@ async fn dispatch(s: &Shared, peer: SocketAddr, req: Request) -> S3Result {
                 )
                 .await;
             }
-            if let Some(src) = headers
-                .get("x-amz-copy-source")
-                .and_then(|v| v.to_str().ok())
-            {
+            if let Some(src) = source {
                 return copy_object(s, &ctx, &project, &bucket, &key, src, &headers).await;
             }
             put_object(
@@ -847,6 +874,31 @@ struct BodySink {
     store: Store,
 }
 
+impl BodySink {
+    fn new(s: &AppState, file: tokio::fs::File, limit: u64) -> Self {
+        Self {
+            file,
+            sha: Sha256::new(),
+            md: Md5::new(),
+            size: 0,
+            limit,
+            store: s.store.clone(),
+        }
+    }
+
+    /// Write everything `reader` yields (without flushing the file).
+    async fn write_all(&mut self, reader: &mut (impl AsyncRead + Unpin)) -> std::io::Result<()> {
+        let mut buf = vec![0u8; 64 * 1024];
+        loop {
+            let n = reader.read(&mut buf).await?;
+            if n == 0 {
+                return Ok(());
+            }
+            chunked::Sink::write(self, &buf[..n]).await?;
+        }
+    }
+}
+
 /// How often a body being received checks for free space, in bytes.
 const SPACE_CHECK: u64 = 64 << 20;
 
@@ -939,14 +991,7 @@ async fn receive_limited(
     let (staged, file) = s.store.stage().await.map_err(S3Error::internal)?;
     let reader = StreamReader::new(body.into_data_stream().map_err(std::io::Error::other));
     let mut reader = BufReader::new(reader);
-    let mut sink = BodySink {
-        file,
-        sha: Sha256::new(),
-        md: Md5::new(),
-        size: 0,
-        limit,
-        store: s.store.clone(),
-    };
+    let mut sink = BodySink::new(s, file, limit);
 
     let result: std::io::Result<()> = async {
         if chunked {
@@ -962,14 +1007,7 @@ async fn receive_limited(
                 )));
             }
         } else {
-            let mut buf = vec![0u8; 64 * 1024];
-            loop {
-                let n = reader.read(&mut buf).await?;
-                if n == 0 {
-                    break;
-                }
-                chunked::Sink::write(&mut sink, &buf[..n]).await?;
-            }
+            sink.write_all(&mut reader).await?;
         }
         sink.file.flush().await
     }
@@ -977,16 +1015,8 @@ async fn receive_limited(
 
     if let Err(e) = result {
         return Err(match e.kind() {
-            std::io::ErrorKind::FileTooLarge => S3Error::new(
-                StatusCode::BAD_REQUEST,
-                "EntityTooLarge",
-                format!("objects and parts are limited to {limit} bytes"),
-            ),
-            std::io::ErrorKind::StorageFull => S3Error::new(
-                StatusCode::INSUFFICIENT_STORAGE,
-                "InsufficientStorage",
-                e.to_string(),
-            ),
+            std::io::ErrorKind::FileTooLarge => S3Error::too_large(limit),
+            std::io::ErrorKind::StorageFull => S3Error::storage_full(&e),
             std::io::ErrorKind::PermissionDenied => S3Error::new(
                 StatusCode::FORBIDDEN,
                 "SignatureDoesNotMatch",
@@ -1107,6 +1137,29 @@ fn copy_source(source: &str) -> Result<(String, String), S3Error> {
     Ok((bucket.to_owned(), key.to_owned()))
 }
 
+/// The (project, bucket, key) named by `x-amz-copy-source`, which the
+/// caller must be allowed to read.
+fn readable_copy_source(
+    s: &AppState,
+    ctx: &Ctx,
+    source: &str,
+) -> Result<(String, String, String), S3Error> {
+    let (bucket, key) = copy_source(source)?;
+    let (project, bucket) = resolve_bucket(&ctx.principal, &bucket);
+    let src_ctx = Ctx {
+        principal: ctx.principal.clone(),
+        bucket: Some((project.clone(), bucket.clone())),
+        key: None,
+        query: BTreeMap::new(),
+        signer: None,
+    };
+    authorize(&src_ctx, false)?;
+    if !s.backend.bucket_exists(&project, &bucket) {
+        return Err(S3Error::no_bucket());
+    }
+    Ok((project, bucket, key))
+}
+
 async fn copy_object(
     s: &AppState,
     ctx: &Ctx,
@@ -1117,23 +1170,10 @@ async fn copy_object(
     headers: &HeaderMap,
 ) -> S3Result {
     let precondition = precondition(headers)?;
-    let (src_bucket, src_key) = copy_source(source)?;
-    let src_key = src_key.as_str();
-    let (src_project, src_bucket) = resolve_bucket(&ctx.principal, &src_bucket);
-    let src_ctx = Ctx {
-        principal: ctx.principal.clone(),
-        bucket: Some((src_project.clone(), src_bucket.clone())),
-        key: None,
-        query: BTreeMap::new(),
-        signer: None,
-    };
-    authorize(&src_ctx, false)?;
-    if !s.backend.bucket_exists(&src_project, &src_bucket) {
-        return Err(S3Error::no_bucket());
-    }
+    let (src_project, src_bucket, src_key) = readable_copy_source(s, ctx, source)?;
     let meta = s
         .store
-        .head(&src_project, &src_bucket, src_key)
+        .head(&src_project, &src_bucket, &src_key)
         .await
         .ok_or_else(S3Error::no_key)?;
     let staged = s
@@ -1287,6 +1327,13 @@ async fn check_upload(
     }
 }
 
+fn check_part(part: u32) -> Result<(), S3Error> {
+    if !(1..=10_000).contains(&part) {
+        return Err(S3Error::bad("partNumber must be 1..10000"));
+    }
+    Ok(())
+}
+
 async fn upload_part(
     s: &AppState,
     project: &str,
@@ -1298,9 +1345,7 @@ async fn upload_part(
     signer: Option<sigv4::ChunkSigner>,
     body: Body,
 ) -> S3Result {
-    if !(1..=10_000).contains(&part) {
-        return Err(S3Error::bad("partNumber must be 1..10000"));
-    }
+    check_part(part)?;
     check_upload(s, project, bucket, key, upload_id).await?;
     let r = receive(s, headers, signer, body).await?;
     s.store
@@ -1308,6 +1353,90 @@ async fn upload_part(
         .await
         .map_err(S3Error::internal)?;
     Ok(([(header::ETAG, format!("\"{}\"", r.md5))], StatusCode::OK).into_response())
+}
+
+/// Parse `x-amz-copy-source-range` against the source's `size` into its
+/// first and last byte. Unlike `Range`, S3 takes only `bytes=a-b` here, with
+/// both ends inside the object.
+fn parse_copy_range(value: &str, size: u64) -> Result<(u64, u64), S3Error> {
+    let invalid = |msg: String| S3Error::new(StatusCode::BAD_REQUEST, "InvalidArgument", msg);
+    // `u64::from_str` would accept a leading `+`.
+    let number = |s: &str| {
+        s.bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| s.parse::<u64>().ok())
+            .flatten()
+    };
+    let (start, end) = value
+        .strip_prefix("bytes=")
+        .and_then(|spec| spec.split_once('-'))
+        .and_then(|(a, b)| Some((number(a)?, number(b)?)))
+        .ok_or_else(|| invalid("x-amz-copy-source-range must be bytes=first-last".into()))?;
+    if start > end || end >= size {
+        return Err(invalid(format!(
+            "Range specified is not valid for source object of size: {size}"
+        )));
+    }
+    Ok((start, end))
+}
+
+/// `UploadPartCopy`: store (a range of) an existing object as a part.
+async fn upload_part_copy(
+    s: &AppState,
+    ctx: &Ctx,
+    project: &str,
+    bucket: &str,
+    key: &str,
+    upload_id: &str,
+    part: u32,
+    source: &str,
+    headers: &HeaderMap,
+) -> S3Result {
+    check_part(part)?;
+    check_upload(s, project, bucket, key, upload_id).await?;
+    let (src_project, src_bucket, src_key) = readable_copy_source(s, ctx, source)?;
+    let (meta, mut src) = s
+        .store
+        .open_object(&src_project, &src_bucket, &src_key)
+        .await
+        .ok_or_else(S3Error::no_key)?;
+    let (start, len) = match headers.get("x-amz-copy-source-range") {
+        Some(range) => {
+            // A value that isn't text can't be a valid range either.
+            let (a, b) = parse_copy_range(range.to_str().unwrap_or_default(), meta.size)?;
+            (a, b - a + 1)
+        }
+        None => (0, meta.size),
+    };
+    // Refuse before copying gigabytes, not after.
+    if len > MAX_OBJECT {
+        return Err(S3Error::too_large(MAX_OBJECT));
+    }
+
+    let (staged, file) = s.store.stage().await.map_err(S3Error::internal)?;
+    let mut sink = BodySink::new(s, file, MAX_OBJECT);
+    let copied: std::io::Result<()> = async {
+        src.seek(std::io::SeekFrom::Start(start)).await?;
+        sink.write_all(&mut src.take(len)).await?;
+        sink.file.flush().await
+    }
+    .await;
+    copied.map_err(|e| match e.kind() {
+        std::io::ErrorKind::StorageFull => S3Error::storage_full(&e),
+        _ => S3Error::internal(e),
+    })?;
+    if sink.size != len {
+        return Err(S3Error::internal("the source object's data is truncated"));
+    }
+    s.store
+        .put_part(project, bucket, upload_id, part, staged)
+        .await
+        .map_err(S3Error::internal)?;
+    Ok(xml(format!(
+        "<CopyPartResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><LastModified>{}</LastModified><ETag>{}</ETag></CopyPartResult>",
+        iso8601(OffsetDateTime::now_utc()),
+        esc(&format!("\"{}\"", hex::encode(sink.md.finalize())))
+    )))
 }
 
 async fn complete_upload(
@@ -1736,6 +1865,264 @@ mod tests {
         .unwrap();
         assert!(second.contains("<Key>c+d e</Key>"), "{second}");
         assert!(list("list-type=2&continuation-token=zz").await.is_err());
+    }
+
+    #[test]
+    fn copy_ranges() {
+        let ok = |r: &str| parse_copy_range(r, 10).ok();
+        assert_eq!(ok("bytes=0-9"), Some((0, 9)));
+        assert_eq!(ok("bytes=3-3"), Some((3, 3)));
+        for bad in [
+            "bytes=0-10",
+            "bytes=10-10",
+            "bytes=5-4",
+            "bytes=5-",
+            "bytes=-5",
+            "bytes=0-1,3-4",
+            "bytes=+0-1",
+            "bytes=0-99999999999999999999",
+            "0-1",
+            "",
+        ] {
+            assert_eq!(ok(bad), None, "{bad}");
+        }
+        assert!(parse_copy_range("bytes=0-0", 0).is_err());
+    }
+
+    /// A workload in project `p`: it can read and write `dst`, read `src`,
+    /// and only write `private`. Every bucket exists except `missing`.
+    #[derive(Debug)]
+    struct Workload;
+    impl Backend for Workload {
+        fn credential(&self, _: &str) -> Option<Credential> {
+            let grant = |bucket: &str, read, write| Grant {
+                bucket: bucket.into(),
+                read,
+                write,
+            };
+            Some(Credential {
+                secret: "secret".into(),
+                session_token: None,
+                principal: Principal::Workload {
+                    project: "p".into(),
+                    source: None,
+                    grants: vec![
+                        grant("dst", true, true),
+                        grant("src", true, false),
+                        grant("missing", true, false),
+                        grant("private", false, true),
+                    ],
+                },
+            })
+        }
+        fn bucket_exists(&self, _: &str, bucket: &str) -> bool {
+            bucket != "missing"
+        }
+        fn buckets(&self) -> Vec<(String, String)> {
+            Vec::new()
+        }
+    }
+
+    /// Send a signed request through the whole server. Returns the status,
+    /// the `ETag` header, and the body.
+    async fn send(
+        s: &Shared,
+        method: Method,
+        uri: &str,
+        extra: &[(&'static str, &str)],
+        body: &str,
+    ) -> (StatusCode, Option<String>, String) {
+        let now = OffsetDateTime::now_utc();
+        let format =
+            time::macros::format_description!("[year][month][day]T[hour][minute][second]Z");
+        let amz_date = now.format(&format).unwrap();
+        let mut req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("host", "s3.ownlab.internal")
+            .header("x-amz-date", &amz_date)
+            .header(
+                "x-amz-content-sha256",
+                hex::encode(Sha256::digest(body.as_bytes())),
+            );
+        for (name, value) in extra {
+            // Raw bytes: a client can send values that aren't ASCII.
+            req = req.header(*name, HeaderValue::from_bytes(value.as_bytes()).unwrap());
+        }
+        let mut req = req.body(Body::from(body.to_owned())).unwrap();
+        let mut signed_headers: Vec<String> =
+            req.headers().keys().map(ToString::to_string).collect();
+        signed_headers.sort();
+        let mut auth = sigv4::AuthHeader {
+            access_key: "AK".into(),
+            date: amz_date[..8].into(),
+            region: REGION.into(),
+            service: "s3".into(),
+            signed_headers,
+            signature: String::new(),
+        };
+        let parts = sigv4::RequestParts {
+            method: req.method(),
+            path: req.uri().path(),
+            query: req.uri().query().unwrap_or_default(),
+            headers: req.headers(),
+        };
+        auth.signature = sigv4::expected_signature(&auth, &parts, "secret").unwrap();
+        let value = format!(
+            "AWS4-HMAC-SHA256 Credential={}/{}/{}/{}/aws4_request, SignedHeaders={}, Signature={}",
+            auth.access_key,
+            auth.date,
+            auth.region,
+            auth.service,
+            auth.signed_headers.join(";"),
+            auth.signature
+        );
+        req.headers_mut()
+            .insert(header::AUTHORIZATION, value.parse().unwrap());
+
+        let peer = SocketAddr::from(([127, 0, 0, 1], 1));
+        let r = handle(State(Arc::clone(s)), ConnectInfo(peer), req).await;
+        let status = r.status();
+        let etag = r
+            .headers()
+            .get(header::ETAG)
+            .map(|v| v.to_str().unwrap().to_owned());
+        let body = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap();
+        (status, etag, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    /// The text of the first `<name>` element.
+    fn element<'a>(xml: &'a str, name: &str) -> &'a str {
+        xml.split_once(&format!("<{name}>"))
+            .and_then(|(_, rest)| rest.split_once(&format!("</{name}>")))
+            .unwrap_or_else(|| panic!("no {name} in {xml}"))
+            .0
+    }
+
+    /// A server whose `src` and `private` buckets hold `0123456789` as
+    /// `dir/k x`, and the ID of an upload to `dst/big`.
+    async fn copy_fixture(dir: &tempfile::TempDir) -> (Shared, String) {
+        let s: Shared = Arc::new(AppState {
+            backend: Arc::new(Workload),
+            store: Store::open(dir.path()).unwrap(),
+        });
+        for bucket in ["src", "dst", "private"] {
+            s.store.create_bucket("p", bucket).await.unwrap();
+        }
+        for bucket in ["src", "private"] {
+            put_object(
+                &s,
+                "p",
+                bucket,
+                "dir/k x",
+                &HeaderMap::new(),
+                None,
+                Body::from("0123456789"),
+            )
+            .await
+            .unwrap();
+        }
+        let (status, _, body) = send(&s, Method::POST, "/dst/big?uploads=", &[], "").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let id = element(&body, "UploadId").to_owned();
+        (s, id)
+    }
+
+    #[tokio::test]
+    async fn parts_are_copied_from_objects() {
+        let dir = tempfile::tempdir().unwrap();
+        let (s, id) = copy_fixture(&dir).await;
+        let part = |n: u32| format!("/dst/big?partNumber={n}&uploadId={id}");
+        let quoted_md5 = |data: &str| format!("&quot;{}&quot;", hex::encode(Md5::digest(data)));
+
+        // The whole object.
+        let source = ("x-amz-copy-source", "/src/dir/k%20x");
+        let (status, _, body) = send(&s, Method::PUT, &part(1), &[source], "").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains("<CopyPartResult"), "{body}");
+        assert_eq!(element(&body, "ETag"), quoted_md5("0123456789"));
+        assert!(element(&body, "LastModified").ends_with('Z'), "{body}");
+
+        // A range of it.
+        let range = ("x-amz-copy-source-range", "bytes=2-5");
+        let (status, _, body) = send(&s, Method::PUT, &part(2), &[source, range], "").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(element(&body, "ETag"), quoted_md5("2345"));
+
+        // Alongside a part that is uploaded.
+        let (status, etag, _) = send(&s, Method::PUT, &part(3), &[], "end").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(etag.is_some());
+
+        let complete = "<CompleteMultipartUpload><Part><PartNumber>1</PartNumber></Part>\
+                        <Part><PartNumber>2</PartNumber></Part>\
+                        <Part><PartNumber>3</PartNumber></Part></CompleteMultipartUpload>";
+        let uri = format!("/dst/big?uploadId={id}");
+        let (status, _, body) = send(&s, Method::POST, &uri, &[], complete).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, _, body) = send(&s, Method::GET, "/dst/big", &[], "").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, "01234567892345end");
+    }
+
+    #[tokio::test]
+    async fn refused_part_copies_store_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (s, id) = copy_fixture(&dir).await;
+        let part = format!("/dst/big?partNumber=1&uploadId={id}");
+        let other_key = format!("/dst/other?partNumber=1&uploadId={id}");
+        let bad_part = format!("/dst/big?partNumber=0&uploadId={id}");
+        let good = "/src/dir/k%20x";
+
+        for (uri, source, range, status, code) in [
+            // `private` can be written, but not read.
+            (&part, "/private/dir/k%20x", None, 403, "AccessDenied"),
+            (&part, "/ungranted/k", None, 403, "AccessDenied"),
+            (&part, "/missing/k", None, 404, "NoSuchBucket"),
+            (&part, "/src/nope", None, 404, "NoSuchKey"),
+            (&part, "src", None, 400, "InvalidRequest"),
+            (&part, "/src/caf\u{e9}", None, 400, "InvalidRequest"),
+            (&part, good, Some("bytes=5-10"), 400, "InvalidArgument"),
+            (&part, good, Some("bytes=10-12"), 400, "InvalidArgument"),
+            (&part, good, Some("bytes=5-"), 400, "InvalidArgument"),
+            (&part, good, Some("nonsense"), 400, "InvalidArgument"),
+            (&other_key, good, None, 404, "NoSuchUpload"),
+            (&bad_part, good, None, 400, "InvalidRequest"),
+        ] {
+            let mut headers = vec![("x-amz-copy-source", source)];
+            headers.extend(range.map(|r| ("x-amz-copy-source-range", r)));
+            let (got, _, body) = send(&s, Method::PUT, uri, &headers, "").await;
+            assert_eq!(got.as_u16(), status, "{source} {range:?}: {body}");
+            assert_eq!(element(&body, "Code"), code, "{source} {range:?}");
+        }
+
+        let upload = dir.path().join("p/dst/uploads").join(&id);
+        let files: Vec<_> = std::fs::read_dir(upload)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(files, ["meta.json"], "a refused copy stored a part");
+    }
+
+    /// `CopyObject` resolves and authorizes its source the same way.
+    #[tokio::test]
+    async fn objects_are_copied() {
+        let dir = tempfile::tempdir().unwrap();
+        let (s, _) = copy_fixture(&dir).await;
+        let copy = async |source: &str| {
+            let headers = [("x-amz-copy-source", source)];
+            send(&s, Method::PUT, "/dst/copy", &headers, "").await
+        };
+        let (status, _, body) = copy("/private/dir/k%20x").await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        let (status, _, body) = copy("/src/caf\u{e9}").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(s.store.head("p", "dst", "copy").await.is_none());
+
+        let (status, _, body) = copy("/src/dir/k%20x").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (_, _, body) = send(&s, Method::GET, "/dst/copy", &[], "").await;
+        assert_eq!(body, "0123456789");
     }
 
     #[test]

@@ -54,6 +54,10 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Buckets.visible_resolves`, `Buckets.target_styles` | Buckets can be asked for by the names they are listed with, and are the same in the host and in the path |
 | `Listing.pages_full`, `Listing.full_spec`, `Listing.page_spec` | Page after page lists each key, or the common prefix it rolls up into, exactly once and in order |
 | `Listing.parseRange_within` | A range of bytes is within the object |
+| `Storage.commit_atomic`, `Storage.delete_atomic` | If the daemon stops anywhere in a write or a deletion, the object is whole, the old or the new one, and all others are as they were |
+| `Storage.reachable_whole` | No object is ever without its data, or with that of another |
+| `Storage.condition_sound` | A conditional write happens exactly if what is there meets the condition |
+| `Storage.complete_spec` | An upload in parts becomes the parts that the client names, in order, each the one with the ETag it gives |
 | `Cidr.publicPart_*` | `public_part` keeps exactly a range's public addresses, in ranges that don't overlap, and leaves a range inside a non-public one whole |
 | `Ranges.lookup_elements` | The markers `ranges` makes describe the same addresses as the ranges it was given |
 | `Ipam.*` | Addresses and subnets handed out are free, allocation fails only when none is, and different IPv4 addresses give different IPv6 ones |
@@ -80,6 +84,8 @@ there depends on anything but Lean's standard axioms.
 - **The daemon's settings stay the same** for `Published.no_clash`: a project that
   was fine may have a port that clashes with the registry's once that has moved.
   The daemon then says that it can't bind it.
+- **Renaming and removing files is atomic and lasts in order**, for
+  `Storage.*`, and every write gets a file name of its own (a random UUID).
 - **Rules are loaded when something changes.** The theorems are about the rules
   for the state at hand, not about the moments until `refresh` has loaded them.
 - **No instance has a link-local address** (`World.Routable`): they are all from
@@ -87,8 +93,7 @@ there depends on anything but Lean's standard axioms.
 
 ## What is not covered
 
-How S3 objects are stored and changed (conditions on writes, uploads in parts),
-what the DNS server does between reading a query and answering it, what Tailscale
+What the DNS server does between reading a query and answering it, what Tailscale
 says about a device, the relay's own checks, storage and databases, the daemon's
 reconciling, the web console and its sign-in, and the virtual machine monitor.
 
@@ -140,3 +145,8 @@ that exists was refused for having no write grant, and to one that doesn't for
 having no read grant; creating or deleting one, or an operation that isn't
 supported, was answered differently, too. Only names in the workload's own project
 could be found out. The answer is the same now (`Buckets.hidden`).
+
+**An upload could be completed with another part than the client meant.** The ETags
+that clients give for the parts weren't looked at. A part that was uploaded again
+in between went into the object silently. S3 refuses that, and so does ownlab now
+(`Storage.complete_spec`).

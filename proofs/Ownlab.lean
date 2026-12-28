@@ -20,5 +20,6 @@ import Ownlab.Listing
 import Ownlab.Published
 import Ownlab.Sigv4
 import Ownlab.Small
+import Ownlab.Storage
 import Ownlab.Wire
 import Ownlab.Axioms

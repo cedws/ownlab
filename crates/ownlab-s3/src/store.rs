@@ -627,14 +627,16 @@ impl Store {
         .await
     }
 
-    /// Concatenate `parts` into the final object. Returns its metadata, or
-    /// `None` (keeping the upload) if `precondition` doesn't hold.
+    /// Concatenate `parts` into the final object. Each must be the one with
+    /// the MD5 digest given for it, if any: another may have been uploaded in
+    /// its place since. Returns the object's metadata, or `None` (keeping the
+    /// upload) if `precondition` doesn't hold.
     pub async fn complete_upload(
         &self,
         project: &str,
         bucket: &str,
         upload_id: &str,
-        parts: &[u32],
+        parts: &[(u32, Option<String>)],
         precondition: Precondition,
     ) -> Result<Option<ObjectMeta>> {
         let dir = upload_path(project, bucket, upload_id).context("bad upload id")?;
@@ -743,13 +745,13 @@ fn list_index(
 /// whole.
 fn concat_parts(
     uploads: &Dir,
-    parts: &[u32],
+    parts: &[(u32, Option<String>)],
     out: &mut cap_std::fs::File,
 ) -> Result<(Vec<u8>, u64)> {
     let mut part_md5s = Vec::new();
     let mut size = 0u64;
     let mut buf = vec![0u8; 256 * 1024];
-    for n in parts {
+    for (n, expected) in parts {
         let mut part = uploads
             .open(format!("part-{n}"))
             .with_context(|| format!("missing part {n}"))?;
@@ -763,7 +765,14 @@ fn concat_parts(
             out.write_all(&buf[..read])?;
             size += read as u64;
         }
-        part_md5s.extend_from_slice(&md5.finalize());
+        let md5 = md5.finalize();
+        if let Some(expected) = expected {
+            anyhow::ensure!(
+                hex::encode(md5) == *expected,
+                "part {n} is not the one with that ETag"
+            );
+        }
+        part_md5s.extend_from_slice(&md5);
     }
     Ok((part_md5s, size))
 }
@@ -1060,11 +1069,21 @@ mod tests {
             let body = staged(&store, body).await;
             store.put_part("p", "b", &id, n, body).await.unwrap();
         }
-        let complete = |parts: &'static [u32], precondition| {
-            store.complete_upload("p", "b", &id, parts, precondition)
+        let complete = |parts: &[u32], precondition| {
+            let parts: Vec<_> = parts.iter().map(|n| (*n, None)).collect();
+            let (store, id) = (&store, &id);
+            async move {
+                store
+                    .complete_upload("p", "b", id, &parts, precondition)
+                    .await
+            }
         };
         let unmet = Precondition::Matches("\"x\"".into());
         assert!(complete(&[1, 2], unmet).await.unwrap().is_none());
+        // Another part 2 than the client was told of.
+        let replaced = [(1, None), (2, Some(hex::encode(Md5::digest("there"))))];
+        let completed = store.complete_upload("p", "b", &id, &replaced, Precondition::None);
+        assert!(completed.await.is_err());
         let object = complete(&[1, 2], Precondition::Absent)
             .await
             .unwrap()

@@ -1,0 +1,3062 @@
+# Test vectors: storage
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+case 0
+reopen
+objects
+put ä matches=md5:one 7468726565 unmet
+objects
+reopen
+objects
+reopen
+objects
+put ä matches=md5:x 74776f unmet
+objects
+put ä absent 7468726565 ok
+objects ä md5:three 7468726565
+put a/b none 7468726565 ok
+objects a/b md5:three 7468726565 ä md5:three 7468726565
+put a none 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5:three 7468726565 ä md5:three 7468726565
+put a/b matches=md5:three 74776f ok
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5:three 7468726565
+put ä matches=md5:three - ok
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+put a/b absent - unmet
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+delete ä
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+upload 24 a/b
+objects a md5:one 6f6e65 a/b md5:two 74776f
+case 1
+reopen
+objects
+put a/b none - ok
+objects a/b md5: -
+reopen
+objects a/b md5: -
+put a absent - ok
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+put a none - ok
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+delete ä
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+delete a/b
+objects a md5: -
+delete ä
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+case 2
+reopen
+objects
+reopen
+objects
+delete ä
+objects
+upload 3 a/b
+objects
+put a none 7468726565 ok
+objects a md5:three 7468726565
+part 3 2 7468726565
+objects a md5:three 7468726565
+put ä absent - ok
+objects a md5:three 7468726565 ä md5: -
+abort 3
+objects a md5:three 7468726565 ä md5: -
+reopen
+objects a md5:three 7468726565 ä md5: -
+reopen
+objects a md5:three 7468726565 ä md5: -
+reopen
+objects a md5:three 7468726565 ä md5: -
+reopen
+objects a md5:three 7468726565 ä md5: -
+reopen
+objects a md5:three 7468726565 ä md5: -
+put a matches=md5:three 74776f ok
+objects a md5:two 74776f ä md5: -
+reopen
+objects a md5:two 74776f ä md5: -
+reopen
+objects a md5:two 74776f ä md5: -
+reopen
+objects a md5:two 74776f ä md5: -
+put a/b none 6f6e65 ok
+objects a md5:two 74776f a/b md5:one 6f6e65 ä md5: -
+reopen
+objects a md5:two 74776f a/b md5:one 6f6e65 ä md5: -
+reopen
+objects a md5:two 74776f a/b md5:one 6f6e65 ä md5: -
+put ä matches=md5:three 7468726565 unmet
+objects a md5:two 74776f a/b md5:one 6f6e65 ä md5: -
+reopen
+objects a md5:two 74776f a/b md5:one 6f6e65 ä md5: -
+reopen
+objects a md5:two 74776f a/b md5:one 6f6e65 ä md5: -
+reopen
+objects a md5:two 74776f a/b md5:one 6f6e65 ä md5: -
+delete a/b
+objects a md5:two 74776f ä md5: -
+case 3
+reopen
+objects
+reopen
+objects
+reopen
+objects
+put ä absent - ok
+objects ä md5: -
+reopen
+objects ä md5: -
+put a matches=md5:x 74776f unmet
+objects ä md5: -
+put ä none 6f6e65 ok
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+put ä matches=md5:three 74776f unmet
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+delete ä
+objects
+reopen
+objects
+reopen
+objects
+put a/b none 6f6e65 ok
+objects a/b md5:one 6f6e65
+delete a/b
+objects
+reopen
+objects
+put ä matches=md5:two 74776f unmet
+objects
+put ä matches=md5:x 6f6e65 unmet
+objects
+put ä none - ok
+objects ä md5: -
+reopen
+objects ä md5: -
+reopen
+objects ä md5: -
+reopen
+objects ä md5: -
+reopen
+objects ä md5: -
+reopen
+objects ä md5: -
+delete a
+objects ä md5: -
+case 4
+upload 0 a
+objects
+put a/b matches=md5:x 7468726565 unmet
+objects
+part 0 1 7468726565
+objects
+put a matches=md5:three 7468726565 unmet
+objects
+put a/b none 7468726565 ok
+objects a/b md5:three 7468726565
+complete 0 matches=md5:three unmet 1=md5:three
+objects a/b md5:three 7468726565
+part 0 3 6f6e65
+objects a/b md5:three 7468726565
+part 0 3 -
+objects a/b md5:three 7468726565
+complete 0 matches=md5:x invalid 1=md5:three 3=md5:three
+objects a/b md5:three 7468726565
+put ä matches=md5:x - unmet
+objects a/b md5:three 7468726565
+part 0 2 -
+objects a/b md5:three 7468726565
+part 0 1 6f6e65
+objects a/b md5:three 7468726565
+reopen
+objects a/b md5:three 7468726565
+delete a
+objects a/b md5:three 7468726565
+put a none 7468726565 ok
+objects a md5:three 7468726565 a/b md5:three 7468726565
+put a absent 6f6e65 unmet
+objects a md5:three 7468726565 a/b md5:three 7468726565
+complete 0 none ok 3=none 2=none 1=md5:one
+objects a parts:one++ 6f6e65 a/b md5:three 7468726565
+upload 17 a
+objects a parts:one++ 6f6e65 a/b md5:three 7468726565
+delete a
+objects a/b md5:three 7468726565
+complete 17 matches=md5:three invalid
+objects a/b md5:three 7468726565
+delete a
+objects a/b md5:three 7468726565
+part 17 3 -
+objects a/b md5:three 7468726565
+part 17 1 7468726565
+objects a/b md5:three 7468726565
+put a/b matches=md5:one 7468726565 unmet
+objects a/b md5:three 7468726565
+part 17 3 74776f
+objects a/b md5:three 7468726565
+case 5
+put ä matches=md5:one 74776f unmet
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+delete ä
+objects
+put a absent 74776f ok
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+put a/b none - ok
+objects a md5:two 74776f a/b md5: -
+reopen
+objects a md5:two 74776f a/b md5: -
+reopen
+objects a md5:two 74776f a/b md5: -
+delete a
+objects a/b md5: -
+reopen
+objects a/b md5: -
+reopen
+objects a/b md5: -
+reopen
+objects a/b md5: -
+delete a/b
+objects
+reopen
+objects
+delete a
+objects
+reopen
+objects
+reopen
+objects
+put a/b none 7468726565 ok
+objects a/b md5:three 7468726565
+reopen
+objects a/b md5:three 7468726565
+reopen
+objects a/b md5:three 7468726565
+case 6
+reopen
+objects
+reopen
+objects
+put a absent 74776f ok
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+upload 4 a
+objects a md5:two 74776f
+part 4 10 6f6e65
+objects a md5:two 74776f
+complete 4 none ok 10=none
+objects a parts:one 6f6e65
+upload 7 a/b
+objects a parts:one 6f6e65
+complete 7 matches=md5:three invalid
+objects a parts:one 6f6e65
+part 7 2 7468726565
+objects a parts:one 6f6e65
+delete a
+objects
+part 7 1 7468726565
+objects
+reopen
+objects
+part 7 10 -
+objects
+part 7 10 6f6e65
+objects
+complete 7 none invalid 10=md5:three 2=md5:three 1=md5:three
+objects
+part 7 10 -
+objects
+put ä none 6f6e65 ok
+objects ä md5:one 6f6e65
+put ä none 7468726565 ok
+objects ä md5:three 7468726565
+upload 19 ä
+objects ä md5:three 7468726565
+put a matches=md5:x 7468726565 unmet
+objects ä md5:three 7468726565
+complete 7 matches=md5:x invalid 10=md5: 2=md5:two 1=md5:three
+objects ä md5:three 7468726565
+complete 19 absent invalid
+objects ä md5:three 7468726565
+put ä none 74776f ok
+objects ä md5:two 74776f
+complete 7 absent invalid 1=md5:three 2=none 10=md5:three
+objects ä md5:two 74776f
+case 7
+reopen
+objects
+put a matches=md5:x 7468726565 unmet
+objects
+delete ä
+objects
+reopen
+objects
+upload 4 a
+objects
+complete 4 matches=md5:one invalid
+objects
+reopen
+objects
+upload 7 ä
+objects
+put a/b none 7468726565 ok
+objects a/b md5:three 7468726565
+delete a/b
+objects
+put a/b none 74776f ok
+objects a/b md5:two 74776f
+delete a/b
+objects
+complete 7 matches=md5:x invalid
+objects
+delete a/b
+objects
+part 4 1 -
+objects
+abort 4
+objects
+put a matches=md5:x - unmet
+objects
+part 7 3 74776f
+objects
+reopen
+objects
+put a matches=md5:x 6f6e65 unmet
+objects
+put a/b none 6f6e65 ok
+objects a/b md5:one 6f6e65
+delete a
+objects a/b md5:one 6f6e65
+part 7 1 74776f
+objects a/b md5:one 6f6e65
+part 7 3 74776f
+objects a/b md5:one 6f6e65
+put ä matches=md5:three 7468726565 unmet
+objects a/b md5:one 6f6e65
+case 8
+reopen
+objects
+delete ä
+objects
+reopen
+objects
+upload 3 a
+objects
+upload 4 ä
+objects
+part 4 2 -
+objects
+reopen
+objects
+complete 3 absent invalid
+objects
+put ä matches=md5:two 7468726565 unmet
+objects
+put a/b absent 74776f ok
+objects a/b md5:two 74776f
+put a none 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5:two 74776f
+part 4 1 74776f
+objects a md5:one 6f6e65 a/b md5:two 74776f
+complete 3 matches=md5:one invalid
+objects a md5:one 6f6e65 a/b md5:two 74776f
+put a matches=md5:one 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5:two 74776f
+put ä absent 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5:one 6f6e65
+complete 3 matches=md5:two invalid
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5:one 6f6e65
+put ä matches=md5:one - ok
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+abort 4
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+part 3 10 -
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+part 3 10 6f6e65
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+complete 3 none invalid 10=md5:two
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+abort 3
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+case 9
+reopen
+objects
+put ä matches=md5:x 6f6e65 unmet
+objects
+put a/b matches=md5:three - unmet
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+put ä matches=md5:one - unmet
+objects
+put a none 6f6e65 ok
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+delete ä
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+put a/b none 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65 a/b md5:one 6f6e65
+put a/b matches=md5:one 7468726565 ok
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+reopen
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+reopen
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+reopen
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+reopen
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+reopen
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+reopen
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+case 10
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+put ä none 6f6e65 ok
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+put ä matches=md5:one - ok
+objects ä md5: -
+reopen
+objects ä md5: -
+reopen
+objects ä md5: -
+reopen
+objects ä md5: -
+put ä absent 7468726565 unmet
+objects ä md5: -
+delete ä
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+put ä matches=md5:x - unmet
+objects
+case 11
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+put a/b absent 74776f ok
+objects a/b md5:two 74776f
+reopen
+objects a/b md5:two 74776f
+reopen
+objects a/b md5:two 74776f
+put a matches=md5:x - unmet
+objects a/b md5:two 74776f
+upload 9 ä
+objects a/b md5:two 74776f
+part 9 2 6f6e65
+objects a/b md5:two 74776f
+abort 9
+objects a/b md5:two 74776f
+delete a/b
+objects
+reopen
+objects
+reopen
+objects
+put ä matches=md5:three 7468726565 unmet
+objects
+reopen
+objects
+delete ä
+objects
+put a/b absent 6f6e65 ok
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+put a none 7468726565 ok
+objects a md5:three 7468726565 a/b md5:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b md5:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b md5:one 6f6e65
+put ä matches=md5:one - unmet
+objects a md5:three 7468726565 a/b md5:one 6f6e65
+case 12
+reopen
+objects
+reopen
+objects
+put ä absent 74776f ok
+objects ä md5:two 74776f
+reopen
+objects ä md5:two 74776f
+reopen
+objects ä md5:two 74776f
+reopen
+objects ä md5:two 74776f
+reopen
+objects ä md5:two 74776f
+reopen
+objects ä md5:two 74776f
+reopen
+objects ä md5:two 74776f
+reopen
+objects ä md5:two 74776f
+reopen
+objects ä md5:two 74776f
+put a none - ok
+objects a md5: - ä md5:two 74776f
+reopen
+objects a md5: - ä md5:two 74776f
+reopen
+objects a md5: - ä md5:two 74776f
+put a/b matches=md5:one - unmet
+objects a md5: - ä md5:two 74776f
+put a matches=md5: 74776f ok
+objects a md5:two 74776f ä md5:two 74776f
+reopen
+objects a md5:two 74776f ä md5:two 74776f
+reopen
+objects a md5:two 74776f ä md5:two 74776f
+put a/b matches=md5:two - unmet
+objects a md5:two 74776f ä md5:two 74776f
+reopen
+objects a md5:two 74776f ä md5:two 74776f
+upload 20 ä
+objects a md5:two 74776f ä md5:two 74776f
+reopen
+objects a md5:two 74776f ä md5:two 74776f
+upload 22 a/b
+objects a md5:two 74776f ä md5:two 74776f
+upload 23 a/b
+objects a md5:two 74776f ä md5:two 74776f
+reopen
+objects a md5:two 74776f ä md5:two 74776f
+case 13
+reopen
+objects
+reopen
+objects
+reopen
+objects
+put ä none - ok
+objects ä md5: -
+reopen
+objects ä md5: -
+reopen
+objects ä md5: -
+reopen
+objects ä md5: -
+reopen
+objects ä md5: -
+reopen
+objects ä md5: -
+reopen
+objects ä md5: -
+reopen
+objects ä md5: -
+put a/b none 7468726565 ok
+objects a/b md5:three 7468726565 ä md5: -
+delete a/b
+objects ä md5: -
+upload 13 a
+objects ä md5: -
+reopen
+objects ä md5: -
+put a/b none 74776f ok
+objects a/b md5:two 74776f ä md5: -
+put a absent 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+complete 13 none invalid
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+complete 13 matches=md5:one invalid
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+complete 13 matches=md5:one invalid
+objects a md5:one 6f6e65 a/b md5:two 74776f ä md5: -
+delete a
+objects a/b md5:two 74776f ä md5: -
+part 13 1 6f6e65
+objects a/b md5:two 74776f ä md5: -
+put ä none 74776f ok
+objects a/b md5:two 74776f ä md5:two 74776f
+put a matches=md5:x - unmet
+objects a/b md5:two 74776f ä md5:two 74776f
+delete a/b
+objects ä md5:two 74776f
+case 14
+reopen
+objects
+delete ä
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+delete ä
+objects
+reopen
+objects
+upload 7 a
+objects
+part 7 10 6f6e65
+objects
+put a none 7468726565 ok
+objects a md5:three 7468726565
+part 7 3 6f6e65
+objects a md5:three 7468726565
+upload 11 ä
+objects a md5:three 7468726565
+put a none 7468726565 ok
+objects a md5:three 7468726565
+abort 7
+objects a md5:three 7468726565
+abort 11
+objects a md5:three 7468726565
+put a matches=md5:three 74776f ok
+objects a md5:two 74776f
+put a/b matches=md5:x 74776f unmet
+objects a md5:two 74776f
+delete a
+objects
+delete ä
+objects
+put a none 7468726565 ok
+objects a md5:three 7468726565
+reopen
+objects a md5:three 7468726565
+put a/b none - ok
+objects a md5:three 7468726565 a/b md5: -
+put ä none 7468726565 ok
+objects a md5:three 7468726565 a/b md5: - ä md5:three 7468726565
+reopen
+objects a md5:three 7468726565 a/b md5: - ä md5:three 7468726565
+reopen
+objects a md5:three 7468726565 a/b md5: - ä md5:three 7468726565
+case 15
+put a none 7468726565 ok
+objects a md5:three 7468726565
+put ä matches=md5:one 74776f unmet
+objects a md5:three 7468726565
+reopen
+objects a md5:three 7468726565
+delete a/b
+objects a md5:three 7468726565
+upload 4 a/b
+objects a md5:three 7468726565
+put a/b none - ok
+objects a md5:three 7468726565 a/b md5: -
+part 4 10 6f6e65
+objects a md5:three 7468726565 a/b md5: -
+part 4 2 74776f
+objects a md5:three 7468726565 a/b md5: -
+put a/b matches=md5:two 74776f unmet
+objects a md5:three 7468726565 a/b md5: -
+part 4 1 -
+objects a md5:three 7468726565 a/b md5: -
+upload 10 ä
+objects a md5:three 7468726565 a/b md5: -
+put a/b none 74776f ok
+objects a md5:three 7468726565 a/b md5:two 74776f
+put ä absent 7468726565 ok
+objects a md5:three 7468726565 a/b md5:two 74776f ä md5:three 7468726565
+part 10 10 7468726565
+objects a md5:three 7468726565 a/b md5:two 74776f ä md5:three 7468726565
+part 4 3 7468726565
+objects a md5:three 7468726565 a/b md5:two 74776f ä md5:three 7468726565
+part 4 2 -
+objects a md5:three 7468726565 a/b md5:two 74776f ä md5:three 7468726565
+reopen
+objects a md5:three 7468726565 a/b md5:two 74776f ä md5:three 7468726565
+part 4 3 6f6e65
+objects a md5:three 7468726565 a/b md5:two 74776f ä md5:three 7468726565
+part 4 10 6f6e65
+objects a md5:three 7468726565 a/b md5:two 74776f ä md5:three 7468726565
+part 4 10 7468726565
+objects a md5:three 7468726565 a/b md5:two 74776f ä md5:three 7468726565
+reopen
+objects a md5:three 7468726565 a/b md5:two 74776f ä md5:three 7468726565
+put ä matches=md5:three 74776f ok
+objects a md5:three 7468726565 a/b md5:two 74776f ä md5:two 74776f
+reopen
+objects a md5:three 7468726565 a/b md5:two 74776f ä md5:two 74776f
+upload 23 a
+objects a md5:three 7468726565 a/b md5:two 74776f ä md5:two 74776f
+put a/b matches=md5:two 7468726565 ok
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:two 74776f
+case 16
+put a/b matches=md5:x 74776f unmet
+objects
+put ä matches=md5:two 6f6e65 unmet
+objects
+delete ä
+objects
+reopen
+objects
+reopen
+objects
+put ä matches=md5:two - unmet
+objects
+upload 6 ä
+objects
+part 6 10 74776f
+objects
+put a/b matches=md5:x 74776f unmet
+objects
+part 6 1 6f6e65
+objects
+reopen
+objects
+part 6 2 6f6e65
+objects
+put a absent - ok
+objects a md5: -
+delete a/b
+objects a md5: -
+delete a/b
+objects a md5: -
+part 6 3 7468726565
+objects a md5: -
+part 6 3 7468726565
+objects a md5: -
+abort 6
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+upload 22 ä
+objects a md5: -
+part 22 3 -
+objects a md5: -
+part 22 3 6f6e65
+objects a md5: -
+case 17
+put a none - ok
+objects a md5: -
+reopen
+objects a md5: -
+put ä none - ok
+objects a md5: - ä md5: -
+delete ä
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+put a/b absent 74776f ok
+objects a md5: - a/b md5:two 74776f
+put a/b matches=md5:two 6f6e65 ok
+objects a md5: - a/b md5:one 6f6e65
+reopen
+objects a md5: - a/b md5:one 6f6e65
+reopen
+objects a md5: - a/b md5:one 6f6e65
+reopen
+objects a md5: - a/b md5:one 6f6e65
+upload 12 a
+objects a md5: - a/b md5:one 6f6e65
+upload 13 a
+objects a md5: - a/b md5:one 6f6e65
+abort 12
+objects a md5: - a/b md5:one 6f6e65
+complete 13 none invalid
+objects a md5: - a/b md5:one 6f6e65
+put ä matches=md5:two 74776f unmet
+objects a md5: - a/b md5:one 6f6e65
+delete a
+objects a/b md5:one 6f6e65
+complete 13 matches=md5:two invalid
+objects a/b md5:one 6f6e65
+complete 13 none invalid
+objects a/b md5:one 6f6e65
+put a/b none - ok
+objects a/b md5: -
+abort 13
+objects a/b md5: -
+reopen
+objects a/b md5: -
+put ä none 6f6e65 ok
+objects a/b md5: - ä md5:one 6f6e65
+upload 24 a
+objects a/b md5: - ä md5:one 6f6e65
+case 18
+put ä absent 6f6e65 ok
+objects ä md5:one 6f6e65
+put a matches=md5:x - unmet
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+put a matches=md5:x - unmet
+objects ä md5:one 6f6e65
+upload 5 a
+objects ä md5:one 6f6e65
+delete a
+objects ä md5:one 6f6e65
+part 5 3 -
+objects ä md5:one 6f6e65
+part 5 1 -
+objects ä md5:one 6f6e65
+put a/b matches=md5:x 7468726565 unmet
+objects ä md5:one 6f6e65
+part 5 1 7468726565
+objects ä md5:one 6f6e65
+put a/b matches=md5:three 6f6e65 unmet
+objects ä md5:one 6f6e65
+delete a
+objects ä md5:one 6f6e65
+part 5 3 7468726565
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+part 5 1 74776f
+objects ä md5:one 6f6e65
+delete a
+objects ä md5:one 6f6e65
+part 5 2 -
+objects ä md5:one 6f6e65
+put a/b none - ok
+objects a/b md5: - ä md5:one 6f6e65
+put ä absent - unmet
+objects a/b md5: - ä md5:one 6f6e65
+complete 5 matches=md5:x invalid 1=md5:three 2=md5: 3=md5:three
+objects a/b md5: - ä md5:one 6f6e65
+complete 5 matches=md5: unmet 3=md5:three 2=none 1=none
+objects a/b md5: - ä md5:one 6f6e65
+put a/b matches=md5:one 6f6e65 unmet
+objects a/b md5: - ä md5:one 6f6e65
+part 5 10 74776f
+objects a/b md5: - ä md5:one 6f6e65
+part 5 3 74776f
+objects a/b md5: - ä md5:one 6f6e65
+case 19
+reopen
+objects
+put a absent 74776f ok
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+delete a
+objects
+put a/b matches=md5:one - unmet
+objects
+put a/b none 74776f ok
+objects a/b md5:two 74776f
+put a none 74776f ok
+objects a md5:two 74776f a/b md5:two 74776f
+reopen
+objects a md5:two 74776f a/b md5:two 74776f
+put ä absent 74776f ok
+objects a md5:two 74776f a/b md5:two 74776f ä md5:two 74776f
+reopen
+objects a md5:two 74776f a/b md5:two 74776f ä md5:two 74776f
+put a/b none 7468726565 ok
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:two 74776f
+reopen
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:two 74776f
+put a/b none 7468726565 ok
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:two 74776f
+reopen
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:two 74776f
+put a absent 6f6e65 unmet
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:two 74776f
+delete a
+objects a/b md5:three 7468726565 ä md5:two 74776f
+put a none - ok
+objects a md5: - a/b md5:three 7468726565 ä md5:two 74776f
+reopen
+objects a md5: - a/b md5:three 7468726565 ä md5:two 74776f
+reopen
+objects a md5: - a/b md5:three 7468726565 ä md5:two 74776f
+reopen
+objects a md5: - a/b md5:three 7468726565 ä md5:two 74776f
+reopen
+objects a md5: - a/b md5:three 7468726565 ä md5:two 74776f
+put a absent 6f6e65 unmet
+objects a md5: - a/b md5:three 7468726565 ä md5:two 74776f
+upload 22 a
+objects a md5: - a/b md5:three 7468726565 ä md5:two 74776f
+complete 22 matches=md5:three invalid
+objects a md5: - a/b md5:three 7468726565 ä md5:two 74776f
+complete 22 none invalid
+objects a md5: - a/b md5:three 7468726565 ä md5:two 74776f
+case 20
+upload 0 a/b
+objects
+upload 1 ä
+objects
+part 0 3 -
+objects
+put a/b absent - ok
+objects a/b md5: -
+complete 1 matches=md5: invalid
+objects a/b md5: -
+part 1 10 7468726565
+objects a/b md5: -
+part 1 3 6f6e65
+objects a/b md5: -
+part 0 10 6f6e65
+objects a/b md5: -
+put a/b none 6f6e65 ok
+objects a/b md5:one 6f6e65
+put a/b absent 7468726565 unmet
+objects a/b md5:one 6f6e65
+put a/b matches=md5:one 7468726565 ok
+objects a/b md5:three 7468726565
+complete 1 matches=md5:three invalid 3=md5:one 10=md5:three 1=md5:two
+objects a/b md5:three 7468726565
+put a absent 7468726565 ok
+objects a md5:three 7468726565 a/b md5:three 7468726565
+part 1 2 7468726565
+objects a md5:three 7468726565 a/b md5:three 7468726565
+part 1 10 -
+objects a md5:three 7468726565 a/b md5:three 7468726565
+put a/b none - ok
+objects a md5:three 7468726565 a/b md5: -
+put a/b none - ok
+objects a md5:three 7468726565 a/b md5: -
+complete 1 absent invalid 3=md5:one 10=md5:one 3=md5:one 2=md5:three
+objects a md5:three 7468726565 a/b md5: -
+put a none 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5: -
+upload 19 a/b
+objects a md5:one 6f6e65 a/b md5: -
+reopen
+objects a md5:one 6f6e65 a/b md5: -
+put a/b absent 7468726565 unmet
+objects a md5:one 6f6e65 a/b md5: -
+part 1 2 74776f
+objects a md5:one 6f6e65 a/b md5: -
+reopen
+objects a md5:one 6f6e65 a/b md5: -
+part 19 1 74776f
+objects a md5:one 6f6e65 a/b md5: -
+case 21
+put ä matches=md5:three 6f6e65 unmet
+objects
+delete a
+objects
+delete ä
+objects
+delete ä
+objects
+reopen
+objects
+put a/b matches=md5:one 6f6e65 unmet
+objects
+put a none 6f6e65 ok
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+delete a
+objects
+put a/b matches=md5:two 7468726565 unmet
+objects
+reopen
+objects
+upload 11 a
+objects
+put ä absent 74776f ok
+objects ä md5:two 74776f
+part 11 2 6f6e65
+objects ä md5:two 74776f
+part 11 1 74776f
+objects ä md5:two 74776f
+put ä matches=md5:two - ok
+objects ä md5: -
+put a matches=md5:three 7468726565 unmet
+objects ä md5: -
+part 11 2 -
+objects ä md5: -
+complete 11 none ok 2=none 1=md5:two
+objects a parts:two+ 74776f ä md5: -
+reopen
+objects a parts:two+ 74776f ä md5: -
+reopen
+objects a parts:two+ 74776f ä md5: -
+reopen
+objects a parts:two+ 74776f ä md5: -
+put a matches=parts:two+ 74776f ok
+objects a md5:two 74776f ä md5: -
+reopen
+objects a md5:two 74776f ä md5: -
+reopen
+objects a md5:two 74776f ä md5: -
+case 22
+reopen
+objects
+put ä absent 6f6e65 ok
+objects ä md5:one 6f6e65
+upload 2 a
+objects ä md5:one 6f6e65
+put a none 6f6e65 ok
+objects a md5:one 6f6e65 ä md5:one 6f6e65
+part 2 2 -
+objects a md5:one 6f6e65 ä md5:one 6f6e65
+part 2 3 74776f
+objects a md5:one 6f6e65 ä md5:one 6f6e65
+abort 2
+objects a md5:one 6f6e65 ä md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65 ä md5:one 6f6e65
+put ä matches=md5:two - unmet
+objects a md5:one 6f6e65 ä md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65 ä md5:one 6f6e65
+put a matches=md5:one 6f6e65 ok
+objects a md5:one 6f6e65 ä md5:one 6f6e65
+put a none 6f6e65 ok
+objects a md5:one 6f6e65 ä md5:one 6f6e65
+put a none 74776f ok
+objects a md5:two 74776f ä md5:one 6f6e65
+reopen
+objects a md5:two 74776f ä md5:one 6f6e65
+reopen
+objects a md5:two 74776f ä md5:one 6f6e65
+put a/b none 7468726565 ok
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:one 6f6e65
+reopen
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:one 6f6e65
+reopen
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:one 6f6e65
+reopen
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:one 6f6e65
+put a absent 7468726565 unmet
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:one 6f6e65
+put ä none 74776f ok
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:two 74776f
+upload 21 a/b
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:two 74776f
+upload 22 a/b
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:two 74776f
+put ä matches=md5:two - ok
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5: -
+reopen
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5: -
+case 23
+reopen
+objects
+upload 1 a/b
+objects
+abort 1
+objects
+put a/b none 6f6e65 ok
+objects a/b md5:one 6f6e65
+put a/b absent 6f6e65 unmet
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+put a/b none 6f6e65 ok
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+upload 13 a/b
+objects a/b md5:one 6f6e65
+complete 13 matches=md5:one invalid
+objects a/b md5:one 6f6e65
+part 13 10 7468726565
+objects a/b md5:one 6f6e65
+put a matches=md5:x 6f6e65 unmet
+objects a/b md5:one 6f6e65
+part 13 10 7468726565
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+complete 13 absent unmet 10=md5:three
+objects a/b md5:one 6f6e65
+delete a/b
+objects
+abort 13
+objects
+reopen
+objects
+put a matches=md5:one 74776f unmet
+objects
+reopen
+objects
+case 24
+reopen
+objects
+put a none 6f6e65 ok
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+put a matches=md5:three 7468726565 unmet
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+upload 5 a
+objects a md5:one 6f6e65
+abort 5
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+delete ä
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+upload 12 ä
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+part 12 10 74776f
+objects a md5:one 6f6e65
+part 12 1 6f6e65
+objects a md5:one 6f6e65
+complete 12 none invalid 10=md5:two 1=md5:two
+objects a md5:one 6f6e65
+abort 12
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+put a/b none 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5:one 6f6e65
+delete a/b
+objects a md5:one 6f6e65
+upload 24 a/b
+objects a md5:one 6f6e65
+case 25
+put a/b absent - ok
+objects a/b md5: -
+put a matches=md5:x - unmet
+objects a/b md5: -
+reopen
+objects a/b md5: -
+put ä matches=md5:one 74776f unmet
+objects a/b md5: -
+upload 4 a
+objects a/b md5: -
+complete 4 none invalid
+objects a/b md5: -
+abort 4
+objects a/b md5: -
+reopen
+objects a/b md5: -
+reopen
+objects a/b md5: -
+reopen
+objects a/b md5: -
+reopen
+objects a/b md5: -
+reopen
+objects a/b md5: -
+reopen
+objects a/b md5: -
+put a matches=md5:x 74776f unmet
+objects a/b md5: -
+put ä none 74776f ok
+objects a/b md5: - ä md5:two 74776f
+put a none 74776f ok
+objects a md5:two 74776f a/b md5: - ä md5:two 74776f
+reopen
+objects a md5:two 74776f a/b md5: - ä md5:two 74776f
+put a/b absent - unmet
+objects a md5:two 74776f a/b md5: - ä md5:two 74776f
+put a none - ok
+objects a md5: - a/b md5: - ä md5:two 74776f
+reopen
+objects a md5: - a/b md5: - ä md5:two 74776f
+reopen
+objects a md5: - a/b md5: - ä md5:two 74776f
+reopen
+objects a md5: - a/b md5: - ä md5:two 74776f
+reopen
+objects a md5: - a/b md5: - ä md5:two 74776f
+reopen
+objects a md5: - a/b md5: - ä md5:two 74776f
+upload 24 a/b
+objects a md5: - a/b md5: - ä md5:two 74776f
+case 26
+upload 0 ä
+objects
+complete 0 matches=md5:x invalid
+objects
+part 0 3 74776f
+objects
+put a none 6f6e65 ok
+objects a md5:one 6f6e65
+abort 0
+objects a md5:one 6f6e65
+put a/b none - ok
+objects a md5:one 6f6e65 a/b md5: -
+reopen
+objects a md5:one 6f6e65 a/b md5: -
+put a/b matches=md5: 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5:one 6f6e65
+put a/b absent 74776f unmet
+objects a md5:one 6f6e65 a/b md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65 a/b md5:one 6f6e65
+delete a
+objects a/b md5:one 6f6e65
+delete ä
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+delete ä
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+put a/b none - ok
+objects a/b md5: -
+reopen
+objects a/b md5: -
+put a absent 74776f ok
+objects a md5:two 74776f a/b md5: -
+reopen
+objects a md5:two 74776f a/b md5: -
+case 27
+reopen
+objects
+upload 1 a/b
+objects
+delete ä
+objects
+put ä absent 7468726565 ok
+objects ä md5:three 7468726565
+put a matches=md5:one 74776f unmet
+objects ä md5:three 7468726565
+part 1 3 -
+objects ä md5:three 7468726565
+part 1 10 7468726565
+objects ä md5:three 7468726565
+delete a/b
+objects ä md5:three 7468726565
+upload 8 a/b
+objects ä md5:three 7468726565
+upload 9 a/b
+objects ä md5:three 7468726565
+put ä absent 7468726565 unmet
+objects ä md5:three 7468726565
+part 9 10 6f6e65
+objects ä md5:three 7468726565
+complete 8 matches=md5:three invalid
+objects ä md5:three 7468726565
+reopen
+objects ä md5:three 7468726565
+abort 8
+objects ä md5:three 7468726565
+reopen
+objects ä md5:three 7468726565
+part 1 1 7468726565
+objects ä md5:three 7468726565
+delete a/b
+objects ä md5:three 7468726565
+put a none 74776f ok
+objects a md5:two 74776f ä md5:three 7468726565
+part 1 10 7468726565
+objects a md5:two 74776f ä md5:three 7468726565
+put ä none - ok
+objects a md5:two 74776f ä md5: -
+part 9 10 7468726565
+objects a md5:two 74776f ä md5: -
+put a matches=md5:two 74776f ok
+objects a md5:two 74776f ä md5: -
+abort 1
+objects a md5:two 74776f ä md5: -
+upload 24 a/b
+objects a md5:two 74776f ä md5: -
+case 28
+delete a
+objects
+reopen
+objects
+put a absent 6f6e65 ok
+objects a md5:one 6f6e65
+put a none 7468726565 ok
+objects a md5:three 7468726565
+put a matches=md5:three 6f6e65 ok
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+put a/b absent 74776f ok
+objects a md5:one 6f6e65 a/b md5:two 74776f
+put a/b absent 6f6e65 unmet
+objects a md5:one 6f6e65 a/b md5:two 74776f
+put a absent - unmet
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+upload 10 a/b
+objects a md5:one 6f6e65 a/b md5:two 74776f
+put a none 7468726565 ok
+objects a md5:three 7468726565 a/b md5:two 74776f
+part 10 1 6f6e65
+objects a md5:three 7468726565 a/b md5:two 74776f
+complete 10 none invalid 1=md5:one 10=none
+objects a md5:three 7468726565 a/b md5:two 74776f
+delete ä
+objects a md5:three 7468726565 a/b md5:two 74776f
+complete 10 none ok 1=md5:one
+objects a md5:three 7468726565 a/b parts:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b parts:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b parts:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b parts:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b parts:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b parts:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b parts:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b parts:one 6f6e65
+put a matches=md5:one 7468726565 unmet
+objects a md5:three 7468726565 a/b parts:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b parts:one 6f6e65
+case 29
+reopen
+objects
+put a none 74776f ok
+objects a md5:two 74776f
+put a none 6f6e65 ok
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+delete a/b
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+upload 12 a/b
+objects a md5:one 6f6e65
+put a/b absent 7468726565 ok
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+put a/b none 7468726565 ok
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+part 12 2 6f6e65
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+abort 12
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+reopen
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+delete a/b
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+put a none - ok
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+put ä none 74776f ok
+objects a md5: - ä md5:two 74776f
+reopen
+objects a md5: - ä md5:two 74776f
+case 30
+reopen
+objects
+delete a/b
+objects
+reopen
+objects
+delete a
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+put ä absent 74776f ok
+objects ä md5:two 74776f
+put a absent 6f6e65 ok
+objects a md5:one 6f6e65 ä md5:two 74776f
+upload 9 a/b
+objects a md5:one 6f6e65 ä md5:two 74776f
+part 9 1 74776f
+objects a md5:one 6f6e65 ä md5:two 74776f
+part 9 3 74776f
+objects a md5:one 6f6e65 ä md5:two 74776f
+put ä absent 74776f unmet
+objects a md5:one 6f6e65 ä md5:two 74776f
+complete 9 none ok 3=md5:two 1=md5:two
+objects a md5:one 6f6e65 a/b parts:two+two 74776f74776f ä md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b parts:two+two 74776f74776f ä md5:two 74776f
+put a matches=md5:three - unmet
+objects a md5:one 6f6e65 a/b parts:two+two 74776f74776f ä md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b parts:two+two 74776f74776f ä md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b parts:two+two 74776f74776f ä md5:two 74776f
+put ä absent 7468726565 unmet
+objects a md5:one 6f6e65 a/b parts:two+two 74776f74776f ä md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b parts:two+two 74776f74776f ä md5:two 74776f
+put ä none 7468726565 ok
+objects a md5:one 6f6e65 a/b parts:two+two 74776f74776f ä md5:three 7468726565
+reopen
+objects a md5:one 6f6e65 a/b parts:two+two 74776f74776f ä md5:three 7468726565
+reopen
+objects a md5:one 6f6e65 a/b parts:two+two 74776f74776f ä md5:three 7468726565
+put a matches=md5:one 74776f ok
+objects a md5:two 74776f a/b parts:two+two 74776f74776f ä md5:three 7468726565
+delete a/b
+objects a md5:two 74776f ä md5:three 7468726565
+case 31
+reopen
+objects
+reopen
+objects
+put a/b absent 7468726565 ok
+objects a/b md5:three 7468726565
+reopen
+objects a/b md5:three 7468726565
+put a/b none 7468726565 ok
+objects a/b md5:three 7468726565
+put a matches=md5:one 6f6e65 unmet
+objects a/b md5:three 7468726565
+delete a/b
+objects
+reopen
+objects
+upload 8 a/b
+objects
+reopen
+objects
+complete 8 absent invalid 10=none
+objects
+abort 8
+objects
+upload 12 ä
+objects
+put a/b matches=md5:one 74776f unmet
+objects
+complete 12 absent invalid
+objects
+part 12 10 -
+objects
+reopen
+objects
+abort 12
+objects
+reopen
+objects
+reopen
+objects
+put a matches=md5:one 6f6e65 unmet
+objects
+upload 21 a/b
+objects
+put a/b matches=md5:x - unmet
+objects
+complete 21 matches=md5:two invalid
+objects
+part 21 2 -
+objects
+case 32
+reopen
+objects
+reopen
+objects
+put ä matches=md5:two 74776f unmet
+objects
+delete a/b
+objects
+delete a/b
+objects
+delete a
+objects
+reopen
+objects
+upload 7 a
+objects
+put a/b matches=md5:x 7468726565 unmet
+objects
+reopen
+objects
+abort 7
+objects
+put a none - ok
+objects a md5: -
+reopen
+objects a md5: -
+upload 13 a/b
+objects a md5: -
+put a/b matches=md5:x - unmet
+objects a md5: -
+part 13 2 7468726565
+objects a md5: -
+put ä matches=md5:x 7468726565 unmet
+objects a md5: -
+put a none 7468726565 ok
+objects a md5:three 7468726565
+reopen
+objects a md5:three 7468726565
+put a/b matches=md5:x - unmet
+objects a md5:three 7468726565
+reopen
+objects a md5:three 7468726565
+complete 13 absent invalid 2=none 3=md5:one
+objects a md5:three 7468726565
+upload 22 a/b
+objects a md5:three 7468726565
+part 13 2 7468726565
+objects a md5:three 7468726565
+upload 24 a/b
+objects a md5:three 7468726565
+case 33
+put ä none 6f6e65 ok
+objects ä md5:one 6f6e65
+upload 1 ä
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+put ä matches=md5:one 74776f ok
+objects ä md5:two 74776f
+put ä matches=md5:two 7468726565 ok
+objects ä md5:three 7468726565
+abort 1
+objects ä md5:three 7468726565
+delete a
+objects ä md5:three 7468726565
+delete a
+objects ä md5:three 7468726565
+reopen
+objects ä md5:three 7468726565
+put a none 7468726565 ok
+objects a md5:three 7468726565 ä md5:three 7468726565
+upload 10 a
+objects a md5:three 7468726565 ä md5:three 7468726565
+upload 11 a/b
+objects a md5:three 7468726565 ä md5:three 7468726565
+part 11 10 7468726565
+objects a md5:three 7468726565 ä md5:three 7468726565
+complete 11 absent invalid 10=md5:three 10=none
+objects a md5:three 7468726565 ä md5:three 7468726565
+part 11 3 7468726565
+objects a md5:three 7468726565 ä md5:three 7468726565
+put a matches=md5:three - ok
+objects a md5: - ä md5:three 7468726565
+part 11 3 6f6e65
+objects a md5: - ä md5:three 7468726565
+complete 10 matches=md5: invalid 3=none
+objects a md5: - ä md5:three 7468726565
+abort 11
+objects a md5: - ä md5:three 7468726565
+complete 10 matches=md5:two invalid
+objects a md5: - ä md5:three 7468726565
+abort 10
+objects a md5: - ä md5:three 7468726565
+reopen
+objects a md5: - ä md5:three 7468726565
+reopen
+objects a md5: - ä md5:three 7468726565
+reopen
+objects a md5: - ä md5:three 7468726565
+reopen
+objects a md5: - ä md5:three 7468726565
+case 34
+reopen
+objects
+put ä none 7468726565 ok
+objects ä md5:three 7468726565
+reopen
+objects ä md5:three 7468726565
+reopen
+objects ä md5:three 7468726565
+put ä none - ok
+objects ä md5: -
+delete ä
+objects
+upload 6 a/b
+objects
+part 6 3 74776f
+objects
+abort 6
+objects
+reopen
+objects
+reopen
+objects
+upload 11 a/b
+objects
+complete 11 none invalid 1=none
+objects
+part 11 3 -
+objects
+put a/b absent 74776f ok
+objects a/b md5:two 74776f
+delete a
+objects a/b md5:two 74776f
+put a/b absent 74776f unmet
+objects a/b md5:two 74776f
+abort 11
+objects a/b md5:two 74776f
+reopen
+objects a/b md5:two 74776f
+reopen
+objects a/b md5:two 74776f
+put a/b matches=md5:two 74776f ok
+objects a/b md5:two 74776f
+reopen
+objects a/b md5:two 74776f
+put ä none - ok
+objects a/b md5:two 74776f ä md5: -
+reopen
+objects a/b md5:two 74776f ä md5: -
+delete a
+objects a/b md5:two 74776f ä md5: -
+case 35
+reopen
+objects
+reopen
+objects
+reopen
+objects
+put a none 6f6e65 ok
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+put ä matches=md5:three 7468726565 unmet
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+upload 9 ä
+objects a md5:one 6f6e65
+part 9 2 74776f
+objects a md5:one 6f6e65
+put a none 6f6e65 ok
+objects a md5:one 6f6e65
+upload 12 a/b
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+put a none 74776f ok
+objects a md5:two 74776f
+part 12 3 74776f
+objects a md5:two 74776f
+put a/b none 6f6e65 ok
+objects a md5:two 74776f a/b md5:one 6f6e65
+part 12 3 74776f
+objects a md5:two 74776f a/b md5:one 6f6e65
+part 9 3 7468726565
+objects a md5:two 74776f a/b md5:one 6f6e65
+complete 12 matches=md5:two unmet 3=none
+objects a md5:two 74776f a/b md5:one 6f6e65
+put a/b absent - unmet
+objects a md5:two 74776f a/b md5:one 6f6e65
+complete 12 none ok 3=md5:two
+objects a md5:two 74776f a/b parts:two 74776f
+delete a
+objects a/b parts:two 74776f
+abort 9
+objects a/b parts:two 74776f
+reopen
+objects a/b parts:two 74776f
+case 36
+reopen
+objects
+reopen
+objects
+reopen
+objects
+put a absent 74776f ok
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+put a matches=md5:two 74776f ok
+objects a md5:two 74776f
+upload 6 a/b
+objects a md5:two 74776f
+part 6 1 74776f
+objects a md5:two 74776f
+part 6 10 6f6e65
+objects a md5:two 74776f
+put a/b none 7468726565 ok
+objects a md5:two 74776f a/b md5:three 7468726565
+put ä none 74776f ok
+objects a md5:two 74776f a/b md5:three 7468726565 ä md5:two 74776f
+complete 6 none ok 10=md5:one 1=md5:two
+objects a md5:two 74776f a/b parts:two+one 74776f6f6e65 ä md5:two 74776f
+put ä none - ok
+objects a md5:two 74776f a/b parts:two+one 74776f6f6e65 ä md5: -
+reopen
+objects a md5:two 74776f a/b parts:two+one 74776f6f6e65 ä md5: -
+reopen
+objects a md5:two 74776f a/b parts:two+one 74776f6f6e65 ä md5: -
+reopen
+objects a md5:two 74776f a/b parts:two+one 74776f6f6e65 ä md5: -
+delete a/b
+objects a md5:two 74776f ä md5: -
+put a none 74776f ok
+objects a md5:two 74776f ä md5: -
+delete a/b
+objects a md5:two 74776f ä md5: -
+reopen
+objects a md5:two 74776f ä md5: -
+reopen
+objects a md5:two 74776f ä md5: -
+upload 21 a/b
+objects a md5:two 74776f ä md5: -
+part 21 2 6f6e65
+objects a md5:two 74776f ä md5: -
+upload 23 a
+objects a md5:two 74776f ä md5: -
+put a matches=md5:one 7468726565 unmet
+objects a md5:two 74776f ä md5: -
+case 37
+delete ä
+objects
+reopen
+objects
+put a none - ok
+objects a md5: -
+put a none - ok
+objects a md5: -
+put a absent 7468726565 unmet
+objects a md5: -
+delete a/b
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+put a none 7468726565 ok
+objects a md5:three 7468726565
+reopen
+objects a md5:three 7468726565
+reopen
+objects a md5:three 7468726565
+upload 15 a
+objects a md5:three 7468726565
+complete 15 matches=md5:three invalid 10=none
+objects a md5:three 7468726565
+part 15 1 74776f
+objects a md5:three 7468726565
+complete 15 none ok 1=md5:two
+objects a parts:two 74776f
+reopen
+objects a parts:two 74776f
+delete ä
+objects a parts:two 74776f
+put ä absent 7468726565 ok
+objects a parts:two 74776f ä md5:three 7468726565
+delete ä
+objects a parts:two 74776f
+reopen
+objects a parts:two 74776f
+reopen
+objects a parts:two 74776f
+case 38
+reopen
+objects
+reopen
+objects
+put ä matches=md5:x 6f6e65 unmet
+objects
+put ä matches=md5:one - unmet
+objects
+put ä matches=md5:three 6f6e65 unmet
+objects
+upload 5 a
+objects
+complete 5 matches=md5:one invalid 2=md5:two
+objects
+complete 5 none invalid
+objects
+delete a/b
+objects
+put a/b none 7468726565 ok
+objects a/b md5:three 7468726565
+part 5 3 -
+objects a/b md5:three 7468726565
+complete 5 none ok 3=md5:
+objects a parts: - a/b md5:three 7468726565
+reopen
+objects a parts: - a/b md5:three 7468726565
+reopen
+objects a parts: - a/b md5:three 7468726565
+put ä matches=md5:x - unmet
+objects a parts: - a/b md5:three 7468726565
+delete a
+objects a/b md5:three 7468726565
+upload 16 a/b
+objects a/b md5:three 7468726565
+put ä none 6f6e65 ok
+objects a/b md5:three 7468726565 ä md5:one 6f6e65
+put a/b none - ok
+objects a/b md5: - ä md5:one 6f6e65
+part 16 2 74776f
+objects a/b md5: - ä md5:one 6f6e65
+put a/b none - ok
+objects a/b md5: - ä md5:one 6f6e65
+part 16 2 -
+objects a/b md5: - ä md5:one 6f6e65
+abort 16
+objects a/b md5: - ä md5:one 6f6e65
+reopen
+objects a/b md5: - ä md5:one 6f6e65
+reopen
+objects a/b md5: - ä md5:one 6f6e65
+case 39
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+delete a/b
+objects
+reopen
+objects
+reopen
+objects
+put a none 6f6e65 ok
+objects a md5:one 6f6e65
+put a matches=md5:three 7468726565 unmet
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+upload 10 a/b
+objects a md5:one 6f6e65
+upload 11 a/b
+objects a md5:one 6f6e65
+put a/b absent - ok
+objects a md5:one 6f6e65 a/b md5: -
+upload 13 a
+objects a md5:one 6f6e65 a/b md5: -
+put a/b none - ok
+objects a md5:one 6f6e65 a/b md5: -
+complete 11 matches=md5:one invalid
+objects a md5:one 6f6e65 a/b md5: -
+complete 10 none invalid
+objects a md5:one 6f6e65 a/b md5: -
+complete 10 none invalid
+objects a md5:one 6f6e65 a/b md5: -
+put ä absent 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5: - ä md5:one 6f6e65
+complete 11 none invalid
+objects a md5:one 6f6e65 a/b md5: - ä md5:one 6f6e65
+complete 11 matches=md5:one invalid
+objects a md5:one 6f6e65 a/b md5: - ä md5:one 6f6e65
+part 11 3 74776f
+objects a md5:one 6f6e65 a/b md5: - ä md5:one 6f6e65
+put a/b matches=md5:three 74776f unmet
+objects a md5:one 6f6e65 a/b md5: - ä md5:one 6f6e65
+put a matches=md5:three - unmet
+objects a md5:one 6f6e65 a/b md5: - ä md5:one 6f6e65
+part 10 10 74776f
+objects a md5:one 6f6e65 a/b md5: - ä md5:one 6f6e65
+case 40
+put a/b matches=md5:three 6f6e65 unmet
+objects
+put a/b matches=md5:x 7468726565 unmet
+objects
+reopen
+objects
+put a absent 74776f ok
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+put ä matches=md5:three 74776f unmet
+objects a md5:two 74776f
+put a/b none 7468726565 ok
+objects a md5:two 74776f a/b md5:three 7468726565
+reopen
+objects a md5:two 74776f a/b md5:three 7468726565
+reopen
+objects a md5:two 74776f a/b md5:three 7468726565
+reopen
+objects a md5:two 74776f a/b md5:three 7468726565
+reopen
+objects a md5:two 74776f a/b md5:three 7468726565
+upload 14 a
+objects a md5:two 74776f a/b md5:three 7468726565
+complete 14 matches=md5:three invalid
+objects a md5:two 74776f a/b md5:three 7468726565
+part 14 1 7468726565
+objects a md5:two 74776f a/b md5:three 7468726565
+reopen
+objects a md5:two 74776f a/b md5:three 7468726565
+put a/b matches=md5:one 74776f unmet
+objects a md5:two 74776f a/b md5:three 7468726565
+part 14 3 -
+objects a md5:two 74776f a/b md5:three 7468726565
+put a none 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+part 14 10 6f6e65
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+complete 14 none ok 3=md5: 10=md5:one 3=md5: 1=md5:three
+objects a parts:three++one 74687265656f6e65 a/b md5:three 7468726565
+delete ä
+objects a parts:three++one 74687265656f6e65 a/b md5:three 7468726565
+reopen
+objects a parts:three++one 74687265656f6e65 a/b md5:three 7468726565
+case 41
+upload 0 a
+objects
+complete 0 none invalid
+objects
+put a/b none 6f6e65 ok
+objects a/b md5:one 6f6e65
+put ä matches=md5:two - unmet
+objects a/b md5:one 6f6e65
+abort 0
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+put a/b none 74776f ok
+objects a/b md5:two 74776f
+put ä none - ok
+objects a/b md5:two 74776f ä md5: -
+reopen
+objects a/b md5:two 74776f ä md5: -
+upload 9 a/b
+objects a/b md5:two 74776f ä md5: -
+part 9 2 74776f
+objects a/b md5:two 74776f ä md5: -
+delete a
+objects a/b md5:two 74776f ä md5: -
+delete a
+objects a/b md5:two 74776f ä md5: -
+part 9 10 7468726565
+objects a/b md5:two 74776f ä md5: -
+part 9 2 7468726565
+objects a/b md5:two 74776f ä md5: -
+upload 15 a/b
+objects a/b md5:two 74776f ä md5: -
+upload 16 ä
+objects a/b md5:two 74776f ä md5: -
+put ä none 6f6e65 ok
+objects a/b md5:two 74776f ä md5:one 6f6e65
+complete 16 none invalid
+objects a/b md5:two 74776f ä md5:one 6f6e65
+complete 9 absent invalid 10=md5:two 2=md5:one
+objects a/b md5:two 74776f ä md5:one 6f6e65
+complete 16 none invalid
+objects a/b md5:two 74776f ä md5:one 6f6e65
+complete 16 absent invalid 3=none
+objects a/b md5:two 74776f ä md5:one 6f6e65
+abort 16
+objects a/b md5:two 74776f ä md5:one 6f6e65
+abort 9
+objects a/b md5:two 74776f ä md5:one 6f6e65
+delete ä
+objects a/b md5:two 74776f
+case 42
+upload 0 a/b
+objects
+reopen
+objects
+part 0 2 -
+objects
+reopen
+objects
+complete 0 matches=md5:three unmet 2=md5:
+objects
+abort 0
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+delete ä
+objects
+reopen
+objects
+put a matches=md5:two 7468726565 unmet
+objects
+reopen
+objects
+upload 13 a/b
+objects
+put ä matches=md5:x 6f6e65 unmet
+objects
+part 13 10 -
+objects
+abort 13
+objects
+reopen
+objects
+put a/b absent - ok
+objects a/b md5: -
+reopen
+objects a/b md5: -
+delete a
+objects a/b md5: -
+upload 21 a
+objects a/b md5: -
+delete a/b
+objects
+part 21 2 -
+objects
+part 21 2 6f6e65
+objects
+case 43
+reopen
+objects
+reopen
+objects
+put ä none 6f6e65 ok
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+delete a/b
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+delete a/b
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+put a none - ok
+objects a md5: - ä md5:one 6f6e65
+reopen
+objects a md5: - ä md5:one 6f6e65
+reopen
+objects a md5: - ä md5:one 6f6e65
+reopen
+objects a md5: - ä md5:one 6f6e65
+reopen
+objects a md5: - ä md5:one 6f6e65
+reopen
+objects a md5: - ä md5:one 6f6e65
+reopen
+objects a md5: - ä md5:one 6f6e65
+reopen
+objects a md5: - ä md5:one 6f6e65
+put ä matches=md5:one 7468726565 ok
+objects a md5: - ä md5:three 7468726565
+case 44
+put ä absent 74776f ok
+objects ä md5:two 74776f
+put a/b matches=md5:two 7468726565 unmet
+objects ä md5:two 74776f
+reopen
+objects ä md5:two 74776f
+put ä none 7468726565 ok
+objects ä md5:three 7468726565
+put a/b none 6f6e65 ok
+objects a/b md5:one 6f6e65 ä md5:three 7468726565
+put a/b none 7468726565 ok
+objects a/b md5:three 7468726565 ä md5:three 7468726565
+reopen
+objects a/b md5:three 7468726565 ä md5:three 7468726565
+reopen
+objects a/b md5:three 7468726565 ä md5:three 7468726565
+delete ä
+objects a/b md5:three 7468726565
+delete a
+objects a/b md5:three 7468726565
+delete ä
+objects a/b md5:three 7468726565
+reopen
+objects a/b md5:three 7468726565
+reopen
+objects a/b md5:three 7468726565
+put a none 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+upload 14 a
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+put ä matches=md5:three 6f6e65 unmet
+objects a md5:one 6f6e65 a/b md5:three 7468726565
+put a matches=md5:one - ok
+objects a md5: - a/b md5:three 7468726565
+put a/b none 74776f ok
+objects a md5: - a/b md5:two 74776f
+put a matches=md5: 74776f ok
+objects a md5:two 74776f a/b md5:two 74776f
+part 14 3 6f6e65
+objects a md5:two 74776f a/b md5:two 74776f
+delete ä
+objects a md5:two 74776f a/b md5:two 74776f
+reopen
+objects a md5:two 74776f a/b md5:two 74776f
+upload 22 a/b
+objects a md5:two 74776f a/b md5:two 74776f
+complete 14 matches=md5:one unmet 3=md5:one
+objects a md5:two 74776f a/b md5:two 74776f
+abort 14
+objects a md5:two 74776f a/b md5:two 74776f
+case 45
+delete ä
+objects
+delete a/b
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+put a none - ok
+objects a md5: -
+delete a/b
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+delete ä
+objects a md5: -
+delete a
+objects
+delete a
+objects
+reopen
+objects
+put a matches=md5:two 74776f unmet
+objects
+reopen
+objects
+upload 18 a/b
+objects
+part 18 2 6f6e65
+objects
+delete ä
+objects
+abort 18
+objects
+reopen
+objects
+put a matches=md5:x 7468726565 unmet
+objects
+put a/b none 7468726565 ok
+objects a/b md5:three 7468726565
+case 46
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+put a absent 74776f ok
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+delete a
+objects
+delete a/b
+objects
+put a absent 7468726565 ok
+objects a md5:three 7468726565
+put a/b matches=md5:two 6f6e65 unmet
+objects a md5:three 7468726565
+reopen
+objects a md5:three 7468726565
+delete a/b
+objects a md5:three 7468726565
+reopen
+objects a md5:three 7468726565
+reopen
+objects a md5:three 7468726565
+put a matches=md5:three - ok
+objects a md5: -
+put a/b none - ok
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+put a none 74776f ok
+objects a md5:two 74776f a/b md5: -
+put a matches=md5:one 74776f unmet
+objects a md5:two 74776f a/b md5: -
+case 47
+reopen
+objects
+put ä matches=md5:three 74776f unmet
+objects
+reopen
+objects
+reopen
+objects
+delete a
+objects
+reopen
+objects
+reopen
+objects
+delete a
+objects
+reopen
+objects
+reopen
+objects
+put a absent 6f6e65 ok
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+put a/b none 74776f ok
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+put a absent 7468726565 unmet
+objects a md5:one 6f6e65 a/b md5:two 74776f
+upload 15 a
+objects a md5:one 6f6e65 a/b md5:two 74776f
+complete 15 absent invalid 10=md5:three
+objects a md5:one 6f6e65 a/b md5:two 74776f
+abort 15
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+put a/b matches=md5:two 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65 a/b md5:one 6f6e65
+put ä matches=md5:one 6f6e65 unmet
+objects a md5:one 6f6e65 a/b md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65 a/b md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65 a/b md5:one 6f6e65
+case 48
+reopen
+objects
+upload 1 a
+objects
+put a/b matches=md5:one - unmet
+objects
+upload 3 a
+objects
+part 3 1 74776f
+objects
+put a/b none 74776f ok
+objects a/b md5:two 74776f
+part 1 10 74776f
+objects a/b md5:two 74776f
+complete 3 none ok 1=none
+objects a parts:two 74776f a/b md5:two 74776f
+abort 1
+objects a parts:two 74776f a/b md5:two 74776f
+reopen
+objects a parts:two 74776f a/b md5:two 74776f
+put a none 6f6e65 ok
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+upload 12 ä
+objects a md5:one 6f6e65 a/b md5:two 74776f
+put ä matches=md5:x 7468726565 unmet
+objects a md5:one 6f6e65 a/b md5:two 74776f
+part 12 2 6f6e65
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+part 12 10 6f6e65
+objects a md5:one 6f6e65 a/b md5:two 74776f
+abort 12
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+reopen
+objects a md5:one 6f6e65 a/b md5:two 74776f
+delete a
+objects a/b md5:two 74776f
+put a none 7468726565 ok
+objects a md5:three 7468726565 a/b md5:two 74776f
+reopen
+objects a md5:three 7468726565 a/b md5:two 74776f
+reopen
+objects a md5:three 7468726565 a/b md5:two 74776f
+reopen
+objects a md5:three 7468726565 a/b md5:two 74776f
+case 49
+delete ä
+objects
+reopen
+objects
+put a/b none 7468726565 ok
+objects a/b md5:three 7468726565
+delete a/b
+objects
+put a absent - ok
+objects a md5: -
+put a/b matches=md5:x 7468726565 unmet
+objects a md5: -
+delete a
+objects
+put a none - ok
+objects a md5: -
+reopen
+objects a md5: -
+upload 9 a/b
+objects a md5: -
+put a/b none 6f6e65 ok
+objects a md5: - a/b md5:one 6f6e65
+abort 9
+objects a md5: - a/b md5:one 6f6e65
+reopen
+objects a md5: - a/b md5:one 6f6e65
+delete a/b
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+reopen
+objects a md5: -
+put ä none - ok
+objects a md5: - ä md5: -
+reopen
+objects a md5: - ä md5: -
+reopen
+objects a md5: - ä md5: -
+put a matches=md5:three 7468726565 unmet
+objects a md5: - ä md5: -
+reopen
+objects a md5: - ä md5: -
+put a absent 7468726565 unmet
+objects a md5: - ä md5: -
+reopen
+objects a md5: - ä md5: -
+reopen
+objects a md5: - ä md5: -
+case 50
+reopen
+objects
+reopen
+objects
+put ä none - ok
+objects ä md5: -
+reopen
+objects ä md5: -
+put a/b none 7468726565 ok
+objects a/b md5:three 7468726565 ä md5: -
+reopen
+objects a/b md5:three 7468726565 ä md5: -
+put ä none 6f6e65 ok
+objects a/b md5:three 7468726565 ä md5:one 6f6e65
+reopen
+objects a/b md5:three 7468726565 ä md5:one 6f6e65
+put a absent 7468726565 ok
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:one 6f6e65
+upload 10 a
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:one 6f6e65
+upload 13 a/b
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:one 6f6e65
+complete 10 matches=md5:three invalid
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:one 6f6e65
+part 13 2 -
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:one 6f6e65
+part 10 2 -
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:one 6f6e65
+reopen
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:one 6f6e65
+upload 18 a/b
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:one 6f6e65
+part 13 10 -
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:one 6f6e65
+abort 10
+objects a md5:three 7468726565 a/b md5:three 7468726565 ä md5:one 6f6e65
+complete 13 none ok 2=md5: 10=md5:
+objects a md5:three 7468726565 a/b parts:+ - ä md5:one 6f6e65
+part 18 10 74776f
+objects a md5:three 7468726565 a/b parts:+ - ä md5:one 6f6e65
+upload 23 a/b
+objects a md5:three 7468726565 a/b parts:+ - ä md5:one 6f6e65
+put a/b none 6f6e65 ok
+objects a md5:three 7468726565 a/b md5:one 6f6e65 ä md5:one 6f6e65
+case 51
+reopen
+objects
+reopen
+objects
+put a none 74776f ok
+objects a md5:two 74776f
+put a matches=md5:two 6f6e65 ok
+objects a md5:one 6f6e65
+reopen
+objects a md5:one 6f6e65
+upload 5 a
+objects a md5:one 6f6e65
+put ä matches=md5:x 6f6e65 unmet
+objects a md5:one 6f6e65
+complete 5 matches=md5:x invalid
+objects a md5:one 6f6e65
+upload 8 ä
+objects a md5:one 6f6e65
+put a none 74776f ok
+objects a md5:two 74776f
+put ä matches=md5:one 6f6e65 unmet
+objects a md5:two 74776f
+part 8 3 6f6e65
+objects a md5:two 74776f
+part 5 10 -
+objects a md5:two 74776f
+complete 8 matches=md5:three unmet 3=md5:one
+objects a md5:two 74776f
+part 5 3 74776f
+objects a md5:two 74776f
+complete 8 absent ok 3=md5:one
+objects a md5:two 74776f ä parts:one 6f6e65
+part 5 10 7468726565
+objects a md5:two 74776f ä parts:one 6f6e65
+part 5 2 6f6e65
+objects a md5:two 74776f ä parts:one 6f6e65
+put a matches=md5:one 6f6e65 unmet
+objects a md5:two 74776f ä parts:one 6f6e65
+complete 5 none invalid 2=md5:three 10=md5:three 3=none 2=none
+objects a md5:two 74776f ä parts:one 6f6e65
+complete 5 matches=md5:two ok 10=md5:three 3=md5:two 2=none
+objects a parts:one+two+three 6f6e6574776f7468726565 ä parts:one 6f6e65
+reopen
+objects a parts:one+two+three 6f6e6574776f7468726565 ä parts:one 6f6e65
+put ä matches=md5:three 74776f unmet
+objects a parts:one+two+three 6f6e6574776f7468726565 ä parts:one 6f6e65
+put ä none - ok
+objects a parts:one+two+three 6f6e6574776f7468726565 ä md5: -
+put a/b none 74776f ok
+objects a parts:one+two+three 6f6e6574776f7468726565 a/b md5:two 74776f ä md5: -
+case 52
+reopen
+objects
+put a none 74776f ok
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+reopen
+objects a md5:two 74776f
+put a absent 6f6e65 unmet
+objects a md5:two 74776f
+put ä none 74776f ok
+objects a md5:two 74776f ä md5:two 74776f
+reopen
+objects a md5:two 74776f ä md5:two 74776f
+reopen
+objects a md5:two 74776f ä md5:two 74776f
+reopen
+objects a md5:two 74776f ä md5:two 74776f
+put a matches=md5:one - unmet
+objects a md5:two 74776f ä md5:two 74776f
+reopen
+objects a md5:two 74776f ä md5:two 74776f
+reopen
+objects a md5:two 74776f ä md5:two 74776f
+put ä none - ok
+objects a md5:two 74776f ä md5: -
+reopen
+objects a md5:two 74776f ä md5: -
+reopen
+objects a md5:two 74776f ä md5: -
+reopen
+objects a md5:two 74776f ä md5: -
+put a/b matches=md5:two - unmet
+objects a md5:two 74776f ä md5: -
+reopen
+objects a md5:two 74776f ä md5: -
+put a none 7468726565 ok
+objects a md5:three 7468726565 ä md5: -
+put a/b matches=md5:x - unmet
+objects a md5:three 7468726565 ä md5: -
+reopen
+objects a md5:three 7468726565 ä md5: -
+case 53
+upload 0 a
+objects
+put ä matches=md5:three - unmet
+objects
+abort 0
+objects
+put ä matches=md5:x 74776f unmet
+objects
+upload 4 ä
+objects
+put a/b matches=md5:three - unmet
+objects
+put a/b matches=md5:x 74776f unmet
+objects
+put ä matches=md5:three 7468726565 unmet
+objects
+part 4 10 6f6e65
+objects
+delete a
+objects
+delete a/b
+objects
+part 4 1 -
+objects
+complete 4 matches=md5:two invalid 1=md5:three 10=md5:one
+objects
+put a matches=md5:x - unmet
+objects
+delete a
+objects
+complete 4 absent ok 10=md5:one 1=none
+objects ä parts:+one 6f6e65
+reopen
+objects ä parts:+one 6f6e65
+reopen
+objects ä parts:+one 6f6e65
+put a/b matches=md5:x 7468726565 unmet
+objects ä parts:+one 6f6e65
+reopen
+objects ä parts:+one 6f6e65
+reopen
+objects ä parts:+one 6f6e65
+put ä matches=md5:two 74776f unmet
+objects ä parts:+one 6f6e65
+reopen
+objects ä parts:+one 6f6e65
+reopen
+objects ä parts:+one 6f6e65
+reopen
+objects ä parts:+one 6f6e65
+case 54
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+put a/b none 7468726565 ok
+objects a/b md5:three 7468726565
+delete ä
+objects a/b md5:three 7468726565
+delete a
+objects a/b md5:three 7468726565
+upload 10 a
+objects a/b md5:three 7468726565
+complete 10 none invalid
+objects a/b md5:three 7468726565
+put a/b matches=md5:three 6f6e65 ok
+objects a/b md5:one 6f6e65
+put a/b none - ok
+objects a/b md5: -
+put a matches=md5:x 7468726565 unmet
+objects a/b md5: -
+upload 15 a
+objects a/b md5: -
+put a/b none 7468726565 ok
+objects a/b md5:three 7468726565
+reopen
+objects a/b md5:three 7468726565
+part 15 2 -
+objects a/b md5:three 7468726565
+part 10 3 74776f
+objects a/b md5:three 7468726565
+put a/b matches=md5:two 7468726565 unmet
+objects a/b md5:three 7468726565
+part 15 10 7468726565
+objects a/b md5:three 7468726565
+reopen
+objects a/b md5:three 7468726565
+upload 23 a
+objects a/b md5:three 7468726565
+part 23 3 74776f
+objects a/b md5:three 7468726565
+case 55
+put a matches=md5:x 74776f unmet
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+put a matches=md5:one 6f6e65 unmet
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+upload 10 a
+objects
+reopen
+objects
+put ä none 6f6e65 ok
+objects ä md5:one 6f6e65
+abort 10
+objects ä md5:one 6f6e65
+put a matches=md5:two 74776f unmet
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+delete a/b
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+reopen
+objects ä md5:one 6f6e65
+case 56
+put a matches=md5:x 74776f unmet
+objects
+put a/b matches=md5:one 6f6e65 unmet
+objects
+reopen
+objects
+reopen
+objects
+delete a/b
+objects
+put ä none - ok
+objects ä md5: -
+delete ä
+objects
+delete a/b
+objects
+upload 8 a/b
+objects
+part 8 10 6f6e65
+objects
+upload 10 a/b
+objects
+delete ä
+objects
+complete 10 absent invalid
+objects
+part 10 2 74776f
+objects
+part 10 3 6f6e65
+objects
+upload 15 ä
+objects
+part 8 1 74776f
+objects
+abort 10
+objects
+part 15 1 7468726565
+objects
+upload 19 ä
+objects
+complete 8 none ok 1=md5:two 10=md5:one
+objects a/b parts:two+one 74776f6f6e65
+part 19 2 7468726565
+objects a/b parts:two+one 74776f6f6e65
+reopen
+objects a/b parts:two+one 74776f6f6e65
+put a none 74776f ok
+objects a md5:two 74776f a/b parts:two+one 74776f6f6e65
+complete 19 absent ok 2=md5:three
+objects a md5:two 74776f a/b parts:two+one 74776f6f6e65 ä parts:three 7468726565
+case 57
+put ä matches=md5:x 6f6e65 unmet
+objects
+put a/b absent - ok
+objects a/b md5: -
+reopen
+objects a/b md5: -
+reopen
+objects a/b md5: -
+reopen
+objects a/b md5: -
+reopen
+objects a/b md5: -
+put a absent - ok
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+put a matches=md5:one 74776f unmet
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+put a/b absent 74776f unmet
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+reopen
+objects a md5: - a/b md5: -
+put a matches=md5: 7468726565 ok
+objects a md5:three 7468726565 a/b md5: -
+upload 15 ä
+objects a md5:three 7468726565 a/b md5: -
+complete 15 none invalid
+objects a md5:three 7468726565 a/b md5: -
+abort 15
+objects a md5:three 7468726565 a/b md5: -
+reopen
+objects a md5:three 7468726565 a/b md5: -
+delete ä
+objects a md5:three 7468726565 a/b md5: -
+upload 20 a/b
+objects a md5:three 7468726565 a/b md5: -
+complete 20 matches=md5: invalid
+objects a md5:three 7468726565 a/b md5: -
+reopen
+objects a md5:three 7468726565 a/b md5: -
+abort 20
+objects a md5:three 7468726565 a/b md5: -
+reopen
+objects a md5:three 7468726565 a/b md5: -
+case 58
+reopen
+objects
+reopen
+objects
+delete ä
+objects
+put a/b matches=md5:x 6f6e65 unmet
+objects
+put a/b none 74776f ok
+objects a/b md5:two 74776f
+reopen
+objects a/b md5:two 74776f
+put a matches=md5:one 7468726565 unmet
+objects a/b md5:two 74776f
+reopen
+objects a/b md5:two 74776f
+put a/b none 6f6e65 ok
+objects a/b md5:one 6f6e65
+delete a
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+reopen
+objects a/b md5:one 6f6e65
+put ä none - ok
+objects a/b md5:one 6f6e65 ä md5: -
+upload 19 a
+objects a/b md5:one 6f6e65 ä md5: -
+part 19 10 -
+objects a/b md5:one 6f6e65 ä md5: -
+part 19 3 7468726565
+objects a/b md5:one 6f6e65 ä md5: -
+abort 19
+objects a/b md5:one 6f6e65 ä md5: -
+put ä none 6f6e65 ok
+objects a/b md5:one 6f6e65 ä md5:one 6f6e65
+upload 24 a
+objects a/b md5:one 6f6e65 ä md5:one 6f6e65
+case 59
+reopen
+objects
+reopen
+objects
+reopen
+objects
+upload 3 a
+objects
+put a matches=md5:x 6f6e65 unmet
+objects
+put a/b matches=md5:two - unmet
+objects
+put a/b matches=md5:three 74776f unmet
+objects
+abort 3
+objects
+put ä matches=md5:two 7468726565 unmet
+objects
+reopen
+objects
+reopen
+objects
+reopen
+objects
+upload 12 a
+objects
+part 12 3 7468726565
+objects
+delete a/b
+objects
+upload 15 ä
+objects
+complete 12 absent ok 3=md5:three
+objects a parts:three 7468726565
+abort 15
+objects a parts:three 7468726565
+reopen
+objects a parts:three 7468726565
+put ä absent 74776f ok
+objects a parts:three 7468726565 ä md5:two 74776f
+reopen
+objects a parts:three 7468726565 ä md5:two 74776f
+reopen
+objects a parts:three 7468726565 ä md5:two 74776f
+reopen
+objects a parts:three 7468726565 ä md5:two 74776f
+reopen
+objects a parts:three 7468726565 ä md5:two 74776f
+reopen
+objects a parts:three 7468726565 ä md5:two 74776f

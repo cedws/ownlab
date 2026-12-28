@@ -1199,6 +1199,8 @@ struct CompleteRequest {
 struct CompletePart {
     #[serde(rename = "PartNumber")]
     number: u32,
+    #[serde(rename = "ETag")]
+    etag: Option<String>,
 }
 
 fn parse_xml<T: serde::de::DeserializeOwned>(body: &str) -> Result<T, S3Error> {
@@ -1333,12 +1335,18 @@ async fn complete_upload(
     check_upload(s, project, bucket, key, upload_id).await?;
     let precondition = precondition(headers)?;
     let req: CompleteRequest = receive_xml(s, headers, signer, body).await?;
-    let mut parts: Vec<u32> = req.parts.into_iter().map(|p| p.number).collect();
+    let parts = req.parts.into_iter();
+    let mut parts: Vec<(u32, Option<String>)> = parts
+        .map(|p| (p.number, p.etag.map(|e| e.trim_matches('"').to_owned())))
+        .collect();
     if parts.is_empty() {
         return Err(S3Error::bad("no parts"));
     }
     parts.sort_unstable();
     parts.dedup();
+    if let Some(twice) = parts.windows(2).find(|w| w[0].0 == w[1].0) {
+        return Err(S3Error::bad(format!("part {} is listed twice", twice[0].0)));
+    }
     let meta = s
         .store
         .complete_upload(project, bucket, upload_id, &parts, precondition)
@@ -1798,6 +1806,125 @@ mod tests {
             for (bucket, objects) in &expected {
                 if objects != &before[bucket] {
                     fill(&store, bucket).await;
+                }
+            }
+        }
+    }
+
+    /// The model is `proofs/Ownlab/Storage.lean`. Stands for the digests in
+    /// its vectors: `md5:<data>`, and `parts:<data>+<data>` for an upload's.
+    fn model_etag(text: &str) -> String {
+        let (kind, of) = text.split_once(':').unwrap();
+        if kind == "md5" {
+            return etag(of);
+        }
+        let parts: Vec<_> = of.split('+').map(Md5::digest).collect();
+        let all = hex::encode(Md5::digest(parts.concat()));
+        format!("\"{all}-{}\"", parts.len())
+    }
+
+    #[tokio::test]
+    async fn objects_change_as_the_model_says() {
+        fn headers(condition: &str) -> HeaderMap {
+            let mut headers = HeaderMap::new();
+            headers.insert(
+                "x-amz-content-sha256",
+                HeaderValue::from_static(sigv4::UNSIGNED_PAYLOAD),
+            );
+            if condition == "absent" {
+                headers.insert(header::IF_NONE_MATCH, HeaderValue::from_static("*"));
+            } else if let Some(etag) = condition.strip_prefix("matches=") {
+                headers.insert(header::IF_MATCH, model_etag(etag).parse().unwrap());
+            }
+            headers
+        }
+        let unhex = |s: &str| match s {
+            "-" => Vec::new(),
+            s => hex::decode(s).unwrap(),
+        };
+        let result = |r: S3Result| match r {
+            Ok(_) => "ok".to_owned(),
+            Err(e) if e.status == StatusCode::PRECONDITION_FAILED => "unmet".to_owned(),
+            Err(e) if e.status == StatusCode::BAD_REQUEST => "invalid".to_owned(),
+            Err(e) => panic!("{e:?}"),
+        };
+        for case in include_str!("../testdata/storage.txt")
+            .split("case ")
+            .skip(1)
+        {
+            let dir = tempfile::tempdir().unwrap();
+            let open = || AppState {
+                backend: Arc::new(NoBackend),
+                store: Store::open(dir.path()).unwrap(),
+            };
+            let mut s = open();
+            s.store.create_bucket("p", "b").await.unwrap();
+            // The IDs that uploads have, and their keys.
+            let mut uploads = BTreeMap::<&str, (String, &str)>::new();
+            for line in case.lines().skip(1) {
+                let w: Vec<&str> = line.split(' ').collect();
+                match w[0] {
+                    "put" => {
+                        let body = Body::from(unhex(w[3]));
+                        let r = put_object(&s, "p", "b", w[1], &headers(w[2]), None, body).await;
+                        assert_eq!(result(r), w[4], "{line} in case {case}");
+                    }
+                    "delete" => s.store.delete("p", "b", w[1]).await.unwrap(),
+                    "reopen" => s = open(),
+                    "upload" => {
+                        let meta = store::UploadMeta {
+                            key: w[2].into(),
+                            content_type: "text/plain".into(),
+                            user_metadata: BTreeMap::new(),
+                        };
+                        let id = s.store.create_upload("p", "b", &meta).await.unwrap();
+                        uploads.insert(w[1], (id, w[2]));
+                    }
+                    "part" => {
+                        let (id, key) = &uploads[w[1]];
+                        let (n, body) = (w[2].parse().unwrap(), Body::from(unhex(w[3])));
+                        let headers = headers("none");
+                        let r = upload_part(&s, "p", "b", key, id, n, &headers, None, body).await;
+                        assert_eq!(result(r), "ok", "{line}");
+                    }
+                    "abort" => {
+                        let (id, _) = &uploads[w[1]];
+                        s.store.abort_upload("p", "b", id).await.unwrap();
+                    }
+                    "complete" => {
+                        let (id, key) = &uploads[w[1]];
+                        let mut xml = String::from("<CompleteMultipartUpload>");
+                        for part in &w[4..] {
+                            let (n, e) = part.split_once('=').unwrap();
+                            write!(xml, "<Part><PartNumber>{n}</PartNumber>").unwrap();
+                            if e != "none" {
+                                write!(xml, "<ETag>{}</ETag>", esc(&model_etag(e))).unwrap();
+                            }
+                            xml.push_str("</Part>");
+                        }
+                        xml.push_str("</CompleteMultipartUpload>");
+                        let (headers, xml) = (headers(w[2]), Body::from(xml));
+                        let r = complete_upload(&s, "p", "b", key, id, &headers, None, xml).await;
+                        assert_eq!(result(r), w[3], "{line} in case {case}");
+                    }
+                    "objects" => {
+                        let listed = s.store.list("p", "b", "", None, None, 100).await.unwrap();
+                        let mut got = Vec::new();
+                        for o in listed.objects {
+                            let (meta, mut f) =
+                                s.store.open_object("p", "b", &o.key).await.unwrap();
+                            let mut data = Vec::new();
+                            f.read_to_end(&mut data).await.unwrap();
+                            assert_eq!(meta.size, data.len() as u64);
+                            got.push((o.key, meta.etag, data));
+                        }
+                        let expected = w[1..].chunks(3);
+                        let expected: Vec<_> = expected
+                            .map(|o| (o[0].to_owned(), model_etag(o[1]), unhex(o[2])))
+                            .collect();
+                        assert_eq!(got, expected, "case {case}");
+                    }
+                    other => panic!("{other}"),
                 }
             }
         }

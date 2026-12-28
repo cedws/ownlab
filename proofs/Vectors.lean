@@ -11,6 +11,7 @@ import Ownlab.PolicyText
 import Ownlab.Listing
 import Ownlab.Published
 import Ownlab.Sigv4
+import Ownlab.Storage
 import Ownlab.Small
 import Ownlab.Wire
 
@@ -808,6 +809,9 @@ def chunkedCases : Gen String := do
         | some m => s!"{m.size} {(m.signature.map hexBytes).getD "-"}"]
   return "\n".intercalate out ++ "\n"
 
+/-- One of these, made only if it is picked. -/
+def pick' [Inhabited α] (l : List (Gen α)) : Gen α := do (l.getD (← below l.length) (return default))
+
 def sometimes (n : Nat) (g : Gen α) : Gen (Option α) := do
   if ← chance n then return some (← g) else return none
 
@@ -908,6 +912,8 @@ def rangeCases : Gen String := do
   return "\n".intercalate out ++ "\n"
 
 deriving instance Inhabited for Published.Ip
+deriving instance Inhabited for Storage.Condition
+instance : Inhabited Storage.Upload := ⟨⟨"", fun _ => none⟩⟩
 
 /-! ## Published ports -/
 
@@ -967,6 +973,92 @@ def publishedCase (k : Nat) : Gen String := do
 
 def publishedCases : Gen String := return String.join (← (List.range 150).mapM publishedCase)
 
+/-! ## Objects -/
+
+/-- ETags are what they are of, and the test puts the digests in their place. -/
+def storageCases : Gen String := do
+  let mut out : List String := []
+  let keys := ["a", "a/b", "ä"]
+  let words := ["", "one", "two", "three"]
+  let bytes (s : String) := s.toUTF8.toList
+  let text (b : Storage.Bytes) := String.fromUTF8! ⟨b.toArray⟩
+  let md5 (b : Storage.Bytes) := "md5:" ++ text b
+  for k in List.range 60 do
+    out := out ++ [s!"case {k}"]
+    let mut d := Storage.Disk.empty
+    let mut uploads : List (Nat × Storage.Upload) := []
+    for n in List.range 25 do
+      let key ← pick keys
+      let etag := pick ["one", "two", "three"]
+      let condition : Storage.Condition ← pick' [pure .none, pure .none, pure .absent,
+        return .matches (match d.metas key with
+          | some m => m.etag
+          | none => "md5:x"),
+        return .matches ("md5:" ++ (← etag))]
+      let conditionText := match condition with
+        | .none => "none"
+        | .absent => "absent"
+        | .matches e => s!"matches={e}"
+      -- How far a write gets before the daemon stops: always all the way in the test.
+      let write (d : Storage.Disk) (m : Storage.Meta) (b : Storage.Bytes) :=
+        match Storage.commit d key m b condition with
+        | some ss => (Storage.run d ss, "ok")
+        | none => (d, "unmet")
+      let op ← pick ["put", "put", "put", "delete", "reopen", "upload", "part", "part", "part",
+        "complete", "complete", "abort"]
+      let mut line := ""
+      if op == "put" then
+        let b := bytes (← pick words)
+        let (d', result) := write d ⟨md5 b, n⟩ b
+        d := d'
+        line := s!"put {key} {conditionText} {hexBytes b} {result}"
+      else if op == "delete" then
+        d := Storage.run d (Storage.delete d key)
+        line := s!"delete {key}"
+      else if op == "reopen" then line := "reopen"
+      else if op == "upload" then
+        uploads := (n, ⟨key, fun _ => none⟩) :: uploads
+        line := s!"upload {n} {key}"
+      else match uploads with
+      | [] => line := "reopen"
+      | _ =>
+        let (id, u) ← pick' (uploads.map pure)
+        if op == "part" then
+          let b := bytes (← pick words)
+          let i ← pick [1, 2, 3, 10]
+          uploads := uploads.map fun (j, v) =>
+            if j == id then (j, { v with parts := Storage.set v.parts i (some b) }) else (j, v)
+          line := s!"part {id} {i} {hexBytes b}"
+        else if op == "abort" then
+          uploads := uploads.filter (·.1 != id)
+          line := s!"abort {id}"
+        else
+          -- Mostly the parts that are there.
+          let there := [1, 2, 3, 10].filter fun i => (u.parts i).isSome
+          let extra ← pick [1, 2, 3, 10]
+          let named := if ← chance 15 then there ++ [extra] else there
+          let named : List (Nat × Option String) ← named.mapM fun i => do
+            let right := (u.parts i).map md5
+            let other ← etag
+            return (i, ← pick [none, right, right, right, right, some ("md5:" ++ other)])
+          let named ← if ← chance 50 then pure named.reverse else pure named
+          let (d', result) := match Storage.complete md5 u named with
+            | none => (d, "invalid")
+            | some b =>
+              let etags := ((Storage.order named).getD []).map fun (p : Nat × Option String) =>
+                ((u.parts p.1).map text).getD ""
+              let m : Storage.Meta := ⟨"parts:" ++ "+".intercalate etags, n⟩
+              match Storage.commit d u.key m b condition with
+              | some ss => (Storage.run d ss, "ok")
+              | none => (d, "unmet")
+          d := d'
+          if result == "ok" then uploads := uploads.filter (·.1 != id)
+          line := s!"complete {id} {conditionText} {result}" ++ String.join (named.map fun (p : Nat × Option String) =>
+            s!" {p.1}={p.2.getD "none"}")
+      out := out ++ [line, "objects" ++ String.join (keys.filterMap fun k => (d.get k).map fun (m, b) =>
+        s!" {k} {m.etag} {hexBytes b}")]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -993,6 +1085,7 @@ def main : IO Unit := do
   write "ownlab-s3" "listing" 18 listingCases
   write "ownlab-s3" "ranges" 19 rangeCases
   write "ownlab-daemon" "published" 20 publishedCases
+  write "ownlab-s3" "storage" 21 storageCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

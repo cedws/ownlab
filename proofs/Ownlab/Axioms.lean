@@ -15,6 +15,7 @@ import Ownlab.Listing
 import Ownlab.Published
 import Ownlab.Sigv4
 import Ownlab.Small
+import Ownlab.Storage
 
 /-!
 # What the proofs rest on
@@ -65,6 +66,8 @@ open Ownlab
   Chunked.signed_body Chunked.decode_write
   Buckets.uses_allowed Buckets.hidden Buckets.visible_resolves Buckets.target_styles
   Listing.full_spec Listing.page_spec Listing.pages_full Listing.parseRange_within
+  Storage.commit_atomic Storage.delete_atomic Storage.reachable_whole Storage.condition_sound
+  Storage.complete_spec
   -- Ranges and addresses
   Cidr.prefix_iff_interval Cidr.publicPart_public Cidr.publicPart_explicit
   Cidr.publicPart_disjoint Ranges.lookup_elements

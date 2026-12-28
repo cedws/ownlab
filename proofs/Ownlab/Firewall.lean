@@ -164,6 +164,21 @@ def Range.element (w : Nat) (r : Range) : Element :=
   { key := Flow.key ⟨r.src, r.net.lo w, r.proto, r.port⟩
     stop := some (Flow.key ⟨r.src, r.net.hi w, r.proto, r.port⟩) }
 
+/-- The ranges are for the same source, protocol, and port. -/
+def Range.SameFlows (a b : Range) : Prop :=
+  a.src = b.src ∧ a.proto = b.proto ∧ a.port = b.port
+
+instance (a b : Range) : Decidable (a.SameFlows b) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+
+/-- `o` is a wider range for the same flows. -/
+def Range.within (r o : Range) : Bool :=
+  decide (o.SameFlows r) && Cidr.contains o.net r.net && o.net != r.net
+
+/-- `outermost`: the ranges that aren't inside another one, each once.
+`Ownlab.Loads` says why. -/
+def outermost (ranges : List Range) : List Range :=
+  (ranges.filter fun r => !ranges.any r.within).eraseDups
+
 def flowKeys (ip : KeyType) : List KeyType := [ip, ip, .proto, .service]
 def serviceKeys (ip : KeyType) : List KeyType := [ip, .proto, .service]
 
@@ -216,11 +231,11 @@ variable (P : Policy)
 
 def egress4Set : Set :=
   { id := 9, name := "egress4", keys := flowKeys .ip4, interval := true
-    elements := P.egress.map (Range.element 32) }
+    elements := (outermost P.egress).map (Range.element 32) }
 
 def egress6Set : Set :=
   { id := 10, name := "egress6", keys := flowKeys .ip6, interval := true
-    elements := P.egress6.map (Range.element 128) }
+    elements := (outermost P.egress6).map (Range.element 128) }
 
 def learned4Set (answers : List Answer) : Set :=
   { id := 11, name := "egress_dns4", keys := flowKeys .ip4, timeout := true
@@ -273,9 +288,16 @@ def nonPublic6Set : Set :=
 def ndpTypes : List Nat := [133, 134, 135, 136]
 
 def ndpSet : Set := numbers 19 .icmpType ndpTypes
+
+/-- `NDP_SOURCES`: no address, and link-local ones. -/
+def ndpSources : List Cidr := [Cidr.ofNat 128 0 128, Cidr.ofNat 128 (ip6 0xfe80 0 0 0 0 0 0 0) 10]
+
+def ndpSourcesSet : Set :=
+  { anonymous 20 [.ip6] (boundaryElements 128 ndpSources) with interval := true }
+
 def tcpUdpSet (id : Nat) : Set := numbers id .proto [6, 17]
-def servicesSet : Set := numbers 21 .ip4 [metadataIp, s3Ip]
-def icmp6Set : Set := numbers 23 .icmpType (128 :: ndpTypes)
+def servicesSet : Set := numbers 22 .ip4 [metadataIp, s3Ip]
+def icmp6Set : Set := numbers 24 .icmpType (128 :: ndpTypes)
 
 /-! ## Chains -/
 
@@ -286,21 +308,21 @@ def flow6 : List Field := [.src6, .dst6, .l4proto, .dport]
 
 /-- Anti-spoofing. Its policy is to accept. -/
 def prerouting (P : Policy) : List Rule :=
-  [⟨[fromTap, .icmp6TypeIn ndpSet], .accept⟩,
+  [⟨[fromTap, .icmp6TypeIn ndpSet, .lookup [.src6] ndpSourcesSet false], .accept⟩,
    ⟨[fromTap, .lookup [.iif, .src6] P.endpoints6Set true], .drop⟩,
    ⟨[fromTap, .ethertypeIpv4, .lookup [.iif, .src4] P.endpointsSet true], .drop⟩]
 
 /-- Traffic to the daemon. Its policy is to accept, but the last rule drops. -/
 def input (P : Policy) : List Rule :=
   [⟨[.iif (.is tailnetIf), .ctState [.established, .related]], .accept⟩,
-   ⟨[.iif (.is tailnetIf), .lookup [.l4proto] (tcpUdpSet 20) false, .dport 53], .accept⟩,
+   ⟨[.iif (.is tailnetIf), .lookup [.l4proto] (tcpUdpSet 21) false, .dport 53], .accept⟩,
    ⟨[.iif (.is tailnetIf), .icmpEchoRequest], .accept⟩,
    ⟨[.iif (.is tailnetIf), .count], .drop⟩,
    ⟨[.iif (.notPre tapPrefix)], .accept⟩,
    ⟨[.ctState [.established, .related]], .accept⟩,
    ⟨[.dest4 metadataIp, .l4proto 6, .dport 80], .accept⟩,
    ⟨[.dest4 s3Ip, .l4proto 6, .dport 80, .lookup [.src4] P.s3ClientsSet false], .accept⟩,
-   ⟨[.lookup [.dst4] servicesSet true, .lookup [.l4proto] (tcpUdpSet 22) false, .dport 53],
+   ⟨[.lookup [.dst4] servicesSet true, .lookup [.l4proto] (tcpUdpSet 23) false, .dport 53],
      .accept⟩,
    ⟨[.icmpEchoRequest], .accept⟩,
    ⟨[.icmp6TypeIn icmp6Set], .accept⟩,
@@ -340,8 +362,8 @@ def forward (P : Policy) (D : Runtime) : List Rule :=
    ⟨[.ctState [.invalid]], .drop⟩,
    ⟨[fromTap, toTap, .lookup flow6 P.allow6Set false], .accept⟩,
    ⟨[fromTap, toTap, .lookup [.src6, .dst6] P.allowAny6Set false], .accept⟩] ++
-  tailnetRules [.iif (.is tailnetIf), toTap, .lookup [.dst6] P.tailnet6Set false] D.connected 24 1 ++
-  tailnetRules [fromTap, .oif (.is tailnetIf), .ipv6] D.connected 25 2 ++
+  tailnetRules [.iif (.is tailnetIf), toTap, .lookup [.dst6] P.tailnet6Set false] D.connected 25 1 ++
+  tailnetRules [fromTap, .oif (.is tailnetIf), .ipv6] D.connected 26 2 ++
   egressRules flow4 .src4 .dst4 P.egress4Set (P.learned4Set D.answers) P.egressAny4Set
     P.hosts4Set nonPublic4Set ++
   egressRules flow6 .src6 .dst6 P.egress6Set (P.learned6Set D.answers) P.egressAny6Set
@@ -377,17 +399,18 @@ def messages (P : Policy) (D : Runtime) : List Message :=
    .set P.egress4Set, .set P.egress6Set, .set (P.learned4Set D.answers),
    .set (P.learned6Set D.answers), .set P.egressAny4Set, .set P.egressAny6Set,
    .set P.hosts4Set, .set P.hosts6Set, .set nonPublic4Set, .set nonPublic6Set,
-   .chain "prerouting" .prerouting (-300) true false, .set ndpSet] ++
+   .chain "prerouting" .prerouting (-300) true false, .set ndpSet,
+   .set ndpSourcesSet] ++
   (prerouting P).map (.rule "prerouting") ++
   -- An anonymous set comes right before the rule it is for.
   [.chain "input" .input 0 true false] ++
-  ((input P).take 1).map (.rule "input") ++ [.set (tcpUdpSet 20)] ++
-  (((input P).drop 1).take 7).map (.rule "input") ++ [.set servicesSet, .set (tcpUdpSet 22)] ++
+  ((input P).take 1).map (.rule "input") ++ [.set (tcpUdpSet 21)] ++
+  (((input P).drop 1).take 7).map (.rule "input") ++ [.set servicesSet, .set (tcpUdpSet 23)] ++
   (((input P).drop 8).take 2).map (.rule "input") ++ [.set icmp6Set] ++
   ((input P).drop 10).map (.rule "input") ++
   [.chain "forward" .forward 0 false false] ++
-  (fwd.take 8).map (.rule "forward") ++ [.set (tcpUdpSet 24)] ++
-  ((fwd.drop 8).take 4).map (.rule "forward") ++ [.set (tcpUdpSet 25)] ++
+  (fwd.take 8).map (.rule "forward") ++ [.set (tcpUdpSet 25)] ++
+  ((fwd.drop 8).take 4).map (.rule "forward") ++ [.set (tcpUdpSet 26)] ++
   (fwd.drop 12).map (.rule "forward") ++
   [.chain "postrouting" .postrouting 100 true true] ++
   (postrouting P).map (.rule "postrouting")

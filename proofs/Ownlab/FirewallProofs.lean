@@ -206,9 +206,9 @@ variable {P : Policy} {D : Runtime} {p : Packet}
 
 /-- **Deny by default.** An empty policy forwards nothing that opens a
 connection. -/
-theorem forward_empty (hct : p.ct = .new) (hd : p.dst < 2 ^ Family.width p.family) :
+theorem forward_empty (h : WellFormed {} p) (hct : p.ct = .new) :
     runForward {} {} p ≠ .accept := by
-  rw [ne_eq, forward_accept_iff ⟨hd, by simp, by simp⟩]
+  rw [ne_eq, forward_accept_iff h]
   have : ∀ f, (({} : Policy).ranges f = []) ∧ (({} : Policy).any f = []) := by
     intro f; cases f <;> exact ⟨rfl, rfl⟩
   simp [hct, EastWest, Tailnet, Egress, Learned, HasHostRule, this]
@@ -252,7 +252,7 @@ for the port. -/
 theorem forward_established (h : WellFormed P p) (hct : p.ct = .established)
     (hr : p.reply = false) (hh : ¬ HasHostRule P p.family p) :
     runForward P D p = .accept ↔ runForward P D { p with ct := .new } = .accept := by
-  have h' : WellFormed P { p with ct := .new } := ⟨h.dst, h.egress, h.egress6⟩
+  have h' : WellFormed P { p with ct := .new } := ⟨h.src, h.dst, h.egress, h.egress6⟩
   have he : Egress P D { p with ct := .new } ↔ Egress P D p :=
     and_congr_right fun _ => and_congr_right fun _ => or_congr_right <| or_congr_right <|
       or_congr_right ⟨fun h => (nomatch h.1), fun h => absurd h.2 hh⟩
@@ -266,51 +266,47 @@ end consequences
 
 /-! ## Anti-spoofing -/
 
-/-- `ICMPv6` neighbor discovery. -/
-def Ndp (p : Packet) : Prop := p.family = .v6 ∧ p.l4 = 58 ∧ p.icmpType ∈ ndpTypes
+/-- `ICMPv6` neighbor discovery, from where it comes besides the instance's own
+address. -/
+def Ndp (p : Packet) : Prop :=
+  p.family = .v6 ∧ p.l4 = 58 ∧ p.icmpType ∈ ndpTypes ∧ LinkLocal p.src
 
-theorem prerouting_accept_iff {P : Policy} {p : Packet} (hi : isTap p.iif) :
+/-- **Exactly what an instance may send.** -/
+theorem prerouting_accept_iff {P : Policy} {p : Packet} (h : WellFormed P p) (hi : isTap p.iif) :
     runPrerouting P p = .accept ↔ Ndp p ∨
       (p.family = .v4 ∧ ∃ e ∈ P.endpoints, e.tap = p.iif ∧ e.ip = p.src) ∨
       (p.family = .v6 ∧ ∃ e ∈ P.endpoints, e.tap = p.iif ∧ e.ip6 = some p.src) := by
   rw [← endpoints_has, ← endpoints6_has, runPrerouting, prerouting, run_accept,
     run_refuse (by decide), run_refuse (by decide), run_nil]
-  have hndp : (Match.icmp6TypeIn ndpSet).holds p = true ↔ Ndp p := by
-    simp only [icmp6TypeIn_holds, ndpSet, numbers_has, Bool.and_eq_true, beq_iff_eq, Ndp, and_assoc]
+  have hndp : ((Match.icmp6TypeIn ndpSet).holds p = true ∧
+      (Match.lookup [.src6] ndpSourcesSet false).holds p = true) ↔ Ndp p := by
+    simp only [icmp6TypeIn_holds, lookup_holds, reads_src6, ndpSet, numbers_has, Bool.and_eq_true,
+      beq_iff_eq, Ndp, Bool.bne_false, List.map_cons, List.map_nil, load_src6]
+    by_cases hf : p.family = .v6
+    · have hs : p.src < 2 ^ 128 := by have := h.src; rwa [hf] at this
+      simp only [hf, ndpSources_has hs, true_and, and_assoc]
+    · simp [hf]
   have r4 : Reads p [.iif, .src4] = (p.family == .v4) := by
     cases h : p.family <;> simp [Reads, Field.family, h] <;> decide
   have r6 : Reads p [.iif, .src6] = (p.family == .v6) := by
     cases h : p.family <;> simp [Reads, Field.family, h] <;> decide
-  simp only [List.all_cons, List.all_nil, fromTap_holds, hi, lookup_holds, r4, r6, Bool.true_and,
-    Bool.and_true, hndp, List.map_cons, List.map_nil, load_iif, load_src4, load_src6,
+  simp only [List.all_cons, List.all_nil, fromTap_holds, hi, Bool.true_and, Bool.and_true]
+  rw [Bool.and_eq_true, hndp]
+  simp only [lookup_holds, r4, r6, List.map_cons, List.map_nil, load_iif, load_src4, load_src6,
     ethertypeIpv4_holds]
   cases h : p.family <;> simp
 
-/-- **An instance's packets carry its own address**, but for neighbor
-discovery. -/
-theorem prerouting_source {P : Policy} {p : Packet} (hi : isTap p.iif) (hn : ¬ Ndp p)
+/-- **An instance's packets carry its own address**, or none that is anyone's. -/
+theorem prerouting_source {P : Policy} {p : Packet} (hw : WellFormed P p) (hi : isTap p.iif)
     (h : runPrerouting P p = .accept) :
-    ∃ e ∈ P.endpoints, e.tap = p.iif ∧
+    (p.family = .v6 ∧ LinkLocal p.src) ∨ ∃ e ∈ P.endpoints, e.tap = p.iif ∧
       match p.family with
       | .v4 => e.ip = p.src
       | .v6 => e.ip6 = some p.src := by
-  rcases (prerouting_accept_iff hi).mp h with h | ⟨hf, h⟩ | ⟨hf, h⟩
-  · exact absurd h hn
-  · simpa [hf] using h
-  · simpa [hf] using h
-
-/-- **Finding: neighbor discovery goes anywhere, from anyone.** Such packets skip
-the source check, and `allow_any6` goes by source address: an instance of any
-project can send them, with any content after the type, to an instance `b` as if
-from an instance `a` that may reach `b` on any port. Forwarding lowers their hop
-limit below the 255 that receivers require, so they do nothing as neighbor
-discovery, but they do arrive. -/
-theorem ndp_spoofing {P : Policy} {D : Runtime} {p : Packet} (hwf : WellFormed P p)
-    (hi : isTap p.iif) (ho : isTap p.oif) (hn : Ndp p) (hct : p.ct ≠ .invalid)
-    (h : (p.src, p.dst) ∈ P.allowAny) :
-    runPrerouting P p = .accept ∧ runForward P D p = .accept :=
-  ⟨(prerouting_accept_iff hi).mpr (.inl hn),
-    (forward_accept_iff hwf).mpr (.inr (.inr ⟨hct, .inl ⟨hi, ho, hn.1, .inr h⟩⟩))⟩
+  rcases (prerouting_accept_iff hw hi).mp h with h | ⟨hf, h⟩ | ⟨hf, h⟩
+  · exact .inl ⟨h.1, h.2.2.2⟩
+  · exact .inr (by simpa [hf] using h)
+  · exact .inr (by simpa [hf] using h)
 
 /-! ## Traffic to the daemon -/
 

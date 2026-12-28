@@ -94,6 +94,14 @@ def endpoint (i : Nat) : Gen Endpoint := do
 
 def flow6 : Gen Flow := return ⟨← pick src6s, ← pick src6s, ← proto, ← pick ports⟩
 
+/-- With ranges around and within the first one. -/
+def nested (ranges : List Range) : Gen (List Range) := do
+  let r :: _ := ranges | return []
+  let more ← upTo 3 do
+    let net := r.net.take (← below (r.net.length + 1)) ++ (← upTo 2 (chance 50))
+    return { r with net := net.take 32 }
+  return ranges.take 1 ++ more ++ ranges.drop 1
+
 def policy : Gen Firewall.Policy := do
   let range (srcs : List Nat) (net : Gen Cidr) : Gen Range :=
     return ⟨← pick srcs, ← net, ← proto, ← pick ports⟩
@@ -102,9 +110,9 @@ def policy : Gen Firewall.Policy := do
     endpoints := ← (List.range (← below 7)).mapM endpoint
     allow := ← upTo 4 flow6
     allowAny := ← upTo 3 (return (← pick src6s, ← pick src6s))
-    egress := ← upTo 4 (range src4s range4)
+    egress := ← nested (← upTo 4 (range src4s range4))
     egressAny := ← upTo 3 (service src4s)
-    egress6 := ← upTo 4 (range src6s range6)
+    egress6 := ← nested (← upTo 4 (range src6s range6))
     egressAny6 := ← upTo 3 (service src6s)
     hosts := ← upTo 5 (return ⟨← pick src4s, (← pick patterns).toList, ← proto, ← pick ports⟩)
     s3Clients := ← upTo 2 (pick src4s)

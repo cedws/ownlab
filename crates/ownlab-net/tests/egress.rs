@@ -439,6 +439,8 @@ async fn ownlab() -> Result<()> {
         }],
         egress: vec![
             (INSTANCE, any_server, Proto::Tcp, ECHO),
+            // Within the range above, which the kernel wouldn't take.
+            (INSTANCE, "203.0.113.4/30".parse()?, Proto::Tcp, ECHO),
             (INSTANCE, any_server, Proto::Tcp, CLOSED),
             (INSTANCE, any_server, Proto::Udp, UDP_ECHO),
             (INSTANCE, any_server, Proto::Udp, UDP_HELD),

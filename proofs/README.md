@@ -48,7 +48,8 @@ there depends on anything but Lean's standard axioms.
 - **The kernel** evaluates rules as `Nft.lean` says, and `Wire.lean` says the
   same in netlink messages as `Firewall.lean` does in rules. Connection tracking
   is taken at its word: a packet's state is an input.
-- **The ruleset is loaded.** See the first finding.
+- **The ruleset is loaded.** What is known to have kept it from loading is
+  covered by `Firewall.ruleset_loads`.
 - **`Daemon.compute`** is what `ownlab-daemon/src/network.rs` does. This is the
   one part of the model without vectors, since the Rust function needs a running
   daemon. It was compared by reading.
@@ -57,8 +58,8 @@ there depends on anything but Lean's standard axioms.
   always tells it of every address in use.
 - **Learned addresses are public.** `public_addresses` filters them before they
   are kept; that function isn't modelled.
-- For `isolation`, **the packet isn't neighbor discovery**. See the second
-  finding.
+- **No instance has a link-local address** (`World.Routable`): they are all from
+  the host's `ipv6_prefix`.
 
 ## What is not covered
 
@@ -69,29 +70,21 @@ virtual machine monitor.
 
 ## Findings
 
-Neither is fixed in the Rust code yet; the model describes it as it is.
+Bugs that came up while writing the proofs, all fixed since. The theorems are
+about the fixed code; each needed the fix.
 
-**One range inside another keeps the whole ruleset from loading**
-(`Firewall.nested_ranges_fail`). `nf_tables` refuses a range in `egress4` or
-`egress6` that comes after one it lies within, for the same source, protocol, and
-port. This was confirmed with Linux 6.18. A policy such as
+**One range inside another kept the whole ruleset from loading.** `nf_tables`
+refuses a range in `egress4` or `egress6` that comes after one it lies within,
+for the same source, protocol, and port (`Firewall.nested_ranges_fail`). A policy
+such as `worker -> internet: 1.0.0.0/8:443, 1.2.0.0/16:443` made the transaction
+fail, so the firewall stayed as it was, for all projects: new instances got no
+access, and access that was taken away remained. Ranges within others are left
+out now, which always loads (`Firewall.ruleset_loads`) and allows the same
+(`Firewall.outermost_same`).
 
-```
-worker -> internet: 1.0.0.0/8:443, 1.2.0.0/16:443
-```
-
-is valid, but the transaction fails, so the firewall stays as it was, for all
-projects: new instances get no access, and access that was taken away remains.
-Leaving out ranges that lie within others fixes it: `Firewall.outermost_loads`
-shows that what remains loads, and `Firewall.outermost_same` that it allows the
-same packets.
-
-**Neighbor discovery isn't held to its source address**
-(`Firewall.ndp_spoofing`). The first `prerouting` rule accepts ICMPv6 types 133 to
-136 from any source, not only the link-local and unspecified ones its comment
-speaks of. Where a policy lets `a` reach `b` on any port, any instance that
-knows their addresses, of any project, can send `b` such packets as if from `a`.
-They have been routed, so `b` must ignore them as neighbor discovery; what
-remains is a way to send `b` data it shouldn't get. This follows from the model
-and wasn't tried with real packets. Matching the source address in that rule
-fixes it.
+**Neighbor discovery wasn't held to its source address.** ICMPv6 types 133 to 136
+were accepted from an instance whatever source address they carried. Where a
+policy let `a` reach `b` on any port, any instance that knew their addresses, of
+any project, could send `b` such packets as if from `a`. They must come from the
+instance's own address now, or a link-local one or none
+(`Firewall.prerouting_accept_iff`), which policies are never about.

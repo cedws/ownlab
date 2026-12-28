@@ -14,7 +14,7 @@ function needs a running daemon. It has to be compared by eye.
 
 namespace Ownlab.Daemon
 
-open Firewall (isTap uplinkIf nonPublic nonPublic6 Ndp runPrerouting runForward
+open Firewall (isTap uplinkIf nonPublic nonPublic6 LinkLocal runPrerouting runForward
   WellFormed Proto)
 open Nft (Packet)
 open Policy (Name)
@@ -151,6 +151,10 @@ overlap), and different IPv4 addresses make different IPv6 ones
 def World.Unique (W : World) : Prop :=
   ∀ i ∈ W.live, ∀ j ∈ W.live, ∀ a, i.Has6 a → j.Has6 a → i = j
 
+/-- No instance's address is link-local, or none at all: they are all from
+`ipv6_prefix`. -/
+def World.Routable (W : World) : Prop := ∀ i ∈ W.live, ∀ a, i.Has6 a → ¬ LinkLocal a
+
 /-- The packet's port, as rules write it. -/
 def IsPort (p : Packet) : Option Policy.Port → Prop
   | none => True
@@ -223,11 +227,9 @@ variable {W : World} {D : Firewall.Runtime} {p : Packet}
 /-- **Isolation.** If a packet an instance sends to open a connection reaches
 another instance, then its sender really is the instance at the source address,
 both are of one project, and a line of that project's policy permits the
-connection.
-
-`hn`: this isn't so for neighbor discovery; see `ndp_spoofing`. -/
-theorem isolation (hu : W.Unique) (hwf : WellFormed W.compute p) (hct : p.ct = .new)
-    (hi : isTap p.iif) (ho : isTap p.oif) (hn : ¬ Ndp p)
+connection. -/
+theorem isolation (hu : W.Unique) (hl : W.Routable) (hwf : WellFormed W.compute p) (hct : p.ct = .new)
+    (hi : isTap p.iif) (ho : isTap p.oif)
     (hpre : runPrerouting W.compute p = .accept) (hfwd : runForward W.compute D p = .accept) :
     ∃ a ∈ W.live, ∃ b ∈ W.live, (∃ n ∈ a.nets, n.tap = p.iif ∧ n.ip6 = some p.src) ∧
       b.Has6 p.dst ∧ W.Permits a b p := by
@@ -236,7 +238,8 @@ theorem isolation (hu : W.Unique) (hwf : WellFormed W.compute p) (hct : p.ct = .
   obtain ⟨P, hP, haw, b, hb, hproj, hrest, hbt, hbw, r, hr, hper⟩ := mem_flows.mp hm
   obtain ⟨hsrc, hdst⟩ := between_has hbt
   -- Whoever sent it has the source address, and only `a` does.
-  obtain ⟨e, he, htap, hip⟩ := Firewall.prerouting_source hi hn hpre
+  obtain ⟨e, he, htap, hip⟩ := (Firewall.prerouting_source hwf hi hpre).resolve_left
+    fun h => hl a ha _ hsrc h.2
   simp only [hf] at hip
   simp only [World.compute, List.mem_flatMap, List.mem_map] at he
   obtain ⟨a', ha', n, hn', rfl⟩ := he
@@ -245,14 +248,14 @@ theorem isolation (hu : W.Unique) (hwf : WellFormed W.compute p) (hct : p.ct = .
     hper, hport⟩
 
 /-- **Projects can't reach each other.** -/
-theorem projects_isolated (hu : W.Unique) (hwf : WellFormed W.compute p) (hct : p.ct = .new)
-    (hi : isTap p.iif) (ho : isTap p.oif) (hn : ¬ Ndp p)
+theorem projects_isolated (hu : W.Unique) (hl : W.Routable) (hwf : WellFormed W.compute p) (hct : p.ct = .new)
+    (hi : isTap p.iif) (ho : isTap p.oif)
     (hpre : runPrerouting W.compute p = .accept)
     {a b : Instance} (ha : a ∈ W.live) (hb : b ∈ W.live) (hsrc : a.Has6 p.src)
     (hdst : b.Has6 p.dst) (hab : a.project ≠ b.project) :
     runForward W.compute D p ≠ .accept := by
   intro hfwd
-  obtain ⟨a', ha', b', hb', ⟨n, hn', _, h6⟩, hdst', hper⟩ := isolation hu hwf hct hi ho hn hpre hfwd
+  obtain ⟨a', ha', b', hb', ⟨n, hn', _, h6⟩, hdst', hper⟩ := isolation hu hl hwf hct hi ho hpre hfwd
   obtain rfl := hu a ha a' ha' _ hsrc ⟨n, hn', h6⟩
   obtain rfl := hu b hb b' hb' _ hdst hdst'
   exact hab hper.1

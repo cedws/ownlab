@@ -55,6 +55,41 @@ theorem range_has {w : Nat} {r : Range} {p : Packet} (hr : r.net.length ≤ w)
     Bool.and_eq_true, decide_eq_true_eq, and_true]
   omega
 
+/-! ## Leaving out ranges within others -/
+
+theorem mem_outermost {ranges : List Range} {r : Range} :
+    r ∈ outermost ranges ↔ r ∈ ranges ∧ ∀ o ∈ ranges, r.within o = false := by
+  simp [outermost]
+
+/-- Every range is inside an outermost one. -/
+theorem exists_outermost {ranges : List Range} (r : Range) (hr : r ∈ ranges) :
+    ∃ o ∈ outermost ranges, o.SameFlows r ∧ o.net <+: r.net := by
+  by_cases h : ∀ o ∈ ranges, r.within o = false
+  · exact ⟨r, mem_outermost.mpr ⟨hr, h⟩, ⟨rfl, rfl, rfl⟩, List.prefix_refl _⟩
+  · simp only [Classical.not_forall, Bool.not_eq_false] at h
+    obtain ⟨o, ho, hw⟩ := h
+    simp only [Range.within, Bool.and_eq_true, decide_eq_true_eq, Cidr.contains_iff,
+      bne_iff_ne, ne_eq] at hw
+    obtain ⟨⟨hs, hp⟩, hne⟩ := hw
+    have hlt : o.net.length < r.net.length := by
+      have := hp.length_le
+      have : o.net.length ≠ r.net.length := fun h => hne (hp.eq_of_length h)
+      omega
+    obtain ⟨o', ho', hs', hp'⟩ := exists_outermost o ho
+    exact ⟨o', ho', ⟨hs'.1.trans hs.1, hs'.2.1.trans hs.2.1, hs'.2.2.trans hs.2.2⟩,
+      hp'.trans hp⟩
+termination_by r.net.length
+
+/-- **They allow the same packets.** -/
+theorem outermost_same {w : Nat} {ranges : List Range} {p : Packet} :
+    (∃ r ∈ outermost ranges, r.Is w p) ↔ ∃ r ∈ ranges, r.Is w p := by
+  constructor
+  · rintro ⟨r, hr, h⟩
+    exact ⟨r, (mem_outermost.mp hr).1, h⟩
+  · rintro ⟨r, hr, h1, h2, h3, h4⟩
+    obtain ⟨o, ho, ⟨hs1, hs2, hs3⟩, hp⟩ := exists_outermost r hr
+    exact ⟨o, ho, h1.trans hs1.symm, hp.trans h2, by rw [hs2]; exact h3, h4.trans hs3.symm⟩
+
 /-- Whether an address is in one of the ranges. -/
 def InRanges (w : Nat) (nets : List Cidr) (a : Nat) : Prop := ∃ n ∈ nets, n <+: Bits.ofNat w a
 
@@ -97,7 +132,14 @@ theorem nonPublic6_length : ∀ n ∈ nonPublic6, n.length ≤ 128 := by
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp hn
   exact Cidr.length_ofNat_le ..
 
+theorem ndpSources_length : ∀ n ∈ ndpSources, n.length ≤ 128 := by
+  simp only [ndpSources, List.mem_cons, List.not_mem_nil, or_false]
+  rintro n (rfl | rfl) <;> exact Cidr.length_ofNat_le ..
+
 /-! ## Who may do what, without the rules -/
+
+/-- An address that is nobody's in particular: none (`::`), or a link-local one. -/
+def LinkLocal (a : Nat) : Prop := InRanges 128 ndpSources a
 
 /-- An address of the public internet (`is_public`). -/
 def Public (f : Family) (a : Nat) : Prop :=
@@ -152,6 +194,7 @@ def Egress (P : Policy) (D : Runtime) (p : Packet) : Prop :=
 /-- The addresses and ranges are of the widths they should be. The types say so
 in Rust. -/
 structure WellFormed (P : Policy) (p : Packet) : Prop where
+  src : p.src < 2 ^ Family.width p.family
   dst : p.dst < 2 ^ Family.width p.family
   egress : ∀ r ∈ P.egress, r.net.length ≤ 32
   egress6 : ∀ r ∈ P.egress6, r.net.length ≤ 128
@@ -191,7 +234,9 @@ theorem egress4_has (h : WellFormed P p) (hf : p.family = .v4) :
   have hd : p.dst < 2 ^ 32 := by have := h.dst; rwa [hf] at this
   rw [set_has rfl]
   simp only [Policy.egress4Set, List.any_map, List.any_eq_true, Function.comp]
-  exact exists_congr fun r => and_congr_right fun hr => range_has (h.egress r hr) hd
+  rw [← outermost_same]
+  exact exists_congr fun r => and_congr_right fun hr =>
+    range_has (h.egress r (mem_outermost.mp hr).1) hd
 
 theorem egress6_has (h : WellFormed P p) (hf : p.family = .v6) :
     P.egress6Set.has [.num p.src, .num p.dst, .num p.l4, .num p.dport] = true ↔
@@ -199,7 +244,9 @@ theorem egress6_has (h : WellFormed P p) (hf : p.family = .v6) :
   have hd : p.dst < 2 ^ 128 := by have := h.dst; rwa [hf] at this
   rw [set_has rfl]
   simp only [Policy.egress6Set, List.any_map, List.any_eq_true, Function.comp]
-  exact exists_congr fun r => and_congr_right fun hr => range_has (h.egress6 r hr) hd
+  rw [← outermost_same]
+  exact exists_congr fun r => and_congr_right fun hr =>
+    range_has (h.egress6 r (mem_outermost.mp hr).1) hd
 
 theorem mem_learned {f : Family} {as : List Answer} {flow : Flow} :
     (∃ ms, (flow, ms) ∈ P.learned f as) ↔ ∃ a ∈ as, flow ∈ P.answerFlows f a := by
@@ -288,6 +335,10 @@ theorem nonPublic6_has (h : WellFormed P p) (hf : p.family = .v6) :
   have hd : p.dst < 2 ^ 128 := by have := h.dst; rwa [hf] at this
   simp only [Public, Classical.not_not]
   exact boundary_set_has nonPublic6_length hd
+
+theorem ndpSources_has {a : Nat} (h : a < 2 ^ 128) :
+    ndpSourcesSet.has [.num a] = true ↔ LinkLocal a :=
+  boundary_set_has ndpSources_length h
 
 theorem endpoints_has {n : List Char} {a : Nat} :
     P.endpointsSet.has [.name n, .num a] = true ↔ ∃ e ∈ P.endpoints, e.tap = n ∧ e.ip = a := by

@@ -31,7 +31,7 @@ open Ownlab
   Firewall.forward_accept_iff Firewall.forward_empty Firewall.forward_east_west
   Firewall.forward_not_public Firewall.forward_established Firewall.prerouting_accept_iff
   Firewall.prerouting_source Firewall.input_accept_iff
-  Firewall.ndp_spoofing Firewall.nested_ranges_fail
+  Firewall.nested_ranges_fail Firewall.ruleset_loads
   Firewall.outermost_loads Firewall.outermost_same
   -- Policies
   Policy.effective_flows Policy.effective_egress Policy.effective_buckets

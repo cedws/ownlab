@@ -6,7 +6,8 @@
 //! never a moment with partial rules. DNS-learned egress addresses live in
 //! a timed set that is updated incrementally ([`Firewall::learn_egress`]).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::Hash;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -119,6 +120,12 @@ const fn flow_key(addr: KeyType) -> [KeyType; 4] {
 /// advertisements.
 const NDP: [u8; 4] = [133, 134, 135, 136];
 const ECHO6_REQUEST: u8 = 128;
+/// Where neighbor discovery comes from, besides an instance's own address:
+/// link-local addresses, and none while it has no address yet.
+const NDP_SOURCES: [Ipv6Net; 2] = [
+    crate::net6([0, 0, 0, 0, 0, 0, 0, 0], 128),
+    crate::net6([0xfe80, 0, 0, 0, 0, 0, 0, 0], 10),
+];
 
 fn flow(src: impl Into<Value>, dst: impl Into<Value>, proto: Proto, port: u16) -> Vec<Value> {
     let mut key = vec![src.into()];
@@ -133,6 +140,44 @@ fn service(addr: impl Into<Value>, proto: Proto, port: u16) -> Vec<Value> {
 /// The elements with the keys `key` makes of `items`.
 fn elements<T: Copy>(items: &[T], key: impl Fn(T) -> Vec<Value>) -> Vec<Element> {
     items.iter().map(|&i| Element::new(key(i))).collect()
+}
+
+/// `rules` without the host bits their ranges may have as written
+/// (`10.1.2.3/8`), which `trunc` clears.
+fn canonical<A: Copy, N>(
+    rules: &[(A, N, Proto, u16)],
+    trunc: impl Fn(&N) -> N,
+) -> Vec<(A, N, Proto, u16)> {
+    rules
+        .iter()
+        .map(|(src, net, p, port)| (*src, trunc(net), *p, *port))
+        .collect()
+}
+
+/// `rules` (source, range, proto, port) without the ranges that lie within
+/// another one for the same source and port, which say nothing new.
+/// `nf_tables` refuses a set of ranges with one of those, and with it the
+/// whole ruleset. The ranges have no host bits set; `supernet` is the one a
+/// bit wider.
+fn outermost<A, N>(
+    rules: &[(A, N, Proto, u16)],
+    supernet: impl Fn(&N) -> Option<N>,
+) -> Vec<(A, N, Proto, u16)>
+where
+    A: Copy + Eq + Hash,
+    N: Copy + Eq + Hash,
+{
+    let all: HashSet<_> = rules.iter().copied().collect();
+    let mut seen = HashSet::new();
+    rules
+        .iter()
+        .copied()
+        .filter(|&(src, net, p, port)| {
+            !std::iter::successors(supernet(&net), &supernet)
+                .any(|wider| all.contains(&(src, wider, p, port)))
+        })
+        .filter(|rule| seen.insert(*rule))
+        .collect()
 }
 
 /// The external DNS answers instances got: (instance, address, name), and
@@ -257,8 +302,7 @@ impl Policy {
         // public; and who has hostname rules at all.
         let egress4 = t.set(
             &SetSpec::new("egress4", &FLOW_KEY).interval(),
-            &self
-                .egress
+            &outermost(&canonical(&self.egress, Ipv4Net::trunc), Ipv4Net::supernet)
                 .iter()
                 .map(|&(src, net, p, port)| {
                     Element::new(flow(src, net.network(), p, port)).to(flow(
@@ -272,8 +316,7 @@ impl Policy {
         );
         let egress6 = t.set(
             &SetSpec::new("egress6", &FLOW6_KEY).interval(),
-            &self
-                .egress6
+            &outermost(&canonical(&self.egress6, Ipv6Net::trunc), Ipv6Net::supernet)
                 .iter()
                 .map(|&(src, net, p, port)| {
                     Element::new(flow(src, net.network(), p, port)).to(flow(
@@ -350,9 +393,17 @@ impl Policy {
         // IPv6: neighbor discovery (from link-local or unspecified
         // addresses), then only the instance's own address.
         let ndp = icmp6_set(&mut t, &NDP);
+        let ndp_sources = t.set(
+            &SetSpec::anonymous(&[KeyType::Ipv6Addr]).interval(),
+            &ownlab_nft::ranges6(&NDP_SOURCES),
+        );
         t.rule(
             "prerouting",
-            &rule().iif(taps).icmpv6_type_in(&ndp).accept(),
+            &rule()
+                .iif(taps)
+                .icmpv6_type_in(&ndp)
+                .lookup(&[Field::SourceAddr6], &ndp_sources, false)
+                .accept(),
         );
         t.rule(
             "prerouting",
@@ -832,6 +883,35 @@ mod tests {
         assert!(crate::is_tailnet(ip("100.127.255.254")));
         assert!(!crate::is_tailnet(ip("100.128.0.1")));
         assert!(!crate::is_tailnet(ip("10.80.0.2")));
+    }
+
+    #[test]
+    fn ranges_within_others_are_left_out() {
+        let rule = |net: &str, port| (ip("10.80.0.2"), net.parse::<Ipv4Net>().unwrap(), port);
+        let build = |rules: &[(Ipv4Addr, Ipv4Net, u16)]| {
+            let egress = rules.iter().map(|&(a, n, port)| (a, n, Proto::Tcp, port));
+            let policy = Policy {
+                egress: egress.collect(),
+                ..Policy::default()
+            };
+            policy.build().encode()
+        };
+        // Whichever comes first, and however it is written.
+        for rules in [
+            ["1.0.0.0/8", "1.2.0.0/16"],
+            ["1.2.0.0/16", "1.0.0.0/8"],
+            ["1.2.3.4/8", "1.2.3.4/16"],
+            ["1.0.0.0/8", "1.2.3.4/8"],
+        ] {
+            assert_eq!(
+                build(&rules.map(|net| rule(net, 443))),
+                build(&[rule("1.0.0.0/8", 443)]),
+                "{rules:?}"
+            );
+        }
+        // On another port it isn't within anything.
+        let both = build(&[rule("1.0.0.0/8", 443), rule("1.2.0.0/16", 80)]);
+        assert_ne!(both, build(&[rule("1.0.0.0/8", 443)]));
     }
 
     /// The netlink messages, byte for byte, against the model in

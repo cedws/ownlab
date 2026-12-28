@@ -73,6 +73,7 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Apply.not_taken_over` | A database that replaces something made by hand, or the other way round, gets neither its data nor its instances |
 | `Apply.again_nothing` | Applying the same manifest again changes nothing |
 | `Images.base_stays`, `Images.running_stays`, `Images.named_stays` | Cleaning up images never deletes one that a VM's disk was made from, that an instance or a snapshot runs, or that a workload names and was pulled |
+| `CloudInit.both_kept`, `CloudInit.mime_nested` | A VM's cloud-init gets the user's own user-data byte for byte, next to what ownlab sets up |
 | `Reconcile.one_at_a_time`, `Reconcile.start_free` | No two instances of one replica ever run at once |
 | `Reconcile.gets_there`, `Reconcile.none_left` | Whatever was changed: once those that a pass asked to stop have stopped, the next one leaves an instance for each replica that doesn't rest, of the workload as it is now, and no other |
 | `Reconcile.done_once`, `Reconcile.comes_back`, `Reconcile.mark_done` | A replica that ran to completion doesn't run again, and after a restart of the daemon all others do |
@@ -314,3 +315,11 @@ without a word; it is refused now.
 image it was made from by its path. With the data in another directory, such as after
 restoring a backup, no disk seemed to use the images there, and those not used in the last
 week were deleted at once. Moving the data back didn't help then (`Images.base_stays`).
+
+**User-data was garbled when a VM had SSH keys or volumes.** The user's own data and
+what ownlab sets up are then sent as one MIME document. cloud-init takes what isn't ASCII
+in one to be Latin-1, so an `é` in a script or in a key's comment came out as something
+that isn't UTF-8, and a cloud-config with it wasn't read at all. Parts are sent in base64
+now (`CloudInit.both_kept`). MIME documents that begin with `MIME-Version:` were taken for
+plain text and ignored, and `#cloud-config-jsonp` for a cloud-config. This was tried with
+cloud-init 26.2 itself; `CloudInit` has a reader of its own.

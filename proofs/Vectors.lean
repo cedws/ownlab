@@ -2,6 +2,7 @@ import Ownlab.Apply
 import Ownlab.Buckets
 import Ownlab.Chunked
 import Ownlab.Clients
+import Ownlab.CloudInit
 import Ownlab.Daemon
 import Ownlab.Dns
 import Ownlab.Grants
@@ -1878,6 +1879,25 @@ def imageCases : Gen String := do
         s!"{commas (new.bases.map (·.id))} {if Images.readable u then toString removed else "failed"}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## User-data -/
+
+/-- The user's data, ownlab's, and both as one document, in hex. -/
+def cloudInitCases : Gen String := do
+  let mut out := ""
+  let bytes (s : String) : List Char := s.toUTF8.toList.map fun b => Char.ofNat b.toNat
+  let hexText (s : List Char) : String := "x" ++ String.join (s.map fun c =>
+    (if c.toNat < 16 then "0" else "") ++ hex c.toNat)
+  let boundary := "==ownlab-user-data=="
+  for _ in List.range 150 do
+    let first ← pick ["", "#!/bin/sh\n", "#cloud-config\n", "\n", "MIME-Version: 1.0\n",
+      "content-type: multipart/mixed; boundary=\"B\"\n", "Subject: x\n"]
+    let more ← upTo 5 (pick ["a", "echo hi\n", "\n", "é🦀", "\r\n", "--B\n", s!"--{boundary}\n",
+      s!"{boundary}==", "mime-version: 1.0\n", "--", "="])
+    let user := bytes (first ++ String.join more)
+    let ownlab := bytes (String.join (← upTo 4 (pick ["#cloud-config\n", "k: é\n", "ab", "c"])))
+    out := out ++ s!"{hexText user} {hexText ownlab} {hexText (CloudInit.combine user ownlab)}\n"
+  return out
+
 /-! ## Applying manifests -/
 
 /-- Lines of what there is, what is applied, and what that does: the plan, and then
@@ -1995,6 +2015,7 @@ def main : IO Unit := do
   write "ownlab-daemon" "tailnet" 39 tailnetCases
   write "ownlab-daemon" "apply" 40 applyCases
   write "ownlab-image" "images" 41 imageCases
+  write "ownlab-daemon" "cloudinit" 42 cloudInitCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

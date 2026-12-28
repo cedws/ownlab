@@ -4,6 +4,7 @@ import Ownlab.Buckets
 import Ownlab.Chunked
 import Ownlab.Cidr
 import Ownlab.Clients
+import Ownlab.CloudInit
 import Ownlab.Daemon
 import Ownlab.Dns
 import Ownlab.Firewall

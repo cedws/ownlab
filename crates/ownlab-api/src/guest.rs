@@ -199,6 +199,36 @@ pub mod frame {
 mod tests {
     use super::frame;
 
+    /// The model is `proofs/Ownlab/Clients.lean`.
+    #[test]
+    fn frames_are_read_as_the_model_says() {
+        let largest = frame::encode(0, &vec![0; frame::MAX_PAYLOAD]);
+        assert!(frame::read(&mut &largest[..]).is_ok());
+        let bytes = |hex: &str| -> Vec<u8> {
+            let hex = if hex == "-" { "" } else { hex };
+            let byte = |i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap();
+            (0..hex.len()).step_by(2).map(byte).collect()
+        };
+        for line in include_str!("../testdata/frames.txt").lines().skip(2) {
+            let l: Vec<&str> = line.split(' ').collect();
+            if l[0] == "send" {
+                let got = frame::encode(l[1].parse().unwrap(), &bytes(l[2]));
+                assert_eq!(got, bytes(l[3]), "{line}");
+                continue;
+            }
+            let sent = bytes(l[1]);
+            let mut rest = &sent[..];
+            let got = frame::read(&mut rest);
+            if l[2] == "none" {
+                assert!(got.is_err(), "{line}");
+            } else {
+                let expected = (l[2].parse().unwrap(), bytes(l[3]));
+                assert_eq!(got.unwrap(), expected, "{line}");
+                assert_eq!(rest.len().to_string(), l[4], "{line}");
+            }
+        }
+    }
+
     #[test]
     fn frames_round_trip_and_are_limited() {
         let mut stream = frame::encode(frame::STDOUT, b"hi");

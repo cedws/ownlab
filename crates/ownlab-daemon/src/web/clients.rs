@@ -218,6 +218,26 @@ mod tests {
         assert!(Metadata::parse(ID, b"<html>").is_err());
     }
 
+    /// The model is `proofs/Ownlab/Clients.lean`.
+    #[test]
+    fn clients_are_trusted_as_the_model_says() {
+        for line in include_str!("../../testdata/clients.txt").lines().skip(2) {
+            let l: Vec<&str> = line.split(' ').collect();
+            let got = if l[0] == "redirect" {
+                let m = Metadata {
+                    client_id: ID.into(),
+                    client_name: String::new(),
+                    redirect_uris: l[1].split(',').map(ToOwned::to_owned).collect(),
+                    token_endpoint_auth_method: None,
+                };
+                m.allows_redirect(l[2])
+            } else {
+                is_public(l[1].parse().unwrap())
+            };
+            assert_eq!(got.to_string(), l[l.len() - 1], "{line}");
+        }
+    }
+
     #[test]
     fn redirects_are_the_published_ones() {
         let m = Metadata::parse(ID, &doc(ID, "none")).unwrap();

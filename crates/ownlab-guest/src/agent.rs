@@ -14,7 +14,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use ownlab_api::guest::{AGENT_PORT, AgentRequest, frame};
 use rustix::process::Signal;
-use vsock::{VMADDR_CID_ANY, VsockListener, VsockStream};
+use vsock::{VMADDR_CID_ANY, VMADDR_CID_HOST, VsockListener, VsockStream};
 
 use crate::{Guest, Main, log};
 
@@ -34,6 +34,14 @@ fn serve(guest: &Arc<Guest>) -> Result<()> {
         .context("binding vsock agent port")?;
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
+        // Only for the host: with a kernel that has a vsock loopback, any
+        // program in here could have others run as root.
+        if !stream
+            .peer_addr()
+            .is_ok_and(|peer| peer.cid() == VMADDR_CID_HOST)
+        {
+            continue;
+        }
         let guest = Arc::clone(guest);
         std::thread::spawn(move || {
             if let Err(e) = handle(&guest, stream) {

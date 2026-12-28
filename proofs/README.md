@@ -79,6 +79,9 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Registry.no_leak`, `Registry.route_path` | A registry token can't get at what is only in repositories it isn't for, by knowing its digest or by mounting it; a request is about the repository it names |
 | `Upkeep.newer_left`, `Upkeep.outdated_only` | For each good backup that is pruned, as many newer good ones are left as are to be kept, at least one, however many failed since; backups taken by hand stay |
 | `Upkeep.never_shrinks`, `Upkeep.outgrown_spec` | A volume never gets smaller, whatever sizes it is given in whatever order |
+| `Clients.allows_iff` | A client that nobody registered is only sent a code where it published, or on the user's own machine |
+| `Clients.public_spec` | What such a client publishes is only fetched from the internet, not from the host's networks, instances, or the tailnet |
+| `Clients.read_encode`, `Clients.read_limited` | What `exec` sends to and from a guest is read as it was sent, and no guest makes the daemon take more than 4 MiB at once |
 | `SignIn.access_was_approved` | An access token gives what someone signed in to the console approved, no more, for an hour at most, only while the passkey they had is registered, and to the API or to MCP but not both |
 | `SignIn.authorize_approves`, `Web.within_iff` | Only a session of the console approves, and nothing that wasn't asked for |
 | `SignIn.reuse_ends`, `SignIn.used_spends` | A refresh token that is used again ends the access it was for, however old it is |
@@ -259,3 +262,7 @@ so nothing could be pushed (`Registry.route_path`).
 **A manifest could be damaged for good.** Manifests weren't synced to disk before
 they had their name. After a power cut one could be empty, and pushing it again
 didn't help, as it was there already. `Registry` takes what is stored to be whole.
+
+**A guest's agent answered whoever connected.** It runs commands as root. Nothing but
+the host can connect with the kernels that ownlab comes with, unless they have a
+loopback for vsock, but it didn't look. It does now.

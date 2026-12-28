@@ -2,6 +2,7 @@ import Ownlab.Axioms
 import Ownlab.Buckets
 import Ownlab.Chunked
 import Ownlab.Cidr
+import Ownlab.Clients
 import Ownlab.Daemon
 import Ownlab.Dns
 import Ownlab.Firewall

@@ -1,0 +1,782 @@
+# Test vectors: clients
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+redirect https://localhost/other#x,http://app.example.com:3118/other,http://me@localhost/callback#x http://localhost/callback false
+redirect https://me@localhost/callback?x=1,https://app.example.com/callback,http://[::1]:9/callback http://[::1]:9/callback true
+redirect http://127.0.0.1/other?x=1 http://127.0.0.1/other?x=1 true
+redirect http://localhost:3118/callback,http://localhost.example.com/other http://localhost.example.com/other false
+redirect http://localhost.example.com/other?x=1#x,http://[::1]/callback,http://127.0.0.1/callback http://[::1]/callback true
+redirect http://me@127.0.0.1/callback?x=1,http://[::1]:3118/callback,http://localhost.example.com/callback http://[::1]:3118/callback true
+redirect http://localhost:9/callback http://localhost:3118/callback true
+redirect http://127.0.0.1/other?x=1#x,http://[::1]:3118/callback,http://app.example.com/callback https://app.example.com/other?x=1#x false
+redirect http://:x@[::1]:3118/callback,http://me@127.0.0.1/other,http://me@localhost:3118/callback?x=1 http://[::1]:3118/callback false
+redirect https://localhost:3118/callback?x=1,http://app.example.com/other,http://127.0.0.1:3118/callback?x=1#x http://app.example.com/other false
+redirect http://127.0.0.1:3118/callback#x http://me@localhost.example.com/callback#x false
+redirect http://127.0.0.1/other http://127.0.0.1/other true
+redirect https://localhost:9/other?x=1 https://localhost:9/other false
+redirect http://me@app.example.com:3118/callback,http://127.0.0.1:9/callback http://127.0.0.1:9/callback?x=1 false
+redirect http://me@localhost.example.com/callback,https://localhost/callback,https://me@localhost:9/other?x=1 https://me@localhost.example.com/callback false
+redirect http://localhost.example.com:3118/callback http://localhost:3118/callback false
+redirect http://localhost:9/callback?x=1,http://:x@localhost:9/callback?x=1 http://:x@localhost:9/callback?x=1 false
+redirect https://localhost:3118/other,http://127.0.0.1/callback,http://:x@localhost.example.com:9/callback?x=1 https://localhost:3118/other true
+redirect https://:x@localhost.example.com:3118/callback,https://[::1]/other,http://localhost:9/other http://localhost:9/other true
+redirect https://[::1]/callback,http://app.example.com/callback,http://[::1]:9/other?x=1 http://localhost/callback false
+redirect http://app.example.com/callback http://localhost/callback false
+redirect http://localhost:9/other,https://localhost.example.com:9/other,http://me@localhost:9/callback https://app.example.com:9/other false
+redirect http://:x@localhost:9/callback,https://127.0.0.1/other,http://localhost.example.com/callback http://localhost:9/callback false
+redirect http://[::1]:9/callback,http://localhost:3118/callback,http://:x@app.example.com:9/callback?x=1 http://localhost.example.com:3118/callback false
+redirect http://:x@app.example.com:3118/callback,http://[::1]/other?x=1 http://:x@app.example.com:3118/callback false
+redirect http://localhost/callback#x,https://localhost.example.com:9/callback https://localhost.example.com:9/callback true
+redirect https://127.0.0.1/callback https://127.0.0.1/callback true
+redirect http://me@[::1]:9/callback#x,https://me:x@localhost/callback?x=1,http://localhost.example.com/callback http://app.example.com/other false
+redirect https://me@localhost:9/callback,http://me@127.0.0.1/other,http://localhost:9/callback https://me@localhost:9/callback false
+redirect http://127.0.0.1/other,http://me:x@127.0.0.1:3118/callback?x=1#x http://127.0.0.1:3118/callback?x=1 false
+redirect http://127.0.0.1:3118/callback?x=1,http://localhost.example.com:9/other?x=1,http://me:x@app.example.com/callback http://localhost.example.com:9/other?x=1 false
+redirect https://127.0.0.1:9/callback https://127.0.0.1:9/callback true
+redirect http://127.0.0.1/callback?x=1,http://localhost:9/callback?x=1#x,https://app.example.com/callback http://localhost:9/callback#x false
+redirect https://[::1]/other https://[::1]/other true
+redirect http://localhost.example.com:9/callback?x=1#x,https://[::1]:3118/callback,http://localhost:9/callback https://[::1]:3118/callback?x=1 false
+redirect http://[::1]:3118/other,http://me@localhost:3118/callback http://[::1]:3118/other true
+redirect https://localhost/callback https://localhost/callback true
+redirect https://:x@localhost:9/callback?x=1,http://localhost:9/callback?x=1,http://localhost:9/callback#x http://localhost:9/callback false
+redirect http://127.0.0.1:3118/other,http://127.0.0.1/callback http://127.0.0.1:3118/other true
+redirect https://localhost.example.com:9/other https://127.0.0.1:9/other false
+redirect http://me@localhost/other,http://localhost.example.com:9/other http://localhost:9/other false
+redirect http://localhost:9/callback,http://me@127.0.0.1/other?x=1#x http://:x@app.example.com/callback false
+redirect https://localhost/callback,http://app.example.com/other#x https://localhost/callback true
+redirect http://app.example.com/callback#x,http://127.0.0.1:9/callback http://app.example.com/callback#x false
+redirect http://localhost.example.com:9/other#x,http://127.0.0.1:3118/other#x http://app.example.com:9/other#x false
+redirect https://localhost.example.com:3118/other?x=1,http://localhost.example.com:3118/other http://localhost.example.com/other false
+redirect http://127.0.0.1/other,https://app.example.com:3118/other?x=1,http://localhost:3118/callback#x http://127.0.0.1/other true
+redirect https://app.example.com:3118/other,http://[::1]:3118/callback,http://app.example.com:9/other https://app.example.com:3118/other true
+redirect http://localhost:9/callback#x,http://app.example.com/callback#x,https://localhost.example.com:3118/callback?x=1 https://localhost.example.com:3118/callback?x=1 true
+redirect https://app.example.com:3118/callback https://app.example.com:3118/callback true
+redirect http://app.example.com:3118/callback?x=1,https://[::1]:3118/callback,https://localhost:3118/callback https://[::1]:9/callback false
+redirect http://localhost/callback?x=1#x http://localhost/callback?x=1#x false
+redirect http://localhost/callback http://localhost/callback true
+redirect https://app.example.com/callback,https://[::1]/other https://[::1]/other?x=1 false
+redirect http://app.example.com/callback,http://localhost/other http://localhost:3118/other true
+redirect http://:x@app.example.com:3118/other,http://127.0.0.1:9/callback,http://localhost/other http://127.0.0.1/callback true
+redirect http://:x@app.example.com:3118/callback?x=1 http://:x@app.example.com:3118/callback?x=1 false
+redirect http://app.example.com/callback#x,http://localhost:3118/other,http://app.example.com:3118/callback http://localhost:3118/other#x false
+redirect http://localhost/callback,http://127.0.0.1:9/other#x http://localhost/callback true
+redirect https://localhost.example.com:9/callback?x=1,http://me:x@localhost/callback,http://localhost:3118/callback?x=1 https://[::1]:9/callback?x=1 false
+redirect http://localhost.example.com/callback?x=1,https://[::1]:3118/other?x=1 https://[::1]:3118/other false
+redirect http://me@localhost:9/other http://me@localhost:9/other false
+redirect https://localhost/callback,https://[::1]:9/other,https://localhost/other?x=1 http://127.0.0.1/callback#x false
+redirect https://localhost.example.com:3118/callback,http://localhost:9/callback#x http://127.0.0.1/callback#x false
+redirect http://[::1]/callback?x=1,http://localhost:3118/callback http://[::1]/callback?x=1 true
+redirect http://localhost/callback http://localhost/callback true
+redirect https://localhost.example.com/callback?x=1,http://[::1]/callback,http://127.0.0.1/other?x=1 https://127.0.0.1/other?x=1 false
+redirect https://localhost/callback#x,http://localhost.example.com/other https://localhost:9/callback false
+redirect http://localhost.example.com/callback?x=1,http://localhost/other,http://127.0.0.1/callback#x http://127.0.0.1:3118/callback#x false
+redirect http://:x@app.example.com:9/callback https://:x@app.example.com:9/callback false
+redirect http://127.0.0.1/other,http://me@localhost:9/other?x=1,https://app.example.com:3118/callback http://127.0.0.1/other true
+redirect http://me@localhost/callback http://me@localhost/callback false
+redirect http://me@localhost:3118/other#x http://me@localhost:3118/other#x false
+redirect https://127.0.0.1/callback?x=1,https://127.0.0.1:9/callback https://127.0.0.1:3118/callback false
+redirect http://localhost/callback,https://me@app.example.com/other http://localhost:9/callback true
+redirect https://[::1]:3118/callback,http://localhost.example.com/callback#x http://localhost.example.com:9/callback#x false
+redirect https://localhost:3118/callback,http://[::1]/callback?x=1 https://localhost/callback false
+redirect http://[::1]:3118/callback?x=1,http://app.example.com/other http://app.example.com/callback false
+redirect http://me@[::1]/callback,http://:x@localhost.example.com/callback,http://127.0.0.1/callback?x=1 http://:x@localhost.example.com/callback false
+redirect https://localhost/other https://localhost/other true
+redirect http://app.example.com:9/other?x=1,http://localhost/other?x=1,https://app.example.com:9/callback http://:x@[::1]:3118/callback false
+redirect http://localhost.example.com:9/other#x,http://app.example.com:3118/callback,http://localhost:9/callback http://localhost.example.com:9/callback false
+redirect http://[::1]:3118/callback,http://localhost.example.com/callback,http://me:x@app.example.com/other http://localhost.example.com:9/callback false
+redirect https://app.example.com:3118/other,http://[::1]:3118/callback?x=1,http://[::1]/other http://localhost/other false
+redirect http://:x@[::1]/callback http://[::1]/callback false
+redirect https://localhost/callback?x=1 https://localhost/callback false
+redirect http://[::1]/other http://[::1]:3118/other true
+redirect https://[::1]/other?x=1,http://localhost.example.com/callback#x https://[::1]/other?x=1 true
+redirect http://localhost:3118/callback#x,http://localhost:3118/callback http://localhost/callback true
+redirect https://localhost:9/callback?x=1#x,http://me@localhost:3118/callback,http://:x@localhost:3118/callback#x https://localhost:9/callback?x=1 false
+redirect http://app.example.com/other,http://localhost:3118/callback?x=1#x,https://127.0.0.1:9/callback#x http://localhost:3118/callback?x=1#x false
+redirect https://localhost.example.com/other,https://me@localhost/callback,http://me@app.example.com/other http://localhost.example.com/callback false
+redirect http://localhost:3118/callback,https://:x@127.0.0.1/callback,https://[::1]:3118/callback https://[::1]:3118/callback true
+redirect https://127.0.0.1:9/other https://[::1]:9/other false
+redirect http://localhost:9/callback,https://:x@127.0.0.1:9/callback?x=1,https://app.example.com:3118/other?x=1 https://:x@127.0.0.1:9/callback false
+redirect https://app.example.com:9/other,http://[::1]/callback http://127.0.0.1/callback false
+redirect http://localhost.example.com/callback,https://localhost.example.com/other,https://localhost.example.com:3118/other http://localhost.example.com/callback false
+redirect https://localhost:3118/callback,https://me@app.example.com/callback#x https://localhost:3118/callback true
+redirect http://localhost.example.com/callback,https://localhost:9/callback?x=1 https://127.0.0.1/callback false
+redirect https://app.example.com:3118/callback https://localhost:9/callback false
+redirect http://[::1]:9/callback http://[::1]:9/callback true
+redirect http://localhost/other,http://127.0.0.1/callback http://127.0.0.1/callback true
+redirect http://localhost/callback,http://:x@127.0.0.1/other#x http://127.0.0.1/other false
+redirect http://[::1]:9/other http://[::1]:9/other true
+redirect http://:x@localhost.example.com:9/other http://:x@localhost.example.com:9/other false
+redirect http://localhost.example.com/other,http://me@127.0.0.1:3118/callback#x,http://localhost/callback http://localhost.example.com/other false
+redirect https://:x@127.0.0.1:3118/callback?x=1,http://localhost/callback,https://localhost.example.com/other?x=1#x http://localhost/callback true
+redirect http://me:x@[::1]:9/callback?x=1,http://me@app.example.com/callback,https://127.0.0.1/other http://app.example.com/callback false
+redirect http://app.example.com:9/callback#x http://app.example.com:9/callback#x false
+redirect https://localhost:9/other?x=1,http://localhost:9/callback,https://localhost:3118/other?x=1 https://localhost:3118/other?x=1 true
+redirect https://me@localhost.example.com:9/callback?x=1,http://localhost/callback?x=1 http://localhost:9/callback?x=1 true
+redirect http://127.0.0.1/callback#x http://127.0.0.1:9/callback#x false
+redirect https://app.example.com/callback,https://localhost/other,https://[::1]:3118/callback?x=1 https://[::1]:3118/callback?x=1 true
+redirect http://127.0.0.1:3118/callback#x,http://localhost/callback#x https://127.0.0.1:3118/callback#x false
+redirect http://localhost:9/callback,https://[::1]:3118/callback http://localhost:9/callback true
+redirect http://localhost/callback,http://[::1]:9/callback http://localhost.example.com:9/callback false
+redirect https://localhost.example.com/callback,https://localhost.example.com/callback,http://localhost/callback https://localhost.example.com:9/callback false
+redirect https://[::1]/other,http://me@[::1]/other#x https://[::1]/other true
+redirect http://app.example.com:9/callback#x,http://me:x@127.0.0.1/callback http://me:x@localhost/callback false
+redirect http://me@127.0.0.1:3118/callback http://[::1]:3118/callback?x=1 false
+redirect https://app.example.com/callback,http://[::1]/other http://:x@localhost/callback#x false
+redirect http://localhost:3118/callback,http://localhost/callback,http://127.0.0.1:3118/other http://localhost:9/callback true
+redirect http://[::1]/other http://localhost.example.com/other false
+redirect https://app.example.com:9/callback,https://me@127.0.0.1/callback#x https://app.example.com:9/callback?x=1 false
+redirect https://localhost/other,http://:x@[::1]:3118/callback,https://me@app.example.com/callback https://[::1]/callback false
+redirect http://[::1]:9/callback http://[::1]:9/callback true
+redirect https://me@localhost/callback#x,https://localhost:3118/other?x=1,http://[::1]:3118/callback https://me@localhost/callback#x false
+redirect https://me@localhost/callback?x=1,https://127.0.0.1/callback,http://localhost/callback http://app.example.com/other false
+redirect http://app.example.com/callback,https://app.example.com:9/callback http://app.example.com/callback false
+redirect http://:x@[::1]/callback,http://app.example.com:9/callback,https://localhost/callback#x http://[::1]/callback false
+redirect http://localhost/callback#x,http://me@localhost:3118/callback,https://:x@[::1]/callback http://localhost/callback#x false
+redirect http://app.example.com/callback,http://app.example.com/other http://app.example.com/other false
+redirect https://127.0.0.1:3118/callback,https://localhost:3118/callback#x,http://localhost:9/callback https://127.0.0.1:3118/callback true
+redirect http://:x@localhost:9/callback?x=1 http://:x@localhost:9/callback?x=1 false
+redirect http://localhost/callback http://localhost/callback true
+redirect https://localhost:9/callback?x=1#x,http://me@[::1]/callback,http://localhost:3118/callback http://app.example.com/other?x=1#x false
+redirect http://[::1]:9/callback?x=1 http://[::1]/callback?x=1 true
+redirect http://localhost.example.com/callback#x,https://me@localhost.example.com:3118/other https://localhost.example.com:3118/other false
+redirect http://[::1]/callback#x,http://me@localhost:3118/callback,http://app.example.com/callback http://[::1]/callback#x false
+redirect http://localhost/callback http://localhost/callback true
+redirect http://me@127.0.0.1/callback,http://localhost/callback,http://127.0.0.1/callback https://me:x@127.0.0.1/other#x false
+redirect https://127.0.0.1:3118/other,http://[::1]/callback#x https://127.0.0.1:3118/other true
+redirect https://[::1]/other,http://app.example.com/callback,https://localhost.example.com:3118/callback?x=1 https://localhost.example.com:3118/callback?x=1 true
+redirect http://localhost/other http://app.example.com/callback?x=1 false
+redirect http://localhost/other http://127.0.0.1/other false
+redirect http://:x@127.0.0.1:3118/other#x http://:x@127.0.0.1/other#x false
+redirect http://me@127.0.0.1:3118/callback,http://localhost.example.com:9/callback,https://localhost.example.com/other http://me@app.example.com:3118/callback false
+redirect https://localhost/callback,https://localhost.example.com/other#x,http://localhost:3118/other http://localhost:3118/other true
+redirect http://127.0.0.1/callback,https://[::1]:9/callback https://[::1]:9/callback true
+redirect http://localhost:9/callback?x=1,http://127.0.0.1/callback http://127.0.0.1/callback true
+redirect http://app.example.com:3118/callback,http://:x@localhost:9/callback,http://me@localhost.example.com/callback?x=1 http://:x@localhost/callback false
+redirect https://:x@localhost/callback,https://localhost.example.com:9/callback#x,http://127.0.0.1/callback#x https://localhost.example.com:9/callback false
+redirect http://127.0.0.1:9/callback?x=1,http://localhost.example.com:3118/callback#x,http://me@localhost/callback#x http://127.0.0.1:3118/callback#x false
+redirect http://me@localhost/other#x,https://localhost.example.com:9/callback?x=1 https://localhost.example.com:3118/callback?x=1 false
+redirect https://localhost/callback?x=1,http://app.example.com/callback https://localhost:9/callback?x=1 false
+redirect http://app.example.com:3118/callback?x=1,http://localhost/callback http://localhost/callback true
+redirect https://app.example.com/callback,https://me@localhost/other?x=1,http://app.example.com/callback http://localhost/callback false
+redirect http://:x@localhost/callback,https://127.0.0.1/callback https://127.0.0.1/callback true
+redirect https://localhost:3118/callback?x=1 https://localhost:3118/callback?x=1 true
+redirect http://[::1]:9/callback,https://[::1]:3118/other?x=1,http://[::1]/callback?x=1 http://[::1]/callback true
+redirect https://localhost:3118/callback,http://localhost:9/callback http://localhost:9/callback true
+redirect http://localhost:3118/other http://127.0.0.1:3118/other false
+redirect https://localhost/callback,http://127.0.0.1/other?x=1 https://localhost/callback true
+redirect http://app.example.com:3118/other?x=1 http://app.example.com:3118/other?x=1 false
+redirect https://localhost:3118/other?x=1 https://localhost:3118/other false
+redirect https://localhost:9/other,https://:x@localhost:3118/other?x=1 https://localhost:9/other true
+redirect http://[::1]:3118/callback,http://app.example.com:9/callback http://localhost:9/callback false
+redirect https://127.0.0.1:9/other?x=1 https://127.0.0.1/other?x=1 false
+redirect https://:x@127.0.0.1/callback,https://127.0.0.1/callback?x=1 https://app.example.com/other?x=1 false
+redirect http://localhost.example.com/callback https://localhost.example.com/callback false
+redirect http://[::1]:9/callback,https://me@[::1]:9/callback,http://me@localhost/other?x=1 http://[::1]/callback true
+redirect http://localhost:3118/callback?x=1,https://localhost.example.com:9/callback http://localhost:3118/callback?x=1 true
+redirect http://[::1]/callback,https://:x@[::1]:9/callback,http://me@127.0.0.1/callback?x=1 https://:x@[::1]/callback false
+redirect http://app.example.com:3118/callback?x=1,http://app.example.com/callback#x,http://127.0.0.1:9/callback http://me@app.example.com:9/other?x=1#x false
+redirect https://[::1]/callback https://[::1]:9/callback false
+redirect https://localhost.example.com/callback,http://me@127.0.0.1:9/other?x=1#x http://me@127.0.0.1/other?x=1#x false
+redirect http://me@127.0.0.1/other,http://localhost.example.com/callback,http://127.0.0.1/other#x http://localhost.example.com:3118/callback false
+redirect http://127.0.0.1:9/other http://127.0.0.1:9/other true
+redirect https://app.example.com:3118/other#x,http://app.example.com:3118/callback http://app.example.com/callback false
+redirect http://:x@127.0.0.1:9/callback,http://localhost:9/callback,http://localhost/callback?x=1 https://localhost:3118/callback?x=1#x false
+redirect http://[::1]:3118/callback?x=1,http://localhost:3118/callback?x=1#x,https://127.0.0.1:9/callback?x=1 https://127.0.0.1:9/callback?x=1 true
+redirect http://:x@app.example.com:9/callback,https://127.0.0.1/other?x=1 http://:x@app.example.com:9/callback false
+redirect http://localhost.example.com:3118/callback#x http://localhost.example.com:9/callback false
+redirect https://localhost:3118/other#x,http://localhost/callback https://localhost:9/other#x false
+redirect https://[::1]/other,https://:x@localhost:3118/callback?x=1 http://[::1]:9/callback#x false
+redirect http://localhost:9/callback#x http://localhost:9/callback#x false
+redirect https://app.example.com/callback?x=1,http://localhost.example.com/callback https://localhost.example.com/callback false
+redirect https://app.example.com/callback https://app.example.com/callback true
+redirect http://[::1]:3118/callback http://[::1]:9/callback true
+redirect http://:x@127.0.0.1/other http://:x@127.0.0.1/other false
+redirect http://127.0.0.1/callback?x=1#x,https://me@[::1]/other https://127.0.0.1/callback?x=1#x false
+redirect http://app.example.com/other?x=1 http://app.example.com/other?x=1 false
+redirect http://127.0.0.1/other,https://[::1]:9/other#x,https://127.0.0.1/callback https://127.0.0.1/callback true
+redirect http://localhost/callback http://localhost/callback true
+redirect https://:x@localhost/other,http://me@localhost.example.com/other http://me@localhost.example.com/other false
+redirect http://127.0.0.1:3118/callback,http://localhost:9/callback?x=1,http://localhost/callback http://localhost/callback true
+redirect https://localhost/callback,https://localhost/callback#x https://localhost/callback#x false
+redirect http://app.example.com/other?x=1 http://app.example.com/other?x=1 false
+redirect http://me:x@[::1]/callback,http://127.0.0.1/callback#x,http://localhost.example.com/other http://[::1]:9/callback false
+redirect http://localhost.example.com:9/callback http://localhost.example.com/callback false
+redirect http://localhost.example.com:9/other?x=1 http://localhost.example.com:9/other?x=1 false
+redirect http://me:x@localhost:3118/other http://localhost:9/other false
+redirect http://me@localhost/callback#x,http://me@app.example.com:9/callback#x http://:x@[::1]:3118/callback false
+redirect http://127.0.0.1/other http://127.0.0.1/other true
+redirect https://app.example.com:3118/callback,http://localhost:9/callback?x=1 http://localhost/callback?x=1 true
+redirect http://app.example.com:3118/callback https://app.example.com:3118/callback false
+redirect http://localhost:3118/callback,https://localhost.example.com/other,http://localhost.example.com:9/other?x=1 http://app.example.com:9/other?x=1 false
+redirect https://localhost:3118/callback,http://[::1]/callback?x=1,http://me@localhost.example.com/callback http://[::1]/callback?x=1 true
+redirect https://app.example.com:3118/callback,https://app.example.com:3118/callback,http://:x@[::1]:9/other?x=1 http://:x@[::1]:9/other?x=1 false
+redirect https://[::1]/other#x,http://app.example.com/callback#x,http://localhost.example.com/other https://127.0.0.1/other#x false
+redirect http://localhost:9/callback,http://127.0.0.1:3118/callback?x=1 http://127.0.0.1:3118/callback?x=1 true
+redirect https://me@app.example.com:3118/callback#x,http://[::1]/callback#x,http://127.0.0.1/callback http://127.0.0.1/callback true
+redirect http://127.0.0.1:9/other http://127.0.0.1:9/other true
+redirect http://[::1]/callback http://localhost.example.com/callback false
+redirect http://localhost.example.com:9/callback?x=1 https://localhost.example.com:9/callback?x=1 false
+redirect https://:x@localhost:9/callback?x=1,http://me@localhost:3118/callback?x=1,https://app.example.com:3118/callback#x https://localhost:9/callback?x=1 false
+redirect https://127.0.0.1/callback,https://localhost.example.com:3118/other?x=1,http://localhost:9/other https://localhost.example.com:9/other?x=1 false
+redirect https://app.example.com:3118/other,http://:x@localhost:9/callback?x=1 https://app.example.com:3118/other?x=1 false
+redirect http://me@app.example.com:3118/callback?x=1 http://me@app.example.com:3118/callback?x=1 false
+redirect http://localhost/other,http://app.example.com/other http://localhost.example.com/other false
+redirect http://localhost/other#x,http://:x@localhost.example.com/callback,https://127.0.0.1/callback?x=1#x http://:x@localhost/callback false
+redirect http://app.example.com:3118/callback,http://app.example.com:3118/callback#x,http://me@localhost.example.com:9/callback http://me@localhost.example.com:3118/callback false
+redirect http://:x@127.0.0.1:3118/callback?x=1,http://app.example.com:3118/callback http://:x@127.0.0.1:3118/callback?x=1 false
+redirect https://localhost/other?x=1,http://me@localhost.example.com:3118/callback http://me@localhost.example.com:3118/callback false
+redirect http://localhost/callback http://localhost:9/callback true
+redirect https://:x@127.0.0.1:3118/callback,http://localhost:3118/other http://localhost:3118/other true
+redirect https://localhost/callback http://localhost/callback false
+redirect http://[::1]/other?x=1 http://[::1]:9/other?x=1 true
+redirect https://127.0.0.1/other,http://me@localhost:3118/callback#x https://127.0.0.1/other true
+redirect https://me@localhost/callback https://me@localhost/callback?x=1 false
+redirect http://127.0.0.1:9/callback?x=1 http://127.0.0.1:9/callback?x=1 true
+redirect https://localhost/other?x=1#x,http://app.example.com/other?x=1 https://localhost/other?x=1#x false
+redirect http://localhost/other?x=1 http://localhost/other?x=1 true
+redirect https://localhost:3118/other,http://localhost:9/other http://localhost:9/other true
+redirect http://localhost.example.com:9/callback,http://:x@localhost/callback?x=1#x,http://localhost/callback#x http://localhost/callback#x false
+redirect http://[::1]/callback,http://localhost:3118/callback,http://me:x@localhost.example.com/other http://localhost.example.com:9/other false
+redirect https://localhost.example.com/callback,http://127.0.0.1/other,https://me:x@localhost:3118/other https://localhost.example.com/callback true
+redirect http://localhost:9/callback,http://127.0.0.1:3118/other,http://localhost/callback#x http://localhost:3118/callback true
+redirect http://localhost/other#x,http://:x@127.0.0.1/callback http://127.0.0.1/callback false
+redirect http://localhost/other,http://[::1]:3118/callback,http://localhost/callback http://[::1]/callback true
+redirect http://localhost/callback?x=1#x http://localhost:3118/callback?x=1#x false
+redirect https://localhost/other,http://localhost.example.com/other?x=1 https://localhost:9/other false
+redirect https://localhost:9/other https://localhost/other false
+redirect https://localhost:3118/callback?x=1,https://localhost:3118/callback,http://me:x@localhost.example.com/callback https://localhost:9/callback?x=1 false
+redirect https://:x@app.example.com/callback http://:x@app.example.com/callback false
+redirect https://localhost/callback https://localhost.example.com/callback false
+redirect https://127.0.0.1:3118/callback?x=1,http://app.example.com/callback http://app.example.com/callback false
+redirect https://[::1]:3118/other,http://localhost/callback https://[::1]:3118/other true
+redirect http://localhost.example.com/callback?x=1,http://:x@localhost/callback?x=1 http://:x@localhost/callback?x=1 false
+redirect https://localhost.example.com:9/callback,http://me:x@localhost/callback,http://localhost:3118/callback https://localhost.example.com:9/callback true
+redirect https://:x@127.0.0.1/callback#x https://:x@127.0.0.1/callback?x=1#x false
+redirect http://:x@app.example.com:3118/callback#x,https://:x@localhost/callback?x=1,http://:x@app.example.com:3118/other http://app.example.com:9/other false
+redirect https://:x@[::1]/callback,https://me:x@app.example.com/callback?x=1#x,http://me@[::1]:9/callback https://me:x@app.example.com/callback#x false
+redirect http://me@localhost/callback#x,http://:x@localhost.example.com:9/callback?x=1 http://localhost:9/callback false
+redirect https://app.example.com:9/callback https://app.example.com:9/callback true
+redirect https://localhost.example.com:3118/callback,http://me@app.example.com:9/callback https://localhost:3118/callback false
+redirect https://localhost/callback#x https://localhost/callback false
+redirect http://:x@localhost.example.com/other,http://localhost.example.com:3118/callback,http://[::1]/callback http://:x@localhost.example.com:3118/other false
+redirect http://me@app.example.com/callback?x=1 http://app.example.com/callback?x=1 false
+redirect https://127.0.0.1/callback?x=1,https://127.0.0.1:9/callback#x,http://127.0.0.1/callback https://me@localhost.example.com:9/callback#x false
+redirect http://:x@localhost.example.com:3118/other?x=1,http://me@localhost/other http://localhost.example.com:3118/other?x=1 false
+redirect http://127.0.0.1:3118/callback#x http://127.0.0.1:3118/callback#x false
+redirect http://[::1]/callback#x http://[::1]/callback#x false
+redirect https://localhost.example.com:9/callback https://localhost.example.com:9/callback true
+redirect http://me@127.0.0.1/other?x=1,http://127.0.0.1:3118/callback?x=1,http://localhost:9/callback http://me@[::1]/other?x=1 false
+redirect http://localhost:3118/callback#x,https://me:x@localhost:9/other https://localhost:9/other false
+redirect http://:x@app.example.com/callback,https://localhost:9/other http://:x@[::1]/callback false
+redirect https://localhost:9/callback,http://localhost:9/other?x=1,https://localhost.example.com:3118/callback?x=1 https://localhost.example.com:3118/callback?x=1 true
+redirect http://app.example.com:9/callback#x,http://me@localhost/other http://me@localhost/other false
+redirect http://localhost/callback#x http://localhost/callback#x false
+redirect http://app.example.com/callback?x=1#x http://app.example.com/other false
+redirect https://localhost:9/callback#x,http://me@127.0.0.1/other https://localhost:3118/callback#x false
+redirect http://127.0.0.1:9/callback#x http://127.0.0.1:9/callback#x false
+redirect http://:x@127.0.0.1/callback,http://localhost:3118/callback?x=1,http://127.0.0.1/other http://localhost:3118/callback?x=1 true
+redirect https://:x@localhost.example.com:3118/callback,https://127.0.0.1:3118/callback,http://[::1]:3118/other?x=1 http://[::1]:3118/other?x=1 true
+redirect http://localhost/callback,http://localhost:3118/callback https://:x@[::1]/callback?x=1 false
+redirect https://localhost.example.com/other#x http://localhost.example.com/other#x false
+redirect https://localhost:9/callback https://localhost:9/callback true
+redirect http://me@127.0.0.1:9/callback http://me@127.0.0.1:9/callback false
+redirect http://localhost:9/other?x=1 http://localhost/other?x=1 true
+redirect http://localhost/callback?x=1 http://localhost:9/callback?x=1 true
+redirect http://localhost.example.com/callback,http://127.0.0.1/callback?x=1 http://localhost.example.com:9/callback false
+redirect http://localhost.example.com/other?x=1,http://localhost.example.com/callback http://localhost.example.com/callback false
+redirect http://:x@localhost.example.com/other?x=1 http://me@localhost/callback#x false
+redirect http://localhost.example.com/callback http://localhost.example.com/callback false
+redirect https://localhost/callback,http://:x@localhost.example.com:3118/other http://:x@localhost.example.com:3118/other false
+redirect http://localhost/callback?x=1,https://me@localhost.example.com:3118/callback,https://me@app.example.com/callback#x https://me@localhost.example.com:3118/callback false
+redirect http://app.example.com/other?x=1,http://127.0.0.1/callback#x,http://app.example.com:9/callback http://app.example.com:9/other?x=1 false
+redirect https://app.example.com:3118/callback?x=1,http://localhost:3118/callback http://localhost:3118/callback true
+redirect http://:x@[::1]:3118/other http://:x@[::1]:3118/other?x=1 false
+redirect https://localhost/other#x https://localhost:9/other#x false
+redirect http://app.example.com/other,https://127.0.0.1/callback?x=1,http://localhost:3118/callback http://app.example.com/other false
+redirect http://localhost.example.com:3118/callback?x=1,http://127.0.0.1:9/other,http://localhost:9/other#x http://:x@[::1]:3118/callback?x=1 false
+redirect http://localhost/callback#x,http://app.example.com/other,https://localhost.example.com:3118/callback https://localhost.example.com:9/callback false
+redirect http://me@localhost:9/callback http://me@[::1]:9/callback false
+redirect https://[::1]/other https://[::1]/other true
+redirect http://:x@localhost/other?x=1,https://localhost:3118/callback,http://127.0.0.1:3118/other?x=1 http://localhost/other?x=1 false
+redirect https://localhost/callback#x,https://me@localhost:9/callback https://me@localhost:9/callback false
+redirect https://localhost/callback?x=1,https://localhost:9/callback,http://localhost:3118/callback https://localhost/callback?x=1 true
+redirect http://localhost:3118/callback,https://localhost:9/callback,http://:x@localhost:9/callback http://:x@localhost:9/callback false
+redirect http://app.example.com/callback,http://me@localhost.example.com/callback,https://127.0.0.1/callback http://me@app.example.com/callback false
+redirect https://localhost/callback https://app.example.com/callback false
+redirect https://127.0.0.1:3118/callback,https://127.0.0.1:9/callback?x=1 https://127.0.0.1:9/callback?x=1 true
+redirect https://localhost/other,http://me@localhost.example.com:9/other#x https://localhost/other true
+redirect https://:x@app.example.com:3118/callback?x=1,https://:x@[::1]/other?x=1 https://:x@app.example.com:3118/callback false
+redirect http://app.example.com:3118/callback http://app.example.com:3118/callback false
+redirect http://app.example.com/other?x=1 http://app.example.com/other?x=1 false
+redirect https://me@[::1]:3118/callback,https://127.0.0.1/callback#x http://127.0.0.1/callback#x false
+redirect http://localhost:3118/callback?x=1,http://localhost.example.com/other,http://:x@localhost/other http://:x@localhost/other false
+redirect http://127.0.0.1:9/callback,https://me@[::1]:9/callback#x https://[::1]:9/callback false
+redirect https://:x@[::1]/other?x=1,http://localhost.example.com:9/callback http://localhost.example.com:9/callback false
+redirect https://127.0.0.1/other,http://me@[::1]/other,https://app.example.com:9/callback#x https://app.example.com/callback#x false
+redirect https://localhost.example.com/callback?x=1 https://localhost.example.com/callback?x=1 true
+redirect http://localhost/callback https://[::1]/callback false
+redirect http://localhost/callback#x http://localhost:9/callback#x false
+redirect http://[::1]:9/other?x=1,https://localhost:9/other https://localhost:9/other true
+redirect http://me@app.example.com/callback,http://app.example.com/callback?x=1 http://localhost/other false
+redirect http://localhost/other,http://:x@localhost.example.com/other http://:x@localhost.example.com/other false
+redirect http://localhost.example.com:3118/callback?x=1,http://:x@localhost/callback?x=1#x,https://localhost:3118/callback?x=1 https://:x@localhost/callback?x=1#x false
+redirect https://[::1]:9/other?x=1,http://app.example.com:9/callback?x=1,http://127.0.0.1:9/callback#x https://[::1]:9/other?x=1 true
+redirect http://127.0.0.1/callback?x=1,http://localhost.example.com/callback http://127.0.0.1/callback?x=1 true
+redirect http://localhost.example.com/other,http://localhost/other#x http://localhost.example.com/other false
+redirect http://me@app.example.com:9/callback?x=1 https://me@app.example.com:9/callback?x=1 false
+redirect https://127.0.0.1:3118/callback,http://localhost/callback,http://app.example.com/callback https://127.0.0.1:3118/callback true
+redirect http://me:x@localhost.example.com/callback http://localhost.example.com/callback false
+redirect http://localhost:9/callback?x=1,http://127.0.0.1:9/callback,http://localhost:9/callback http://localhost:9/callback true
+redirect http://127.0.0.1/callback,http://localhost.example.com/callback?x=1 http://localhost.example.com:9/callback?x=1 false
+redirect https://localhost/other,http://localhost/callback https://localhost/other true
+redirect http://me@127.0.0.1:9/callback,https://:x@app.example.com/callback,https://app.example.com/callback#x http://:x@app.example.com/callback false
+redirect http://localhost:3118/callback,http://127.0.0.1:3118/callback http://127.0.0.1:3118/callback true
+redirect https://127.0.0.1:9/other https://localhost.example.com/callback false
+redirect http://:x@localhost.example.com/other,https://127.0.0.1/callback?x=1 http://localhost.example.com:9/other false
+redirect http://localhost:3118/callback,http://localhost/callback?x=1#x,https://me@127.0.0.1:3118/callback http://localhost:3118/callback true
+redirect https://localhost:9/callback,http://[::1]/other?x=1#x https://localhost:9/callback true
+redirect http://localhost/callback http://localhost/callback true
+redirect http://localhost/callback,http://localhost/other,http://me@localhost:9/callback http://me@localhost:9/callback?x=1 false
+redirect http://[::1]/callback,http://me@localhost.example.com:3118/other http://[::1]:9/callback true
+redirect http://127.0.0.1/callback http://127.0.0.1:9/callback true
+redirect https://app.example.com:3118/callback https://app.example.com:3118/callback?x=1 false
+redirect https://127.0.0.1/other http://127.0.0.1/other false
+redirect https://app.example.com/other,http://app.example.com:9/other#x http://app.example.com:9/other false
+redirect http://me@localhost.example.com/other?x=1 http://me@localhost.example.com/other false
+redirect http://me@app.example.com/callback,https://[::1]/other https://[::1]/other?x=1 false
+redirect http://[::1]/callback http://[::1]/callback true
+redirect https://localhost:3118/callback#x http://localhost:3118/callback#x false
+redirect http://:x@[::1]/callback?x=1 http://:x@[::1]/callback false
+redirect http://me@[::1]:3118/callback http://me@[::1]:3118/callback false
+redirect https://localhost.example.com/other?x=1,http://me@localhost:9/callback http://me@app.example.com:9/callback false
+redirect http://127.0.0.1/other,http://app.example.com:9/other http://127.0.0.1/other?x=1 false
+redirect https://localhost:9/callback,http://:x@127.0.0.1:3118/callback,http://localhost:9/other http://localhost:9/other true
+redirect http://me:x@localhost:3118/other?x=1,http://localhost.example.com:9/callback http://me:x@localhost:3118/other?x=1 false
+redirect http://localhost:3118/other,http://localhost:9/other https://localhost:9/other false
+redirect https://localhost:9/callback,http://127.0.0.1:9/callback,http://localhost/other?x=1 http://localhost:3118/other?x=1 true
+redirect http://localhost.example.com/callback,https://localhost.example.com:3118/callback https://localhost.example.com:3118/callback true
+redirect https://:x@localhost.example.com:9/other https://localhost.example.com:9/other false
+redirect http://me@app.example.com:9/other,http://localhost/other http://localhost/other true
+redirect http://me@localhost.example.com/callback,https://:x@127.0.0.1/callback?x=1,http://localhost:9/other http://localhost:9/other true
+redirect https://127.0.0.1:9/callback,http://127.0.0.1:9/callback https://127.0.0.1:9/callback true
+redirect https://me@localhost:9/callback,http://localhost.example.com:9/callback https://localhost.example.com:9/callback false
+redirect https://app.example.com/callback https://app.example.com:9/callback false
+redirect http://localhost/other?x=1,https://me@127.0.0.1/callback,http://localhost.example.com:3118/callback https://me@localhost/callback?x=1#x false
+redirect http://127.0.0.1/callback http://127.0.0.1:9/callback true
+redirect http://:x@app.example.com/other,http://localhost:9/callback,http://me:x@localhost:3118/callback http://app.example.com:9/other false
+redirect http://[::1]:3118/callback http://[::1]:3118/callback true
+redirect http://127.0.0.1/other https://127.0.0.1/other false
+redirect https://localhost:9/other,http://[::1]/callback#x https://localhost:9/other true
+redirect http://localhost:9/callback?x=1#x,http://localhost/other,https://localhost:9/callback http://localhost:9/other true
+redirect http://localhost:3118/callback http://localhost:9/callback true
+redirect http://me@app.example.com:3118/other#x http://app.example.com:9/other false
+redirect https://[::1]:3118/callback?x=1 https://[::1]:3118/callback?x=1 true
+redirect http://localhost.example.com:9/callback?x=1#x,http://localhost/callback,http://localhost/callback http://localhost.example.com/callback false
+redirect http://app.example.com:3118/callback?x=1,http://[::1]:9/callback?x=1,http://localhost:3118/callback http://app.example.com:9/callback?x=1 false
+redirect https://me@127.0.0.1:9/callback?x=1,https://[::1]:9/callback#x,http://app.example.com/other https://[::1]:9/callback#x false
+redirect http://localhost/callback?x=1 http://localhost/callback false
+redirect https://[::1]:3118/other,http://me@localhost.example.com:9/other?x=1 https://[::1]:3118/other true
+redirect http://localhost.example.com:9/callback#x https://127.0.0.1/callback#x false
+redirect http://localhost:3118/callback,https://[::1]/callback https://[::1]/callback true
+redirect https://app.example.com/callback,http://app.example.com/other,http://me@localhost:3118/other http://me@localhost:3118/other false
+redirect https://127.0.0.1/callback https://127.0.0.1/callback true
+redirect https://me@[::1]/callback,http://localhost:3118/callback,http://localhost/other http://localhost/other true
+redirect http://localhost/callback?x=1,http://localhost.example.com/callback,http://localhost/other?x=1 http://localhost:9/other?x=1 true
+redirect https://127.0.0.1/callback,https://me@app.example.com:3118/callback#x https://127.0.0.1/callback true
+redirect http://localhost.example.com/callback?x=1,http://127.0.0.1:9/callback,http://127.0.0.1:3118/callback http://127.0.0.1:3118/callback true
+redirect https://[::1]:3118/callback,http://app.example.com/callback https://[::1]:3118/callback true
+redirect http://app.example.com/callback,http://localhost:3118/callback,https://[::1]/other?x=1 http://localhost:9/callback true
+redirect https://:x@app.example.com/callback#x,https://localhost:9/other,https://[::1]:9/callback http://:x@localhost:9/other#x false
+redirect https://app.example.com/other?x=1,https://localhost:3118/callback,http://localhost:3118/callback http://localhost/other false
+redirect https://localhost:9/callback,http://[::1]/other https://localhost:9/callback true
+redirect http://localhost/callback,https://127.0.0.1:3118/callback https://127.0.0.1:3118/callback true
+redirect http://[::1]:3118/other,https://127.0.0.1:3118/callback,http://127.0.0.1/callback https://127.0.0.1:3118/callback true
+redirect http://localhost.example.com:9/callback,http://localhost/callback http://localhost.example.com:9/callback false
+redirect https://[::1]/callback?x=1,http://me:x@localhost:9/callback,https://127.0.0.1:9/callback https://localhost/callback?x=1 false
+redirect https://app.example.com:3118/callback,https://app.example.com:3118/other?x=1,http://:x@localhost/other https://app.example.com:3118/other?x=1 true
+redirect https://localhost.example.com:3118/callback https://localhost.example.com:3118/callback true
+redirect https://me@[::1]:3118/callback?x=1#x,http://127.0.0.1/other http://127.0.0.1/other true
+redirect https://localhost:3118/other?x=1,http://localhost:3118/callback?x=1#x,https://localhost/callback?x=1 https://me@localhost:3118/callback false
+redirect http://:x@localhost:9/other,http://localhost.example.com/callback?x=1 http://127.0.0.1/callback?x=1 false
+redirect http://localhost.example.com/callback?x=1,http://localhost:3118/other,https://app.example.com/other https://app.example.com:9/other false
+redirect http://me@localhost/callback#x,http://localhost/callback http://me@app.example.com/callback#x false
+redirect https://127.0.0.1/callback,https://127.0.0.1:3118/callback?x=1,http://localhost/callback?x=1 https://127.0.0.1:9/callback?x=1 false
+redirect http://[::1]:9/callback?x=1 http://[::1]:9/callback?x=1 true
+redirect https://me@127.0.0.1/other,http://me@localhost/callback#x https://me@localhost/other false
+redirect http://app.example.com:9/callback?x=1 http://localhost:3118/other false
+redirect https://[::1]:9/callback,http://me@127.0.0.1/callback?x=1 http://me@127.0.0.1:9/callback?x=1 false
+redirect http://me@127.0.0.1:9/callback?x=1 http://me@127.0.0.1/callback?x=1 false
+redirect http://me@localhost/callback,http://[::1]/callback#x http://[::1]/callback false
+redirect https://:x@localhost/callback?x=1,https://:x@app.example.com/callback,http://localhost.example.com/callback?x=1 https://:x@app.example.com/callback false
+redirect http://localhost/callback,https://localhost:3118/callback http://[::1]/callback false
+redirect http://:x@[::1]:9/other,https://localhost:9/callback?x=1#x,https://:x@localhost:9/other https://localhost:9/callback?x=1 false
+redirect http://localhost.example.com/callback,https://localhost:3118/other#x http://[::1]/callback false
+redirect http://localhost:9/other,http://localhost.example.com/callback?x=1,https://app.example.com/other https://app.example.com/other true
+redirect http://localhost/other,http://:x@app.example.com/callback https://[::1]:9/other false
+redirect http://127.0.0.1/other,https://localhost/other http://127.0.0.1:3118/other true
+redirect https://me@localhost.example.com/callback,http://[::1]/callback?x=1 https://me@localhost.example.com:3118/callback false
+redirect http://localhost:9/callback?x=1,https://localhost/other,http://localhost/other http://localhost:9/callback?x=1 true
+redirect http://[::1]/callback http://[::1]/callback true
+redirect http://me@127.0.0.1:9/other http://127.0.0.1:9/other false
+redirect https://app.example.com/callback,https://[::1]/callback,https://me:x@app.example.com/other https://[::1]/callback true
+redirect http://127.0.0.1:3118/callback#x http://127.0.0.1/callback#x false
+redirect https://localhost:9/callback,http://localhost/callback?x=1 https://localhost:9/callback true
+redirect https://127.0.0.1:3118/callback?x=1 http://127.0.0.1:3118/callback?x=1 false
+redirect http://:x@localhost.example.com/other,http://:x@[::1]/callback,http://localhost/other http://localhost:9/other true
+redirect https://me@127.0.0.1/callback,http://localhost/other,http://127.0.0.1:9/other https://me@[::1]/callback false
+redirect http://me@localhost:3118/other?x=1#x,http://:x@app.example.com:9/other?x=1,http://me@localhost:3118/callback http://me@localhost:3118/other?x=1#x false
+redirect https://127.0.0.1/callback#x,https://127.0.0.1/callback https://127.0.0.1/callback true
+redirect http://localhost.example.com:9/callback,https://localhost.example.com/callback,http://:x@app.example.com/other#x http://app.example.com/other false
+redirect http://localhost/callback#x,https://me@localhost.example.com/callback,http://app.example.com/callback?x=1#x http://localhost/callback#x false
+redirect http://app.example.com:3118/callback http://app.example.com:3118/callback false
+redirect https://app.example.com:9/callback?x=1,https://localhost:3118/other?x=1#x https://app.example.com:9/callback false
+redirect http://me:x@localhost/callback?x=1 http://me:x@[::1]/callback?x=1 false
+redirect http://app.example.com/callback?x=1,https://:x@localhost/other https://:x@app.example.com/other false
+redirect https://[::1]/other?x=1,http://:x@localhost.example.com/other#x http://:x@localhost.example.com:3118/other#x false
+redirect http://me@[::1]/other?x=1,http://127.0.0.1/callback http://127.0.0.1/callback true
+redirect https://127.0.0.1/other,http://[::1]:3118/callback?x=1 http://[::1]:3118/callback?x=1 true
+redirect http://localhost/callback,https://me@[::1]:3118/callback?x=1#x,http://127.0.0.1:3118/other#x https://app.example.com/callback false
+redirect https://localhost/callback,http://127.0.0.1:9/callback#x http://localhost:3118/callback false
+redirect https://app.example.com/other https://app.example.com/other true
+redirect http://localhost.example.com/callback,https://app.example.com/other?x=1 http://localhost.example.com/callback false
+redirect http://app.example.com/callback?x=1,https://me@app.example.com:3118/callback https://app.example.com:3118/callback false
+redirect http://me@[::1]:9/callback http://[::1]:9/callback false
+redirect https://me@127.0.0.1:3118/other#x,https://127.0.0.1/callback#x https://me@127.0.0.1:3118/other#x false
+redirect https://me@127.0.0.1:3118/other,http://me@localhost.example.com/other,http://[::1]/other https://me@localhost.example.com:3118/other false
+redirect http://:x@127.0.0.1/callback,http://127.0.0.1/callback?x=1 http://127.0.0.1/callback false
+redirect https://localhost:3118/callback#x,http://:x@localhost/callback,http://localhost.example.com/callback?x=1 https://localhost:3118/callback#x false
+redirect https://:x@[::1]/callback,http://localhost:3118/callback?x=1,https://localhost.example.com:9/callback https://:x@[::1]:9/callback false
+redirect http://app.example.com/other,http://[::1]:3118/other,http://localhost/callback?x=1 http://[::1]:3118/other true
+redirect http://localhost.example.com:3118/callback,http://localhost/callback#x,http://localhost:9/callback http://localhost:9/callback?x=1 false
+redirect https://me:x@localhost/callback,http://localhost:9/callback,http://me@localhost/callback http://me@localhost/callback false
+redirect http://me@[::1]/other http://me@[::1]/other false
+redirect http://[::1]/callback,https://localhost:3118/callback https://localhost:9/callback false
+redirect http://127.0.0.1:9/callback http://127.0.0.1:9/callback true
+redirect http://:x@app.example.com:3118/other,http://app.example.com:3118/other,https://:x@[::1]/other http://app.example.com:3118/other false
+redirect http://[::1]/other,http://me@localhost/other,http://[::1]:9/callback http://[::1]/other true
+redirect https://app.example.com:3118/callback,http://app.example.com/callback#x https://app.example.com/callback false
+redirect http://:x@localhost:3118/callback?x=1,http://localhost:9/callback,http://me@127.0.0.1/other http://localhost:9/callback true
+redirect http://localhost/other,http://127.0.0.1/callback?x=1 http://localhost:3118/other true
+redirect https://localhost.example.com:3118/other https://localhost.example.com:3118/other true
+redirect http://localhost:3118/callback?x=1 http://[::1]:3118/callback?x=1 false
+redirect https://:x@app.example.com/callback,http://:x@app.example.com/other?x=1 https://localhost:3118/other?x=1 false
+redirect http://127.0.0.1/callback,https://[::1]:9/other http://localhost.example.com/callback false
+redirect https://me:x@127.0.0.1/callback,https://127.0.0.1:9/other?x=1,https://127.0.0.1:9/other https://me:x@127.0.0.1/callback false
+redirect https://me@localhost/callback#x,http://[::1]:9/callback https://localhost:9/callback false
+redirect http://[::1]/other?x=1,http://me@localhost.example.com/callback#x http://[::1]:9/other?x=1 true
+redirect http://app.example.com/callback?x=1 http://app.example.com/callback?x=1 false
+redirect http://[::1]:9/callback,http://localhost:9/callback,https://me@localhost:3118/callback#x http://app.example.com/other?x=1#x false
+redirect http://localhost/callback http://localhost/callback true
+redirect http://127.0.0.1/other?x=1#x,http://me@[::1]:3118/callback#x http://me@[::1]:3118/callback#x false
+redirect http://[::1]:9/other?x=1,http://127.0.0.1/callback http://127.0.0.1/callback true
+redirect https://app.example.com/callback,https://localhost/callback?x=1,https://[::1]/callback https://[::1]/callback true
+redirect https://[::1]/callback,http://app.example.com:3118/callback#x,http://localhost:3118/callback https://[::1]/callback true
+redirect http://me@[::1]/callback#x http://me@[::1]/callback?x=1#x false
+redirect http://localhost:9/callback,http://[::1]/other?x=1 http://localhost/callback#x false
+redirect http://me@[::1]/callback http://[::1]:9/callback false
+redirect http://127.0.0.1:3118/other,https://localhost.example.com:9/callback?x=1#x http://127.0.0.1:3118/other true
+redirect http://:x@localhost:3118/callback?x=1 http://:x@127.0.0.1:3118/callback?x=1 false
+redirect http://me:x@[::1]/other http://me:x@[::1]/other false
+redirect http://127.0.0.1:9/callback,http://[::1]:9/callback?x=1#x https://localhost:3118/callback?x=1 false
+redirect http://me@app.example.com:3118/other,https://:x@127.0.0.1:9/callback,http://localhost.example.com:3118/callback?x=1 http://localhost.example.com:3118/callback?x=1 false
+redirect http://localhost.example.com:9/callback,http://localhost/callback,http://localhost/callback?x=1 http://app.example.com/callback?x=1 false
+redirect https://127.0.0.1/callback?x=1,https://[::1]/callback,http://localhost:9/other http://localhost:9/other true
+redirect http://me@app.example.com:3118/other?x=1,https://me@[::1]:9/callback?x=1,https://me@127.0.0.1/other#x https://me@127.0.0.1:3118/other#x false
+redirect http://:x@[::1]/other http://:x@localhost/other false
+redirect http://localhost/callback?x=1,http://localhost:3118/other,http://[::1]/callback http://localhost/callback?x=1 true
+redirect https://me@app.example.com/callback,http://127.0.0.1:3118/callback,https://localhost.example.com:9/callback http://[::1]/other?x=1 false
+redirect http://127.0.0.1/other,https://127.0.0.1/callback#x http://127.0.0.1/other true
+redirect https://me@127.0.0.1/callback#x,https://localhost.example.com:3118/callback?x=1,https://localhost/callback https://me@localhost.example.com/callback#x false
+redirect https://:x@[::1]/other?x=1,http://localhost/other?x=1,http://127.0.0.1/callback http://127.0.0.1:9/callback true
+redirect http://app.example.com:3118/callback http://localhost:3118/callback false
+redirect http://localhost/callback#x http://[::1]/other?x=1 false
+redirect https://localhost:3118/callback https://localhost:9/callback false
+redirect http://me@127.0.0.1:3118/callback?x=1,http://me@app.example.com:3118/callback http://127.0.0.1:9/callback?x=1 false
+redirect https://127.0.0.1/callback?x=1,http://localhost/callback,http://[::1]/other http://localhost:9/callback true
+redirect http://127.0.0.1/callback http://127.0.0.1/callback true
+redirect http://localhost:9/other http://localhost:9/other true
+redirect https://app.example.com/callback,https://127.0.0.1:9/other https://127.0.0.1:9/other true
+redirect http://me@localhost/callback,https://localhost.example.com:3118/other#x http://localhost/callback false
+redirect https://localhost.example.com/other,https://[::1]/callback,http://me@localhost/callback http://me@localhost/callback false
+redirect https://localhost:3118/callback,http://:x@localhost/callback#x https://localhost/callback false
+redirect https://me@localhost.example.com/callback?x=1#x,http://me:x@127.0.0.1/other,http://me@localhost:3118/callback?x=1 https://me@localhost.example.com/callback?x=1#x false
+redirect http://localhost.example.com/callback#x,https://me@localhost.example.com:9/callback#x,http://127.0.0.1:9/callback?x=1 http://localhost.example.com/callback#x false
+redirect https://127.0.0.1/callback?x=1,http://:x@[::1]/callback?x=1,http://127.0.0.1:3118/callback?x=1 https://127.0.0.1/callback?x=1 true
+redirect http://localhost.example.com/callback?x=1,http://localhost/callback,http://:x@app.example.com:3118/other http://:x@app.example.com:3118/other false
+redirect https://me@localhost/callback https://me@localhost/callback false
+redirect http://app.example.com:9/callback?x=1,http://localhost/callback#x,http://:x@[::1]:9/other http://:x@[::1]:3118/other false
+redirect https://:x@localhost/other,https://localhost.example.com:9/callback#x https://localhost:9/other false
+redirect http://:x@127.0.0.1/other?x=1,http://[::1]:9/other#x http://:x@127.0.0.1/other?x=1 false
+redirect http://localhost:3118/callback?x=1,http://:x@[::1]:9/callback http://localhost:3118/callback false
+redirect http://[::1]/other#x http://[::1]:3118/other#x false
+redirect http://:x@[::1]/other,http://[::1]:9/callback http://:x@[::1]/other?x=1 false
+redirect https://127.0.0.1:3118/callback,http://app.example.com:3118/other https://127.0.0.1:3118/callback true
+redirect http://me@127.0.0.1/callback http://me@localhost/callback false
+redirect https://me@localhost:3118/other?x=1 https://me@localhost/other?x=1 false
+redirect http://me@app.example.com/callback?x=1,http://[::1]:3118/callback,http://me@[::1]/callback http://me@localhost/callback false
+redirect http://127.0.0.1/callback,http://app.example.com:9/callback,https://localhost:9/other http://127.0.0.1:3118/callback true
+redirect https://localhost.example.com:9/callback https://localhost.example.com/callback false
+redirect http://127.0.0.1/callback http://127.0.0.1/callback true
+redirect http://app.example.com/callback?x=1,https://[::1]:3118/callback,https://127.0.0.1:3118/other#x http://app.example.com/callback false
+redirect http://localhost.example.com/callback http://localhost.example.com:3118/callback?x=1 false
+redirect http://127.0.0.1:9/other?x=1#x,http://localhost/callback http://127.0.0.1:9/other?x=1#x false
+redirect http://localhost/callback,http://localhost:3118/other?x=1 http://localhost/callback true
+redirect http://me@localhost:3118/callback,https://:x@localhost:9/other http://:x@localhost:9/other false
+redirect http://127.0.0.1/callback?x=1,http://[::1]/other,http://app.example.com:3118/other http://app.example.com:3118/other false
+redirect https://me:x@[::1]/callback https://[::1]:9/callback false
+redirect https://localhost.example.com:9/callback#x https://localhost:9/callback#x false
+redirect https://:x@localhost:3118/callback#x https://:x@localhost:3118/callback?x=1#x false
+redirect https://127.0.0.1/callback https://127.0.0.1/callback true
+redirect http://app.example.com:3118/other http://app.example.com:9/callback false
+redirect http://localhost:3118/other,https://:x@app.example.com:3118/other https://app.example.com:9/other false
+redirect https://:x@app.example.com:3118/callback https://:x@127.0.0.1:3118/callback false
+redirect http://127.0.0.1:9/callback?x=1 http://127.0.0.1:9/callback?x=1 true
+redirect http://localhost:9/callback#x,https://localhost/callback https://127.0.0.1:3118/callback#x false
+redirect https://localhost:9/callback#x http://localhost:9/callback#x false
+redirect http://app.example.com/other#x,http://me@localhost:9/callback#x http://localhost:9/callback?x=1 false
+redirect http://me@localhost.example.com/other http://me@localhost.example.com/other?x=1 false
+redirect https://localhost/other https://app.example.com/other false
+redirect http://localhost:9/other#x,http://[::1]:3118/callback?x=1,https://127.0.0.1/callback https://[::1]/callback false
+redirect http://localhost.example.com/callback,https://:x@localhost/callback,http://[::1]:3118/callback https://:x@localhost/callback false
+redirect http://localhost.example.com:9/callback http://localhost.example.com:9/callback false
+redirect https://127.0.0.1:9/callback,http://localhost:3118/callback#x,http://127.0.0.1:9/callback http://localhost:9/callback#x false
+redirect http://:x@app.example.com/callback#x http://:x@app.example.com/callback#x false
+redirect https://me@localhost.example.com/other,https://me@app.example.com/other?x=1,http://localhost.example.com:3118/callback#x http://127.0.0.1:9/callback false
+redirect http://:x@127.0.0.1/other?x=1,http://app.example.com/callback,http://me@[::1]/callback https://:x@127.0.0.1/other?x=1 false
+redirect https://localhost.example.com:9/callback,https://[::1]:3118/callback#x,http://me@localhost.example.com/callback https://127.0.0.1:9/callback false
+redirect http://[::1]:3118/callback http://[::1]/callback true
+redirect http://me@[::1]:3118/other,https://localhost/callback,https://localhost:9/callback#x http://me@[::1]:3118/other false
+redirect https://app.example.com:9/callback,http://me@localhost/callback,https://localhost/callback#x https://app.example.com:9/callback true
+redirect http://me@[::1]/callback?x=1 http://[::1]/callback?x=1 false
+redirect https://:x@[::1]/other https://:x@localhost.example.com/other false
+redirect http://:x@localhost.example.com/callback http://:x@localhost.example.com/callback false
+redirect http://localhost:9/callback,https://localhost:9/callback http://[::1]:9/callback false
+redirect http://me:x@localhost/callback,https://[::1]/callback?x=1#x,http://me@app.example.com:3118/callback?x=1#x http://me:x@localhost/callback false
+redirect http://me@127.0.0.1/other#x http://me@127.0.0.1/other?x=1#x false
+redirect http://localhost:3118/callback?x=1,https://:x@[::1]/other http://localhost:9/callback?x=1 true
+redirect http://:x@localhost:9/callback http://:x@localhost:9/callback false
+redirect http://localhost/other http://localhost:9/other true
+redirect http://app.example.com:3118/callback,http://localhost.example.com:3118/callback http://localhost:9/callback false
+redirect http://127.0.0.1/callback http://127.0.0.1/callback true
+redirect http://127.0.0.1:3118/other,http://app.example.com/callback https://127.0.0.1:3118/other false
+redirect https://:x@localhost.example.com/callback?x=1 http://localhost/other false
+redirect http://[::1]:3118/other,https://:x@localhost/callback?x=1#x http://127.0.0.1:3118/other false
+redirect https://localhost/callback#x,https://localhost:3118/callback http://localhost/callback#x false
+redirect http://[::1]/callback?x=1#x http://[::1]:3118/callback?x=1#x false
+redirect http://app.example.com/other http://app.example.com/other false
+redirect https://[::1]/callback,http://:x@app.example.com:3118/callback https://[::1]/callback true
+redirect http://localhost:3118/callback,https://127.0.0.1:9/other,http://[::1]/callback http://localhost:3118/callback true
+redirect https://127.0.0.1:9/callback,http://localhost:9/callback#x,http://me:x@127.0.0.1/other?x=1 https://[::1]:9/callback false
+redirect http://localhost.example.com/callback,https://:x@localhost/callback#x http://localhost.example.com:9/callback false
+redirect https://me:x@127.0.0.1/callback,https://[::1]:9/other#x,http://me@localhost:3118/callback http://me@localhost:3118/callback false
+redirect https://localhost/callback,http://app.example.com:3118/other#x,https://app.example.com:3118/other http://localhost/callback false
+redirect http://localhost.example.com/callback http://localhost.example.com:3118/callback false
+redirect https://localhost/other,https://[::1]/other https://[::1]/other true
+redirect http://me@localhost.example.com:3118/other,https://me@127.0.0.1:3118/other?x=1 https://me@127.0.0.1:3118/other?x=1 false
+redirect http://127.0.0.1/callback,http://:x@localhost.example.com:9/callback#x,http://[::1]:3118/other?x=1 http://[::1]:3118/other?x=1 true
+redirect https://:x@localhost:3118/other,http://me@localhost:3118/callback?x=1,http://:x@app.example.com:3118/other http://:x@localhost:3118/other false
+redirect http://[::1]/callback http://[::1]/callback true
+redirect https://localhost:3118/callback?x=1,https://app.example.com/callback https://app.example.com/callback true
+redirect http://localhost:9/callback,https://localhost/other http://localhost:9/callback true
+redirect https://localhost:9/callback#x,http://localhost:3118/callback,https://me@127.0.0.1/callback?x=1#x http://localhost:3118/callback true
+redirect https://me@[::1]/callback https://me@[::1]/callback false
+redirect http://127.0.0.1:9/callback?x=1 http://app.example.com:9/callback?x=1 false
+redirect http://localhost:9/other?x=1#x,http://localhost.example.com/callback?x=1#x,http://localhost.example.com/other http://localhost:3118/other?x=1#x false
+redirect https://localhost/callback?x=1,http://localhost/other,https://localhost/callback#x https://localhost/callback?x=1 true
+redirect http://localhost/callback,http://[::1]:3118/callback http://[::1]:3118/callback true
+redirect http://app.example.com/other http://app.example.com/other false
+redirect http://localhost:9/other,http://me:x@[::1]:3118/other http://me:x@[::1]:3118/other false
+redirect http://localhost.example.com/callback,http://localhost.example.com/callback http://localhost.example.com/callback false
+redirect https://[::1]/callback#x,http://:x@127.0.0.1/callback http://127.0.0.1:9/callback false
+redirect https://localhost/callback?x=1#x,http://localhost/callback,https://localhost/callback https://localhost:3118/callback false
+redirect http://localhost:9/other http://localhost:9/other true
+redirect http://:x@app.example.com/callback http://:x@localhost.example.com/callback false
+redirect http://[::1]:3118/callback http://[::1]:9/callback true
+redirect https://app.example.com/callback,http://localhost:9/other,http://localhost:3118/callback#x http://localhost:9/callback#x false
+redirect http://localhost/other,https://localhost.example.com/other https://localhost.example.com:9/other false
+redirect https://localhost.example.com/callback#x,http://app.example.com/callback,https://[::1]:3118/other http://me@localhost.example.com:9/callback#x false
+redirect https://app.example.com/callback#x,http://app.example.com:9/callback?x=1 http://app.example.com:9/callback?x=1 false
+redirect http://127.0.0.1:3118/callback#x,http://localhost.example.com/callback#x https://localhost.example.com/callback#x false
+redirect http://[::1]:9/other,http://localhost.example.com/other?x=1,http://localhost/callback http://localhost/callback true
+redirect http://127.0.0.1:9/callback#x,https://localhost:9/callback,http://me@[::1]:9/callback http://127.0.0.1:9/callback false
+redirect http://me@127.0.0.1:3118/other http://me@127.0.0.1:9/other false
+redirect http://127.0.0.1:3118/callback,https://[::1]/callback http://app.example.com/callback?x=1 false
+public 9.255.255.255 true
+public 0:0:0:0:0:ffff:9ff:ffff true
+public 10.0.0.0 false
+public 0:0:0:0:0:ffff:a00:0 false
+public 10.0.0.5 false
+public 0:0:0:0:0:ffff:a00:5 false
+public 10.255.255.255 false
+public 0:0:0:0:0:ffff:aff:ffff false
+public 11.0.0.0 true
+public 0:0:0:0:0:ffff:b00:0 true
+public 11.0.0.5 true
+public 0:0:0:0:0:ffff:b00:5 true
+public 172.15.255.255 true
+public 0:0:0:0:0:ffff:ac0f:ffff true
+public 172.16.0.0 false
+public 0:0:0:0:0:ffff:ac10:0 false
+public 172.16.0.5 false
+public 0:0:0:0:0:ffff:ac10:5 false
+public 172.31.255.255 false
+public 0:0:0:0:0:ffff:ac1f:ffff false
+public 172.32.0.0 true
+public 0:0:0:0:0:ffff:ac20:0 true
+public 172.32.0.5 true
+public 0:0:0:0:0:ffff:ac20:5 true
+public 192.167.255.255 true
+public 0:0:0:0:0:ffff:c0a7:ffff true
+public 192.168.0.0 false
+public 0:0:0:0:0:ffff:c0a8:0 false
+public 192.168.0.5 false
+public 0:0:0:0:0:ffff:c0a8:5 false
+public 192.168.255.255 false
+public 0:0:0:0:0:ffff:c0a8:ffff false
+public 192.169.0.0 true
+public 0:0:0:0:0:ffff:c0a9:0 true
+public 192.169.0.5 true
+public 0:0:0:0:0:ffff:c0a9:5 true
+public 100.63.255.255 true
+public 0:0:0:0:0:ffff:643f:ffff true
+public 100.64.0.0 false
+public 0:0:0:0:0:ffff:6440:0 false
+public 100.64.0.5 false
+public 0:0:0:0:0:ffff:6440:5 false
+public 100.127.255.255 false
+public 0:0:0:0:0:ffff:647f:ffff false
+public 100.128.0.0 true
+public 0:0:0:0:0:ffff:6480:0 true
+public 100.128.0.5 true
+public 0:0:0:0:0:ffff:6480:5 true
+public 126.255.255.255 true
+public 0:0:0:0:0:ffff:7eff:ffff true
+public 127.0.0.0 false
+public 0:0:0:0:0:ffff:7f00:0 false
+public 127.0.0.5 false
+public 0:0:0:0:0:ffff:7f00:5 false
+public 127.255.255.255 false
+public 0:0:0:0:0:ffff:7fff:ffff false
+public 128.0.0.0 true
+public 0:0:0:0:0:ffff:8000:0 true
+public 128.0.0.5 true
+public 0:0:0:0:0:ffff:8000:5 true
+public 169.253.255.255 true
+public 0:0:0:0:0:ffff:a9fd:ffff true
+public 169.254.0.0 false
+public 0:0:0:0:0:ffff:a9fe:0 false
+public 169.254.0.5 false
+public 0:0:0:0:0:ffff:a9fe:5 false
+public 169.254.255.255 false
+public 0:0:0:0:0:ffff:a9fe:ffff false
+public 169.255.0.0 true
+public 0:0:0:0:0:ffff:a9ff:0 true
+public 169.255.0.5 true
+public 0:0:0:0:0:ffff:a9ff:5 true
+public 0.255.255.255 false
+public 0:0:0:0:0:ffff:ff:ffff false
+public 1.0.0.0 true
+public 0:0:0:0:0:ffff:100:0 true
+public 1.0.0.5 true
+public 0:0:0:0:0:ffff:100:5 true
+public 223.255.255.255 true
+public 0:0:0:0:0:ffff:dfff:ffff true
+public 224.0.0.0 false
+public 0:0:0:0:0:ffff:e000:0 false
+public 224.0.0.5 false
+public 0:0:0:0:0:ffff:e000:5 false
+public 255.255.255.254 false
+public 0:0:0:0:0:ffff:ffff:fffe false
+public 255.255.255.255 false
+public 0:0:0:0:0:ffff:ffff:ffff false
+public 255.255.255.255 false
+public 0:0:0:0:0:ffff:ffff:ffff false
+public 191.255.255.255 true
+public 0:0:0:0:0:ffff:bfff:ffff true
+public 192.0.0.0 false
+public 0:0:0:0:0:ffff:c000:0 false
+public 192.0.0.5 false
+public 0:0:0:0:0:ffff:c000:5 false
+public 192.0.0.255 false
+public 0:0:0:0:0:ffff:c000:ff false
+public 192.0.1.0 true
+public 0:0:0:0:0:ffff:c000:100 true
+public 192.0.1.5 true
+public 0:0:0:0:0:ffff:c000:105 true
+public 192.0.1.255 true
+public 0:0:0:0:0:ffff:c000:1ff true
+public 192.0.2.0 false
+public 0:0:0:0:0:ffff:c000:200 false
+public 192.0.2.5 false
+public 0:0:0:0:0:ffff:c000:205 false
+public 192.0.2.255 false
+public 0:0:0:0:0:ffff:c000:2ff false
+public 192.0.3.0 true
+public 0:0:0:0:0:ffff:c000:300 true
+public 192.0.3.5 true
+public 0:0:0:0:0:ffff:c000:305 true
+public 198.17.255.255 true
+public 0:0:0:0:0:ffff:c611:ffff true
+public 198.18.0.0 false
+public 0:0:0:0:0:ffff:c612:0 false
+public 198.18.0.5 false
+public 0:0:0:0:0:ffff:c612:5 false
+public 198.19.255.255 false
+public 0:0:0:0:0:ffff:c613:ffff false
+public 198.20.0.0 true
+public 0:0:0:0:0:ffff:c614:0 true
+public 198.20.0.5 true
+public 0:0:0:0:0:ffff:c614:5 true
+public 198.51.99.255 true
+public 0:0:0:0:0:ffff:c633:63ff true
+public 198.51.100.0 false
+public 0:0:0:0:0:ffff:c633:6400 false
+public 198.51.100.5 false
+public 0:0:0:0:0:ffff:c633:6405 false
+public 198.51.100.255 false
+public 0:0:0:0:0:ffff:c633:64ff false
+public 198.51.101.0 true
+public 0:0:0:0:0:ffff:c633:6500 true
+public 198.51.101.5 true
+public 0:0:0:0:0:ffff:c633:6505 true
+public 203.0.112.255 true
+public 0:0:0:0:0:ffff:cb00:70ff true
+public 203.0.113.0 false
+public 0:0:0:0:0:ffff:cb00:7100 false
+public 203.0.113.5 false
+public 0:0:0:0:0:ffff:cb00:7105 false
+public 203.0.113.255 false
+public 0:0:0:0:0:ffff:cb00:71ff false
+public 203.0.114.0 true
+public 0:0:0:0:0:ffff:cb00:7200 true
+public 203.0.114.5 true
+public 0:0:0:0:0:ffff:cb00:7205 true
+public 0:0:0:0:0:0:0:0 false
+public 0:0:0:0:0:0:0:1 false
+public 0:0:0:0:0:0:0:6 false
+public 1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff false
+public 2000:0:0:0:0:0:0:0 true
+public 2000:0:0:0:0:0:0:5 true
+public 3fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff true
+public 4000:0:0:0:0:0:0:0 false
+public 4000:0:0:0:0:0:0:5 false
+public 2001:ffff:ffff:ffff:ffff:ffff:ffff:ffff true
+public 2002:0:0:0:0:0:0:0 false
+public 2002:0:0:0:0:0:0:5 false
+public 2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff false
+public 2003:0:0:0:0:0:0:0 true
+public 2003:0:0:0:0:0:0:5 true
+public 2000:ffff:ffff:ffff:ffff:ffff:ffff:ffff true
+public 2001:0:0:0:0:0:0:0 false
+public 2001:0:0:0:0:0:0:5 false
+public 2001:0:ffff:ffff:ffff:ffff:ffff:ffff false
+public 2001:1:0:0:0:0:0:0 true
+public 2001:1:0:0:0:0:0:5 true
+public 2001:db7:ffff:ffff:ffff:ffff:ffff:ffff true
+public 2001:db8:0:0:0:0:0:0 false
+public 2001:db8:0:0:0:0:0:5 false
+public 2001:db8:ffff:ffff:ffff:ffff:ffff:ffff false
+public 2001:db9:0:0:0:0:0:0 true
+public 2001:db9:0:0:0:0:0:5 true
+public fd7a:115c:a1e0:0:0:0:0:53 false
+public fd7a:115c:a1e0:0:0:0:0:54 false
+public fd7a:115c:a1e0:0:0:0:0:59 false

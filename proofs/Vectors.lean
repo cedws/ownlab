@@ -1,5 +1,6 @@
 import Ownlab.Buckets
 import Ownlab.Chunked
+import Ownlab.Clients
 import Ownlab.Daemon
 import Ownlab.Dns
 import Ownlab.Grants
@@ -36,7 +37,7 @@ Run it with `just prove`, or in `proofs/`: `lake env lean --run Vectors.lean`.
 
 open Ownlab Nft Firewall
 
-deriving instance Inhabited for Registry.Pattern, Registry.Op, Family, Proto, Policy.Access, Reconcile.Restart, Upkeep.Status
+deriving instance Inhabited for Clients.Url, Registry.Pattern, Registry.Op, Family, Proto, Policy.Access, Reconcile.Restart, Upkeep.Status
 
 /-! ## Making things up -/
 
@@ -1651,6 +1652,75 @@ def registryCases : Gen String := do
           out := out ++ [s!"= {r} {commas blobs} {commas manifests} {commas tags}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## Clients nobody registered -/
+
+def urlText (u : Clients.Url) : String :=
+  let login := match u.password with
+    | some p => s!"{u.user}:{p}@"
+    | none => if u.user = "" then "" else s!"{u.user}@"
+  s!"{u.scheme}://{login}{u.host}" ++ (u.port.elim "" (s!":{·}")) ++ u.path ++
+    (u.query.elim "" (s!"?{·}")) ++ (u.fragment.elim "" (s!"#{·}"))
+
+def clientCases : Gen String := do
+  let mut out : List String := []
+  let url : Gen Clients.Url := do return {
+    scheme := ← pick ["http", "http", "https"]
+    user := ← pick ["", "", "", "", "", "", "me"]
+    password := ← pick [none, none, none, none, none, none, none, some "x"]
+    host := ← pick ["localhost", "localhost", "127.0.0.1", "[::1]", "app.example.com", "localhost.example.com"]
+    port := ← pick [none, none, some 3118, some 9]
+    path := ← pick ["/callback", "/callback", "/other"]
+    query := ← pick [none, none, none, some "x=1"]
+    fragment := ← pick [none, none, none, none, some "x"] }
+  for _ in List.range 600 do
+    let published ← times (1 + (← below 3)) url
+    -- Mostly one that was published, more or less.
+    let r ← pick' (published.map pure)
+    let other ← url
+    let asked ← pick' [pure r, pure { r with port := other.port }, pure { r with port := other.port },
+      pure { r with host := other.host }, pure { r with fragment := none, user := "", password := none },
+      pure { r with fragment := none, user := "", password := none, port := some 9 },
+      pure { r with query := other.query }, pure { r with scheme := other.scheme }, url]
+    out := out ++ [s!"redirect {commas (published.map urlText)} {urlText asked} {Clients.allows published asked}"]
+  let edges4 := [Uplink.ip4 10 0 0 0, Uplink.ip4 11 0 0 0, Uplink.ip4 172 16 0 0, Uplink.ip4 172 32 0 0,
+    Uplink.ip4 192 168 0 0, Uplink.ip4 192 169 0 0, Uplink.ip4 100 64 0 0, Uplink.ip4 100 128 0 0,
+    Uplink.ip4 127 0 0 0, Uplink.ip4 128 0 0 0, Uplink.ip4 169 254 0 0, Uplink.ip4 169 255 0 0,
+    Uplink.ip4 1 0 0 0, Uplink.ip4 224 0 0 0, 2 ^ 32 - 1, Uplink.ip4 192 0 0 0, Uplink.ip4 192 0 1 0,
+    Uplink.ip4 192 0 2 0, Uplink.ip4 192 0 3 0, Uplink.ip4 198 18 0 0, Uplink.ip4 198 20 0 0,
+    Uplink.ip4 198 51 100 0, Uplink.ip4 198 51 101 0, Uplink.ip4 203 0 113 0, Uplink.ip4 203 0 114 0]
+  let edges6 := [1, 0x2000 * 2 ^ 112, 0x4000 * 2 ^ 112, 0x2002 * 2 ^ 112, 0x2003 * 2 ^ 112,
+    0x2001 * 2 ^ 112, 0x20010001 * 2 ^ 96, 0x20010db8 * 2 ^ 96, 0x20010db9 * 2 ^ 96, 0xfd7a115ca1e0 * 2 ^ 80 + 0x54]
+  for n in edges4 do
+    for n in [n - 1, n, n + 5] do
+      let n := min n (2 ^ 32 - 1)
+      for ip in [Uplink.Ip.v4 n, .v6 (0xffff * 2 ^ 32 + n)] do
+        out := out ++ [s!"public {uplinkText ip} {Clients.isPublic ip}"]
+  for n in edges6 do
+    for n in [n - 1, n, n + 5] do
+      out := out ++ [s!"public {ip6Text n} {Clients.isPublic (.v6 n)}"]
+  return "\n".intercalate out ++ "\n"
+
+def frameCases : Gen String := do
+  let mut out : List String := []
+  let hexBytes (b : List Nat) := hexBytes (b.map UInt8.ofNat)
+  for _ in List.range 150 do
+    let bytes := do times (← pick [0, 1, 2, 5, 300]) (below 256)
+    let kind ← below 7
+    let payload ← bytes
+    let after ← bytes
+    let sent := Clients.encode kind payload
+    out := out ++ [s!"send {kind} {hexBytes payload} {hexBytes sent}"]
+    let cut ← pick [0, 0, 1, 3]
+    let huge ← chance 15
+    let last ← pick [0, 1]
+    let head := if huge then [kind, 0, 64, 0, last] else []
+    let got := head ++ (sent ++ after).take ((sent ++ after).length - cut)
+    let text := match Clients.read got with
+      | none => "none"
+      | some ((k, p), rest) => s!"{k} {hexBytes p} {rest.length}"
+    out := out ++ [s!"read {hexBytes got} {text}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -1691,6 +1761,8 @@ def main : IO Unit := do
   write "ownlab-imds" "sessions" 32 sessionCases
   write "ownlab-image" "layers" 33 layerCases
   write "ownlab-registry" "registry" 34 registryCases
+  write "ownlab-daemon" "clients" 35 clientCases
+  write "ownlab-api" "frames" 36 frameCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

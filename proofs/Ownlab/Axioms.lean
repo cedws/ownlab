@@ -2,6 +2,7 @@ import Lean.Elab.Command
 import Lean.Util.CollectAxioms
 import Ownlab.Buckets
 import Ownlab.Chunked
+import Ownlab.Clients
 import Ownlab.Daemon
 import Ownlab.Dns
 import Ownlab.Grants
@@ -98,3 +99,4 @@ open Ownlab
   Metadata.who_iff Metadata.secret_iff Metadata.credential_current Metadata.authorize_iff Metadata.create_works
   Layers.merge_tree Layers.empty_tree Layers.whiteout_spec Layers.opaque_spec Layers.deleted_stays Layers.place_spec Layers.add_some
   Registry.route_path Registry.empty_good Registry.step_good Registry.gc_spec Registry.no_leak
+  Clients.allows_iff Clients.public_spec Clients.read_encode Clients.read_limited

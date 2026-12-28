@@ -1154,4 +1154,8 @@ Common tasks are defined in `justfile`:
 just check   # formatting, clippy (-D warnings), and tests
 just build   # release build
 just openapi # openapi.json and the console's types, after changing the API
+just prove   # the proofs, and the test vectors made from their model
 ```
+
+What keeps projects apart (policies, the firewall ruleset, addresses) is modelled
+and proven in Lean; see [proofs](proofs/README.md) for what that covers.

@@ -416,4 +416,35 @@ mod tests {
         assert_eq!(key.len(), 20);
         assert_eq!(&key[..6], b"tiabc\0");
     }
+
+    /// Against the model in `proofs/Ownlab/Ranges.lean`.
+    #[test]
+    fn ranges_match_the_model() {
+        for line in include_str!("../testdata/ranges.txt").lines().skip(2) {
+            let (input, expected) = line.split_once(" =").unwrap();
+            let (family, nets) = input.split_once(' ').unwrap();
+            let nets = nets.split_whitespace();
+            let got = if family == "ranges" {
+                ranges(&nets.map(net).collect::<Vec<_>>())
+            } else {
+                ranges6(&nets.map(|n| n.parse().unwrap()).collect::<Vec<_>>())
+            };
+            let got: Vec<(std::net::IpAddr, bool)> = got
+                .iter()
+                .map(|e| match e.key[0] {
+                    Value::Ip(ip) => (ip.into(), e.interval_end),
+                    Value::Ip6(ip) => (ip.into(), e.interval_end),
+                    _ => unreachable!(),
+                })
+                .collect();
+            let expected: Vec<_> = expected
+                .split_whitespace()
+                .map(|e| {
+                    let (kind, ip) = e.split_once(':').unwrap();
+                    (ip.parse().unwrap(), kind == "end")
+                })
+                .collect();
+            assert_eq!(got, expected, "{line}");
+        }
+    }
 }

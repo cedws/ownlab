@@ -319,4 +319,54 @@ mod tests {
                 .any(|r| r.contains(&"100.1.2.3".parse::<Ipv4Addr>().unwrap()))
         );
     }
+
+    /// Against the model in `proofs/Ownlab/{Cidr,Ipam,Firewall}.lean`.
+    #[test]
+    fn addresses_match_the_model() {
+        fn all<T: std::str::FromStr<Err: std::fmt::Debug>>(words: &[&str]) -> Vec<T> {
+            words.iter().map(|w| w.parse().unwrap()).collect()
+        }
+        fn one<T: std::str::FromStr<Err: std::fmt::Debug>>(word: &str) -> Option<T> {
+            (word != "-").then(|| word.parse().unwrap())
+        }
+        let text = |w: &'static str| if w == "-" { "" } else { w };
+        for line in include_str!("../testdata/net.txt").lines().skip(2) {
+            let (input, expected) = line.split_once(" =").unwrap();
+            let expected: Vec<&str> = expected.split_whitespace().collect();
+            let input: Vec<&str> = input.split_whitespace().collect();
+            match (input[0], &input[1..]) {
+                ("public_part", [range]) => {
+                    assert_eq!(public_part(n(range)), all(&expected), "{line}");
+                }
+                ("public_part6", [range]) => {
+                    let got = public_part6(range.parse().unwrap());
+                    assert_eq!(got, all(&expected), "{line}");
+                }
+                ("host_matches", [pattern, name]) => {
+                    let got = host_matches(text(pattern), text(name));
+                    assert_eq!(got.to_string(), expected[0], "{line}");
+                }
+                ("allocate", [net, used @ ..]) => {
+                    let got = ipam::allocate(n(net), &all(used).into_iter().collect()).ok();
+                    assert_eq!(got, one(expected[0]), "{line}");
+                }
+                ("capacity", [net]) => {
+                    assert_eq!(ipam::capacity(n(net)).to_string(), expected[0], "{line}");
+                }
+                ("allocate_subnet", taken) => {
+                    let got = ipam::allocate_subnet(&all(taken)).ok();
+                    assert_eq!(got, one(expected[0]), "{line}");
+                }
+                ("allocate_subnet6", [prefix, taken @ ..]) => {
+                    let got = ipam::allocate_subnet6(prefix.parse().unwrap(), &all(taken));
+                    assert_eq!(got.ok(), one(expected[0]), "{line}");
+                }
+                ("address6", [net6, net, ip]) => {
+                    let got = ipam::address6(net6.parse().unwrap(), n(net), ip.parse().unwrap());
+                    assert_eq!(Some(got), one(expected[0]), "{line}");
+                }
+                _ => unreachable!("{line}"),
+            }
+        }
+    }
 }

@@ -156,7 +156,7 @@ impl Batch {
     }
 
     /// The bytes to send: the messages between batch begin and end markers.
-    pub(crate) fn encode(&self) -> Vec<u8> {
+    pub fn encode(&self) -> Vec<u8> {
         let mut framed = Batch {
             seq: self.seq,
             ..Batch::default()

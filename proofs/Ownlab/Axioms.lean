@@ -1,0 +1,46 @@
+import Lean.Elab.Command
+import Lean.Util.CollectAxioms
+import Ownlab.Daemon
+import Ownlab.Ipam
+import Ownlab.Limiter
+import Ownlab.Loads
+import Ownlab.Small
+
+/-!
+# What the proofs rest on
+
+The build fails if one of these theorems comes to depend on anything but Lean's
+standard axioms: on `sorry`, for one.
+-/
+
+open Lean Elab Command in
+/-- Check that theorems use no axioms but the standard ones. -/
+elab "#standard_axioms " names:ident+ : command => do
+  for name in names do
+    let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo name
+    for ax in ← liftCoreM <| collectAxioms name do
+      unless ax ∈ [``propext, ``Classical.choice, ``Quot.sound] do
+        throwError "{name} depends on the axiom {ax}"
+
+open Ownlab
+
+#standard_axioms
+  -- End to end
+  Daemon.isolation Daemon.projects_isolated Daemon.permitted Daemon.lan_unreachable
+  -- The firewall
+  Firewall.forward_accept_iff Firewall.forward_empty Firewall.forward_east_west
+  Firewall.forward_not_public Firewall.forward_established Firewall.prerouting_accept_iff
+  Firewall.prerouting_source Firewall.input_accept_iff
+  Firewall.ndp_spoofing Firewall.nested_ranges_fail
+  Firewall.outermost_loads Firewall.outermost_same
+  -- Policies
+  Policy.effective_flows Policy.effective_egress Policy.effective_buckets
+  Policy.effective_buckets_once
+  -- Ranges and addresses
+  Cidr.prefix_iff_interval Cidr.publicPart_public Cidr.publicPart_explicit
+  Cidr.publicPart_disjoint Ranges.lookup_elements
+  Ipam.allocate_sound Ipam.allocate_none Ipam.capacity_correct Ipam.allocateSubnet_sound
+  Ipam.allocateSubnet_none Ipam.allocateSubnet6_sound Ipam.address6_inj Ipam.address6_inside
+  -- The rest
+  Limiter.limits_hold Limiter.refused_iff Limiter.no_underflow Limiter.no_leak
+  backoff_bounds exact_value exact_unit path_unique dns_unique

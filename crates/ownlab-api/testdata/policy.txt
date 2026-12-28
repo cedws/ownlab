@@ -1,0 +1,993 @@
+# Test vectors: policy
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+case 0
+endpoints api cache db web
+case 1
+endpoints api cache db web
+rule * -> internet: [2606:4700::/32]:443/tcp, [2606:4700::/32]:443/tcp, api.stripe.com:443/tcp
+rule {ghost} -> {worker}:5432/tcp, 53/tcp
+egress api [2606:4700::/32]:443/tcp
+egress api api.stripe.com:443/tcp
+egress cache [2606:4700::/32]:443/tcp
+egress cache api.stripe.com:443/tcp
+egress db [2606:4700::/32]:443/tcp
+egress db api.stripe.com:443/tcp
+egress web [2606:4700::/32]:443/tcp
+egress web api.stripe.com:443/tcp
+case 2
+endpoints api
+rule {api, ghost, worker} -> {worker, db}:5432/udp
+rule {cache, ghost, web} -> {cache}:5432/tcp
+case 3
+endpoints api cache db
+rule {web} -> bucket:backups (read)
+rule * -> bucket:backups (write)
+rule {web, cache} -> internet: [2606:4700::/32]:443/tcp
+rule * -> {api, web, ghost}:5432/tcp, 65535/udp
+rule {worker, db} -> {web}:65535/udp, 5432/udp
+rule * -> bucket:backups (read-write)
+rule {cache, worker} -> {worker}
+flow api api 5432/tcp
+flow api api 65535/udp
+bucket api backups read-write
+flow cache api 5432/tcp
+flow cache api 65535/udp
+egress cache [2606:4700::/32]:443/tcp
+bucket cache backups read-write
+flow db api 5432/tcp
+flow db api 65535/udp
+bucket db backups read-write
+case 4
+endpoints api cache db web worker
+rule {worker} -> internet: *:53/udp, *:53/udp, 10.0.0.0/8:5432/tcp
+rule {worker, cache} -> *
+rule {web, api} -> *
+rule * <-> {worker}:53/tcp, 443/tcp
+flow api api any
+flow api cache any
+flow api db any
+flow api web any
+flow api worker any
+flow api worker 53/tcp
+flow api worker 443/tcp
+flow cache api any
+flow cache cache any
+flow cache db any
+flow cache web any
+flow cache worker any
+flow cache worker 53/tcp
+flow cache worker 443/tcp
+flow db worker 53/tcp
+flow db worker 443/tcp
+flow web api any
+flow web cache any
+flow web db any
+flow web web any
+flow web worker any
+flow web worker 53/tcp
+flow web worker 443/tcp
+flow worker api any
+flow worker api 53/tcp
+flow worker api 443/tcp
+flow worker cache any
+flow worker cache 53/tcp
+flow worker cache 443/tcp
+flow worker db any
+flow worker db 53/tcp
+flow worker db 443/tcp
+flow worker web any
+flow worker web 53/tcp
+flow worker web 443/tcp
+flow worker worker any
+flow worker worker 53/tcp
+flow worker worker 443/tcp
+egress worker *:53/udp
+egress worker 10.0.0.0/8:5432/tcp
+case 5
+endpoints api cache db web worker
+rule {ghost} -> {api}:5432/udp, 443/udp
+rule {db, worker} -> {api}
+rule {cache, db} -> internet: *:53/udp, [2606:4700::/32]:443/tcp, *.docker.io:443/tcp
+rule {cache} <-> {worker, cache}:53/tcp
+rule * -> {web, worker}:443/udp, 443/udp
+rule {api, web} -> *:443/tcp, 65535/tcp
+rule {ghost, web, cache} -> internet: api.stripe.com:443/tcp, api.stripe.com:443/tcp, 10.0.0.0/8:5432/tcp
+flow api api 443/tcp
+flow api api 65535/tcp
+flow api cache 443/tcp
+flow api cache 65535/tcp
+flow api db 443/tcp
+flow api db 65535/tcp
+flow api web 443/tcp
+flow api web 443/udp
+flow api web 65535/tcp
+flow api worker 443/tcp
+flow api worker 443/udp
+flow api worker 65535/tcp
+flow cache cache 53/tcp
+flow cache web 443/udp
+flow cache worker 53/tcp
+flow cache worker 443/udp
+egress cache *:53/udp
+egress cache [2606:4700::/32]:443/tcp
+egress cache *.docker.io:443/tcp
+egress cache api.stripe.com:443/tcp
+egress cache 10.0.0.0/8:5432/tcp
+flow db api any
+flow db web 443/udp
+flow db worker 443/udp
+egress db *:53/udp
+egress db [2606:4700::/32]:443/tcp
+egress db *.docker.io:443/tcp
+flow web api 443/tcp
+flow web api 65535/tcp
+flow web cache 443/tcp
+flow web cache 65535/tcp
+flow web db 443/tcp
+flow web db 65535/tcp
+flow web web 443/tcp
+flow web web 443/udp
+flow web web 65535/tcp
+flow web worker 443/tcp
+flow web worker 443/udp
+flow web worker 65535/tcp
+egress web api.stripe.com:443/tcp
+egress web 10.0.0.0/8:5432/tcp
+flow worker api any
+flow worker cache 53/tcp
+flow worker web 443/udp
+flow worker worker 443/udp
+case 6
+endpoints api cache db web
+rule * <-> {api, cache, db}:53/udp
+rule {ghost, db} <-> {api}:65535/tcp, 80/udp
+rule * <-> {worker, cache}
+flow api api 53/udp
+flow api cache any
+flow api cache 53/udp
+flow api db 53/udp
+flow api db 80/udp
+flow api db 65535/tcp
+flow api web 53/udp
+flow cache api any
+flow cache api 53/udp
+flow cache cache any
+flow cache cache 53/udp
+flow cache db any
+flow cache db 53/udp
+flow cache web any
+flow cache web 53/udp
+flow db api 53/udp
+flow db api 80/udp
+flow db api 65535/tcp
+flow db cache any
+flow db cache 53/udp
+flow db db 53/udp
+flow db web 53/udp
+flow web api 53/udp
+flow web cache any
+flow web cache 53/udp
+flow web db 53/udp
+case 7
+endpoints api
+case 8
+endpoints api
+rule * -> bucket:uploads (write)
+rule * -> internet: api.stripe.com:443/tcp, [2606:4700::/32]:443/tcp, *.docker.io:443/tcp
+rule * -> internet: *:53/udp, api.stripe.com:443/tcp
+rule * -> bucket:uploads (read-write)
+rule {db, web, cache} <-> {worker, api}:80/tcp, 443/udp
+rule {web, db} -> {worker}
+egress api api.stripe.com:443/tcp
+egress api [2606:4700::/32]:443/tcp
+egress api *.docker.io:443/tcp
+egress api *:53/udp
+bucket api uploads read-write
+case 9
+endpoints api cache db web worker
+rule {worker} -> {ghost}:443/tcp, 80/udp
+rule {worker} <-> {web, db}:443/tcp
+flow db worker 443/tcp
+flow web worker 443/tcp
+flow worker db 443/tcp
+flow worker web 443/tcp
+case 10
+endpoints api cache db
+case 11
+endpoints api
+case 12
+endpoints api cache db
+rule {db, worker} -> *:65535/tcp, 80/udp
+rule {ghost} -> bucket:backups (read-write)
+rule * -> bucket:backups (read)
+bucket api backups read
+bucket cache backups read
+flow db api 80/udp
+flow db api 65535/tcp
+flow db cache 80/udp
+flow db cache 65535/tcp
+flow db db 80/udp
+flow db db 65535/tcp
+bucket db backups read
+case 13
+endpoints api cache db
+rule {worker, web} -> bucket:uploads (read-write)
+rule {api} -> {db}:443/udp, 80/udp
+rule {web, worker, ghost} <-> {cache, worker, web}:65535/tcp
+rule {web, cache, ghost} -> bucket:backups (read-write)
+rule {ghost, worker, web} -> {worker}
+flow api db 80/udp
+flow api db 443/udp
+bucket cache backups read-write
+case 14
+endpoints api cache
+rule {ghost} -> {web, db, worker}
+rule * -> bucket:backups (read)
+rule {db} <-> {cache, db}:53/udp
+rule {web} <-> {ghost, api}:80/udp
+rule {db, api} -> *:5432/udp
+flow api api 5432/udp
+flow api cache 5432/udp
+bucket api backups read
+bucket cache backups read
+case 15
+endpoints api
+rule * -> bucket:uploads (write)
+rule {web, cache} -> internet: [2606:4700::/32]:443/tcp
+rule {cache, ghost} <-> {cache}:5432/udp
+rule {ghost} <-> {db}:53/udp
+rule * -> internet: [2606:4700::/32]:443/tcp, [2606:4700::/32]:443/tcp
+egress api [2606:4700::/32]:443/tcp
+bucket api uploads write
+case 16
+endpoints api
+rule {db, web} -> bucket:backups (read)
+rule {api} <-> *
+rule {worker, cache} -> *
+rule {api, db} -> internet: 10.0.0.0/8:5432/tcp
+rule {api} -> *:53/tcp, 65535/udp
+flow api api any
+flow api api 53/tcp
+flow api api 65535/udp
+egress api 10.0.0.0/8:5432/tcp
+case 17
+endpoints api cache
+rule {api} -> *
+rule {cache, web, api} -> internet: api.stripe.com:443/tcp, 10.0.0.0/8:5432/tcp
+rule {ghost} -> {worker, web, cache}
+flow api api any
+flow api cache any
+egress api api.stripe.com:443/tcp
+egress api 10.0.0.0/8:5432/tcp
+egress cache api.stripe.com:443/tcp
+egress cache 10.0.0.0/8:5432/tcp
+case 18
+endpoints api
+rule {db, cache} -> {db}:5432/tcp
+rule {cache} -> internet: api.stripe.com:443/tcp, *:53/udp, [2606:4700::/32]:443/tcp
+case 19
+endpoints api cache db
+case 20
+endpoints api cache db web
+rule * -> {cache, db, api}:5432/udp
+rule {worker} -> bucket:uploads (read-write)
+rule * <-> {ghost, db}:53/tcp, 53/udp
+flow api api 5432/udp
+flow api cache 5432/udp
+flow api db 53/tcp
+flow api db 53/udp
+flow api db 5432/udp
+flow cache api 5432/udp
+flow cache cache 5432/udp
+flow cache db 53/tcp
+flow cache db 53/udp
+flow cache db 5432/udp
+flow db api 53/tcp
+flow db api 53/udp
+flow db api 5432/udp
+flow db cache 53/tcp
+flow db cache 53/udp
+flow db cache 5432/udp
+flow db db 53/tcp
+flow db db 53/udp
+flow db db 5432/udp
+flow db web 53/tcp
+flow db web 53/udp
+flow web api 5432/udp
+flow web cache 5432/udp
+flow web db 53/tcp
+flow web db 53/udp
+flow web db 5432/udp
+case 21
+endpoints api cache db web worker
+rule {db, ghost} -> {ghost, db}:80/tcp
+rule {worker} -> *:443/udp, 65535/udp
+flow db db 80/tcp
+flow worker api 443/udp
+flow worker api 65535/udp
+flow worker cache 443/udp
+flow worker cache 65535/udp
+flow worker db 443/udp
+flow worker db 65535/udp
+flow worker web 443/udp
+flow worker web 65535/udp
+flow worker worker 443/udp
+flow worker worker 65535/udp
+case 22
+endpoints api
+case 23
+endpoints api cache db web
+rule {worker} -> bucket:uploads (read-write)
+rule {web} -> internet: *:53/udp, [2606:4700::/32]:443/tcp, *:53/udp
+rule {db} -> bucket:backups (read-write)
+rule {worker, cache} -> {web, worker, api}:53/udp
+rule {cache, db} -> *
+rule {api} -> bucket:uploads (read-write)
+rule {db} -> {worker, ghost}:5432/udp
+bucket api uploads read-write
+flow cache api any
+flow cache api 53/udp
+flow cache cache any
+flow cache db any
+flow cache web any
+flow cache web 53/udp
+flow db api any
+flow db cache any
+flow db db any
+flow db web any
+bucket db backups read-write
+egress web *:53/udp
+egress web [2606:4700::/32]:443/tcp
+case 24
+endpoints api cache db web worker
+rule {cache} -> internet: *:53/udp, api.stripe.com:443/tcp
+egress cache *:53/udp
+egress cache api.stripe.com:443/tcp
+case 25
+endpoints api cache db
+rule {worker, web, db} <-> *
+flow api db any
+flow cache db any
+flow db api any
+flow db cache any
+flow db db any
+case 26
+endpoints api cache db web worker
+rule {api, cache, ghost} -> internet: 10.0.0.0/8:5432/tcp
+rule {worker} -> bucket:uploads (write)
+rule {worker} <-> *:80/tcp
+rule {web} <-> {db}:53/tcp
+rule {api} -> {ghost}
+rule {worker, web, api} -> {cache}:53/tcp
+rule {web} -> {web, api}:65535/udp, 5432/tcp
+flow api cache 53/tcp
+flow api worker 80/tcp
+egress api 10.0.0.0/8:5432/tcp
+flow cache worker 80/tcp
+egress cache 10.0.0.0/8:5432/tcp
+flow db web 53/tcp
+flow db worker 80/tcp
+flow web api 5432/tcp
+flow web api 65535/udp
+flow web cache 53/tcp
+flow web db 53/tcp
+flow web web 5432/tcp
+flow web web 65535/udp
+flow web worker 80/tcp
+flow worker api 80/tcp
+flow worker cache 53/tcp
+flow worker cache 80/tcp
+flow worker db 80/tcp
+flow worker web 80/tcp
+flow worker worker 80/tcp
+bucket worker uploads write
+case 27
+endpoints api cache
+case 28
+endpoints api cache db
+rule {web, db} -> {web}
+rule * -> bucket:backups (write)
+rule {web} -> {web, worker}:5432/udp
+rule * -> bucket:backups (read)
+rule * -> {ghost}:53/udp
+rule {web, cache} -> {cache}:80/tcp, 443/udp
+rule {db} <-> {worker}:5432/udp
+bucket api backups read-write
+flow cache cache 80/tcp
+flow cache cache 443/udp
+bucket cache backups read-write
+bucket db backups read-write
+case 29
+endpoints api cache db
+rule {api, worker, cache} -> {worker, db, ghost}
+flow api db any
+flow cache db any
+case 30
+endpoints api cache db
+rule {worker, api} -> internet: 10.0.0.0/8:5432/tcp, 10.0.0.0/8:5432/tcp, 10.0.0.0/8:5432/tcp
+rule * -> {db}:443/udp
+rule {cache} -> bucket:backups (read-write)
+rule {api, ghost} -> {cache, api, web}:80/tcp, 65535/tcp
+flow api api 80/tcp
+flow api api 65535/tcp
+flow api cache 80/tcp
+flow api cache 65535/tcp
+flow api db 443/udp
+egress api 10.0.0.0/8:5432/tcp
+flow cache db 443/udp
+bucket cache backups read-write
+flow db db 443/udp
+case 31
+endpoints api cache db web
+rule {ghost, db} -> bucket:uploads (read)
+rule {cache, db} -> {db}
+flow cache db any
+flow db db any
+bucket db uploads read
+case 32
+endpoints api
+rule {cache} -> bucket:uploads (read)
+rule {worker} -> internet: [2606:4700::/32]:443/tcp, *.docker.io:443/tcp
+rule * -> {db, api, worker}:53/tcp
+flow api api 53/tcp
+case 33
+endpoints api
+rule {worker} -> {web, worker, ghost}:65535/tcp
+rule {db} -> {worker, db, ghost}:65535/udp
+rule {api} -> internet: *:53/udp
+egress api *:53/udp
+case 34
+endpoints api cache
+rule * -> {cache, web}:80/udp, 53/tcp
+flow api cache 53/tcp
+flow api cache 80/udp
+flow cache cache 53/tcp
+flow cache cache 80/udp
+case 35
+endpoints api cache db web
+rule * -> {web, cache}:53/tcp, 65535/udp
+rule {db} -> {cache, worker, api}:65535/udp
+rule {web} -> {worker}:80/tcp, 443/udp
+rule * -> bucket:backups (write)
+rule {cache} -> internet: [2606:4700::/32]:443/tcp, *:53/udp, 10.0.0.0/8:5432/tcp
+flow api cache 53/tcp
+flow api cache 65535/udp
+flow api web 53/tcp
+flow api web 65535/udp
+bucket api backups write
+flow cache cache 53/tcp
+flow cache cache 65535/udp
+flow cache web 53/tcp
+flow cache web 65535/udp
+egress cache [2606:4700::/32]:443/tcp
+egress cache *:53/udp
+egress cache 10.0.0.0/8:5432/tcp
+bucket cache backups write
+flow db api 65535/udp
+flow db cache 53/tcp
+flow db cache 65535/udp
+flow db web 53/tcp
+flow db web 65535/udp
+bucket db backups write
+flow web cache 53/tcp
+flow web cache 65535/udp
+flow web web 53/tcp
+flow web web 65535/udp
+bucket web backups write
+case 36
+endpoints api cache db web
+rule * <-> {worker, ghost}:53/tcp, 65535/udp
+rule {db, worker} -> internet: *.docker.io:443/tcp
+egress db *.docker.io:443/tcp
+case 37
+endpoints api
+rule {cache} -> internet: *.docker.io:443/tcp, api.stripe.com:443/tcp, 10.0.0.0/8:5432/tcp
+rule {worker} -> bucket:backups (read-write)
+rule * <-> {worker}:443/udp
+rule {ghost} <-> {db, ghost, web}:80/tcp
+rule {db} -> {db}:53/tcp
+rule {cache, worker} <-> {cache, ghost, web}:80/tcp, 80/udp
+case 38
+endpoints api cache db web worker
+rule {cache, web, db} -> {cache, worker}:443/udp, 443/udp
+rule {ghost} -> *
+flow cache cache 443/udp
+flow cache worker 443/udp
+flow db cache 443/udp
+flow db worker 443/udp
+flow web cache 443/udp
+flow web worker 443/udp
+case 39
+endpoints api cache db web worker
+rule {ghost} <-> {worker}
+rule * -> internet: *:53/udp, [2606:4700::/32]:443/tcp, *.docker.io:443/tcp
+rule * -> *:53/tcp
+rule {ghost} -> {api}:65535/udp, 5432/tcp
+rule {ghost, api} -> {cache, ghost}:443/udp, 80/udp
+rule {worker, api} <-> {db, web}:65535/tcp
+flow api api 53/tcp
+flow api cache 53/tcp
+flow api cache 80/udp
+flow api cache 443/udp
+flow api db 53/tcp
+flow api db 65535/tcp
+flow api web 53/tcp
+flow api web 65535/tcp
+flow api worker 53/tcp
+egress api *:53/udp
+egress api [2606:4700::/32]:443/tcp
+egress api *.docker.io:443/tcp
+flow cache api 53/tcp
+flow cache cache 53/tcp
+flow cache db 53/tcp
+flow cache web 53/tcp
+flow cache worker 53/tcp
+egress cache *:53/udp
+egress cache [2606:4700::/32]:443/tcp
+egress cache *.docker.io:443/tcp
+flow db api 53/tcp
+flow db api 65535/tcp
+flow db cache 53/tcp
+flow db db 53/tcp
+flow db web 53/tcp
+flow db worker 53/tcp
+flow db worker 65535/tcp
+egress db *:53/udp
+egress db [2606:4700::/32]:443/tcp
+egress db *.docker.io:443/tcp
+flow web api 53/tcp
+flow web api 65535/tcp
+flow web cache 53/tcp
+flow web db 53/tcp
+flow web web 53/tcp
+flow web worker 53/tcp
+flow web worker 65535/tcp
+egress web *:53/udp
+egress web [2606:4700::/32]:443/tcp
+egress web *.docker.io:443/tcp
+flow worker api 53/tcp
+flow worker cache 53/tcp
+flow worker db 53/tcp
+flow worker db 65535/tcp
+flow worker web 53/tcp
+flow worker web 65535/tcp
+flow worker worker 53/tcp
+egress worker *:53/udp
+egress worker [2606:4700::/32]:443/tcp
+egress worker *.docker.io:443/tcp
+case 40
+endpoints api cache db web
+rule {web, worker} -> internet: *:53/udp
+rule {api, worker, db} -> {db, api, cache}:5432/tcp, 65535/tcp
+rule * -> {ghost}:80/tcp
+rule * -> internet: api.stripe.com:443/tcp, 10.0.0.0/8:5432/tcp
+rule {db, web, ghost} -> {db, cache}:53/udp
+rule {cache, web, ghost} <-> *:80/tcp, 80/tcp
+flow api api 5432/tcp
+flow api api 65535/tcp
+flow api cache 80/tcp
+flow api cache 5432/tcp
+flow api cache 65535/tcp
+flow api db 5432/tcp
+flow api db 65535/tcp
+flow api web 80/tcp
+egress api api.stripe.com:443/tcp
+egress api 10.0.0.0/8:5432/tcp
+flow cache api 80/tcp
+flow cache cache 80/tcp
+flow cache db 80/tcp
+flow cache web 80/tcp
+egress cache api.stripe.com:443/tcp
+egress cache 10.0.0.0/8:5432/tcp
+flow db api 5432/tcp
+flow db api 65535/tcp
+flow db cache 53/udp
+flow db cache 80/tcp
+flow db cache 5432/tcp
+flow db cache 65535/tcp
+flow db db 53/udp
+flow db db 5432/tcp
+flow db db 65535/tcp
+flow db web 80/tcp
+egress db api.stripe.com:443/tcp
+egress db 10.0.0.0/8:5432/tcp
+flow web api 80/tcp
+flow web cache 53/udp
+flow web cache 80/tcp
+flow web db 53/udp
+flow web db 80/tcp
+flow web web 80/tcp
+egress web *:53/udp
+egress web api.stripe.com:443/tcp
+egress web 10.0.0.0/8:5432/tcp
+case 41
+endpoints api cache db web
+rule * <-> *:443/tcp, 65535/tcp
+rule {cache, db} -> {ghost, cache, web}
+flow api api 443/tcp
+flow api api 65535/tcp
+flow api cache 443/tcp
+flow api cache 65535/tcp
+flow api db 443/tcp
+flow api db 65535/tcp
+flow api web 443/tcp
+flow api web 65535/tcp
+flow cache api 443/tcp
+flow cache api 65535/tcp
+flow cache cache any
+flow cache cache 443/tcp
+flow cache cache 65535/tcp
+flow cache db 443/tcp
+flow cache db 65535/tcp
+flow cache web any
+flow cache web 443/tcp
+flow cache web 65535/tcp
+flow db api 443/tcp
+flow db api 65535/tcp
+flow db cache any
+flow db cache 443/tcp
+flow db cache 65535/tcp
+flow db db 443/tcp
+flow db db 65535/tcp
+flow db web any
+flow db web 443/tcp
+flow db web 65535/tcp
+flow web api 443/tcp
+flow web api 65535/tcp
+flow web cache 443/tcp
+flow web cache 65535/tcp
+flow web db 443/tcp
+flow web db 65535/tcp
+flow web web 443/tcp
+flow web web 65535/tcp
+case 42
+endpoints api cache
+rule {db} -> bucket:backups (read)
+rule * -> bucket:uploads (read)
+rule {ghost} -> {api, cache, worker}:5432/udp
+bucket api uploads read
+bucket cache uploads read
+case 43
+endpoints api cache db web
+rule {ghost, api} -> {worker}:65535/udp
+rule {cache, api} -> {web}:5432/tcp, 53/tcp
+rule {db, web} -> bucket:uploads (read)
+rule * -> *
+rule {ghost, web, db} -> internet: [2606:4700::/32]:443/tcp, *:53/udp
+rule {worker, web} -> *:65535/tcp
+flow api api any
+flow api cache any
+flow api db any
+flow api web any
+flow api web 53/tcp
+flow api web 5432/tcp
+flow cache api any
+flow cache cache any
+flow cache db any
+flow cache web any
+flow cache web 53/tcp
+flow cache web 5432/tcp
+flow db api any
+flow db cache any
+flow db db any
+flow db web any
+egress db [2606:4700::/32]:443/tcp
+egress db *:53/udp
+bucket db uploads read
+flow web api any
+flow web api 65535/tcp
+flow web cache any
+flow web cache 65535/tcp
+flow web db any
+flow web db 65535/tcp
+flow web web any
+flow web web 65535/tcp
+egress web [2606:4700::/32]:443/tcp
+egress web *:53/udp
+bucket web uploads read
+case 44
+endpoints api cache db
+rule {cache, api} -> {cache, api}:80/tcp
+rule {worker, api, db} -> bucket:uploads (read)
+rule * -> bucket:backups (write)
+rule {cache, ghost} -> bucket:uploads (read)
+rule {worker} -> {db}:5432/udp
+rule {api, cache} -> internet: api.stripe.com:443/tcp, 10.0.0.0/8:5432/tcp
+rule {api, web} -> bucket:backups (read)
+flow api api 80/tcp
+flow api cache 80/tcp
+egress api api.stripe.com:443/tcp
+egress api 10.0.0.0/8:5432/tcp
+bucket api uploads read
+bucket api backups read-write
+flow cache api 80/tcp
+flow cache cache 80/tcp
+egress cache api.stripe.com:443/tcp
+egress cache 10.0.0.0/8:5432/tcp
+bucket cache backups write
+bucket cache uploads read
+bucket db uploads read
+bucket db backups write
+case 45
+endpoints api cache db web worker
+rule {cache, worker} -> {worker, db}:53/tcp, 5432/tcp
+rule {web, api} -> internet: *:53/udp, api.stripe.com:443/tcp, api.stripe.com:443/tcp
+rule {ghost, api} -> {cache, web, db}:443/tcp, 53/tcp
+flow api cache 53/tcp
+flow api cache 443/tcp
+flow api db 53/tcp
+flow api db 443/tcp
+flow api web 53/tcp
+flow api web 443/tcp
+egress api *:53/udp
+egress api api.stripe.com:443/tcp
+flow cache db 53/tcp
+flow cache db 5432/tcp
+flow cache worker 53/tcp
+flow cache worker 5432/tcp
+egress web *:53/udp
+egress web api.stripe.com:443/tcp
+flow worker db 53/tcp
+flow worker db 5432/tcp
+flow worker worker 53/tcp
+flow worker worker 5432/tcp
+case 46
+endpoints api
+rule {cache, web, worker} <-> {ghost, cache}:53/udp
+rule {cache, worker} -> {ghost, cache}:5432/tcp
+case 47
+endpoints api cache db web
+rule {web, worker} -> internet: [2606:4700::/32]:443/tcp, api.stripe.com:443/tcp, *.docker.io:443/tcp
+rule {api, cache, ghost} -> internet: [2606:4700::/32]:443/tcp, *.docker.io:443/tcp, api.stripe.com:443/tcp
+rule {web} -> {db, api, cache}
+rule {api, worker} <-> *:53/tcp, 5432/tcp
+rule * -> bucket:backups (write)
+rule * -> *:5432/udp, 80/tcp
+flow api api 53/tcp
+flow api api 80/tcp
+flow api api 5432/tcp
+flow api api 5432/udp
+flow api cache 53/tcp
+flow api cache 80/tcp
+flow api cache 5432/tcp
+flow api cache 5432/udp
+flow api db 53/tcp
+flow api db 80/tcp
+flow api db 5432/tcp
+flow api db 5432/udp
+flow api web 53/tcp
+flow api web 80/tcp
+flow api web 5432/tcp
+flow api web 5432/udp
+egress api [2606:4700::/32]:443/tcp
+egress api *.docker.io:443/tcp
+egress api api.stripe.com:443/tcp
+bucket api backups write
+flow cache api 53/tcp
+flow cache api 80/tcp
+flow cache api 5432/tcp
+flow cache api 5432/udp
+flow cache cache 80/tcp
+flow cache cache 5432/udp
+flow cache db 80/tcp
+flow cache db 5432/udp
+flow cache web 80/tcp
+flow cache web 5432/udp
+egress cache [2606:4700::/32]:443/tcp
+egress cache *.docker.io:443/tcp
+egress cache api.stripe.com:443/tcp
+bucket cache backups write
+flow db api 53/tcp
+flow db api 80/tcp
+flow db api 5432/tcp
+flow db api 5432/udp
+flow db cache 80/tcp
+flow db cache 5432/udp
+flow db db 80/tcp
+flow db db 5432/udp
+flow db web 80/tcp
+flow db web 5432/udp
+bucket db backups write
+flow web api any
+flow web api 53/tcp
+flow web api 80/tcp
+flow web api 5432/tcp
+flow web api 5432/udp
+flow web cache any
+flow web cache 80/tcp
+flow web cache 5432/udp
+flow web db any
+flow web db 80/tcp
+flow web db 5432/udp
+flow web web 80/tcp
+flow web web 5432/udp
+egress web [2606:4700::/32]:443/tcp
+egress web api.stripe.com:443/tcp
+egress web *.docker.io:443/tcp
+bucket web backups write
+case 48
+endpoints api cache db web
+rule * -> internet: api.stripe.com:443/tcp, api.stripe.com:443/tcp, *:53/udp
+rule {db} -> {db}:443/tcp
+egress api api.stripe.com:443/tcp
+egress api *:53/udp
+egress cache api.stripe.com:443/tcp
+egress cache *:53/udp
+flow db db 443/tcp
+egress db api.stripe.com:443/tcp
+egress db *:53/udp
+egress web api.stripe.com:443/tcp
+egress web *:53/udp
+case 49
+endpoints api cache db web worker
+rule {api, ghost, cache} -> *
+rule {db, cache, worker} -> internet: *.docker.io:443/tcp
+rule {web, cache, api} -> {worker, api}:53/tcp, 5432/udp
+rule {api} -> {cache, ghost, web}:443/udp
+rule * -> internet: *.docker.io:443/tcp, 10.0.0.0/8:5432/tcp, *:53/udp
+rule {ghost, web} <-> {web}:65535/udp
+flow api api any
+flow api api 53/tcp
+flow api api 5432/udp
+flow api cache any
+flow api cache 443/udp
+flow api db any
+flow api web any
+flow api web 443/udp
+flow api worker any
+flow api worker 53/tcp
+flow api worker 5432/udp
+egress api *.docker.io:443/tcp
+egress api 10.0.0.0/8:5432/tcp
+egress api *:53/udp
+flow cache api any
+flow cache api 53/tcp
+flow cache api 5432/udp
+flow cache cache any
+flow cache db any
+flow cache web any
+flow cache worker any
+flow cache worker 53/tcp
+flow cache worker 5432/udp
+egress cache *.docker.io:443/tcp
+egress cache 10.0.0.0/8:5432/tcp
+egress cache *:53/udp
+egress db *.docker.io:443/tcp
+egress db 10.0.0.0/8:5432/tcp
+egress db *:53/udp
+flow web api 53/tcp
+flow web api 5432/udp
+flow web web 65535/udp
+flow web worker 53/tcp
+flow web worker 5432/udp
+egress web *.docker.io:443/tcp
+egress web 10.0.0.0/8:5432/tcp
+egress web *:53/udp
+egress worker *.docker.io:443/tcp
+egress worker 10.0.0.0/8:5432/tcp
+egress worker *:53/udp
+case 50
+endpoints api cache db web worker
+rule {cache} -> internet: *.docker.io:443/tcp, *.docker.io:443/tcp
+rule * -> {worker}:65535/tcp
+flow api worker 65535/tcp
+flow cache worker 65535/tcp
+egress cache *.docker.io:443/tcp
+flow db worker 65535/tcp
+flow web worker 65535/tcp
+flow worker worker 65535/tcp
+case 51
+endpoints api cache db
+rule {worker, web} -> {cache}
+rule {db, web, cache} -> bucket:backups (read)
+rule {worker} -> {db, worker}
+bucket cache backups read
+bucket db backups read
+case 52
+endpoints api cache db
+rule {db} -> *:443/tcp
+flow db api 443/tcp
+flow db cache 443/tcp
+flow db db 443/tcp
+case 53
+endpoints api cache db web worker
+rule * -> {cache}
+flow api cache any
+flow cache cache any
+flow db cache any
+flow web cache any
+flow worker cache any
+case 54
+endpoints api
+case 55
+endpoints api cache db web worker
+rule {api, ghost} -> {api, cache}:443/tcp, 80/tcp
+rule {web, ghost} -> bucket:uploads (write)
+rule {ghost, cache} -> bucket:uploads (read-write)
+rule * -> {ghost, web}:53/tcp
+rule {web} <-> *:53/udp
+rule {db, ghost} <-> *:53/tcp, 443/tcp
+rule {cache, web} <-> *:443/udp
+flow api api 80/tcp
+flow api api 443/tcp
+flow api cache 80/tcp
+flow api cache 443/tcp
+flow api cache 443/udp
+flow api db 53/tcp
+flow api db 443/tcp
+flow api web 53/tcp
+flow api web 53/udp
+flow api web 443/udp
+flow cache api 443/udp
+flow cache cache 443/udp
+flow cache db 53/tcp
+flow cache db 443/tcp
+flow cache db 443/udp
+flow cache web 53/tcp
+flow cache web 53/udp
+flow cache web 443/udp
+flow cache worker 443/udp
+bucket cache uploads read-write
+flow db api 53/tcp
+flow db api 443/tcp
+flow db cache 53/tcp
+flow db cache 443/tcp
+flow db cache 443/udp
+flow db db 53/tcp
+flow db db 443/tcp
+flow db web 53/tcp
+flow db web 53/udp
+flow db web 443/tcp
+flow db web 443/udp
+flow db worker 53/tcp
+flow db worker 443/tcp
+flow web api 53/udp
+flow web api 443/udp
+flow web cache 53/udp
+flow web cache 443/udp
+flow web db 53/tcp
+flow web db 53/udp
+flow web db 443/tcp
+flow web db 443/udp
+flow web web 53/tcp
+flow web web 53/udp
+flow web web 443/udp
+flow web worker 53/udp
+flow web worker 443/udp
+bucket web uploads write
+flow worker cache 443/udp
+flow worker db 53/tcp
+flow worker db 443/tcp
+flow worker web 53/tcp
+flow worker web 53/udp
+flow worker web 443/udp
+case 56
+endpoints api cache db web worker
+rule {worker} -> {cache}:5432/udp
+flow worker cache 5432/udp
+case 57
+endpoints api cache
+case 58
+endpoints api cache
+rule {worker, db} -> {cache, api, db}:5432/udp
+rule * -> *
+flow api api any
+flow api cache any
+flow cache api any
+flow cache cache any
+case 59
+endpoints api cache db web
+rule {ghost} -> {api}:53/tcp, 443/tcp
+rule * -> internet: *.docker.io:443/tcp, *:53/udp, [2606:4700::/32]:443/tcp
+egress api *.docker.io:443/tcp
+egress api *:53/udp
+egress api [2606:4700::/32]:443/tcp
+egress cache *.docker.io:443/tcp
+egress cache *:53/udp
+egress cache [2606:4700::/32]:443/tcp
+egress db *.docker.io:443/tcp
+egress db *:53/udp
+egress db [2606:4700::/32]:443/tcp
+egress web *.docker.io:443/tcp
+egress web *:53/udp
+egress web [2606:4700::/32]:443/tcp

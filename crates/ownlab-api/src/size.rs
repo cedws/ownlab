@@ -84,4 +84,15 @@ mod tests {
             assert_eq!(exactly.parse::<ByteSize>().unwrap(), size);
         }
     }
+
+    /// Against the model in `proofs/Ownlab/Small.lean`.
+    #[test]
+    fn exact_sizes_match_the_model() {
+        for line in include_str!("../testdata/size.txt").lines().skip(2) {
+            let (bytes, expected) = line.split_once(" = ").unwrap();
+            let size = ByteSize::b(bytes.parse().unwrap());
+            assert_eq!(exact(size), expected);
+            assert_eq!(expected.parse::<ByteSize>().unwrap(), size);
+        }
+    }
 }

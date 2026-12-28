@@ -69,6 +69,13 @@
             ]
             ++ runtimeTools pkgs;
         };
+        # For `just prove`.
+        proofs = pkgs.mkShell {
+          packages = with pkgs; [
+            just
+            lean4
+          ];
+        };
       });
 
       formatter = forEachSystem (pkgs: pkgs.nixfmt);

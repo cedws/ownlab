@@ -1,0 +1,5 @@
+name = "ownlab-proofs"
+defaultTargets = ["Ownlab"]
+
+[[lean_lib]]
+name = "Ownlab"

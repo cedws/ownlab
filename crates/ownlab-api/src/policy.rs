@@ -647,4 +647,45 @@ report -> bucket:uploads
         let e = p.effective(&[n("a")]);
         assert_eq!(e[&n("a")].buckets[0].access, Access::ReadWrite);
     }
+
+    /// Against the model in `proofs/Ownlab/Policy.lean`.
+    #[test]
+    fn effective_rules_match_the_model() {
+        let vectors = include_str!("../testdata/policy.txt");
+        for case in vectors.split("case ").skip(1) {
+            let mut lines = case.lines().skip(1);
+            let endpoints = lines.next().unwrap().strip_prefix("endpoints ").unwrap();
+            let endpoints: Vec<Name> = endpoints.split(' ').map(n).collect();
+            let (rules, mut expected): (Vec<&str>, Vec<&str>) =
+                lines.partition(|l| l.starts_with("rule "));
+            let policy: Vec<&str> = rules.iter().map(|l| &l["rule ".len()..]).collect();
+            let policy = Policy::parse_strict(&policy.join("\n")).unwrap();
+            let mut got = Vec::new();
+            for (a, e) in policy.effective(&endpoints) {
+                for f in e.flows {
+                    let port = f.port.map_or("any".into(), |p| {
+                        let proto = match p.protocol {
+                            Protocol::Tcp => "tcp",
+                            Protocol::Udp => "udp",
+                        };
+                        format!("{}/{proto}", p.port)
+                    });
+                    got.push(format!("flow {a} {} {port}", f.to));
+                }
+                got.extend(e.egress.iter().map(|r| format!("egress {a} {r}")));
+                for g in e.buckets {
+                    let access = match g.access {
+                        Access::Read => "read",
+                        Access::Write => "write",
+                        Access::ReadWrite => "read-write",
+                    };
+                    got.push(format!("bucket {a} {} {access}", g.bucket));
+                }
+            }
+            // The model leaves flows in the order of the rules.
+            got.sort();
+            expected.sort_unstable();
+            assert_eq!(got, expected, "case {case}");
+        }
+    }
 }

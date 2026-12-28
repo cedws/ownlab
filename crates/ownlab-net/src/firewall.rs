@@ -833,4 +833,85 @@ mod tests {
         assert!(!crate::is_tailnet(ip("100.128.0.1")));
         assert!(!crate::is_tailnet(ip("10.80.0.2")));
     }
+
+    /// The netlink messages, byte for byte, against the model in
+    /// `proofs/Ownlab/{Firewall,Wire}.lean`: what is proven of the model's
+    /// ruleset holds for the one built here.
+    #[test]
+    fn rulesets_match_the_model() {
+        fn p<T: std::str::FromStr<Err: std::fmt::Debug>>(word: &str) -> T {
+            word.parse().unwrap()
+        }
+        let proto = |word: &str| match word {
+            "tcp" => Proto::Tcp,
+            "udp" => Proto::Udp,
+            _ => unreachable!("{word}"),
+        };
+        // FNV-1a.
+        let hash = |bytes: &[u8]| {
+            bytes.iter().fold(0x811c_9dc5_u32, |h, &b| {
+                (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+            })
+        };
+        let now = Instant::now();
+        let (mut policy, mut learned) = (Policy::default(), Learned::new());
+        let (mut case, mut cases) = ("", 0);
+        for line in include_str!("../testdata/firewall.txt").lines().skip(2) {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let rule = &mut policy;
+            match words[..] {
+                ["case", _] => case = line,
+                ["endpoint", tap, ip, ip6] => rule.endpoints.push(Endpoint {
+                    tap: tap.into(),
+                    ip: p(ip),
+                    ip6: (ip6 != "-").then(|| p(ip6)),
+                }),
+                ["allow", a, b, l4, port] => {
+                    rule.allow.push((p(a), p(b), proto(l4), p(port)));
+                }
+                ["allow_any", a, b] => rule.allow_any.push((p(a), p(b))),
+                ["egress", a, net, l4, port] => {
+                    rule.egress.push((p(a), p(net), proto(l4), p(port)));
+                }
+                ["egress_any", a, l4, port] => {
+                    rule.egress_any.push((p(a), proto(l4), p(port)));
+                }
+                ["egress6", a, net, l4, port] => {
+                    rule.egress6.push((p(a), p(net), proto(l4), p(port)));
+                }
+                ["egress_any6", a, l4, port] => {
+                    rule.egress_any6.push((p(a), proto(l4), p(port)));
+                }
+                ["host", a, pattern, l4, port] => {
+                    rule.hosts.push((p(a), p(pattern), proto(l4), p(port)));
+                }
+                ["s3_client", a] => rule.s3_clients.push(p(a)),
+                ["tailnet", a] => rule.tailnet.push(p(a)),
+                ["learned", a, ip, name, ms] => {
+                    let until = now + Duration::from_millis(p(ms));
+                    learned.insert((p(a), p(ip), p(name)), until);
+                }
+                ["messages", ref expected @ ..] => {
+                    let wire = policy.build_with(&learned, now).encode();
+                    let mut rest = &wire[..];
+                    let mut got = Vec::new();
+                    while let Some(len) = rest.first_chunk() {
+                        let (message, after) = rest.split_at(u32::from_ne_bytes(*len) as usize);
+                        got.push(format!("{:x}", hash(message)));
+                        rest = after;
+                    }
+                    // Between the markers that begin and end a batch.
+                    let got = &got[1..got.len() - 1];
+                    assert_eq!(got.len(), expected.len(), "{case}: {policy:#?}");
+                    let differs = got.iter().zip(expected).position(|(a, b)| a != b);
+                    assert_eq!(differs, None, "{case}, message: {policy:#?}");
+                    policy = Policy::default();
+                    learned.clear();
+                    cases += 1;
+                }
+                _ => unreachable!("{line}"),
+            }
+        }
+        assert_eq!(cases, 40);
+    }
 }

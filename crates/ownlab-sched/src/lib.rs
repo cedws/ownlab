@@ -82,4 +82,14 @@ mod tests {
         assert_eq!(backoff(3), Duration::from_secs(8));
         assert_eq!(backoff(30), Duration::from_secs(60));
     }
+
+    /// Against the model in `proofs/Ownlab/Small.lean`.
+    #[test]
+    fn backoff_matches_the_model() {
+        for line in include_str!("../testdata/backoff.txt").lines().skip(2) {
+            let (restarts, secs) = line.split_once(" = ").unwrap();
+            let got = backoff(restarts.parse().unwrap());
+            assert_eq!(got, Duration::from_secs(secs.parse().unwrap()), "{line}");
+        }
+    }
 }

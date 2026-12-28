@@ -1,0 +1,19 @@
+# Test vectors: backoff
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+0 = 1
+1 = 2
+2 = 4
+3 = 8
+4 = 16
+5 = 32
+6 = 60
+7 = 60
+8 = 60
+9 = 60
+10 = 60
+11 = 60
+31 = 60
+32 = 60
+63 = 60
+64 = 60
+4294967295 = 60

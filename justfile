@@ -18,6 +18,11 @@ openapi:
     UPDATE_OPENAPI=1 cargo test -p ownlab-daemon --all-features --lib openapi_tests
     cd web && npm run types
 
+# Check the proofs, and update the test vectors made from their model (needs
+# Lean: `nix develop .#proofs`).
+prove:
+    cd proofs && lake build && lake env lean --run Vectors.lean
+
 check: fmt-check lint test
 
 build:

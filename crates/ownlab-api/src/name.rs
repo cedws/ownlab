@@ -110,4 +110,13 @@ mod tests {
             assert!(n.parse::<Name>().is_err(), "{n}");
         }
     }
+
+    /// Against the model in `proofs/Ownlab/Small.lean`.
+    #[test]
+    fn valid_names_match_the_model() {
+        for line in include_str!("../testdata/name.txt").lines().skip(2) {
+            let (name, valid) = line.split_once(" = ").unwrap();
+            assert_eq!(name.parse::<Name>().is_ok().to_string(), valid, "{name}");
+        }
+    }
 }

@@ -79,4 +79,34 @@ mod tests {
         drop(b);
         assert!(limiter.open().is_empty());
     }
+
+    /// Against the model in `proofs/Ownlab/Limiter.lean`.
+    #[test]
+    fn slots_match_the_model() {
+        let mut limiter = Limiter::new(0, 0);
+        let mut slots: Vec<(u8, Slot)> = Vec::new();
+        for line in include_str!("../testdata/limiter.txt").lines().skip(2) {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            match words[..] {
+                ["limiter", total, per_client] => {
+                    slots.clear();
+                    limiter = Limiter::new(total.parse().unwrap(), per_client.parse().unwrap());
+                }
+                ["acquire", client, "=", ok, clients] => {
+                    let client = client.parse().unwrap();
+                    let slot = limiter.acquire(IpAddr::from([10, 0, 0, client]));
+                    assert_eq!(slot.is_some().to_string(), ok, "{line}");
+                    slots.extend(slot.map(|s| (client, s)));
+                    assert_eq!(limiter.open().len().to_string(), clients, "{line}");
+                }
+                ["drop", client, "=", clients] => {
+                    let client = client.parse().unwrap();
+                    let i = slots.iter().position(|(c, _)| *c == client).unwrap();
+                    slots.swap_remove(i);
+                    assert_eq!(limiter.open().len().to_string(), clients, "{line}");
+                }
+                _ => unreachable!("{line}"),
+            }
+        }
+    }
 }

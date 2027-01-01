@@ -35,6 +35,14 @@ fn every_file_is_accounted_for() {
     assert!(missing.is_empty(), "not in proofs/COVERAGE.md: {missing:?}");
     assert!(gone.is_empty(), "proofs/COVERAGE.md has {gone:?}");
     assert_eq!(rows.len(), listed.len(), "a file is listed twice");
+    // What is said to be without tests is.
+    let (_, without) = text.split_once("\n## Without\n").unwrap();
+    for line in without.lines().filter_map(|l| l.strip_prefix("| `")) {
+        let file = line.split('`').next().unwrap();
+        let code = std::fs::read_to_string(crates.join(file)).unwrap();
+        let tested = ["#[test]", "#[tokio::test", "#[kani::proof]"];
+        assert!(!tested.iter().any(|t| code.contains(t)), "{file} has tests");
+    }
     // The models are there.
     let models = text.split("## Without").next().unwrap();
     for name in models.split('`').skip(1).step_by(2) {

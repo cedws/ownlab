@@ -82,6 +82,7 @@ A few functions have proofs about the code itself, too: see
 | `ownlab-net/src/egress.rs` | `Flows`, `Limiter` (how many), `Uplink` (where to), `Relay` |
 | `ownlab-net/src/firewall.rs` | `Firewall`, `Learned`, `Wire` |
 | `ownlab-net/src/ipam.rs` | `Ipam` |
+| `ownlab-net/src/lib.rs` | `Cidr` (what of a range is public) |
 | `ownlab-net/src/limit.rs` | `Limiter` |
 | `ownlab-net/src/relay.rs` | `Relay`. That `tokio` and the kernel tell it of an end or an error is assumed; tested with real connections |
 | `ownlab-net/src/tailnet.rs` | `Dns` (what a packet's flow is) |
@@ -119,6 +120,15 @@ could have mistakes that no theorem rules out.
 | `ownlab-image/src/oci.rs` | Downloads images, with a library that checks their digests; how layers are merged is `Layers`. Which image is used if the registry can't be reached was checked by reading |
 | `ownlab-imds/src/signer.rs` | Signs tokens, with a library, and keeps the key. Others check them, as the daemon takes none itself. Tested |
 | `ownlab-net/src/links.rs` | Has the kernel make links and routes. Tested with real ones. Two links would get one name if 48 bits of their SHA-256 were the same |
+| `ownlab-daemon/src/databases/stats.rs` | Reads numbers, which are only shown |
+| `ownlab-daemon/src/telemetry.rs` | Only sent to where the configuration says |
+| `ownlab-image/src/kernel.rs` | Which file is downloaded (`pinned.rs`) |
+| `ownlab-nft/src/lib.rs` | Sends messages to the kernel, which `Wire` is about, and reads its answers. That has proofs about the code itself |
+| `ownlab-cli/src/lib.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/commands.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/engine.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/observe.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/policy.rs` | The command line, which can do nothing that the API doesn't let it |
 
 ## Without
 
@@ -129,30 +139,20 @@ about them that would say more than they do. That doesn't mean they have no mist
 | --- | --- |
 | `ownlab-daemon/src/drives_none.rs` | There are no drives without ownlab OS |
 | `ownlab-daemon/src/web/setup.rs` | A page that shows how to join the tailnet |
-| `ownlab-daemon/src/databases/stats.rs` | Reads numbers, which are only shown |
-| `ownlab-daemon/src/telemetry.rs` | Only sent to where the configuration says |
 | `ownlab-daemon/src/lib.rs` | Starts the two halves of the daemon |
 | `ownlab-image/src/firmware.rs` | Which file is downloaded (`pinned.rs`) |
-| `ownlab-image/src/kernel.rs` | Which file is downloaded (`pinned.rs`) |
 | `ownlab-image/src/lib.rs` | Types |
 | `ownlab-imds/src/lib.rs` | Types |
 | `ownlab-net/src/ns.rs` | Has the kernel make namespaces |
-| `ownlab-net/src/lib.rs` | Constants |
-| `ownlab-nft/src/lib.rs` | Sends messages to the kernel |
 | `ownlab-api/src/api.rs` | Types |
 | `ownlab-api/src/error.rs` | Types |
 | `ownlab-api/src/lib.rs` | Types |
 | `ownlab-api/src/status.rs` | Types |
 | `ownlab-client/src/lib.rs` | Sends requests |
 | `ownlab-client/src/unix.rs` | Sends requests |
-| `ownlab-cli/src/lib.rs` | The command line, which can do nothing that the API doesn't let it |
-| `ownlab-cli/src/commands.rs` | The command line, which can do nothing that the API doesn't let it |
 | `ownlab-cli/src/db.rs` | The command line, which can do nothing that the API doesn't let it |
 | `ownlab-cli/src/drive.rs` | The command line, which can do nothing that the API doesn't let it |
-| `ownlab-cli/src/engine.rs` | The command line, which can do nothing that the API doesn't let it |
 | `ownlab-cli/src/login.rs` | The command line, which can do nothing that the API doesn't let it |
-| `ownlab-cli/src/observe.rs` | The command line, which can do nothing that the API doesn't let it |
-| `ownlab-cli/src/policy.rs` | The command line, which can do nothing that the API doesn't let it |
 | `ownlab-cli/src/registry.rs` | The command line, which can do nothing that the API doesn't let it |
 | `ownlab-cli/src/snapshot.rs` | The command line, which can do nothing that the API doesn't let it |
 | `ownlab-cli/src/term.rs` | The command line, which can do nothing that the API doesn't let it |

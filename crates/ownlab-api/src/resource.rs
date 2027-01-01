@@ -238,6 +238,12 @@ pub struct WorkloadSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history: Option<u32>,
 
+    /// Stop it after this long without connections, e.g. `"10m"`, and start it
+    /// again for the next one, which waits until it is up. Needs something
+    /// that wakes it: a published port or a Tailscale Service.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle: Option<Duration>,
+
     // --- VM only (except user_data) ---
     /// Root disk size (VMs only). The base image is grown to this size.
     #[serde(
@@ -260,8 +266,9 @@ pub struct WorkloadSpec {
 impl WorkloadSpec {
     /// Equal apart from network policy (the tailnet's and the Tailscale
     /// Service's included) and bucket grants, which apply to running
-    /// instances without replacing them, and the replica count and
-    /// job history, which only change how many instances or runs are kept.
+    /// instances without replacing them, and the replica count,
+    /// job history, and idle time, which only change how many instances or
+    /// runs are kept.
     pub fn same_runtime(&self, other: &Self) -> bool {
         let strip = |s: &Self| Self {
             networks: Vec::new(),
@@ -271,6 +278,7 @@ impl WorkloadSpec {
             buckets: Vec::new(),
             replicas: 0,
             history: None,
+            idle: None,
             ..s.clone()
         };
         strip(self) == strip(other)
@@ -803,6 +811,7 @@ mod tests {
             "limits": { "disk_iops": 5 }, "nested_containers": true,
             "sockets": [{ "name": "s", "path": "/s" }], "schedule": "@daily",
             "timezone": "UTC", "concurrency": "replace", "timeout": "5m", "history": 5,
+            "idle": "10m",
             "disk": "9GiB", "ssh_keys": ["k"], "user_data": "u",
         });
         let database = json!({ "name": "a", "engine": "postgres" });

@@ -51,6 +51,7 @@ A few functions have proofs about the code itself, too: see
 | `ownlab-daemon/src/recovery.rs` | `Startup`, `Trash` |
 | `ownlab-daemon/src/registry.rs` | `Tokens`. Whether an image is in this registry is tested |
 | `ownlab-daemon/src/sched.rs` | `Reconcile` |
+| `ownlab-daemon/src/sleep.rs` | `Sleep`, `Published` (whom a connection wakes). That connections wait, and that those that come as it falls asleep aren't cut off, is tested |
 | `ownlab-daemon/src/services.rs` | `Metadata`, `Names` |
 | `ownlab-daemon/src/snapshots.rs` | `Snapshots` |
 | `ownlab-daemon/src/store.rs` | `Store` |
@@ -117,7 +118,7 @@ could have mistakes that no theorem rules out.
 | `ownlab-daemon/src/stats.rs` | Reads numbers, which are only shown |
 | `ownlab-guest/src/boot.rs` | Runs in the guest, which is only trusted with itself: what is proven of isolation holds whatever it does. Tested by hand, with real VMs. Where volumes go is `Mountpoints` |
 | `ownlab-guest/src/net.rs` | As above. Masks and addresses have proofs about the code itself |
-| `ownlab-image/src/oci.rs` | Downloads images, with a library that checks their digests; how layers are merged is `Layers`. Which image is used if the registry can't be reached was checked by reading |
+| `ownlab-image/src/oci.rs` | Downloads images, with a library that checks their digests; how layers are merged is `Layers`. Which image is used if the registry can't be reached was checked by reading, and that the last one is found without asking it is tested |
 | `ownlab-imds/src/signer.rs` | Signs tokens, with a library, and keeps the key. Others check them, as the daemon takes none itself. Tested |
 | `ownlab-net/src/links.rs` | Has the kernel make links and routes. Tested with real ones. Two links would get one name if 48 bits of their SHA-256 were the same |
 | `ownlab-daemon/src/databases/stats.rs` | Reads numbers, which are only shown |

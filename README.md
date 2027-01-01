@@ -34,6 +34,8 @@ from a single binary.
 - **Declarative and imperative workflows**: Manage a project with an
   `ownlab.toml` manifest (`diff`, `apply`, `export`) or drive it interactively
   from the CLI. Both update the same reconciled desired state in `redb`.
+- **Workloads that sleep**: One that nobody uses can be stopped, and is started
+  again by the next connection, which waits for it.
 - **Built-in S3 object storage**: SigV4-authenticated S3-compatible endpoint
   for both workloads and operators, with per-workload access from the policy
   and immediate revocation.
@@ -646,12 +648,45 @@ deleted until the rule is removed.
   project publishes are refused; a port the host can't bind
   (already in use) is reported by `ownlab ls` and `ownlab events`, and
   retried every 30 seconds.
+- **Sleeping workloads**: see [below](#sleeping-workloads).
 - **Internal DNS**: Every instance resolves names under `ownlab.internal`:
   - `<workload>.<project>.ownlab.internal`, for its own project, or just
     `<workload>`. It is the same name as on the tailnet.
   - `<instance>.<workload>.<project>.ownlab.internal`
   - `metadata.ownlab.internal` (`169.254.169.254`)
   - `s3.ownlab.internal` and `<bucket>.s3.ownlab.internal` (`169.254.169.253`)
+
+### Sleeping workloads
+
+A workload that is only used now and then can give its memory back in between:
+
+```toml
+[[workload]]
+name = "wiki"
+kind = "container"
+image = "ghcr.io/example/wiki:latest"
+ports = [{ host = 8080, guest = 80 }]
+idle = "10m"                          # or: ownlab run --idle 10m ...
+```
+
+Once it has had no open connections for that long, its instances are stopped,
+and `ownlab ls` shows it as `asleep`. The next connection starts it again, and
+waits for it for up to a minute.
+
+- It is **stopped and booted**, not paused: what it had in memory or wrote outside
+  its volumes is gone (a VM keeps its disk).
+- It wakes with the **image** it had, without asking an outside registry for a newer one.
+- Connections to its **published ports** and its **Tailscale Service** wake it and
+  keep it awake, and so do `ownlab exec`, `ownlab console`, and `ownlab start`.
+  It needs a port or a Service. A connection that stays open without traffic
+  keeps it awake, too, and anything that connects wakes it, such as a health check.
+- Connections **from other workloads** don't pass through ownlab, so a workload that
+  the policy lets others connect to can't have `idle`, nor can one with `sockets`,
+  or a job.
+- Connections over the **tailnet straight to its instances** (by their name or
+  address) neither wake it nor keep it awake: use a Tailscale Service.
+- After a restart of the daemon, and when it is changed, it starts, and sleeps when
+  nobody uses it.
 
 ### Tailscale
 

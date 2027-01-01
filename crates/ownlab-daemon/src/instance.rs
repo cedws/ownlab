@@ -1271,7 +1271,15 @@ async fn prepare_container(d: &Arc<Daemon>, plan: &Plan) -> Result<Prepared> {
     // the image, or goes on waiting for it.
     let image = tokio::spawn({
         let (d, image) = (d.clone(), plan.spec.image.clone());
-        async move { crate::registry::pull(&d, &image).await }
+        // One that was asleep goes on with the image that it had: whoever
+        // waits for it isn't to wait for a registry, too.
+        let waking = d.sleep.is_waking(&plan.project, &plan.spec.name);
+        async move {
+            if waking && let Some(image) = d.images.last_container(&image).await {
+                return Ok(image);
+            }
+            crate::registry::pull(&d, &image).await
+        }
     })
     .await??;
     d.set_state(&plan.name, InstanceState::Starting);

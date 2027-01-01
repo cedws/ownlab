@@ -102,6 +102,10 @@ impl Instance {
         !self.finished
     }
 
+    pub fn is_running(&self) -> bool {
+        self.status.state == InstanceState::Running
+    }
+
     /// Whether it is an instance of this workload (not of a deleted one of
     /// the same name).
     pub fn belongs_to(&self, project: &Name, workload: &Name) -> bool {
@@ -147,6 +151,8 @@ pub type PublishMap = BTreeMap<(std::net::IpAddr, u16), Target>;
 /// Where a published host port goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
+    /// The instances that run. A workload that sleeps has none, and is woken
+    /// by a connection ([`crate::sleep`]).
     Instances(Vec<std::net::SocketAddr>),
     Registry,
     /// The web console's setup page.
@@ -188,6 +194,8 @@ pub struct Daemon {
     pub registry: Option<Arc<ownlab_registry::Registry>>,
     /// Managed databases' stats, schedules, and backups in progress.
     pub dbs: crate::databases::Runtime,
+    /// Who sleeps, and who is in use.
+    pub sleep: Arc<crate::sleep::Sleep>,
 }
 
 impl std::fmt::Debug for Daemon {
@@ -281,14 +289,19 @@ impl Daemon {
 
     /// Ask an instance to stop. Returns false if it was already finished.
     pub fn request_stop(&self, name: &str) -> bool {
-        let mut rt = self.rt();
-        let Some(inst) = rt.instances.get_mut(name) else {
-            return false;
-        };
-        if inst.finished {
-            return false;
+        let stopping = Self::ask_to_stop(&mut self.rt(), name);
+        if stopping == Some(true) {
+            self.say_stopping(name);
         }
-        let mut stopping = None;
+        stopping.is_some()
+    }
+
+    /// Ask an instance to stop, with the runtime locked. Returns none if it
+    /// was already finished, and otherwise whether it is stopping only now,
+    /// which is to be said ([`say_stopping`](Self::say_stopping)).
+    pub fn ask_to_stop(rt: &mut Runtime, name: &str) -> Option<bool> {
+        let inst = rt.instances.get_mut(name).filter(|i| !i.finished)?;
+        let mut stopping = false;
         if !inst.stop_requested {
             inst.stop_requested = true;
             if matches!(
@@ -296,15 +309,22 @@ impl Daemon {
                 InstanceState::Running | InstanceState::Starting
             ) {
                 inst.status.state = InstanceState::Stopping;
-                stopping = Some((inst.status.project.clone(), inst.status.workload.clone()));
+                stopping = true;
             }
         }
         inst.stop.notify_one();
-        drop(rt);
-        if let Some((project, workload)) = stopping {
+        Some(stopping)
+    }
+
+    pub fn say_stopping(&self, name: &str) {
+        let of = {
+            let rt = self.rt();
+            let i = rt.instances.get(name);
+            i.map(|i| (i.status.project.clone(), i.status.workload.clone()))
+        };
+        if let Some((project, workload)) = of {
             self.instance_event(&project, &workload, name, InstanceState::Stopping, None);
         }
-        true
     }
 
     pub fn set_state(&self, name: &str, state: InstanceState) {
@@ -646,6 +666,24 @@ impl Daemon {
 }
 
 impl Daemon {
+    /// The workload that publishes host port `port` on `bind`, its port
+    /// there, and whether it sleeps when it isn't used.
+    pub fn publishing(&self, bind: IpAddr, port: u16) -> Option<(Name, Name, u16, bool)> {
+        let here = |m: &&ownlab_api::net::PortMapping| {
+            m.protocol == ownlab_api::net::Protocol::Tcp
+                && m.host == port
+                && m.bind.unwrap_or_else(|| self.cfg.default_bind()) == bind
+        };
+        let all = self.store.all().unwrap_or_default();
+        all.iter().find_map(|(project, p)| {
+            p.workloads.values().find_map(|w| {
+                let m = w.spec.ports.iter().find(here)?;
+                let sleeps = crate::sleep::idle(w).is_some();
+                Some((project.clone(), w.spec.name.clone(), m.guest, sleeps))
+            })
+        })
+    }
+
     /// Workloads that publish host port `port` on `bind`.
     pub fn workloads_publishing(&self, bind: IpAddr, port: u16) -> Vec<(Name, Name)> {
         let mut out = Vec::new();
@@ -1175,7 +1213,7 @@ mod tests {
                         }
                     }
                     "problem" => expected.push(line.to_owned()),
-                    "instance" | "publish" => {}
+                    "instance" | "publish" | "idle" => {}
                     other => panic!("{other}"),
                 }
             }

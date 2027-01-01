@@ -257,6 +257,7 @@ pub fn workload_spec(db: &DatabaseSpec) -> WorkloadSpec {
         flows: Vec::new(),
         egress: Vec::new(),
         service: None,
+        idle: None,
         mounts: vec![Mount {
             volume: db.name.clone(),
             path: DATABASE_MOUNT.into(),

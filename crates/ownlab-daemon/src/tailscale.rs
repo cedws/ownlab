@@ -36,7 +36,7 @@ mod localapi;
 pub(crate) mod relay;
 
 use std::collections::BTreeMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -285,15 +285,14 @@ impl Tailscale {
             let endpoints = w.spec.endpoints.iter();
             endpoints.map(|e| (w.project.clone(), w.workload.clone(), e.target))
         });
-        let targets: relay::Targets = {
+        let connect: relay::Connect = {
             let d = Arc::downgrade(d);
             Arc::new(move |(project, workload, port)| {
-                let ips = d.upgrade().map(|d| running_at(&d, project, workload));
-                let ips = ips.into_iter().flatten();
-                ips.map(|ip| SocketAddr::new(ip, *port)).collect()
+                let d = d.upgrade();
+                Box::pin(async move { crate::sleep::connect(&d?, &project, &workload, port).await })
             })
         };
-        let relays = self.relays.sync(&ports.collect(), &targets).await;
+        let relays = self.relays.sync(&ports.collect(), &connect).await;
 
         let mounts = node_mounts(self.registry_port, self.web_port, self.s3_port);
         let mut config = json!({});
@@ -601,7 +600,7 @@ fn wanted_services(d: &Daemon) -> Vec<WantedService> {
 }
 
 /// The addresses of a workload's running instances (on their first network).
-fn running_at(d: &Daemon, project: &Name, workload: &Name) -> Vec<IpAddr> {
+pub fn running_at(d: &Daemon, project: &Name, workload: &Name) -> Vec<IpAddr> {
     let rt = d.rt();
     let running = rt.instances.values().filter(|i| {
         i.belongs_to(project, workload) && i.status.state == InstanceState::Running && i.live()
@@ -790,7 +789,7 @@ mod tests {
                             localapi::ServiceEndpoint {
                                 mode: e.mode,
                                 port: e.port,
-                                target: SocketAddr::from(([127, 0, 0, 1], relay)),
+                                target: std::net::SocketAddr::from(([127, 0, 0, 1], relay)),
                             }
                         })
                         .collect();

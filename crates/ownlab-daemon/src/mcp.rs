@@ -1169,6 +1169,7 @@ fn workload_spec() -> Value {
                 "disk_bandwidth": { "type": "string" }, "disk_iops": { "type": "integer" },
                 "network_bandwidth": { "type": "string" } } },
             "nested_containers": { "type": "boolean" },
+            "idle": { "type": "string", "description": "Stop it after this long without connections, e.g. \"10m\", and start it for the next one. Needs `ports` or a `service`, and no other workload may connect to it." },
             "sockets": { "type": "array", "items": { "type": "object", "properties": {
                 "name": { "type": "string" }, "path": { "type": "string" } } } },
             "schedule": { "type": "string", "description": "Cron expression; makes this a job." },

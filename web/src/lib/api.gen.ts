@@ -1096,6 +1096,12 @@ export type WorkloadSpec = {
   /** Number of past runs to keep. */
   history?: number;
   /**
+   * Stop it after this long without connections, e.g. `"10m"`, and start it
+   * again for the next one, which waits until it is up. Needs something
+   * that wakes it: a published port or a Tailscale Service.
+   */
+  idle?: Duration;
+  /**
    * OCI reference for containers; URL or local path of a disk image for
    * VMs.
    */
@@ -1160,6 +1166,12 @@ export type WorkloadSpecInput = {
   /** Number of past runs to keep. */
   history?: number | null;
   /**
+   * Stop it after this long without connections, e.g. `"10m"`, and start it
+   * again for the next one, which waits until it is up. Needs something
+   * that wakes it: a published port or a Tailscale Service.
+   */
+  idle?: Duration | null;
+  /**
    * OCI reference for containers; URL or local path of a disk image for
    * VMs.
    */
@@ -1212,6 +1224,11 @@ export type WorkloadSpecInput = {
 
 /** A workload with its observed instances. */
 export type WorkloadView = {
+  /**
+   * Nobody uses it, so its instances are stopped until the next
+   * connection (`idle` in its spec).
+   */
+  asleep: boolean;
   /**
    * Ran to completion (its restart policy doesn't restart it); it is not
    * started again until it changes or is started.

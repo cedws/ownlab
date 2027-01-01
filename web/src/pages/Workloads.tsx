@@ -191,7 +191,7 @@ export function Workloads() {
                       </td>
                       <td className="font-mono text-[12px]">
                         <span className={live.length ? "text-fg" : "text-fg-4"}>{live.length}</span>
-                        <span className="text-fg-4">/{w.stopped ? 0 : w.spec.replicas}</span>
+                        <span className="text-fg-4">/{w.stopped || w.asleep ? 0 : w.spec.replicas}</span>
                       </td>
                       <td className="font-mono text-[11.5px] text-fg-3">
                         {w.spec.cpus} vCPU · {w.spec.memory.replace(" ", "")}

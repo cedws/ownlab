@@ -20,6 +20,7 @@ export function workloadState(w: WorkloadView): string {
   const live = w.instances.filter((i) => !["exited", "failed"].includes(i.state));
   if (live.some((i) => i.state === "running")) return "running";
   if (live.length) return live[0].state;
+  if (w.asleep) return "asleep";
   if (w.instances.some((i) => i.state === "failed")) return "failed";
   if (w.spec.schedule) return "scheduled";
   if (w.completed) return "exited";
@@ -335,7 +336,7 @@ function EventLog({ open, setOpen }: { open: boolean; setOpen: (b: boolean) => v
 export function actionClass(a: string) {
   if (["failed", "error", "timed-out", "oom"].some((x) => a.includes(x))) return "text-err";
   if (["running", "created", "succeeded", "started", "restored"].includes(a)) return "text-accent";
-  if (["deleted", "exited", "stopped", "purged", "trashed"].includes(a)) return "text-fg-3";
+  if (["deleted", "exited", "stopped", "asleep", "purged", "trashed"].includes(a)) return "text-fg-3";
   return "text-warn";
 }
 

@@ -184,6 +184,7 @@ pub fn open(
         store,
         cfg,
         dbs: crate::databases::Runtime::default(),
+        sleep: Arc::default(),
     }))
 }
 
@@ -507,10 +508,23 @@ async fn ingress(d: Arc<Daemon>) {
                 return;
             };
             let target = d.publish.borrow().get(&(bind, port)).cloned();
+            // Kept until the connection is closed.
+            let mut _in_use = None;
             let addr = match target {
                 Some(Target::Registry) => crate::registry::LISTEN,
                 Some(Target::WebSetup) => crate::web::SETUP_LISTEN,
                 Some(Target::Instances(v)) => {
+                    let Some((project, workload, guest, sleeps)) = d.publishing(bind, port) else {
+                        return;
+                    };
+                    if sleeps {
+                        let to = crate::sleep::connect(&d, &project, &workload, guest).await;
+                        if let Some((mut tcp, _in_use)) = to {
+                            ownlab_net::relay::relay(&mut stream, &mut tcp).await;
+                        }
+                        return;
+                    }
+                    _in_use = Some(crate::sleep::hold(&d, &project, &workload));
                     let mut rt = d.rt();
                     let next = rt.rr.entry((bind, port)).or_insert(0);
                     match crate::tailscale::relay::turn(&v, next) {

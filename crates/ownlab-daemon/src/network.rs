@@ -55,6 +55,17 @@ fn plan<'a>(
     let mut publish = PublishMap::new();
     let live: Vec<_> = live.collect();
 
+    // The ports of a workload that sleeps stay, for a connection to wake it.
+    for w in projects.values().flat_map(|p| p.workloads.values()) {
+        if crate::sleep::idle(w).is_none() {
+            continue;
+        }
+        for p in w.spec.ports.iter().filter(|p| p.protocol == Protocol::Tcp) {
+            let key = (p.bind.unwrap_or(default_bind), p.host);
+            publish.insert(key, Target::Instances(Vec::new()));
+        }
+    }
+
     // A database being restored is cut off from everyone but the daemon
     // until its data is back.
     let restoring = |i: &Instance| {
@@ -415,6 +426,11 @@ mod tests {
                         let record = workload(words[2], &ports.into());
                         let p = projects.entry(n(words[1])).or_default();
                         p.workloads.insert(n(words[2]), record);
+                    }
+                    "idle" => {
+                        let p = projects.get_mut(&n(words[1])).unwrap();
+                        let w = p.workloads.get_mut(&n(words[2])).unwrap();
+                        w.spec.idle = Some("10m".parse().unwrap());
                     }
                     "instance" => {
                         let is = |flag| words[5..].contains(&flag);

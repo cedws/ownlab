@@ -5,22 +5,27 @@
 //! (workload, port) gets a listener on the namespace's loopback, which the
 //! serve configuration points at, and which passes connections on to the
 //! workload's running instances in turn. They are looked up for each
-//! connection: once one stops, its address may be another workload's. Instances can't reach the
-//! namespace's loopback.
+//! connection ([`crate::sleep::connect`], which also wakes a workload that
+//! sleeps): once one stops, its address may be another workload's. Instances
+//! can't reach the namespace's loopback.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use futures_util::future::BoxFuture;
 use ownlab_api::name::Name;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 
+use crate::sleep::InUse;
+
 /// (project, workload, port inside the workload).
 pub type Key = (Name, Name, u16);
 
-/// Finds the addresses that connections for a key go to now.
-pub type Targets = Arc<dyn Fn(&Key) -> Vec<SocketAddr> + Send + Sync>;
+/// Connects to a running instance for a key, if there is one. The workload is
+/// in use until the other value is dropped.
+pub type Connect = Arc<dyn Fn(Key) -> BoxFuture<'static, Option<(TcpStream, InUse)>> + Send + Sync>;
 
 #[derive(Debug, Default)]
 pub struct Relays {
@@ -42,8 +47,8 @@ impl Drop for Relay {
 
 impl Relays {
     /// Keep a relay for each key in `want`, passing connections to its
-    /// targets, and close the rest. Returns each relay's address.
-    pub async fn sync(&self, want: &BTreeSet<Key>, targets: &Targets) -> BTreeMap<Key, SocketAddr> {
+    /// instances, and close the rest. Returns each relay's address.
+    pub async fn sync(&self, want: &BTreeSet<Key>, connect: &Connect) -> BTreeMap<Key, SocketAddr> {
         let missing: Vec<Key> = {
             let mut relays = self.lock();
             relays.retain(|k, _| want.contains(k));
@@ -56,7 +61,7 @@ impl Relays {
                     let Ok(addr) = listener.local_addr() else {
                         continue;
                     };
-                    let task = tokio::spawn(accept(listener, key.clone(), targets.clone()));
+                    let task = tokio::spawn(accept(listener, key.clone(), connect.clone()));
                     self.lock().insert(key, Relay { addr, task });
                 }
                 Err(e) => tracing::warn!(
@@ -83,8 +88,7 @@ pub fn turn<T: Copy>(targets: &[T], next: &mut usize) -> Option<T> {
     Some(target)
 }
 
-async fn accept(listener: TcpListener, key: Key, targets: Targets) {
-    let mut next = 0_usize;
+async fn accept(listener: TcpListener, key: Key, connect: Connect) {
     loop {
         let mut conn = match listener.accept().await {
             Ok((conn, _)) => conn,
@@ -95,16 +99,11 @@ async fn accept(listener: TcpListener, key: Key, targets: Targets) {
                 continue;
             }
         };
-        let Some(target) = turn(&targets(&key), &mut next) else {
-            // No instance running: tailscaled answers HTTP with 502.
-            continue;
-        };
+        let connected = connect(key.clone());
         tokio::spawn(async move {
-            match TcpStream::connect(target).await {
-                Ok(mut tcp) => {
-                    ownlab_net::relay::relay(&mut conn, &mut tcp).await;
-                }
-                Err(e) => tracing::debug!("tailscale: relay: connecting to {target}: {e}"),
+            // No instance running: tailscaled answers HTTP with 502.
+            if let Some((mut tcp, _in_use)) = connected.await {
+                ownlab_net::relay::relay(&mut conn, &mut tcp).await;
             }
         });
     }
@@ -162,32 +161,36 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn relays_to_targets_in_turn_and_keeps_addresses() {
+    async fn relays_to_what_is_there_and_keeps_addresses() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = crate::inner::test_daemon(dir.path());
         let (a, b) = (server(b"a").await, server(b"b").await);
-        let to = Arc::new(Mutex::new(vec![a, b]));
-        let targets: Targets = {
+        let to = Arc::new(Mutex::new(Some(a)));
+        let connect: Connect = {
             let to = to.clone();
-            Arc::new(move |_| to.lock().unwrap().clone())
+            Arc::new(move |(project, workload, _)| {
+                let to = *to.lock().unwrap();
+                let in_use = crate::sleep::hold(&d, &project, &workload);
+                Box::pin(async move { Some((TcpStream::connect(to?).await.ok()?, in_use)) })
+            })
         };
         let relays = Relays::default();
         let want = BTreeSet::from([key(80)]);
-        let addr = relays.sync(&want, &targets).await[&key(80)];
-        let mut seen = vec![fetch(addr).await, fetch(addr).await];
-        seen.sort();
-        assert_eq!(seen, [b"a".to_vec(), b"b".to_vec()]);
-        assert_eq!(relays.sync(&want, &targets).await[&key(80)], addr);
+        let addr = relays.sync(&want, &connect).await[&key(80)];
+        assert_eq!(fetch(addr).await, b"a");
+        assert_eq!(relays.sync(&want, &connect).await[&key(80)], addr);
 
         // An instance that is gone gets nothing more, from now on.
-        *to.lock().unwrap() = vec![b];
+        *to.lock().unwrap() = Some(b);
         assert_eq!(fetch(addr).await, b"b");
         assert_eq!(fetch(addr).await, b"b");
 
-        // No targets: connections are closed.
-        to.lock().unwrap().clear();
+        // Nobody is there: connections are closed.
+        *to.lock().unwrap() = None;
         assert_eq!(fetch(addr).await, b"");
 
         // Gone from `want`: closed.
-        relays.sync(&BTreeSet::new(), &targets).await;
+        relays.sync(&BTreeSet::new(), &connect).await;
         tokio::task::yield_now().await;
         assert!(relays.lock().is_empty());
     }

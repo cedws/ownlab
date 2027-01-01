@@ -264,7 +264,7 @@ def workloadFields : List (String × Bool) :=
    ("secrets", false), ("ports", false), ("networks", true), ("flows", true), ("egress", true),
    ("buckets", true), ("service", true), ("mounts", false), ("scratch", false), ("limits", false),
    ("nested_containers", false), ("sockets", false), ("schedule", false), ("timezone", false),
-   ("concurrency", false), ("timeout", false), ("history", true), ("disk", false),
+   ("concurrency", false), ("timeout", false), ("history", true), ("idle", true), ("disk", false),
    ("ssh_keys", false), ("user_data", false)]
 
 def databaseFields : List (String × Bool) :=

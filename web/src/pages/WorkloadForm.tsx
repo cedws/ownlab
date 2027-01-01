@@ -277,6 +277,7 @@ export function WorkloadForm({
           rows={f.ports}
           onChange={(v) => put("ports", v)}
         />
+        {text("idle", "Sleep when unused", "Stop it after this long without connections, and start it for the next one to its published ports or Tailscale Service.", "(never)")}
         {edit ? (
           <p className="mb-4 text-[12px] text-fg-3">
             What it may connect to, and who may connect to it, is in the{" "}

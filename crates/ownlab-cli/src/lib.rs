@@ -448,6 +448,13 @@ fn base_spec(n: &str, kind: WorkloadKind, image: &str, a: &InstanceArgs) -> Resu
         .iter()
         .map(|p| parse::port_mapping(p))
         .collect::<Result<_>>()?;
+    spec.idle = a
+        .idle
+        .as_deref()
+        .map(str::parse)
+        .transpose()
+        .map_err(anyhow::Error::msg)
+        .context("--idle")?;
     // Checked before anything is created; they become policy rules.
     for e in &a.egress {
         e.parse::<ownlab_api::net::EgressRule>()
@@ -640,9 +647,12 @@ async fn ls(ctx: &Ctx) -> Result<()> {
                 human_secs((t - time::OffsetDateTime::now_utc()).whole_seconds())
             )
         });
-        if w.instances.is_empty() {
+        let asleep = w.asleep && !w.instances.iter().any(|i| is_live(i.state));
+        if w.instances.is_empty() || asleep {
             let state = if w.stopped {
                 "stopped".to_owned()
+            } else if asleep {
+                "asleep".to_owned()
             } else if w.completed {
                 "completed".to_owned()
             } else {

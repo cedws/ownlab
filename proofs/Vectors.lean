@@ -27,6 +27,7 @@ import Ownlab.Requests
 import Ownlab.Client
 import Ownlab.Startup
 import Ownlab.Edges
+import Ownlab.Sleep
 import Ownlab.Metadata
 import Ownlab.Disks
 import Ownlab.Endings
@@ -988,9 +989,11 @@ def publishedCase (k : Nat) : Gen String := do
     let mut ws : List Published.Workload := []
     for name in ["api", "db", "web"].take (← below 4) do
       let ports ← upTo 2 (return (⟨← port, ← pick [80, 443], ← sometimes 60 ip, ← chance 93⟩ : Published.Port))
-      ws := ws ++ [⟨name, ports⟩]
+      let idle ← chance 25
+      ws := ws ++ [⟨name, ports, idle⟩]
       lines := lines ++ [s!"workload {project} {name}" ++ String.join (ports.map fun p =>
         s!" {(p.bind.map ipText).getD "-"},{p.host},{p.guest},{if p.tcp then "tcp" else "udp"}")]
+      if idle then lines := lines ++ [s!"idle {project} {name}"]
     all := all ++ [(project, ws)]
   let project ← pick ["blog", "shop", "wiki"]
   lines := lines ++ [s!"check {project}"] ++
@@ -1015,8 +1018,9 @@ def publishedCase (k : Nat) : Gen String := do
   let keys := (all.flatMap fun (_, ws) => (Published.entries ws).map fun (_, _, p) => (H.on p, p.host)).eraseDups
   for key in keys do
     let to := live.flatMap (Published.sockets H all key)
-    if !to.isEmpty then
-      lines := lines ++ [s!"publish {ipText key.1} {key.2} {list (fun (a, p) => s!"{ip4Text a}:{p}") to}"]
+    if !to.isEmpty || Published.kept H all key then
+      lines := lines ++ [" ".intercalate (s!"publish {ipText key.1} {key.2}" ::
+        to.map fun (a, p) => s!"{ip4Text a}:{p}")]
   return "\n".intercalate lines ++ "\n"
 
 def publishedCases : Gen String := return String.join (← (List.range 150).mapM publishedCase)
@@ -2531,6 +2535,30 @@ def startupCases : Gen String := do
     out := out ++ [s!"{show' id} -> {show' Startup.settle}"]
   return "\n".intercalate out ++ "\n"
 
+/-- Lines of what happens to a workload, when, and then how many connections are open, and
+whether it sleeps (`z`). -/
+def sleepCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 150 do
+    let mut u : Sleep.Use := {}
+    let mut now := 0
+    let mut gen := 1
+    let mut line : List String := []
+    for _ in List.range 25 do
+      now := now + (← pick [0, 1, 1, 2, 3, 5])
+      if ← chance 4 then gen := gen + 1
+      let idle ← pick [some 4, some 4, some 4, some 4, some 4, some 4, some 8, none]
+      let s : Sleep.Step ← pick <| [.pass gen idle true, .pass gen idle true, .pass gen idle true,
+        .pass gen idle (← chance 60)] ++ (if ← chance 40 then [.opened] else []) ++
+        (if ← chance 15 then [.wake] else []) ++ if u.opened ≠ 0 then [.closed, .closed] else []
+      u := u.step now s
+      let text := match s with
+        | .opened => s!"open:{now}" | .closed => s!"close:{now}" | .wake => s!"wake:{now}"
+        | .pass g idle up => s!"pass:{now}:{g}:{opt toString idle}:{if up then "up" else "down"}"
+      line := line ++ [s!"{text}={u.opened}{if u.asleep then "z" else ""}"]
+    out := out ++ [" ".intercalate line]
+  return "\n".intercalate out ++ "\n"
+
 /-- How many instances a workload has as each connection comes, and which gets it. -/
 def turnCases : Gen String := do
   let mut out : List String := []
@@ -2759,6 +2787,7 @@ def main : IO Unit := do
   write "ownlab-api" "durations" 74 durationCases
   write "ownlab-daemon" "reports" 75 reportCases
   write "ownlab-cli" "matching" 76 matchingCases
+  write "ownlab-daemon" "sleep" 77 sleepCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

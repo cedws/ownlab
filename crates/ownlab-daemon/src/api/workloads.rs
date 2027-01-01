@@ -21,6 +21,7 @@ pub(super) fn view(d: &Daemon, project: &Name, rec: &WorkloadRecord) -> Workload
         project: project.clone(),
         spec: rec.spec.clone(),
         stopped: rec.stopped,
+        asleep: d.sleep.is_asleep(project, &rec.spec.name),
         completed: rec.is_completed(),
         origin: rec.origin,
         database: rec.database.clone(),
@@ -242,6 +243,7 @@ pub(super) async fn start_workload(
         Ok(())
     })
     .await?;
+    crate::sleep::wake(&d, &project, &wname);
     d.reconcile.notify_one();
     Ok(StatusCode::NO_CONTENT)
 }

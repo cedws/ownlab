@@ -101,6 +101,9 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Follow.read_next`, `Follow.read_all` | `ownlab logs` shows all that an instance printed, in order and once, also when its log is replaced meanwhile, as long as it is no more than one file (64 MiB) behind |
 | `Output.all_sent` | `exec` passes on all that a program printed before it says that it exited, however slowly that is taken, and whatever the program leaves behind; database backups are made with it |
 | `Relay.in_order`, `Relay.heard_out` | Passing a connection on makes nothing up and mixes nothing up, and whoever can still be reached gets all that the other side sent, also if that one took nothing more itself |
+| `Sleep.awake_in_use`, `Sleep.stays_awake` | A workload with an open connection isn't asleep, and a connection wakes one that is, which then stays awake until the connection ends |
+| `Sleep.falls_asleep`, `Sleep.does_sleep`, `Sleep.awake_otherwise` | A workload falls asleep if and only if it has been up and unused for as long as it says, and never if it isn't to sleep or has changed |
+| `Published.wakes_its_own` | The workload that a connection to a published port wakes is the one that it gets to |
 | `Startup.running_is_running`, `Startup.only_old_settled` | A job run or backup that is said to be running is, and a new daemon only ends those of the last one |
 | `Startup.restore_undone` | A database whose restore was cut short, wherever that was, has its previous data back after the next start, and nothing else changes |
 | `turn_mem`, `turn_all` | A connection to a workload goes to an instance that it has now, and each gets its turn |

@@ -450,8 +450,8 @@ async fn relay_tcp(mut client: TcpStream, mut host: TcpStream) {
     crate::relay::relay(&mut client, &mut host).await;
 }
 
-/// Fail the connection once its peer hasn't answered for [`TCP_DEAD`].
-fn keepalive(tcp: &TcpStream) -> io::Result<()> {
+/// Fail the connection once its peer hasn't answered for two minutes.
+pub fn keepalive(tcp: &TcpStream) -> io::Result<()> {
     use rustix::net::sockopt;
     sockopt::set_tcp_keepidle(tcp, TCP_DEAD / 2)?;
     sockopt::set_tcp_keepintvl(tcp, TCP_DEAD / 8)?;

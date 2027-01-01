@@ -91,6 +91,15 @@ impl ImageStore {
         }
     }
 
+    /// The last image pulled for `reference`, if it is still here.
+    pub async fn last_container(&self, reference: &str) -> Option<ContainerImage> {
+        let _guard = self.lock(reference).await;
+        let ref_file = self.oci_dir().join("refs").join(safe_name(reference));
+        let digest = tokio::fs::read_to_string(&ref_file).await.ok()?;
+        let image = self.load(digest.trim()).await.ok()?;
+        (image.format >= crate::IMAGE_FORMAT).then_some(image)
+    }
+
     async fn load(&self, digest: &str) -> Result<ContainerImage> {
         let path = self
             .oci_dir()
@@ -257,5 +266,46 @@ impl ImageStore {
         tokio::fs::rename(work, &image_dir).await?;
         image.rootfs = image_dir.join("rootfs.erofs");
         Ok(image)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_last_image_is_found_without_a_registry() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ImageStore::new(
+            dir.path().to_owned(),
+            crate::Tools {
+                mkfs_erofs: "false".into(),
+                qemu_img: "false".into(),
+            },
+        );
+        let name = "registry.invalid/a:latest";
+        assert!(store.last_container(name).await.is_none());
+
+        let image = store.oci_dir().join("sha256-1");
+        let refs = store.oci_dir().join("refs");
+        std::fs::create_dir_all(&image).unwrap();
+        std::fs::create_dir_all(&refs).unwrap();
+        std::fs::write(refs.join(safe_name(name)), "sha256:1").unwrap();
+        let save = |format: u32| {
+            let json = serde_json::json!({
+                "reference": name, "digest": "sha256:1", "rootfs": image.join("rootfs"),
+                "config": ImageConfig::default(), "format": format,
+            });
+            std::fs::write(image.join("image.json"), json.to_string()).unwrap();
+        };
+        save(crate::IMAGE_FORMAT);
+        assert!(store.last_container(name).await.is_none(), "no rootfs");
+        std::fs::write(image.join("rootfs"), "").unwrap();
+        let found = store.last_container(name).await.unwrap();
+        assert_eq!(found.digest, "sha256:1");
+
+        // One that was built in an older way is built anew.
+        save(crate::IMAGE_FORMAT - 1);
+        assert!(store.last_container(name).await.is_none());
     }
 }

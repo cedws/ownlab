@@ -21,6 +21,7 @@ use super::workloads::load_workload;
 use super::{ApiError, D, R, name};
 use crate::daemon::{ConsoleHub, Daemon};
 use crate::logfile::Follower;
+use crate::sleep::InUse;
 
 /// The most recent instance whose logs are kept, other than `current`.
 fn previous_instance(workload_logs: &std::path::Path, current: Option<&str>) -> Option<String> {
@@ -166,7 +167,7 @@ pub(super) async fn exec(
     Query(q): Query<ExecParams>,
     req: Request,
 ) -> R<Response> {
-    let mut agent = open_exec(&d, &project, &wname, &q).await?;
+    let (mut agent, in_use) = open_exec(&d, &project, &wname, &q).await?;
     tokio::spawn(async move {
         match hyper::upgrade::on(req).await {
             Ok(upgraded) => {
@@ -175,18 +176,20 @@ pub(super) async fn exec(
             }
             Err(e) => tracing::warn!("exec upgrade failed: {e}"),
         }
+        drop(in_use);
     });
     Ok(switching("ownlab-exec"))
 }
 
 /// Start a process in a container's instance: a connection to its guest
-/// agent, which then carries [`ownlab_api::guest::frame`]s both ways.
+/// agent, which then carries [`ownlab_api::guest::frame`]s both ways. The
+/// workload is in use until the other value is dropped.
 pub(crate) async fn open_exec(
     d: &Daemon,
     project: &str,
     wname: &str,
     q: &ExecParams,
-) -> R<tokio::net::UnixStream> {
+) -> R<(tokio::net::UnixStream, InUse)> {
     let (project, wname) = (name(project)?, name(wname)?);
     let rec = load_workload(d, &project, &wname)?;
     if rec.spec.kind == WorkloadKind::Vm {
@@ -199,6 +202,7 @@ pub(crate) async fn open_exec(
     if argv.is_empty() {
         return Err(ApiError::bad("no command given"));
     }
+    let in_use = awake(d, &project, &wname, q.instance.as_deref()).await;
     let (instance, live) = pick_instance(d, &project, &wname, q.instance.as_deref())
         .ok_or_else(|| ApiError::conflict(format!("`{wname}` has no instances")))?;
     let running = d
@@ -247,7 +251,17 @@ pub(crate) async fn open_exec(
         .write_all(format!("{request}\n").as_bytes())
         .await
         .map_err(anyhow::Error::from)?;
-    Ok(agent)
+    Ok((agent, in_use))
+}
+
+/// Use a workload, which wakes it if it sleeps, and wait for it. An instance
+/// that is asked for by name is there or isn't.
+async fn awake(d: &Daemon, project: &Name, wname: &Name, instance: Option<&str>) -> InUse {
+    let in_use = crate::sleep::hold(d, project, wname);
+    if instance.is_none() {
+        crate::sleep::running(d, &in_use).await;
+    }
+    in_use
 }
 
 pub(super) async fn console(
@@ -255,7 +269,7 @@ pub(super) async fn console(
     Path((project, wname)): Path<(String, String)>,
     req: Request,
 ) -> R<Response> {
-    let hub = console_hub(&d, &project, &wname)?;
+    let (hub, in_use) = console_hub(&d, &project, &wname).await?;
     tokio::spawn(async move {
         let Ok(upgraded) = hyper::upgrade::on(req).await else {
             return;
@@ -263,6 +277,7 @@ pub(super) async fn console(
         let (output, input) = Framed::new(TokioIo::new(upgraded), BytesCodec::new()).split();
         let input = input.scan((), |(), r| std::future::ready(r.ok().map(Into::into)));
         bridge_console(&hub, input, output).await;
+        drop(in_use);
     });
     Ok(switching("ownlab-console"))
 }
@@ -307,8 +322,9 @@ pub(crate) async fn bridge_console(
     }
 }
 
-/// The serial console of a VM's running instance.
-pub(crate) fn console_hub(d: &Daemon, project: &str, wname: &str) -> R<ConsoleHub> {
+/// The serial console of a VM's running instance. The VM is in use until the
+/// other value is dropped.
+pub(crate) async fn console_hub(d: &Daemon, project: &str, wname: &str) -> R<(ConsoleHub, InUse)> {
     let (project, wname) = (name(project)?, name(wname)?);
     let rec = load_workload(d, &project, &wname)?;
     if rec.spec.kind == WorkloadKind::Container {
@@ -316,11 +332,15 @@ pub(crate) fn console_hub(d: &Daemon, project: &str, wname: &str) -> R<ConsoleHu
             "containers have no interactive console; use `ownlab exec NAME -- sh`",
         ));
     }
+    let in_use = awake(d, &project, &wname, None).await;
     let (instance, _) = pick_instance(d, &project, &wname, None)
         .ok_or_else(|| ApiError::conflict("no instances"))?;
-    d.rt()
+    let hub = d
+        .rt()
         .instances
         .get(&instance)
-        .and_then(|i| i.console.clone())
-        .ok_or_else(|| ApiError::conflict(format!("instance {instance} is not running")))
+        .and_then(|i| i.console.clone());
+    let hub =
+        hub.ok_or_else(|| ApiError::conflict(format!("instance {instance} is not running")))?;
+    Ok((hub, in_use))
 }

@@ -276,6 +276,10 @@ async fn accept_loop(listener: TcpListener, key: Socket, ingress: std::path::Pat
             }
         };
         let ingress = ingress.clone();
+        // A client that vanished doesn't keep a workload from sleeping.
+        if let Err(e) = ownlab_net::egress::keepalive(&tcp) {
+            tracing::debug!("published port {}: keepalive: {e}", key.1);
+        }
         tokio::spawn(async move {
             let Ok(mut inner) = UnixStream::connect(&ingress).await else {
                 return;

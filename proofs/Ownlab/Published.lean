@@ -32,6 +32,8 @@ structure Port where
 structure Workload where
   name : Name
   ports : List Port
+  /-- It sleeps when nobody uses it (`idle`), and isn't stopped. -/
+  idle : Bool
   deriving DecidableEq, Repr
 
 /-- The daemon's settings. -/
@@ -143,6 +145,13 @@ def sockets (H : Host) (all : Projects) (key : Ip × Nat) (i : Instance) : List 
     w.ports.filterMap fun p =>
       if p.tcp && (H.on p, p.host) == key then some (ip, p.guest) else none
   | _, _ => []
+
+/-- Whether `plan` keeps a socket for a workload, whether or not its instances run. -/
+def keeps (H : Host) (w : Workload) (key : Ip × Nat) : Bool :=
+  w.idle && w.ports.any fun p => p.tcp && (H.on p, p.host) == key
+
+def kept (H : Host) (all : Projects) (key : Ip × Nat) : Bool :=
+  all.any fun (_, ws) => ws.any (keeps H · key)
 
 /-- `compute`. -/
 def target (H : Host) (all : Projects) (live : List Instance) (key : Ip × Nat) : Target :=
@@ -418,5 +427,26 @@ theorem one_workload {H : Host} {all : Projects} (h : Reachable H all) {key : Ip
   have e2 := List.find?_some hf'
   simp only [decide_eq_true_eq] at e1 e2
   exact ⟨h1.1, by rw [← e1, ← e2, h2.1], by rw [← hg, ← hg', h2.2.2]⟩
+
+/-- **The workload that a connection wakes is the one that it then gets to.** -/
+theorem wakes_its_own {H : Host} {all : Projects} (h : Reachable H all) {key : Ip × Nat}
+    {project : Name} {ws : List Workload} {w : Workload} (hp : (project, ws) ∈ all) (hw : w ∈ ws)
+    (hk : keeps H w key = true) {i : Instance} {s : Nat × Nat} (hs : s ∈ sockets H all key i) :
+    i.project = project ∧ i.workload = w.name := by
+  obtain ⟨_, ho, _, _, w', p', hw', hp', _, hk', _⟩ := leads_to.mp hs
+  simp only [workloadOf, ho, Bool.false_eq_true, ↓reduceIte] at hw'
+  obtain ⟨ws', hl', hf'⟩ := Option.bind_eq_some_iff.mp hw'
+  simp only [keeps, Bool.and_eq_true, List.any_eq_true, beq_iff_eq] at hk
+  obtain ⟨_, p, hpp, _, hkp⟩ := hk
+  obtain ⟨n, he⟩ := mem_entries hw hpp
+  obtain ⟨n', he'⟩ := mem_entries (List.mem_of_find?_eq_some hf') hp'
+  have hc : clash H p (some (H.on p', p'.host)) = true := by
+    obtain ⟨h1, h2⟩ := Prod.mk.injEq .. ▸ (hkp.trans hk'.symm)
+    simp [clash, overlap, h1, h2]
+  obtain ⟨h1, h2⟩ := no_clash h hp (lookup_mem hl') he he' hc
+  simp only [Prod.mk.injEq] at h1 h2
+  have e := List.find?_some hf'
+  simp only [decide_eq_true_eq] at e
+  exact ⟨h1.1.symm, by rw [← e, h2.1]⟩
 
 end Ownlab.Published

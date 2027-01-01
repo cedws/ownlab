@@ -46,11 +46,14 @@ async fn exec(
     Query(q): Query<ExecParams>,
     ws: WebSocketUpgrade,
 ) -> Response {
-    let agent = match crate::api::open_exec(&d, &project, &name, &q).await {
+    let (agent, in_use) = match crate::api::open_exec(&d, &project, &name, &q).await {
         Ok(a) => a,
         Err(e) => return e.into_response(),
     };
-    ws.on_upgrade(move |socket| bridge_exec(socket, agent))
+    ws.on_upgrade(move |socket| async move {
+        bridge_exec(socket, agent).await;
+        drop(in_use);
+    })
 }
 
 /// What a browser sends, until it closes the socket.
@@ -103,7 +106,7 @@ async fn console(
     Path((project, name)): Path<(String, String)>,
     ws: WebSocketUpgrade,
 ) -> Response {
-    let hub = match crate::api::console_hub(&d, &project, &name) {
+    let (hub, in_use) = match crate::api::console_hub(&d, &project, &name).await {
         Ok(h) => h,
         Err(e) => return e.into_response(),
     };
@@ -112,5 +115,6 @@ async fn console(
         let output =
             output.with(|data| std::future::ready(Ok::<_, axum::Error>(Message::Binary(data))));
         crate::api::bridge_console(&hub, input(rx), output).await;
+        drop(in_use);
     })
 }

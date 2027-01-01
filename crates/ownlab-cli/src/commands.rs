@@ -326,6 +326,10 @@ pub struct InstanceArgs {
     /// policy rule).
     #[arg(long = "egress")]
     pub egress: Vec<String>,
+    /// Stop it after this long without connections (e.g. `10m`), and start it
+    /// again for the next one.
+    #[arg(long, value_name = "DURATION")]
+    pub idle: Option<String>,
     /// Attach a volume: `VOLUME:/path[:ro]` (repeatable).
     #[arg(long = "volume")]
     pub volumes: Vec<String>,

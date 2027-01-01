@@ -63,3 +63,4 @@ import Ownlab.Wire
 import Ownlab.Relay
 import Ownlab.Startup
 import Ownlab.Edges
+import Ownlab.Sleep

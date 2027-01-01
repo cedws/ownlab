@@ -27,6 +27,7 @@ workload timezone new
 workload concurrency new
 workload timeout new
 workload history same
+workload idle same
 workload disk new
 workload ssh_keys new
 workload user_data new

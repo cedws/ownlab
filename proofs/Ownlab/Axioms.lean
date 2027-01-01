@@ -1,5 +1,6 @@
 import Lean.Elab.Command
 import Lean.Util.CollectAxioms
+import Ownlab.Sleep
 import Ownlab.Apply
 import Ownlab.Buckets
 import Ownlab.Chunked
@@ -162,4 +163,6 @@ open Ownlab
   Startup.restore_undone
   turn_mem turn_all left_nil left_database
   Edges.heldIn_all Edges.current_agrees Edges.earlier_says_nothing Edges.only_safe
+  Sleep.awake_in_use Sleep.falls_asleep Sleep.does_sleep Sleep.stays_awake Sleep.awake_otherwise
+  Published.wakes_its_own
   Edges.same_runtime Edges.split_sum Edges.said_iff Edges.workload_iff Edges.matching_only

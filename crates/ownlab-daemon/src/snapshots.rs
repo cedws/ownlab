@@ -228,6 +228,14 @@ async fn take_now(
     if p.snapshots.contains_key(&name) {
         bail!(ConflictError(format!("snapshot `{name}` already exists")));
     }
+    if d.sleep.is_asleep(project, &req.workload) {
+        bail!(ConflictError(format!(
+            "`{0}` is asleep; start it first (`ownlab start {0}`)",
+            req.workload
+        )));
+    }
+    // It isn't to fall asleep meanwhile.
+    let _in_use = crate::sleep::hold(d, project, &req.workload);
     let source = source(d, project, workload, req.instance.as_deref())?;
 
     let mut volumes = Vec::new();
@@ -478,6 +486,7 @@ fn restored(
         replicas,
         service: w.spec.service.clone(),
         history: w.spec.history,
+        idle: w.spec.idle,
         ..snap.spec
     };
     w.generation += 1;
@@ -587,7 +596,8 @@ fn add_fork(p: &mut Project, snapshot: &Name, host: &str, new: &Name) -> Result<
 }
 
 /// The spec of a fork called `new`, and its volumes. It can't have what only
-/// one workload can: published ports and a Tailscale service.
+/// one workload can: published ports and a Tailscale service. Without those
+/// nothing would wake it, so it doesn't sleep.
 fn forked(snap: &SnapshotRecord, new: &Name) -> Result<(WorkloadSpec, Vec<VolumeSpec>)> {
     let own = |volume: &Name| -> Result<Name> {
         format!("{new}-{volume}")
@@ -599,6 +609,7 @@ fn forked(snap: &SnapshotRecord, new: &Name) -> Result<(WorkloadSpec, Vec<Volume
         replicas: 1,
         ports: Vec::new(),
         service: None,
+        idle: None,
         ..snap.spec.clone()
     };
     for m in &mut spec.mounts {

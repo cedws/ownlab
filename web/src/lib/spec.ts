@@ -112,6 +112,7 @@ export interface WorkloadFields {
   concurrency: string;
   timeout: string;
   history: string;
+  idle: string;
   disk: string;
   sshKeys: string;
   userData: string;
@@ -151,6 +152,7 @@ export function workloadFields(s: Partial<WorkloadSpec>): WorkloadFields {
     concurrency: str(s.concurrency ?? "forbid"),
     timeout: str(s.timeout),
     history: str(s.history),
+    idle: str(s.idle),
     disk: str(s.disk),
     sshKeys: (s.ssh_keys ?? []).join("\n"),
     userData: str(s.user_data),
@@ -227,6 +229,7 @@ export function workloadSpec(base: WorkloadSpec, before: WorkloadFields, f: Work
   if (changed("concurrency")) spec.concurrency = f.concurrency as WorkloadSpec["concurrency"];
   if (changed("timeout")) put("timeout", f.timeout.trim());
   if (changed("history")) put("history", f.history.trim() ? integer("Runs to keep", f.history) : undefined);
+  if (changed("idle")) put("idle", f.idle.trim());
   if (changed("disk")) put("disk", f.disk.trim());
   if (changed("sshKeys")) put("ssh_keys", textLines(f.sshKeys));
   if (changed("userData")) put("user_data", f.userData);
@@ -245,7 +248,7 @@ export function workloadSpec(base: WorkloadSpec, before: WorkloadFields, f: Work
 
 /** What saving `after` over `before` does to running instances. */
 export function effectOf(before: WorkloadSpec, after: WorkloadSpec): "none" | "live" | "resize" | "replace" {
-  const live = ["replicas", "service", "history"];
+  const live = ["replicas", "service", "history", "idle"];
   const size = ["cpus", "memory"];
   const keys = ([...new Set([...Object.keys(before), ...Object.keys(after)])] as (keyof WorkloadSpec)[]).filter(
     (k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]),

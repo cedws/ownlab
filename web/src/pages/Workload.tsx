@@ -213,11 +213,11 @@ function OverviewTab({ v }: { v: WorkloadView }) {
         </div>
       )}
 
-      <Section title={`Instances · ${running.length}/${v.stopped ? 0 : s.replicas} running`}>
+      <Section title={`Instances · ${running.length}/${v.stopped || v.asleep ? 0 : s.replicas} running`}>
         {v.instances.length === 0 ? (
           <Empty
-            title={v.stopped ? "Stopped" : s.schedule ? `Next run ${until(v.next_run, now)}` : "No instances yet"}
-            body={v.stopped ? "Start it to run its replicas again." : undefined}
+            title={v.stopped ? "Stopped" : v.asleep ? "Asleep" : s.schedule ? `Next run ${until(v.next_run, now)}` : "No instances yet"}
+            body={v.stopped ? "Start it to run its replicas again." : v.asleep ? "The next connection starts it." : undefined}
           />
         ) : (
           <div className="card overflow-hidden">
@@ -262,6 +262,7 @@ function OverviewTab({ v }: { v: WorkloadView }) {
             ["Entrypoint", s.entrypoint ? <span className="font-mono text-[12px]">{s.entrypoint.join(" ")}</span> : null],
             ["Restart", s.restart],
             ["Replicas", s.replicas],
+            ["Sleeps", s.idle ? `after ${s.idle} without connections` : null],
             [
               "Ports",
               (s.ports ?? []).map((p) => `${p.bind ? p.bind + ":" : ""}${p.host}→${p.guest}/${p.protocol}`).join(", ") || null,

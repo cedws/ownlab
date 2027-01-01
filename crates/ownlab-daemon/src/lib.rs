@@ -19,6 +19,7 @@
 //! - [`reconcile`]: converges running instances toward desired state;
 //!   [`instance`] runs one instance from boot to cleanup.
 //! - [`network`]: computes firewall rules and published ports.
+//! - [`sleep`]: stops workloads that nobody uses, until somebody does.
 //! - [`sched`]: cron triggers and job run history.
 //! - [`services`]: metadata, DNS, and S3 backends.
 
@@ -48,6 +49,7 @@ mod recovery;
 mod registry;
 mod sched;
 mod services;
+mod sleep;
 mod snapshots;
 mod stats;
 mod store;

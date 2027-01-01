@@ -18,8 +18,8 @@ use crate::name::Name;
 use crate::net::Protocol;
 use crate::policy::Policy;
 use crate::resource::{
-    BucketSpec, ConcurrencyPolicy, DATABASE_RESERVED_ENV, DatabaseSpec, EnvValue, SecretSpec,
-    ServiceSpec, SettingValue, VolumeSpec, WorkloadKind, WorkloadSpec, is_setting_name,
+    BucketSpec, ConcurrencyPolicy, DATABASE_RESERVED_ENV, DatabaseSpec, Duration, EnvValue,
+    SecretSpec, ServiceSpec, SettingValue, VolumeSpec, WorkloadKind, WorkloadSpec, is_setting_name,
     is_sql_identifier,
 };
 
@@ -247,6 +247,25 @@ impl Manifest {
         problems.sort_by_key(|e| e.line);
         errs.extend(problems.into_iter().map(ValidationError::from));
 
+        // Connections between instances don't pass through ownlab: they
+        // wouldn't wake a workload, nor keep it awake.
+        let names: Vec<Name> = endpoints.into_iter().cloned().collect();
+        let effective = policy.effective(&names);
+        for w in self.workloads.iter().filter(|w| w.idle.is_some()) {
+            let from = effective
+                .iter()
+                .find(|(_, e)| e.flows.iter().any(|f| f.to == w.name));
+            if let Some((from, _)) = from {
+                errs.push(ValidationError::new(
+                    format!("workload[{}].idle", w.name),
+                    format!(
+                        "the policy lets `{from}` connect to it, which wouldn't wake it: only \
+                         connections to published ports and a Tailscale Service do"
+                    ),
+                ));
+            }
+        }
+
         if errs.is_empty() { Ok(()) } else { Err(errs) }
     }
 }
@@ -385,6 +404,30 @@ pub fn is_vm_image_source(image: &str) -> bool {
     image.starts_with("http://") || image.starts_with("https://") || image.starts_with('/')
 }
 
+/// A workload that sleeps needs something to wake it, and must not be used in
+/// ways that don't.
+fn check_idle(w: &WorkloadSpec, idle: Duration, err: &mut impl FnMut(&str, String)) {
+    if idle.as_std().is_zero() {
+        err("idle", "must be at least 1s".into());
+    }
+    if w.is_job() {
+        err("idle", "a job only runs on its schedule anyway".into());
+    } else if w.ports.is_empty() && w.service.is_none() {
+        err(
+            "idle",
+            "nothing would wake it: needs a published port (`ports`) or a Tailscale Service \
+             (`service`)"
+                .into(),
+        );
+    }
+    if !w.sockets.is_empty() {
+        err(
+            "idle",
+            "can't be used with `sockets`, which are only there while it runs".into(),
+        );
+    }
+}
+
 /// Checks on a single workload that don't involve other resources.
 fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
     if w.cpus == 0 {
@@ -506,6 +549,9 @@ fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
                 err(field, "only valid together with `schedule`".into());
             }
         }
+    }
+    if let Some(idle) = w.idle {
+        check_idle(w, idle, &mut *err);
     }
     for (i, m) in w.mounts.iter().enumerate() {
         if !m.path.starts_with('/') {
@@ -820,6 +866,50 @@ mod tests {
                 .collect::<Vec<_>>(),
             [&"policy:2", &"policy:3", &"policy:4"]
         );
+    }
+
+    #[test]
+    fn only_what_a_connection_can_wake_may_sleep() {
+        let problems = |fields: &str, policy: &str| -> Vec<String> {
+            let src = format!(
+                "policy = \"{policy}\"\n\
+                 [[workload]]\nname=\"a\"\nkind=\"container\"\nimage=\"x\"\n{fields}\n\
+                 [[workload]]\nname=\"b\"\nkind=\"container\"\nimage=\"x\"\n"
+            );
+            match Manifest::from_toml(&src) {
+                Ok(_) => Vec::new(),
+                Err(Error::Invalid(errs)) => errs
+                    .iter()
+                    .map(|e| {
+                        assert_eq!(e.path, "workload[a].idle", "{e}");
+                        e.message.clone()
+                    })
+                    .collect(),
+                Err(e) => panic!("{e}"),
+            }
+        };
+        let port = "idle=\"10m\"\nports=[{host=8080,guest=80}]";
+        let service = "idle=\"10m\"\nservice={name=\"s\",endpoints=[\"tcp:80\"]}";
+        let egress = "a -> b\\na -> internet: a.example:443";
+        for fields in [port, service] {
+            assert_eq!(problems(fields, egress), [""; 0]);
+        }
+        for (fields, policy, why) in [
+            ("idle=\"10m\"", "", "nothing would wake it"),
+            (port, "b -> a:80", "the policy lets `b` connect to it"),
+            (port, "* -> a", "connect to it"),
+            (&port.replace("10m", "0s"), "", "at least 1s"),
+            (&format!("{port}\nschedule=\"@daily\""), "", "a job"),
+            (
+                &format!("{port}\nsockets=[{{name=\"s\",path=\"/s\"}}]"),
+                "",
+                "`sockets`",
+            ),
+        ] {
+            let got = problems(fields, policy);
+            assert_eq!(got.len(), 1, "{got:?}");
+            assert!(got[0].contains(why), "{got:?}");
+        }
     }
 
     #[test]

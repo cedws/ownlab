@@ -3,1737 +3,1815 @@
 case 0
 host 0:0:0:0:0:0:0:0 1024 none 127.0.0.1:8090
 workload shop api
+idle shop api
 workload shop db
-workload wiki api 0:0:0:0:0:0:0:0,8081,80,udp
-check blog
-instance i0 blog db - running restoring
-instance i1 wiki db 10.80.0.3 running restoring
-instance i2 wiki gone 10.80.0.4
-instance i3 blog gone 10.80.0.5 running
-instance i4 blog api 10.80.0.6 running
-case 1
-host 0:0:0:0:0:0:0:1 0 127.0.0.1:5000 none
-workload blog api -,8080,80,tcp
-workload blog db
-workload shop api -,8080,80,tcp
-workload shop db 192.168.1.2,5000,80,tcp
-workload shop web 0:0:0:0:0:0:0:0,80,443,udp
-workload wiki api -,8081,443,tcp
-workload wiki db
-workload wiki web
-check blog
-problem workload[api].ports[0] taken shop/api
-instance i0 shop web 10.80.0.2 running
-instance i1 gone gone 10.80.0.3 running
-case 2
-host 0:0:0:0:0:0:0:0 0 none 0.0.0.0:8090
-workload blog api 0:0:0:0:0:0:0:0,8080,443,tcp 0.0.0.0,8090,443,tcp
-workload blog db -,80,80,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
-workload wiki api
-workload wiki db 127.0.0.1,5000,443,tcp 0:0:0:0:0:0:0:1,80,443,udp
-workload wiki web 127.0.0.1,8081,443,tcp
-check shop
-instance i0 wiki gone 10.80.0.2 running
-instance i1 wiki web 10.80.0.3 running orphaned
-instance i2 blog web 10.80.0.4 running
-instance i3 gone web 10.80.0.5 running
-instance i4 blog db 10.80.0.6 running
-instance i5 wiki web 10.80.0.7 running
-publish 0:0:0:0:0:0:0:0 8080 10.80.0.6:80
-publish 0:0:0:0:0:0:0:0 80 10.80.0.6:80
-publish 127.0.0.1 8081 10.80.0.7:443
-case 3
-host 127.0.0.1 0 none 127.0.0.1:8090
-workload blog api -,5000,443,tcp 0:0:0:0:0:0:0:0,5000,443,tcp
-workload blog db 0:0:0:0:0:0:0:1,8090,80,tcp 192.168.1.2,80,80,tcp
-check blog
-problem workload[api].ports[1] twice api
-instance i0 wiki db 10.80.0.2 running orphaned restoring
-case 4
-host 192.168.1.2 80 127.0.0.1:5000 [0:0:0:0:0:0:0:0]:8090
-workload blog api 0:0:0:0:0:0:0:0,8090,443,tcp
-workload blog db 192.168.1.2,80,80,tcp
-workload blog web 0:0:0:0:0:0:0:0,8080,80,tcp 192.168.1.2,80,443,tcp
-workload shop api 192.168.1.2,8081,80,tcp -,80,443,tcp
-workload wiki api 192.168.1.2,80,443,udp
-check blog
-problem workload[web].ports[1] twice db
-problem workload[api].ports[0] setup
-problem workload[db].ports[0] taken shop/api
-problem workload[web].ports[1] taken shop/api
-instance i0 blog web 10.80.0.2
-instance i1 gone web 10.80.0.3 running
-instance i2 shop api 10.80.0.4 running
-publish 192.168.1.2 80 10.80.0.4:443
-publish 192.168.1.2 8081 10.80.0.4:80
-case 5
-host 127.0.0.1 1024 none 127.0.0.1:8090
-workload blog api -,8090,80,tcp -,8080,80,tcp
-workload blog db
-workload blog web -,8080,443,tcp -,8081,80,tcp
-workload shop api -,8081,443,tcp -,80,80,tcp
-workload shop db 0:0:0:0:0:0:0:1,8080,80,tcp 0:0:0:0:0:0:0:1,8081,443,tcp
-workload shop web -,8080,443,tcp
-workload wiki api 127.0.0.1,8090,443,tcp 192.168.1.2,8090,443,tcp
-workload wiki db
+idle shop db
 check wiki
-problem workload[api].ports[1] twice api
-problem workload[api].ports[0] setup
-problem workload[api].ports[0] taken blog/api
-instance i0 wiki db 10.80.0.2 running
-instance i1 wiki web 10.80.0.3 running
-instance i2 blog api 10.80.0.4
-instance i3 gone gone 10.80.0.5 running
-instance i4 blog gone 10.80.0.6 running
-case 6
-host 0.0.0.0 0 127.0.0.1:5000 none
-workload blog api
-workload blog db -,80,443,udp
-workload blog web 0:0:0:0:0:0:0:1,8081,443,tcp 127.0.0.1,80,443,tcp
-workload shop api -,5000,443,tcp 0:0:0:0:0:0:0:0,8080,443,tcp
-workload shop db
-workload shop web 0:0:0:0:0:0:0:1,8090,443,tcp -,80,80,tcp
-workload wiki api 0:0:0:0:0:0:0:0,8081,80,tcp 127.0.0.1,8080,80,tcp
-workload wiki db
-workload wiki web 0.0.0.0,80,80,tcp 127.0.0.1,5000,80,tcp
-check shop
-problem workload[api].ports[0] registry
-problem workload[api].ports[0] taken wiki/web
-problem workload[api].ports[1] taken wiki/api
-problem workload[web].ports[1] taken blog/db
-instance i0 wiki gone 10.80.0.2 running
-instance i1 blog gone 10.80.0.3 running
-instance i2 blog web 10.80.0.4 running
-instance i3 blog gone 10.80.0.5 running orphaned
-publish 0:0:0:0:0:0:0:1 8081 10.80.0.4:443
-publish 127.0.0.1 80 10.80.0.4:443
-case 7
-host 0:0:0:0:0:0:0:0 1024 [0:0:0:0:0:0:0:1]:5000 [0:0:0:0:0:0:0:1]:8090
-workload blog api
-workload blog db
-workload blog web
-workload shop api
-workload wiki api -,8090,80,tcp 127.0.0.1,80,80,tcp
-workload wiki db
-workload wiki web
-check wiki
-problem workload[api].ports[0] setup
-problem workload[api].ports[1] privileged
-instance i0 shop gone 10.80.0.2
-instance i1 blog web 10.80.0.3 running
-instance i2 shop api 10.80.0.4 running
-instance i3 shop web 10.80.0.5 running
-instance i4 gone web 10.80.0.6 running
-instance i5 blog web 10.80.0.7 running
-case 8
-host 192.168.1.2 1024 none none
-workload shop api -,8080,80,tcp
-workload wiki api
-workload wiki db
-workload wiki web
-check shop
-instance i0 wiki db 10.80.0.2 running
-instance i1 wiki api 10.80.0.3 running
+instance i0 gone web 10.80.0.2 running
+instance i1 gone db 10.80.0.3 running restoring
 instance i2 wiki api 10.80.0.4 running
-instance i3 blog db 10.80.0.5 running
-instance i4 blog api 10.80.0.6 running
-instance i5 shop api - running
-instance i6 gone web 10.80.0.8 running
-case 9
-host 0:0:0:0:0:0:0:1 0 192.168.1.2:5000 [0:0:0:0:0:0:0:0]:8090
-workload blog api -,8080,80,tcp
-workload blog db 0.0.0.0,8080,443,tcp
-workload wiki api -,5000,80,tcp -,8090,80,tcp
-check wiki
-problem workload[api].ports[1] setup
-instance i0 wiki api 10.80.0.2 running
-instance i1 shop db 10.80.0.3 restoring
-instance i2 blog web 10.80.0.4 running
-instance i3 wiki web 10.80.0.5 running orphaned
-instance i4 wiki web 10.80.0.6
-instance i5 gone api - running
-instance i6 blog web 10.80.0.8 running orphaned
-publish 0:0:0:0:0:0:0:1 5000 10.80.0.2:80
-publish 0:0:0:0:0:0:0:1 8090 10.80.0.2:80
-case 10
-host 0:0:0:0:0:0:0:1 1024 none 127.0.0.1:8090
-workload blog api
-workload blog db -,8081,443,tcp
-workload blog web 0.0.0.0,5000,443,tcp
-workload shop api 0:0:0:0:0:0:0:0,8080,443,tcp
-workload shop db
-workload shop web 0:0:0:0:0:0:0:1,8081,443,tcp 0:0:0:0:0:0:0:1,5000,80,tcp
-workload wiki api 192.168.1.2,8090,80,tcp
-workload wiki db 0:0:0:0:0:0:0:0,8081,443,tcp -,80,443,tcp
-check wiki
-problem workload[db].ports[0] taken blog/db
-problem workload[db].ports[1] privileged
-instance i0 shop web 10.80.0.2 running
-instance i1 gone gone 10.80.0.3 running
-publish 0:0:0:0:0:0:0:1 8081 10.80.0.2:443
-publish 0:0:0:0:0:0:0:1 5000 10.80.0.2:80
-case 11
-host 0.0.0.0 80 none [0:0:0:0:0:0:0:1]:8090
-workload blog api
-workload shop api
-workload shop db 0:0:0:0:0:0:0:0,8080,443,tcp
-workload wiki api -,8080,80,tcp
-workload wiki db
+instance i3 gone web 10.80.0.5 running
+case 1
+host 127.0.0.1 80 0.0.0.0:5000 none
+workload shop api -,8080,443,tcp
+workload wiki api
 check blog
 instance i0 blog api 10.80.0.2 running
-instance i1 gone gone 10.80.0.3 running orphaned
-case 12
-host 0:0:0:0:0:0:0:0 80 none none
-workload blog api -,8080,443,tcp 127.0.0.1,8080,80,tcp
-workload blog db 0:0:0:0:0:0:0:1,5000,443,tcp 127.0.0.1,8081,80,tcp
-workload blog web -,5000,80,tcp
-workload shop api 0:0:0:0:0:0:0:1,8080,80,tcp
-workload shop db
+instance i1 wiki web 10.80.0.3 running
+instance i2 blog gone 10.80.0.4 running orphaned
+instance i3 wiki web 10.80.0.5 running
+instance i4 gone web 10.80.0.6 running
+case 2
+host 127.0.0.1 1024 127.0.0.1:5000 [0:0:0:0:0:0:0:1]:8090
+workload blog api
+check shop
+instance i0 blog api 10.80.0.2 running
+instance i1 gone web 10.80.0.3 running
+instance i2 gone gone 10.80.0.4 running
+instance i3 gone web 10.80.0.5 running orphaned
+instance i4 wiki web 10.80.0.6 running
+instance i5 blog db 10.80.0.7 running
+instance i6 gone web 10.80.0.8 running
+instance i7 gone api 10.80.0.9 running
+case 3
+host 127.0.0.1 1024 [0:0:0:0:0:0:0:0]:5000 none
+workload shop api
+workload shop db 127.0.0.1,5000,443,tcp
+idle shop db
+workload shop web
 workload wiki api
-workload wiki db 127.0.0.1,8080,443,tcp 0:0:0:0:0:0:0:0,8090,80,tcp
-workload wiki web -,8080,443,udp
-check blog
-problem workload[api].ports[1] twice api
-problem workload[web].ports[0] twice db
-problem workload[api].ports[0] taken shop/api
-problem workload[api].ports[1] taken wiki/db
-instance i0 blog api 10.80.0.2 running orphaned
-instance i1 shop web 10.80.0.3 running
-instance i2 shop db 10.80.0.4 running restoring
-instance i3 blog web 10.80.0.5 running
-instance i4 gone web 10.80.0.6
-publish 0:0:0:0:0:0:0:0 5000 10.80.0.5:80
-case 13
-host 0:0:0:0:0:0:0:0 0 [0:0:0:0:0:0:0:1]:5000 192.168.1.2:8090
-workload shop api -,8081,443,tcp -,80,80,tcp
-workload shop db 127.0.0.1,5000,80,tcp -,8081,443,tcp
-workload shop web -,5000,80,tcp
-workload wiki api 0:0:0:0:0:0:0:1,8080,80,tcp
-workload wiki db 192.168.1.2,8080,443,tcp 127.0.0.1,8090,443,tcp
-workload wiki web -,8080,80,tcp 127.0.0.1,8080,443,tcp
+idle wiki api
+workload wiki db 0:0:0:0:0:0:0:0,8090,80,tcp 0:0:0:0:0:0:0:0,8080,443,tcp
+idle wiki db
+check shop
+problem workload[db].ports[0] registry
+instance i0 shop api 10.80.0.2 running
+instance i1 wiki gone 10.80.0.3
+instance i2 wiki web - running
+publish 127.0.0.1 5000
+publish 0:0:0:0:0:0:0:0 8090
+publish 0:0:0:0:0:0:0:0 8080
+case 4
+host 192.168.1.2 1024 127.0.0.1:5000 [0:0:0:0:0:0:0:0]:8090
+workload shop api 0:0:0:0:0:0:0:1,8090,80,tcp 192.168.1.2,80,80,tcp
+workload shop db 0:0:0:0:0:0:0:0,8080,443,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
+workload shop web -,8081,443,udp 0:0:0:0:0:0:0:0,8080,443,tcp
+check wiki
+case 5
+host 0.0.0.0 1024 127.0.0.1:5000 [0:0:0:0:0:0:0:0]:8090
+workload blog api
+workload blog db 0.0.0.0,8080,443,tcp
+workload shop api
+idle shop api
+check shop
+instance i0 shop web 10.80.0.2
+instance i1 gone web - running
+instance i2 blog web 10.80.0.4
+case 6
+host 127.0.0.1 80 none 127.0.0.1:8090
+workload blog api 127.0.0.1,80,443,tcp
+workload blog db -,5000,443,tcp
+workload blog web 127.0.0.1,8080,80,tcp
+workload shop api
+workload shop db 127.0.0.1,80,80,tcp
+workload wiki api -,8090,443,tcp
+workload wiki db 0.0.0.0,8090,80,tcp
+workload wiki web
+idle wiki web
 check wiki
 problem workload[db].ports[0] twice api
-problem workload[web].ports[0] twice db
-problem workload[web].ports[1] twice web
-instance i0 gone web 10.80.0.2 running
-instance i1 blog db 10.80.0.3 running
-instance i2 blog web 10.80.0.4 running
-instance i3 shop web - running
-instance i4 wiki gone 10.80.0.6
-instance i5 blog web 10.80.0.7 running
-instance i6 blog web 10.80.0.8 running
-instance i7 gone gone 10.80.0.9 running
-case 14
-host 0:0:0:0:0:0:0:0 80 192.168.1.2:5000 [0:0:0:0:0:0:0:0]:8090
-workload blog api 127.0.0.1,8080,80,tcp 192.168.1.2,80,80,udp
-workload shop api 0:0:0:0:0:0:0:0,8080,443,tcp 0:0:0:0:0:0:0:1,8090,443,tcp
-workload wiki api 127.0.0.1,8081,80,tcp -,8081,443,tcp
-check blog
-problem workload[api].ports[1] udp
-problem workload[api].ports[0] taken shop/api
-case 15
-host 127.0.0.1 1024 192.168.1.2:5000 127.0.0.1:8090
-workload blog api 127.0.0.1,8090,443,tcp
-workload blog db
-workload blog web -,80,443,tcp
-workload shop api -,8090,80,tcp
-workload shop db -,80,80,tcp -,80,443,udp
-workload shop web 127.0.0.1,8080,80,tcp
-workload wiki api 0:0:0:0:0:0:0:0,5000,443,tcp
-check blog
 problem workload[api].ports[0] setup
-problem workload[api].ports[0] taken shop/api
-problem workload[web].ports[0] privileged
-problem workload[web].ports[0] taken shop/db
-instance i0 gone api 10.80.0.2 running
-instance i1 wiki api 10.80.0.3 running
-instance i2 wiki api 10.80.0.4 running
-publish 0:0:0:0:0:0:0:0 5000 10.80.0.3:443 10.80.0.4:443
-case 16
-host 127.0.0.1 80 none [0:0:0:0:0:0:0:1]:8090
-workload blog api
-workload shop api 127.0.0.1,8081,80,tcp
-workload shop db -,8090,80,tcp 127.0.0.1,80,443,tcp
-check blog
-instance i0 wiki web 10.80.0.2 running
-instance i1 wiki db 10.80.0.3 running
-instance i2 shop gone -
-instance i3 gone db 10.80.0.5 running
-instance i4 wiki web 10.80.0.6 running
-instance i5 gone db 10.80.0.7 running
-case 17
-host 127.0.0.1 0 0.0.0.0:5000 none
-workload blog api -,8081,80,tcp 127.0.0.1,8080,443,tcp
-workload shop api 0.0.0.0,8081,80,tcp -,80,80,tcp
-workload wiki api 0:0:0:0:0:0:0:0,80,443,tcp -,8090,443,tcp
-workload wiki db
-check shop
-problem workload[api].ports[0] taken blog/api
-problem workload[api].ports[1] taken wiki/api
-instance i0 wiki db 10.80.0.2 running
-instance i1 wiki gone 10.80.0.3 running
-case 18
-host 0:0:0:0:0:0:0:0 1024 none [0:0:0:0:0:0:0:1]:8090
-workload blog api -,8080,80,tcp
-workload blog db 0:0:0:0:0:0:0:0,8080,443,tcp
-workload blog web
-check blog
-problem workload[db].ports[0] twice api
-case 19
-host 0:0:0:0:0:0:0:1 1024 none [0:0:0:0:0:0:0:0]:8090
-workload blog api 0.0.0.0,8081,80,tcp 192.168.1.2,8090,80,tcp
-workload blog db 192.168.1.2,8081,443,tcp
-workload blog web 192.168.1.2,8081,443,tcp
-workload wiki api 0:0:0:0:0:0:0:1,8090,443,tcp -,80,443,tcp
-workload wiki db
-check shop
-instance i0 gone gone 10.80.0.2 running
-instance i1 wiki db 10.80.0.3
+problem workload[db].ports[0] setup
+instance i0 blog gone 10.80.0.2 running
+instance i1 blog db 10.80.0.3 orphaned restoring
 instance i2 shop web 10.80.0.4 running
-instance i3 blog db 10.80.0.5
-instance i4 shop api 10.80.0.6 running
+instance i3 wiki web 10.80.0.5 running
+instance i4 shop web - running
 instance i5 shop gone 10.80.0.7 running
-case 20
-host 0.0.0.0 0 none [0:0:0:0:0:0:0:1]:8090
-workload blog api
-workload shop api -,8090,80,tcp 0:0:0:0:0:0:0:1,8081,80,tcp
-workload shop db 192.168.1.2,8081,80,tcp 0.0.0.0,8080,80,udp
-workload shop web
-check shop
+case 7
+host 127.0.0.1 1024 [0:0:0:0:0:0:0:0]:5000 none
+workload blog api 127.0.0.1,8080,443,tcp
+workload blog db 0.0.0.0,8090,443,tcp
+workload blog web 127.0.0.1,8090,443,tcp
+workload wiki api 0:0:0:0:0:0:0:1,8081,443,tcp 127.0.0.1,80,443,tcp
+workload wiki db -,5000,443,tcp 0:0:0:0:0:0:0:0,8080,443,tcp
+workload wiki web 0:0:0:0:0:0:0:1,8090,443,tcp -,80,80,tcp
+check wiki
+problem workload[web].ports[1] twice api
+problem workload[api].ports[1] privileged
+problem workload[db].ports[0] registry
+problem workload[db].ports[1] taken blog/api
+problem workload[web].ports[0] taken blog/db
+problem workload[web].ports[1] privileged
+instance i0 wiki web 10.80.0.2 running
+publish 127.0.0.1 80 10.80.0.2:80
+publish 0:0:0:0:0:0:0:1 8090 10.80.0.2:443
+case 8
+host 0:0:0:0:0:0:0:0 80 [0:0:0:0:0:0:0:0]:5000 0.0.0.0:8090
+workload wiki api 127.0.0.1,5000,443,udp 0.0.0.0,8080,80,tcp
+workload wiki db 127.0.0.1,8080,443,tcp 127.0.0.1,8080,80,tcp
+check wiki
+problem workload[api].ports[0] udp
 problem workload[db].ports[0] twice api
-problem workload[db].ports[1] udp
-problem workload[api].ports[0] setup
-instance i0 blog web 10.80.0.2
-instance i1 gone db 10.80.0.3
-instance i2 shop api 10.80.0.4 running
-publish 0.0.0.0 8090 10.80.0.4:80
-publish 0:0:0:0:0:0:0:1 8081 10.80.0.4:80
-case 21
-host 127.0.0.1 1024 none none
+problem workload[db].ports[1] twice db
+problem workload[api].ports[0] registry
+instance i0 gone web 10.80.0.2 orphaned
+instance i1 gone gone 10.80.0.3 running
+instance i2 gone web 10.80.0.4 running
+instance i3 wiki api -
+instance i4 blog db 10.80.0.6 running
+instance i5 wiki web 10.80.0.7
+instance i6 shop gone 10.80.0.8
+instance i7 blog web 10.80.0.9 running
+case 9
+host 127.0.0.1 80 [0:0:0:0:0:0:0:0]:5000 none
 workload blog api
-workload blog db
-workload blog web -,8081,443,tcp 127.0.0.1,80,80,tcp
-workload shop api -,8081,80,tcp -,8080,80,tcp
-workload shop db 0:0:0:0:0:0:0:0,8080,443,tcp 0:0:0:0:0:0:0:0,8080,443,tcp
-workload shop web 127.0.0.1,8080,443,tcp
+idle blog api
+workload blog db -,8080,80,tcp
+idle blog db
+workload shop api
+workload shop db
+workload shop web -,8080,443,tcp -,80,443,udp
+workload wiki api 192.168.1.2,8080,80,tcp
+workload wiki db -,8081,443,tcp
+check shop
+problem workload[web].ports[1] udp
+problem workload[web].ports[0] taken blog/db
+instance i0 blog web 10.80.0.2
+instance i1 wiki api 10.80.0.3 running
+instance i2 gone db 10.80.0.4 running restoring
+instance i3 gone web 10.80.0.5 running
+publish 127.0.0.1 8080
+publish 192.168.1.2 8080 10.80.0.3:80
+case 10
+host 192.168.1.2 1024 [0:0:0:0:0:0:0:1]:5000 127.0.0.1:8090
+workload blog api -,80,443,tcp 0.0.0.0,8081,80,tcp
+workload shop api 0.0.0.0,8080,443,tcp
+workload wiki api -,5000,80,tcp -,8090,80,tcp
+check shop
+case 11
+host 0:0:0:0:0:0:0:0 1024 127.0.0.1:5000 127.0.0.1:8090
+check shop
+case 12
+host 192.168.1.2 1024 none [0:0:0:0:0:0:0:0]:8090
+workload shop api
+workload shop db -,80,80,tcp
+workload shop web 127.0.0.1,8080,80,tcp 0.0.0.0,8080,443,tcp
+idle shop web
+workload wiki api 127.0.0.1,8080,80,tcp
+idle wiki api
+workload wiki db 0.0.0.0,5000,443,tcp
+check shop
+problem workload[web].ports[1] twice web
+problem workload[db].ports[0] privileged
+problem workload[web].ports[0] taken wiki/api
+problem workload[web].ports[1] taken wiki/api
+instance i0 shop db 10.80.0.2 running restoring
+instance i1 wiki web 10.80.0.3 running
+instance i2 shop api 10.80.0.4 running
+instance i3 wiki gone 10.80.0.5 running
+instance i4 shop db 10.80.0.6 running orphaned restoring
+publish 127.0.0.1 8080
+publish 0.0.0.0 8080
+case 13
+host 192.168.1.2 80 [0:0:0:0:0:0:0:0]:5000 none
+workload blog api -,8080,443,tcp
+workload blog db 192.168.1.2,8080,80,tcp
+idle blog db
+workload blog web
+idle blog web
+workload shop api -,80,443,tcp -,80,80,udp
+idle shop api
+workload wiki api -,8081,80,udp
+workload wiki db 0.0.0.0,80,443,tcp -,80,80,tcp
+idle wiki db
+check shop
+problem workload[api].ports[1] udp
+problem workload[api].ports[0] taken wiki/db
+problem workload[api].ports[1] taken wiki/db
+instance i0 wiki api 10.80.0.2 running
+instance i1 gone db 10.80.0.3 running
+instance i2 gone gone 10.80.0.4 running orphaned
+instance i3 gone api 10.80.0.5 running
+instance i4 gone api 10.80.0.6 running
+instance i5 blog api 10.80.0.7 running orphaned
+instance i6 gone web 10.80.0.8 running
+publish 192.168.1.2 8080
+publish 192.168.1.2 80
+publish 0.0.0.0 80
+case 14
+host 0.0.0.0 0 [0:0:0:0:0:0:0:1]:5000 127.0.0.1:8090
+workload blog api
+workload blog db -,8090,80,tcp 0:0:0:0:0:0:0:0,8090,80,tcp
+workload blog web -,5000,80,tcp -,8080,80,tcp
+workload shop api 127.0.0.1,8090,80,tcp -,8090,443,tcp
+check shop
+problem workload[api].ports[1] twice api
+problem workload[api].ports[0] setup
+problem workload[api].ports[0] taken blog/db
+problem workload[api].ports[1] setup
+problem workload[api].ports[1] taken blog/db
+case 15
+host 192.168.1.2 0 192.168.1.2:5000 none
+workload shop api
+workload shop db -,8081,443,tcp -,8080,80,tcp
+check blog
+instance i0 blog web 10.80.0.2 running
+instance i1 gone gone 10.80.0.3 running
+instance i2 blog web 10.80.0.4 running
+instance i3 gone web 10.80.0.5 running orphaned
+instance i4 shop web 10.80.0.6 running
+instance i5 shop web 10.80.0.7 running
+case 16
+host 127.0.0.1 0 [0:0:0:0:0:0:0:0]:5000 192.168.1.2:8090
+workload blog api 0:0:0:0:0:0:0:0,8081,443,tcp
+idle blog api
+workload blog db -,8080,80,tcp -,8080,443,tcp
+workload shop api 0:0:0:0:0:0:0:1,8081,80,tcp
+workload shop db -,8081,80,tcp
+workload shop web 127.0.0.1,80,443,tcp
 workload wiki api
 check shop
 problem workload[db].ports[0] twice api
-problem workload[db].ports[1] twice db
-problem workload[web].ports[0] twice db
-problem workload[api].ports[0] taken blog/web
-case 22
-host 0:0:0:0:0:0:0:1 80 [0:0:0:0:0:0:0:1]:5000 127.0.0.1:8090
+problem workload[api].ports[0] taken blog/api
+problem workload[db].ports[0] taken blog/api
+instance i0 gone db 10.80.0.2 running
+instance i1 wiki db 10.80.0.3 running
+instance i2 wiki web 10.80.0.4 running
+instance i3 gone api 10.80.0.5 running
+instance i4 shop web 10.80.0.6
+instance i5 wiki gone 10.80.0.7 running
+publish 0:0:0:0:0:0:0:0 8081
+case 17
+host 127.0.0.1 1024 [0:0:0:0:0:0:0:0]:5000 [0:0:0:0:0:0:0:0]:8090
+workload blog api 127.0.0.1,8081,80,tcp -,8081,443,tcp
+workload shop api
+workload shop db 127.0.0.1,8080,443,tcp
+idle shop db
+workload wiki api 127.0.0.1,5000,443,tcp 0:0:0:0:0:0:0:1,8090,443,tcp
+check blog
+problem workload[api].ports[1] twice api
+instance i0 gone api 10.80.0.2 running
+instance i1 blog gone 10.80.0.3
+instance i2 shop gone 10.80.0.4 running
+instance i3 shop gone - running
+instance i4 blog db 10.80.0.6 running
+instance i5 gone api 10.80.0.7 running
+instance i6 wiki api 10.80.0.8 running
+instance i7 wiki api 10.80.0.9 running
+publish 127.0.0.1 8080
+publish 127.0.0.1 5000 10.80.0.8:443 10.80.0.9:443
+publish 0:0:0:0:0:0:0:1 8090 10.80.0.8:443 10.80.0.9:443
+case 18
+host 127.0.0.1 80 none [0:0:0:0:0:0:0:1]:8090
 workload blog api
-workload blog db
-workload blog web
-workload shop api -,80,443,tcp
-workload wiki api 0:0:0:0:0:0:0:1,8080,80,tcp
-workload wiki db
+idle blog api
+workload shop api -,8081,443,tcp
+idle shop api
+workload shop db 127.0.0.1,8081,443,tcp -,80,443,tcp
+workload shop web
+workload wiki api 0:0:0:0:0:0:0:0,5000,80,tcp 0:0:0:0:0:0:0:1,8080,443,udp
+workload wiki db 0:0:0:0:0:0:0:0,8080,443,tcp 127.0.0.1,80,80,tcp
+check wiki
+problem workload[api].ports[1] udp
+problem workload[db].ports[1] taken shop/db
+instance i0 wiki web -
+instance i1 gone api 10.80.0.3
+instance i2 wiki web 10.80.0.4 running
+instance i3 gone gone 10.80.0.5 running
+instance i4 wiki web 10.80.0.6 running
+instance i5 wiki web - running
+publish 127.0.0.1 8081
+case 19
+host 0:0:0:0:0:0:0:1 0 none [0:0:0:0:0:0:0:0]:8090
+workload shop api
+workload shop db 192.168.1.2,80,80,tcp 127.0.0.1,8080,80,tcp
+idle shop db
+workload shop web
+check wiki
+instance i0 shop gone 10.80.0.2 running
+instance i1 wiki db 10.80.0.3 running
+publish 192.168.1.2 80
+publish 127.0.0.1 8080
+case 20
+host 127.0.0.1 1024 192.168.1.2:5000 none
+check blog
+instance i0 wiki web 10.80.0.2 running
+instance i1 wiki web 10.80.0.3 running
+instance i2 shop api 10.80.0.4 running
+instance i3 wiki db 10.80.0.5 running
+instance i4 shop web 10.80.0.6 running
+instance i5 gone web 10.80.0.7
+instance i6 gone gone 10.80.0.8 running
+instance i7 blog db 10.80.0.9 running
+case 21
+host 192.168.1.2 80 0.0.0.0:5000 0.0.0.0:8090
+workload blog api 192.168.1.2,8090,80,tcp 127.0.0.1,8090,443,udp
+check blog
+problem workload[api].ports[1] udp
+problem workload[api].ports[0] setup
+problem workload[api].ports[1] setup
+instance i0 shop api 10.80.0.2 running
+instance i1 shop gone 10.80.0.3 running
+instance i2 blog api 10.80.0.4 running
+instance i3 gone web 10.80.0.5 running
+instance i4 wiki web 10.80.0.6 running
+instance i5 gone web 10.80.0.7 running
+instance i6 blog db 10.80.0.8 running restoring
+instance i7 blog db 10.80.0.9 restoring
+publish 192.168.1.2 8090 10.80.0.4:80
+case 22
+host 127.0.0.1 80 [0:0:0:0:0:0:0:1]:5000 192.168.1.2:8090
+workload blog api
+idle blog api
+workload shop api
+workload shop db -,5000,443,tcp
+workload shop web
+idle shop web
+workload wiki api 0:0:0:0:0:0:0:1,5000,443,tcp -,5000,80,tcp
+workload wiki db 0.0.0.0,5000,80,tcp 192.168.1.2,8080,80,tcp
+workload wiki web 0.0.0.0,8090,443,tcp -,8080,80,tcp
 check shop
+problem workload[db].ports[0] taken wiki/api
+instance i0 shop db 10.80.0.2 running
+instance i1 wiki gone 10.80.0.3 running
+instance i2 gone db 10.80.0.4 running
+instance i3 gone web 10.80.0.5
+instance i4 blog web 10.80.0.6
+instance i5 blog web 10.80.0.7 running
+instance i6 shop api 10.80.0.8 running
+publish 127.0.0.1 5000 10.80.0.2:443
 case 23
 host 127.0.0.1 80 [0:0:0:0:0:0:0:0]:5000 [0:0:0:0:0:0:0:0]:8090
 workload blog api 192.168.1.2,5000,80,tcp -,8081,443,tcp
-workload blog db
-workload blog web 192.168.1.2,8080,443,tcp -,80,80,tcp
-workload shop api
-check shop
-instance i0 shop gone 10.80.0.2 running
-instance i1 blog web 10.80.0.3 running
-instance i2 gone db 10.80.0.4
-instance i3 blog gone 10.80.0.5 running
-instance i4 shop web 10.80.0.6 running
-instance i5 wiki web - running orphaned
-instance i6 blog db 10.80.0.8 running
-publish 192.168.1.2 8080 10.80.0.3:443
-publish 127.0.0.1 80 10.80.0.3:80
-case 24
-host 0.0.0.0 1024 192.168.1.2:5000 0.0.0.0:8090
-workload shop api 127.0.0.1,8080,443,tcp
-workload wiki api -,8081,443,tcp
-workload wiki db 127.0.0.1,8080,443,tcp
-check wiki
-problem workload[db].ports[0] taken shop/api
-instance i0 wiki api - running
-instance i1 wiki api 10.80.0.3 running
-instance i2 shop web 10.80.0.4
-publish 0.0.0.0 8081 10.80.0.3:443
-case 25
-host 0:0:0:0:0:0:0:1 0 none none
-workload blog api 0:0:0:0:0:0:0:1,5000,443,tcp -,8080,443,tcp
-workload blog db
-workload shop api
-workload shop db 127.0.0.1,5000,80,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
-workload wiki api
-workload wiki db 127.0.0.1,8080,80,tcp 0:0:0:0:0:0:0:0,8080,443,tcp
-check shop
-problem workload[db].ports[1] taken blog/api
-instance i0 blog web 10.80.0.2 running
-instance i1 blog web 10.80.0.3 running
-case 26
-host 0:0:0:0:0:0:0:0 80 127.0.0.1:5000 [0:0:0:0:0:0:0:0]:8090
-workload shop api -,8080,80,tcp -,8080,80,tcp
-workload wiki api 127.0.0.1,8080,443,tcp 0.0.0.0,8080,443,udp
-check blog
-instance i0 wiki gone 10.80.0.2 running
-instance i1 gone web 10.80.0.3
-instance i2 blog web 10.80.0.4 running
-instance i3 gone gone 10.80.0.5 running
-instance i4 blog web 10.80.0.6
-instance i5 wiki db 10.80.0.7 running
-instance i6 shop api 10.80.0.8 running orphaned
-instance i7 shop gone 10.80.0.9 running
-case 27
-host 192.168.1.2 1024 [0:0:0:0:0:0:0:1]:5000 0.0.0.0:8090
-workload blog api 127.0.0.1,8090,443,tcp
-workload shop api
-workload shop db 0:0:0:0:0:0:0:1,80,80,tcp -,8080,80,tcp
-workload shop web
-workload wiki api
+idle blog api
+workload blog db 192.168.1.2,8080,443,tcp -,80,80,tcp
+workload blog web
+workload shop api 127.0.0.1,8090,443,tcp
 check wiki
 instance i0 shop web 10.80.0.2 running
-instance i1 shop web 10.80.0.3
-instance i2 shop db 10.80.0.4 running restoring
-instance i3 gone db - running restoring
-instance i4 blog api 10.80.0.6 running
-publish 127.0.0.1 8090 10.80.0.6:443
-case 28
-host 0:0:0:0:0:0:0:1 80 [0:0:0:0:0:0:0:1]:5000 127.0.0.1:8090
-workload blog api
-workload blog db
-workload shop api 0:0:0:0:0:0:0:0,8081,80,tcp 0:0:0:0:0:0:0:1,8080,80,tcp
-workload shop db -,8090,80,tcp -,80,443,udp
-workload shop web 192.168.1.2,8080,80,tcp 192.168.1.2,8081,80,tcp
-workload wiki api
-workload wiki db 0.0.0.0,8080,443,tcp
-workload wiki web -,8080,80,tcp -,8080,80,tcp
-check blog
-case 29
-host 0:0:0:0:0:0:0:1 80 [0:0:0:0:0:0:0:0]:5000 none
-workload shop api 192.168.1.2,5000,80,tcp
-workload shop db 0:0:0:0:0:0:0:1,80,80,tcp
-workload shop web 0:0:0:0:0:0:0:0,8080,80,tcp
-check blog
-instance i0 blog web 10.80.0.2 running
-instance i1 wiki gone - running
-instance i2 blog api 10.80.0.4 running
-instance i3 wiki gone 10.80.0.5 running
-instance i4 wiki api 10.80.0.6 running
-case 30
-host 0:0:0:0:0:0:0:1 80 [0:0:0:0:0:0:0:1]:5000 127.0.0.1:8090
-workload blog api -,80,80,tcp 127.0.0.1,8080,443,tcp
-workload blog db 127.0.0.1,8080,443,tcp -,8081,80,tcp
-check shop
-instance i0 blog db 10.80.0.2 running restoring
-instance i1 shop web 10.80.0.3 running
-instance i2 shop gone - running
-instance i3 blog api 10.80.0.5 running
-instance i4 blog web 10.80.0.6 running
-instance i5 shop web 10.80.0.7 running
-publish 0:0:0:0:0:0:0:1 80 10.80.0.5:80
-publish 127.0.0.1 8080 10.80.0.5:443
-case 31
-host 0:0:0:0:0:0:0:0 0 none 127.0.0.1:8090
-workload blog api -,8080,443,tcp 0:0:0:0:0:0:0:0,8090,443,tcp
-workload blog db
-workload wiki api -,80,443,tcp 127.0.0.1,80,443,tcp
-workload wiki db -,8080,80,udp -,8081,80,tcp
-check shop
-instance i0 blog db 10.80.0.2 running
-instance i1 wiki db 10.80.0.3 running
-instance i2 wiki gone 10.80.0.4 running orphaned
-instance i3 wiki web 10.80.0.5 running
-publish 0:0:0:0:0:0:0:0 8081 10.80.0.3:80
-case 32
-host 127.0.0.1 80 none 127.0.0.1:8090
-workload blog api
-workload blog db 127.0.0.1,80,443,tcp
+instance i1 wiki web 10.80.0.3 running orphaned
+publish 192.168.1.2 5000
+publish 127.0.0.1 8081
+case 24
+host 127.0.0.1 1024 127.0.0.1:5000 [0:0:0:0:0:0:0:0]:8090
+workload blog api 0:0:0:0:0:0:0:0,8080,443,tcp -,8081,80,tcp
 workload shop api
-workload shop db 0:0:0:0:0:0:0:1,5000,80,tcp
-workload wiki api -,80,443,tcp -,8080,443,tcp
-check shop
-instance i0 gone gone 10.80.0.2 running
-instance i1 shop api 10.80.0.3 running
-instance i2 wiki db 10.80.0.4 running
-instance i3 blog web 10.80.0.5 running
-instance i4 blog api 10.80.0.6 running
-instance i5 gone gone 10.80.0.7 running
-instance i6 gone web 10.80.0.8 running
-case 33
-host 127.0.0.1 1024 0.0.0.0:5000 127.0.0.1:8090
-workload blog api -,8080,443,tcp 127.0.0.1,8090,443,tcp
-workload blog db 0:0:0:0:0:0:0:0,8081,443,tcp
-workload shop api
-workload shop db 127.0.0.1,8090,443,tcp 0:0:0:0:0:0:0:0,80,80,tcp
-workload wiki api 192.168.1.2,8080,80,tcp
+workload shop db 192.168.1.2,8081,443,tcp 0.0.0.0,8081,80,tcp
+workload shop web
+workload wiki api 127.0.0.1,8080,443,tcp
+idle wiki api
 workload wiki db
-workload wiki web -,5000,80,tcp 192.168.1.2,5000,80,tcp
-check blog
-problem workload[api].ports[1] setup
-problem workload[api].ports[1] taken shop/db
-instance i0 blog web 10.80.0.2 running
-case 34
-host 0:0:0:0:0:0:0:1 1024 127.0.0.1:5000 [0:0:0:0:0:0:0:1]:8090
-workload blog api 192.168.1.2,8080,80,tcp
-workload blog db
-workload shop api
-workload shop db -,8081,80,udp
-workload shop web -,5000,443,tcp 0.0.0.0,5000,443,tcp
-workload wiki api 192.168.1.2,80,80,tcp
-check blog
-case 35
-host 127.0.0.1 1024 [0:0:0:0:0:0:0:0]:5000 none
-workload shop api 0.0.0.0,8080,443,tcp -,8080,443,tcp
-check shop
-problem workload[api].ports[1] twice api
-instance i0 shop api - running
-instance i1 wiki api 10.80.0.3 running
-instance i2 shop web 10.80.0.4 running
-instance i3 gone web 10.80.0.5 running
-instance i4 gone web 10.80.0.6
-instance i5 wiki gone 10.80.0.7 running
-instance i6 blog api 10.80.0.8
-case 36
-host 0:0:0:0:0:0:0:0 80 none 127.0.0.1:8090
-workload blog api 0.0.0.0,5000,443,tcp
-workload blog db 0.0.0.0,80,443,tcp
-workload wiki api
-check shop
-instance i0 wiki gone 10.80.0.2
-instance i1 wiki web 10.80.0.3
-instance i2 shop web 10.80.0.4 running
-instance i3 blog gone 10.80.0.5 running
-instance i4 gone web -
-instance i5 wiki gone 10.80.0.7 running
-instance i6 blog api 10.80.0.8 running
-publish 0.0.0.0 5000 10.80.0.8:443
-case 37
-host 127.0.0.1 1024 [0:0:0:0:0:0:0:0]:5000 [0:0:0:0:0:0:0:1]:8090
-workload blog api 127.0.0.1,5000,80,tcp
-workload blog db 192.168.1.2,8081,443,tcp 0:0:0:0:0:0:0:0,5000,80,tcp
-workload shop api
-workload wiki api -,8080,443,tcp 127.0.0.1,8081,443,tcp
-workload wiki db 0:0:0:0:0:0:0:0,8090,80,udp
-check shop
-instance i0 gone api 10.80.0.2 running
-instance i1 wiki gone 10.80.0.3 orphaned
-instance i2 blog db 10.80.0.4 running
-instance i3 gone api 10.80.0.5 running
-instance i4 shop web - running
-instance i5 wiki api 10.80.0.7
-instance i6 shop api 10.80.0.8 running
-instance i7 wiki web 10.80.0.9 running
-publish 192.168.1.2 8081 10.80.0.4:443
-publish 0:0:0:0:0:0:0:0 5000 10.80.0.4:80
-case 38
-host 127.0.0.1 0 none [0:0:0:0:0:0:0:0]:8090
-workload blog api 0.0.0.0,8090,443,tcp
-workload blog db 127.0.0.1,8090,80,tcp
-check blog
-problem workload[db].ports[0] twice api
-problem workload[api].ports[0] setup
-problem workload[db].ports[0] setup
-instance i0 shop gone 10.80.0.2 running
-instance i1 wiki db 10.80.0.3 running
-instance i2 wiki web - running
-case 39
-host 127.0.0.1 0 127.0.0.1:5000 127.0.0.1:8090
-workload blog api -,8090,443,tcp
-workload wiki api 0.0.0.0,5000,80,tcp
-workload wiki db -,8080,80,tcp
-workload wiki web 127.0.0.1,5000,80,tcp -,80,80,tcp
+workload wiki web 0:0:0:0:0:0:0:0,8080,80,tcp
 check wiki
 problem workload[web].ports[0] twice api
-problem workload[api].ports[0] registry
-problem workload[web].ports[0] registry
-instance i0 wiki api - running
-instance i1 blog web 10.80.0.3 running
-instance i2 shop api 10.80.0.4 running
-instance i3 gone api 10.80.0.5 running
-instance i4 wiki web 10.80.0.6 running
-instance i5 shop api 10.80.0.7 running orphaned
-instance i6 shop api 10.80.0.8 running
-publish 127.0.0.1 5000 10.80.0.6:80
-publish 127.0.0.1 80 10.80.0.6:80
-case 40
-host 192.168.1.2 0 0.0.0.0:5000 127.0.0.1:8090
-workload shop api
-workload shop db 127.0.0.1,8081,80,tcp -,8080,443,tcp
-workload shop web 127.0.0.1,8080,80,tcp
-workload wiki api -,80,443,tcp
-workload wiki db 127.0.0.1,5000,80,tcp
-check shop
-problem workload[web].ports[0] twice db
-instance i0 gone web 10.80.0.2 running
-instance i1 blog gone 10.80.0.3 running
-instance i2 shop db 10.80.0.4 running orphaned
-instance i3 gone api 10.80.0.5 running
-instance i4 gone web 10.80.0.6 running
-instance i5 gone api 10.80.0.7 running orphaned
-case 41
-host 0:0:0:0:0:0:0:1 0 none 127.0.0.1:8090
+problem workload[api].ports[0] taken blog/api
+problem workload[web].ports[0] taken blog/api
+publish 127.0.0.1 8080
+case 25
+host 0:0:0:0:0:0:0:1 0 127.0.0.1:5000 none
 workload blog api
+workload blog db 0:0:0:0:0:0:0:1,8080,80,tcp
+workload blog web -,8080,443,tcp -,80,80,tcp
 workload shop api
-workload shop db
-workload shop web
-workload wiki api 192.168.1.2,8081,443,tcp
-check blog
-instance i0 wiki api 10.80.0.2 running
-instance i1 blog db - running orphaned
-instance i2 wiki web 10.80.0.4 running
-instance i3 blog api - running
-instance i4 blog db 10.80.0.6
-publish 192.168.1.2 8081 10.80.0.2:443
-case 42
-host 0:0:0:0:0:0:0:1 0 0.0.0.0:5000 0.0.0.0:8090
+workload shop db 0:0:0:0:0:0:0:0,8080,80,tcp 192.168.1.2,80,80,tcp
+idle shop db
+workload wiki api
+idle wiki api
+workload wiki db
+workload wiki web 0:0:0:0:0:0:0:0,8081,80,tcp
+idle wiki web
+check shop
+problem workload[db].ports[0] taken blog/db
+instance i0 blog web 10.80.0.2 running
+instance i1 gone web 10.80.0.3 running
+instance i2 blog api 10.80.0.4 running
+instance i3 blog api 10.80.0.5
+instance i4 blog gone 10.80.0.6
+instance i5 blog web 10.80.0.7 running
+publish 0:0:0:0:0:0:0:1 8080 10.80.0.2:443 10.80.0.7:443
+publish 0:0:0:0:0:0:0:1 80 10.80.0.2:80 10.80.0.7:80
+publish 0:0:0:0:0:0:0:0 8080
+publish 192.168.1.2 80
+publish 0:0:0:0:0:0:0:0 8081
+case 26
+host 0:0:0:0:0:0:0:1 80 192.168.1.2:5000 none
 workload blog api
 workload blog db
-workload blog web
-workload shop api -,80,80,tcp
-check shop
-instance i0 wiki db 10.80.0.2 running restoring
-instance i1 wiki web 10.80.0.3 running
-instance i2 wiki web 10.80.0.4 running
-instance i3 gone db 10.80.0.5 running restoring
-instance i4 wiki gone 10.80.0.6 running
-instance i5 shop db 10.80.0.7 running orphaned restoring
-case 43
-host 127.0.0.1 1024 192.168.1.2:5000 none
-workload blog api
-workload blog db -,8080,80,udp 0:0:0:0:0:0:0:1,8080,443,tcp
-workload blog web
-workload shop api 127.0.0.1,8081,443,tcp
-workload shop db
-workload shop web
-workload wiki api -,8080,443,tcp
-workload wiki db -,8080,443,tcp 127.0.0.1,8080,443,tcp
+workload shop api
+workload shop db 0:0:0:0:0:0:0:0,8081,80,tcp 192.168.1.2,5000,443,tcp
+workload shop web -,5000,80,tcp
 check blog
-problem workload[db].ports[0] udp
-problem workload[db].ports[0] taken wiki/api
-instance i0 gone api 10.80.0.2
-instance i1 blog api - running
-instance i2 wiki db 10.80.0.4 running
-instance i3 shop web 10.80.0.5 running
-instance i4 wiki gone 10.80.0.6 running
-instance i5 blog web 10.80.0.7
-publish 127.0.0.1 8080 10.80.0.4:443 10.80.0.4:443
-case 44
-host 0:0:0:0:0:0:0:0 1024 [0:0:0:0:0:0:0:1]:5000 none
-workload blog api -,8080,80,tcp -,8080,80,tcp
-workload wiki api 0:0:0:0:0:0:0:0,8080,443,tcp 0:0:0:0:0:0:0:1,80,443,tcp
-workload wiki db
-workload wiki web
-check shop
-instance i0 blog web - running
-instance i1 gone api 10.80.0.3 running
+instance i0 gone db 10.80.0.2 running
+instance i1 blog web 10.80.0.3 running
+instance i2 shop db 10.80.0.4 running
+instance i3 blog api 10.80.0.5 running
+instance i4 gone db 10.80.0.6
+instance i5 blog gone 10.80.0.7 running
+publish 0:0:0:0:0:0:0:0 8081 10.80.0.4:80
+publish 192.168.1.2 5000 10.80.0.4:443
+case 27
+host 0:0:0:0:0:0:0:0 1024 192.168.1.2:5000 none
+workload wiki api -,8080,443,tcp -,8080,80,tcp
+idle wiki api
+workload wiki db -,8080,443,tcp
+check wiki
+problem workload[api].ports[1] twice api
+problem workload[db].ports[0] twice api
+instance i0 shop db 10.80.0.2 restoring
+instance i1 shop db 10.80.0.3 running restoring
 instance i2 shop api 10.80.0.4 running
-instance i3 shop api 10.80.0.5 running
-instance i4 blog gone 10.80.0.6
-instance i5 wiki api 10.80.0.7
-instance i6 shop db 10.80.0.8 running
-instance i7 shop web 10.80.0.9 running
-case 45
-host 0.0.0.0 0 none 127.0.0.1:8090
-workload blog api -,5000,80,tcp
-workload blog db -,80,443,udp 0.0.0.0,8080,80,tcp
-workload blog web -,5000,443,udp
-workload shop api 127.0.0.1,8080,80,tcp -,8090,443,tcp
-workload wiki api
-workload wiki db 0:0:0:0:0:0:0:1,8090,443,tcp
-check shop
-problem workload[api].ports[0] taken blog/db
-problem workload[api].ports[1] setup
-problem workload[api].ports[1] taken wiki/db
-instance i0 blog gone 10.80.0.2
-instance i1 wiki api 10.80.0.3
-instance i2 wiki web 10.80.0.4 running
-instance i3 wiki db 10.80.0.5 running restoring
-instance i4 blog db 10.80.0.6 running restoring
-instance i5 shop gone 10.80.0.7 running
-instance i6 wiki web 10.80.0.8 running
-case 46
-host 127.0.0.1 0 192.168.1.2:5000 192.168.1.2:8090
-workload blog api 0:0:0:0:0:0:0:1,8080,80,tcp -,80,443,tcp
-workload shop api -,8081,443,tcp
-workload wiki api -,8080,443,tcp -,80,443,tcp
-check wiki
-problem workload[api].ports[1] taken blog/api
-instance i0 blog api 10.80.0.2 running
-instance i1 blog web - running
-publish 0:0:0:0:0:0:0:1 8080 10.80.0.2:80
-publish 127.0.0.1 80 10.80.0.2:443
-case 47
-host 0:0:0:0:0:0:0:0 80 127.0.0.1:5000 none
-workload blog api 0:0:0:0:0:0:0:1,80,443,tcp 127.0.0.1,80,443,tcp
-workload blog db 0.0.0.0,8080,80,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
-workload blog web 0:0:0:0:0:0:0:0,5000,443,tcp 127.0.0.1,5000,80,tcp
-workload shop api -,8090,80,tcp
-workload shop db -,8090,80,tcp
-workload shop web 127.0.0.1,8081,80,tcp 0:0:0:0:0:0:0:1,80,443,tcp
-workload wiki api
-workload wiki db
-check wiki
-instance i0 shop db 10.80.0.2 running
-instance i1 blog gone 10.80.0.3
-instance i2 wiki db 10.80.0.4 running
 instance i3 wiki gone 10.80.0.5 running
-publish 0:0:0:0:0:0:0:0 8090 10.80.0.2:80
-case 48
-host 0:0:0:0:0:0:0:1 0 none 127.0.0.1:8090
-workload blog api 0:0:0:0:0:0:0:1,8081,80,tcp
-workload shop api -,80,80,tcp
-workload wiki api 0:0:0:0:0:0:0:0,8080,80,tcp -,8080,443,tcp
+instance i4 gone web 10.80.0.6 running
+instance i5 shop web - running
+publish 0:0:0:0:0:0:0:0 8080
+case 28
+host 0:0:0:0:0:0:0:1 1024 [0:0:0:0:0:0:0:1]:5000 0.0.0.0:8090
+workload blog api
+idle blog api
+workload blog db 0:0:0:0:0:0:0:0,8080,443,tcp
+workload blog web 192.168.1.2,8081,80,tcp -,8080,80,tcp
+workload shop api -,80,80,tcp -,80,443,tcp
+workload shop db
+check wiki
+instance i0 wiki gone 10.80.0.2 running
+case 29
+host 0:0:0:0:0:0:0:0 80 none 192.168.1.2:8090
+workload blog api 0:0:0:0:0:0:0:1,80,80,tcp
+workload blog db
+workload blog web
+workload shop api
+workload shop db 127.0.0.1,8090,80,udp -,8080,80,tcp
+workload shop web -,8080,443,tcp
+workload wiki api 0.0.0.0,8080,80,tcp -,8081,443,udp
+workload wiki db 0:0:0:0:0:0:0:1,8081,80,udp 0.0.0.0,8080,80,tcp
+check blog
+instance i0 shop gone 10.80.0.2 running
+instance i1 blog gone 10.80.0.3 running
+instance i2 blog gone 10.80.0.4 running
+instance i3 wiki api 10.80.0.5 running
+instance i4 blog web 10.80.0.6 running
+instance i5 shop db 10.80.0.7 running
+publish 0:0:0:0:0:0:0:0 8080 10.80.0.7:80
+publish 0.0.0.0 8080 10.80.0.5:80
+case 30
+host 127.0.0.1 1024 127.0.0.1:5000 127.0.0.1:8090
+workload blog api 127.0.0.1,80,443,tcp 127.0.0.1,8081,80,tcp
+workload blog db -,8090,80,tcp
+workload shop api -,8080,80,tcp
+workload wiki api -,80,443,tcp 127.0.0.1,80,443,tcp
+workload wiki db
+idle wiki db
+check wiki
+problem workload[api].ports[1] twice api
+problem workload[api].ports[0] privileged
+problem workload[api].ports[0] taken blog/api
+problem workload[api].ports[1] privileged
+problem workload[api].ports[1] taken blog/api
+instance i0 wiki web 10.80.0.2 running
+instance i1 gone gone -
+instance i2 wiki api 10.80.0.4 running orphaned
+instance i3 gone web 10.80.0.5 running orphaned
+instance i4 gone web 10.80.0.6 running
+instance i5 blog api -
+instance i6 wiki api - running
+instance i7 wiki web -
+case 31
+host 192.168.1.2 80 127.0.0.1:5000 [0:0:0:0:0:0:0:1]:8090
+workload shop api -,80,443,tcp -,8080,443,tcp
+check wiki
+instance i0 shop gone 10.80.0.2 running
+instance i1 gone api 10.80.0.3 running
+instance i2 wiki web 10.80.0.4 running
+instance i3 shop web 10.80.0.5 running
+instance i4 gone gone 10.80.0.6 running
+case 32
+host 0.0.0.0 80 [0:0:0:0:0:0:0:0]:5000 [0:0:0:0:0:0:0:1]:8090
+workload blog api
+workload shop api -,8080,80,tcp 192.168.1.2,8080,443,tcp
+workload shop db -,5000,443,tcp 0:0:0:0:0:0:0:0,8081,443,tcp
+check wiki
+instance i0 gone web 10.80.0.2
+instance i1 wiki api -
+instance i2 wiki db 10.80.0.4 running
+instance i3 wiki web -
+instance i4 wiki db 10.80.0.6
+case 33
+host 192.168.1.2 80 none [0:0:0:0:0:0:0:1]:8090
+workload shop api 0:0:0:0:0:0:0:0,8080,443,tcp
+workload shop db 127.0.0.1,8080,443,tcp -,8080,443,tcp
+workload wiki api -,8081,443,tcp
+workload wiki db -,80,80,tcp
+check wiki
+instance i0 wiki api 10.80.0.2 running
+instance i1 gone gone 10.80.0.3 running
+instance i2 gone api 10.80.0.4 running
+instance i3 wiki api 10.80.0.5 running
+instance i4 gone web 10.80.0.6 running
+instance i5 blog db 10.80.0.7 running restoring
+instance i6 blog db 10.80.0.8 running orphaned restoring
+instance i7 wiki web 10.80.0.9 running
+publish 192.168.1.2 8081 10.80.0.2:443 10.80.0.5:443
+case 34
+host 0:0:0:0:0:0:0:1 1024 192.168.1.2:5000 127.0.0.1:8090
+workload blog api 0.0.0.0,5000,443,tcp 192.168.1.2,80,80,tcp
+workload blog db
+workload shop api 127.0.0.1,8080,80,tcp
+workload shop db
+idle shop db
+workload shop web 192.168.1.2,5000,80,tcp
+workload wiki api -,8080,443,tcp 0:0:0:0:0:0:0:0,80,443,tcp
+workload wiki db
+idle wiki db
+workload wiki web -,8080,443,tcp
+check wiki
+problem workload[web].ports[0] twice api
+problem workload[api].ports[1] privileged
+problem workload[api].ports[1] taken blog/api
+instance i0 wiki web 10.80.0.2 running
+instance i1 wiki web 10.80.0.3 running
+instance i2 shop web 10.80.0.4 running
+instance i3 gone gone 10.80.0.5 running
+instance i4 wiki web 10.80.0.6 running
+instance i5 blog web - running
+instance i6 blog gone 10.80.0.8 orphaned
+publish 192.168.1.2 5000 10.80.0.4:80
+publish 0:0:0:0:0:0:0:1 8080 10.80.0.2:443 10.80.0.3:443 10.80.0.6:443
+case 35
+host 0.0.0.0 80 0.0.0.0:5000 0.0.0.0:8090
+workload blog api 192.168.1.2,8090,80,tcp
+workload blog db -,8080,443,tcp 127.0.0.1,8081,443,tcp
+idle blog db
+workload blog web -,8081,443,udp 0:0:0:0:0:0:0:1,8081,443,tcp
+workload shop api -,8081,80,tcp
+check blog
+problem workload[web].ports[0] udp
+problem workload[web].ports[1] twice db
+problem workload[api].ports[0] setup
+problem workload[db].ports[1] taken shop/api
+problem workload[web].ports[0] taken shop/api
+problem workload[web].ports[1] taken shop/api
+instance i0 shop db 10.80.0.2 running
+instance i1 shop web 10.80.0.3
+instance i2 blog web 10.80.0.4 running
+instance i3 gone api 10.80.0.5 running
+instance i4 blog web 10.80.0.6 running
+instance i5 shop db 10.80.0.7
+publish 0.0.0.0 8080
+publish 127.0.0.1 8081
+publish 0:0:0:0:0:0:0:1 8081 10.80.0.4:443 10.80.0.6:443
+case 36
+host 0:0:0:0:0:0:0:0 1024 [0:0:0:0:0:0:0:1]:5000 127.0.0.1:8090
+workload shop api 127.0.0.1,8090,80,tcp
+idle shop api
+workload shop db 0:0:0:0:0:0:0:1,80,443,tcp 127.0.0.1,80,443,tcp
+workload shop web
+workload wiki api 127.0.0.1,8080,80,tcp
+workload wiki db
+check blog
+instance i0 shop web 10.80.0.2 running
+instance i1 wiki web 10.80.0.3 running orphaned
+instance i2 gone web 10.80.0.4 running
+instance i3 wiki db 10.80.0.5 running restoring
+instance i4 blog api 10.80.0.6
+instance i5 gone api - running
+instance i6 shop web 10.80.0.8 running
+publish 127.0.0.1 8090
+case 37
+host 127.0.0.1 0 [0:0:0:0:0:0:0:0]:5000 192.168.1.2:8090
+workload shop api 0:0:0:0:0:0:0:0,8080,443,tcp
+workload shop db 0.0.0.0,8080,80,tcp 127.0.0.1,8090,80,tcp
+idle shop db
+workload shop web
+workload wiki api
+idle wiki api
+workload wiki db 192.168.1.2,8081,80,tcp -,8080,80,tcp
+workload wiki web -,8080,443,tcp
+check wiki
+problem workload[web].ports[0] twice db
+problem workload[db].ports[1] taken shop/api
+problem workload[web].ports[0] taken shop/api
+instance i0 gone web 10.80.0.2 running
+instance i1 shop api - running
+instance i2 blog web 10.80.0.4 running
+publish 0.0.0.0 8080
+publish 127.0.0.1 8090
+case 38
+host 127.0.0.1 0 none [0:0:0:0:0:0:0:1]:8090
+workload blog api
+workload wiki api
+workload wiki db -,5000,443,tcp 127.0.0.1,5000,443,tcp
+workload wiki web
+idle wiki web
+check blog
+instance i0 gone api 10.80.0.2 running orphaned
+instance i1 shop gone - running
+instance i2 gone gone 10.80.0.4 running
+instance i3 shop web 10.80.0.5 running
+instance i4 shop web 10.80.0.6 running
+instance i5 wiki api 10.80.0.7 running
+instance i6 blog db - running orphaned
+case 39
+host 0:0:0:0:0:0:0:0 1024 127.0.0.1:5000 none
+check wiki
+instance i0 blog db 10.80.0.2 restoring
+instance i1 shop db 10.80.0.3 running restoring
+instance i2 gone db 10.80.0.4 running orphaned restoring
+instance i3 blog gone 10.80.0.5 running
+instance i4 blog api 10.80.0.6 running orphaned
+instance i5 shop gone 10.80.0.7 running
+instance i6 wiki gone 10.80.0.8 running orphaned
+instance i7 shop web 10.80.0.9 running
+case 40
+host 127.0.0.1 80 [0:0:0:0:0:0:0:0]:5000 [0:0:0:0:0:0:0:0]:8090
+workload shop api
+workload shop db
+idle shop db
+workload wiki api
+workload wiki db -,8081,443,tcp 127.0.0.1,8080,80,tcp
+check blog
+instance i0 shop api 10.80.0.2 running orphaned
+instance i1 wiki web 10.80.0.3 running
+instance i2 wiki web 10.80.0.4 running orphaned
+instance i3 gone web 10.80.0.5 running
+instance i4 gone web - running
+instance i5 gone web 10.80.0.7 running
+case 41
+host 192.168.1.2 80 127.0.0.1:5000 none
+workload blog api
+workload blog db -,8081,443,tcp
+workload wiki api 0:0:0:0:0:0:0:1,5000,80,tcp -,80,443,tcp
 check shop
 instance i0 shop gone 10.80.0.2 running
-instance i1 gone web 10.80.0.3 running
-instance i2 shop db 10.80.0.4 running restoring
-instance i3 wiki db 10.80.0.5 running restoring
-instance i4 shop db 10.80.0.6 running restoring
-instance i5 wiki web 10.80.0.7 running
-case 49
-host 0.0.0.0 0 none none
-workload blog api
-workload blog db
-workload blog web -,5000,443,tcp
-workload shop api
-workload shop db
-workload wiki api 192.168.1.2,8090,80,tcp 127.0.0.1,8080,80,tcp
-workload wiki db
-workload wiki web
-check wiki
-instance i0 shop web 10.80.0.2 running
 instance i1 blog gone 10.80.0.3 running
-instance i2 gone web - running
-instance i3 wiki gone 10.80.0.5 running
-instance i4 wiki gone 10.80.0.6 running
-instance i5 shop db 10.80.0.7 running
-instance i6 blog api 10.80.0.8 running
-instance i7 gone api 10.80.0.9 running
-case 50
-host 0:0:0:0:0:0:0:1 1024 none none
-workload blog api 0:0:0:0:0:0:0:0,8090,443,tcp -,8090,443,udp
-workload blog db 127.0.0.1,8090,80,tcp -,80,443,tcp
-workload shop api 192.168.1.2,80,443,tcp 0:0:0:0:0:0:0:0,8090,80,tcp
-workload wiki api
-check blog
-problem workload[api].ports[1] udp
-problem workload[db].ports[0] twice api
-problem workload[api].ports[0] taken shop/api
-problem workload[api].ports[1] taken shop/api
-problem workload[db].ports[0] taken shop/api
-problem workload[db].ports[1] privileged
-instance i0 gone web 10.80.0.2 running
-instance i1 gone api 10.80.0.3 running
-instance i2 gone gone 10.80.0.4 running
+instance i2 blog web 10.80.0.4 running
 instance i3 blog gone 10.80.0.5
-case 51
-host 192.168.1.2 80 127.0.0.1:5000 0.0.0.0:8090
+instance i4 shop web 10.80.0.6 running
+instance i5 shop gone 10.80.0.7 running orphaned
+instance i6 blog web 10.80.0.8
+case 42
+host 127.0.0.1 1024 none 127.0.0.1:8090
 workload blog api
 workload blog db
-workload wiki api -,8080,80,tcp -,8081,80,udp
-check blog
-instance i0 wiki api 10.80.0.2 running
-instance i1 shop db 10.80.0.3 orphaned restoring
-instance i2 shop web - running
-instance i3 blog db 10.80.0.5 running restoring
-instance i4 wiki web 10.80.0.6
-publish 192.168.1.2 8080 10.80.0.2:80
-case 52
-host 127.0.0.1 80 [0:0:0:0:0:0:0:1]:5000 127.0.0.1:8090
-workload blog api -,8080,443,tcp
-workload blog db -,8080,80,tcp
+workload blog web 0:0:0:0:0:0:0:0,8081,80,udp 0.0.0.0,8081,80,tcp
 workload shop api
+workload wiki api -,8090,80,tcp 0.0.0.0,5000,80,tcp
+workload wiki db 0:0:0:0:0:0:0:0,80,80,tcp
+check blog
+problem workload[web].ports[0] udp
+instance i0 blog web 10.80.0.2 running
+publish 0.0.0.0 8081 10.80.0.2:80
+case 43
+host 127.0.0.1 80 none none
+workload blog api
+workload blog db -,8081,443,tcp -,8080,443,tcp
+workload blog web
+workload shop api -,8090,443,tcp
 workload shop db
 workload wiki api
-check blog
-problem workload[db].ports[0] twice api
-instance i0 wiki web 10.80.0.2 running
-instance i1 blog web 10.80.0.3 running
-instance i2 blog db 10.80.0.4 running orphaned
-instance i3 gone api 10.80.0.5
-case 53
-host 0:0:0:0:0:0:0:0 80 none [0:0:0:0:0:0:0:0]:8090
-workload blog api -,8081,80,tcp -,8081,443,tcp
-workload shop api -,8080,80,tcp -,8090,443,tcp
-workload shop db 127.0.0.1,8080,80,tcp 0.0.0.0,8090,80,tcp
-workload shop web 192.168.1.2,8081,443,tcp
-workload wiki api -,8090,80,tcp
+workload wiki db 0.0.0.0,8080,443,tcp 192.168.1.2,5000,80,tcp
+workload wiki web 127.0.0.1,8080,443,tcp
+check wiki
+problem workload[web].ports[0] twice db
+problem workload[db].ports[0] taken blog/db
+problem workload[web].ports[0] taken blog/db
+case 44
+host 127.0.0.1 0 none none
+workload shop api 0:0:0:0:0:0:0:0,80,443,tcp -,80,80,tcp
+idle shop api
+workload shop db 192.168.1.2,5000,443,tcp -,8080,443,tcp
+workload shop web
+idle shop web
+workload wiki api
 workload wiki db
-workload wiki web -,5000,80,tcp
+check wiki
+instance i0 shop api 10.80.0.2 running
+instance i1 shop web 10.80.0.3 running
+instance i2 gone db 10.80.0.4 running
+instance i3 blog gone 10.80.0.5 running
+instance i4 shop api -
+instance i5 blog web - running
+instance i6 gone web 10.80.0.8
+publish 0:0:0:0:0:0:0:0 80 10.80.0.2:443
+publish 127.0.0.1 80 10.80.0.2:80
+case 45
+host 0.0.0.0 1024 127.0.0.1:5000 none
+workload blog api
+idle blog api
+workload blog db 0.0.0.0,8080,80,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
+workload blog web 0.0.0.0,8090,80,tcp
+idle blog web
+workload shop api
+workload shop db
+workload wiki api 0:0:0:0:0:0:0:1,8080,443,tcp
+check shop
+instance i0 blog db 10.80.0.2 running restoring
+instance i1 shop gone 10.80.0.3 running
+publish 0.0.0.0 8090
+case 46
+host 0:0:0:0:0:0:0:0 0 [0:0:0:0:0:0:0:1]:5000 none
+workload blog api
+workload shop api -,5000,80,udp
+workload wiki api -,8080,443,tcp
+workload wiki db -,80,443,tcp -,8090,443,tcp
+check shop
+problem workload[api].ports[0] udp
+problem workload[api].ports[0] registry
+instance i0 gone gone 10.80.0.2 running
+instance i1 blog api - running
+instance i2 blog web 10.80.0.4 running
+instance i3 gone api 10.80.0.5
+case 47
+host 0:0:0:0:0:0:0:0 0 none [0:0:0:0:0:0:0:1]:8090
+workload blog api -,5000,443,tcp
+workload blog db
+workload blog web 0.0.0.0,8080,80,tcp -,8081,80,tcp
+workload shop api -,5000,80,tcp -,8081,80,tcp
+workload shop db
+idle shop db
+workload wiki api -,5000,443,tcp
+workload wiki db
+workload wiki web 0:0:0:0:0:0:0:1,8090,443,tcp 0:0:0:0:0:0:0:0,5000,443,tcp
+check blog
+problem workload[api].ports[0] taken shop/api
+problem workload[web].ports[1] taken shop/api
+instance i0 shop api 10.80.0.2 running
+instance i1 wiki web 10.80.0.3 running
+instance i2 shop web 10.80.0.4 running
+publish 0:0:0:0:0:0:0:0 5000 10.80.0.2:80 10.80.0.3:443
+publish 0:0:0:0:0:0:0:0 8081 10.80.0.2:80
+publish 0:0:0:0:0:0:0:1 8090 10.80.0.3:443
+case 48
+host 127.0.0.1 0 none 0.0.0.0:8090
+workload blog api 0:0:0:0:0:0:0:0,8080,80,tcp
+workload shop api 0.0.0.0,8081,80,tcp
+check shop
+instance i0 shop gone - running
+case 49
+host 0.0.0.0 1024 none [0:0:0:0:0:0:0:1]:8090
+workload blog api 192.168.1.2,8081,443,tcp -,8080,80,tcp
+idle blog api
+workload shop api -,80,443,tcp
+workload shop db 192.168.1.2,80,443,tcp 0:0:0:0:0:0:0:0,8090,80,tcp
+workload wiki api
+workload wiki db 0.0.0.0,5000,443,tcp
+workload wiki web
+check blog
+instance i0 gone db 10.80.0.2 running
+instance i1 shop db 10.80.0.3 running
+instance i2 shop web 10.80.0.4 running
+instance i3 blog gone 10.80.0.5 running
+instance i4 shop db 10.80.0.6 running
+instance i5 blog api 10.80.0.7
+instance i6 wiki web 10.80.0.8 running
+instance i7 wiki db 10.80.0.9 running
+publish 192.168.1.2 8081
+publish 0.0.0.0 8080
+publish 192.168.1.2 80 10.80.0.3:443 10.80.0.6:443
+publish 0:0:0:0:0:0:0:0 8090 10.80.0.3:80 10.80.0.6:80
+publish 0.0.0.0 5000 10.80.0.9:443
+case 50
+host 127.0.0.1 1024 none none
+workload blog api 0.0.0.0,5000,80,tcp 0:0:0:0:0:0:0:0,8080,80,udp
+idle blog api
+workload blog db 127.0.0.1,8081,443,tcp
+workload shop api -,8080,80,tcp 0:0:0:0:0:0:0:0,80,80,tcp
+workload wiki api
+check shop
+problem workload[api].ports[0] taken blog/api
+problem workload[api].ports[1] privileged
+instance i0 blog web 10.80.0.2 running
+instance i1 wiki web 10.80.0.3
+instance i2 blog gone 10.80.0.4 running
+instance i3 shop web - running orphaned
+publish 0.0.0.0 5000
+case 51
+host 0:0:0:0:0:0:0:0 80 [0:0:0:0:0:0:0:0]:5000 0.0.0.0:8090
+workload blog api
+workload blog db -,8081,443,tcp 0:0:0:0:0:0:0:0,8090,80,udp
+workload shop api -,5000,443,tcp
+workload shop db 0:0:0:0:0:0:0:0,5000,80,tcp 0:0:0:0:0:0:0:0,8080,443,tcp
+idle shop db
+workload shop web
+workload wiki api -,8090,80,tcp
+idle wiki api
+workload wiki db -,5000,80,tcp
+workload wiki web
 check shop
 problem workload[db].ports[0] twice api
-problem workload[db].ports[1] twice api
-problem workload[api].ports[1] setup
-problem workload[api].ports[1] taken wiki/api
-problem workload[db].ports[1] setup
-problem workload[db].ports[1] taken wiki/api
-problem workload[web].ports[0] taken blog/api
-instance i0 shop db 10.80.0.2 running
-instance i1 wiki web 10.80.0.3 running
-instance i2 shop web 10.80.0.4 running orphaned
-publish 127.0.0.1 8080 10.80.0.2:80
-publish 0.0.0.0 8090 10.80.0.2:80
-publish 0:0:0:0:0:0:0:0 5000 10.80.0.3:80
-case 54
-host 0:0:0:0:0:0:0:0 80 none 127.0.0.1:8090
-workload blog api 0:0:0:0:0:0:0:0,8081,443,tcp 0:0:0:0:0:0:0:0,8080,443,tcp
-workload blog db
-workload wiki api -,8081,80,tcp 0:0:0:0:0:0:0:1,8090,443,tcp
-workload wiki db 127.0.0.1,8080,80,tcp 127.0.0.1,5000,80,tcp
+problem workload[api].ports[0] registry
+problem workload[api].ports[0] taken wiki/db
+problem workload[db].ports[0] registry
+problem workload[db].ports[0] taken wiki/db
+instance i0 wiki db 10.80.0.2 running restoring
+instance i1 blog db 10.80.0.3 running restoring
+instance i2 wiki web 10.80.0.4 running
+instance i3 gone gone 10.80.0.5 running
+instance i4 wiki gone 10.80.0.6 running
+instance i5 shop web 10.80.0.7 running
+instance i6 wiki web 10.80.0.8 running
+publish 0:0:0:0:0:0:0:0 8090
+publish 0:0:0:0:0:0:0:0 5000
+publish 0:0:0:0:0:0:0:0 8080
+case 52
+host 192.168.1.2 0 none [0:0:0:0:0:0:0:1]:8090
+workload blog api 127.0.0.1,8080,80,tcp -,8080,443,tcp
+workload shop api 127.0.0.1,80,80,tcp 192.168.1.2,5000,80,tcp
+workload shop db -,5000,443,tcp
+idle shop db
 check wiki
-problem workload[api].ports[0] taken blog/api
-problem workload[db].ports[0] taken blog/api
-instance i0 gone api 10.80.0.2 running
-instance i1 blog web 10.80.0.3 running
-instance i2 shop gone 10.80.0.4 running
-instance i3 blog web -
-instance i4 shop gone - running
-instance i5 blog web - running
-case 55
-host 0.0.0.0 1024 none [0:0:0:0:0:0:0:0]:8090
-workload blog api 127.0.0.1,5000,80,tcp
-workload blog db 192.168.1.2,8090,443,udp
+instance i0 wiki gone 10.80.0.2
+instance i1 shop web 10.80.0.3
+instance i2 wiki gone 10.80.0.4
+instance i3 wiki api 10.80.0.5 running
+instance i4 blog db 10.80.0.6 running
+instance i5 shop web 10.80.0.7
+publish 192.168.1.2 5000
+case 53
+host 192.168.1.2 80 [0:0:0:0:0:0:0:1]:5000 127.0.0.1:8090
+workload shop api 192.168.1.2,8080,80,tcp 0:0:0:0:0:0:0:1,8080,443,tcp
+workload shop db
+workload wiki api
+idle wiki api
+workload wiki db
+workload wiki web 127.0.0.1,80,80,udp -,8081,80,tcp
+check wiki
+problem workload[web].ports[0] udp
+instance i0 blog api 10.80.0.2 running
+instance i1 shop api 10.80.0.3 running
+instance i2 shop web 10.80.0.4 running orphaned
+publish 192.168.1.2 8080 10.80.0.3:80
+publish 0:0:0:0:0:0:0:1 8080 10.80.0.3:443
+case 54
+host 127.0.0.1 80 0.0.0.0:5000 192.168.1.2:8090
+workload blog api 127.0.0.1,8080,443,tcp -,8080,443,tcp
+workload blog db 192.168.1.2,8080,80,tcp
+idle blog db
+workload blog web 127.0.0.1,8080,80,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
+idle blog web
 workload shop api
-workload shop db 127.0.0.1,8081,443,tcp
+workload shop db
 workload shop web
-workload wiki api -,8080,443,tcp 0:0:0:0:0:0:0:1,8080,443,tcp
-workload wiki db -,8080,80,tcp
-workload wiki web
+workload wiki api 0.0.0.0,8090,443,tcp
+workload wiki db 0:0:0:0:0:0:0:0,8080,443,tcp
+idle wiki db
+workload wiki web -,8080,443,tcp -,8080,443,tcp
 check blog
-problem workload[db].ports[0] udp
-problem workload[db].ports[0] setup
-instance i0 wiki web 10.80.0.2 running orphaned
-instance i1 blog db -
-case 56
-host 0:0:0:0:0:0:0:1 1024 none 127.0.0.1:8090
-workload blog api
-workload blog db
-workload blog web 0.0.0.0,5000,443,tcp -,8090,80,tcp
-workload shop api 192.168.1.2,8081,80,tcp
-workload shop db 127.0.0.1,8080,443,tcp -,8080,443,tcp
-workload shop web 127.0.0.1,8081,443,tcp
-workload wiki api 0.0.0.0,8080,80,udp
-check blog
-instance i0 gone gone 10.80.0.2 running orphaned
-instance i1 gone web 10.80.0.3 running
-instance i2 shop db 10.80.0.4 running orphaned
-case 57
-host 0:0:0:0:0:0:0:1 1024 [0:0:0:0:0:0:0:0]:5000 127.0.0.1:8090
-workload blog api -,8080,80,tcp
-workload blog db -,8080,443,tcp -,8080,443,tcp
-workload blog web -,8080,443,tcp
-workload shop api
-workload shop db -,8090,80,tcp -,80,443,tcp
-workload shop web
-check blog
+problem workload[api].ports[1] twice api
 problem workload[db].ports[0] twice api
-problem workload[db].ports[1] twice db
 problem workload[web].ports[0] twice db
-instance i0 gone web 10.80.0.2 running orphaned
-instance i1 blog web 10.80.0.3 running
-instance i2 gone db 10.80.0.4 running restoring
-instance i3 wiki gone 10.80.0.5 running orphaned
-instance i4 blog web 10.80.0.6 running
-publish 0:0:0:0:0:0:0:1 8080 10.80.0.3:443 10.80.0.6:443
-case 58
+problem workload[web].ports[1] twice web
+problem workload[api].ports[0] taken wiki/db
+problem workload[api].ports[1] taken wiki/db
+problem workload[db].ports[0] taken wiki/db
+problem workload[web].ports[0] taken wiki/db
+problem workload[web].ports[1] taken wiki/db
+instance i0 shop gone 10.80.0.2 running orphaned
+instance i1 wiki gone 10.80.0.3 running
+instance i2 wiki db 10.80.0.4 running orphaned restoring
+publish 127.0.0.1 8080
+publish 192.168.1.2 8080
+publish 0:0:0:0:0:0:0:0 8080
+case 55
+host 127.0.0.1 1024 192.168.1.2:5000 none
+workload blog api -,8090,80,tcp
+workload blog db
+workload shop api
+workload shop db
+check blog
+instance i0 blog web 10.80.0.2 running
+case 56
 host 127.0.0.1 80 0.0.0.0:5000 127.0.0.1:8090
 workload blog api 127.0.0.1,8080,443,tcp
 workload blog db
+idle blog db
 workload blog web
-workload shop api
+workload shop api 0:0:0:0:0:0:0:0,8090,443,tcp
+workload wiki api
+idle wiki api
+workload wiki db 192.168.1.2,8080,80,tcp -,8090,443,udp
+check wiki
+problem workload[db].ports[1] udp
+problem workload[db].ports[1] setup
+problem workload[db].ports[1] taken shop/api
+instance i0 blog gone 10.80.0.2 running
+instance i1 shop db 10.80.0.3 running
+instance i2 wiki web 10.80.0.4 running
+instance i3 gone web - running
+instance i4 gone web 10.80.0.6 running
+instance i5 blog db 10.80.0.7
+instance i6 blog db 10.80.0.8 running
+instance i7 shop api 10.80.0.9 running
+publish 0:0:0:0:0:0:0:0 8090 10.80.0.9:443
+case 57
+host 0:0:0:0:0:0:0:1 80 192.168.1.2:5000 192.168.1.2:8090
+workload blog api 0.0.0.0,8080,443,tcp 192.168.1.2,5000,443,tcp
+workload wiki api
+idle wiki api
 check shop
-instance i0 gone gone 10.80.0.2 running
-instance i1 wiki web 10.80.0.3 running
-instance i2 blog web 10.80.0.4 running
-instance i3 shop web 10.80.0.5
-instance i4 shop web 10.80.0.6 running
-instance i5 gone web 10.80.0.7 running
-instance i6 shop api 10.80.0.8 running
+instance i0 shop web - running orphaned
+instance i1 blog gone 10.80.0.3 running orphaned
+case 58
+host 0:0:0:0:0:0:0:1 0 none none
+check shop
+instance i0 blog web 10.80.0.2 running
+instance i1 gone db - running
 case 59
-host 0:0:0:0:0:0:0:1 1024 192.168.1.2:5000 none
-workload blog api 0:0:0:0:0:0:0:0,80,443,tcp -,8080,80,tcp
-workload blog db -,8081,80,tcp
-workload wiki api -,80,80,tcp
-workload wiki db 192.168.1.2,8080,443,tcp
-workload wiki web 0.0.0.0,8080,443,tcp 192.168.1.2,5000,443,tcp
-check wiki
-problem workload[web].ports[0] twice db
-problem workload[api].ports[0] privileged
-problem workload[api].ports[0] taken blog/api
-problem workload[web].ports[0] taken blog/api
-problem workload[web].ports[1] registry
-instance i0 blog web 10.80.0.2
-instance i1 shop web - running orphaned
-instance i2 blog gone 10.80.0.4 running orphaned
-instance i3 gone web 10.80.0.5
-instance i4 blog api 10.80.0.6 running
-instance i5 gone web 10.80.0.7
-instance i6 gone gone 10.80.0.8 running
-instance i7 gone gone 10.80.0.9 running
-publish 0:0:0:0:0:0:0:0 80 10.80.0.6:443
-publish 0:0:0:0:0:0:0:1 8080 10.80.0.6:80
-case 60
-host 0:0:0:0:0:0:0:1 0 none 127.0.0.1:8090
-workload blog api -,8080,443,udp
-workload blog db
-workload shop api -,8090,443,tcp
-workload shop db
-workload wiki api 0:0:0:0:0:0:0:1,80,80,tcp 192.168.1.2,80,443,tcp
-workload wiki db 0:0:0:0:0:0:0:1,5000,80,tcp
-workload wiki web
-check wiki
-problem workload[api].ports[1] twice api
-instance i0 shop web - orphaned
-instance i1 gone web 10.80.0.3
-instance i2 shop db 10.80.0.4 restoring
-instance i3 blog gone 10.80.0.5 running
-instance i4 wiki api 10.80.0.6 running orphaned
-instance i5 wiki db 10.80.0.7 restoring
-case 61
-host 127.0.0.1 0 0.0.0.0:5000 [0:0:0:0:0:0:0:1]:8090
-workload blog api 0.0.0.0,80,443,tcp 192.168.1.2,8081,443,tcp
-workload shop api -,8090,80,tcp 0:0:0:0:0:0:0:0,5000,443,udp
-workload shop db
-workload shop web 127.0.0.1,8080,443,tcp -,5000,443,tcp
-workload wiki api 0.0.0.0,8090,443,tcp -,5000,80,tcp
-check shop
-problem workload[api].ports[1] udp
-problem workload[api].ports[0] taken wiki/api
-problem workload[api].ports[1] registry
-problem workload[api].ports[1] taken wiki/api
-problem workload[web].ports[1] registry
-problem workload[web].ports[1] taken wiki/api
-instance i0 wiki api 10.80.0.2 running
-instance i1 shop web 10.80.0.3 running
-instance i2 shop gone 10.80.0.4
-instance i3 blog web 10.80.0.5 running
-instance i4 blog gone 10.80.0.6 running orphaned
-instance i5 gone web 10.80.0.7 running
-instance i6 wiki web 10.80.0.8 running
-publish 127.0.0.1 8080 10.80.0.3:443
-publish 127.0.0.1 5000 10.80.0.2:80 10.80.0.3:443
-publish 0.0.0.0 8090 10.80.0.2:443
-case 62
-host 127.0.0.1 80 192.168.1.2:5000 none
-workload blog api -,8090,80,tcp
-workload blog db
-workload blog web -,8090,443,tcp 127.0.0.1,8090,80,tcp
-workload shop api -,5000,443,tcp
-workload wiki api
-workload wiki db -,80,443,tcp
-workload wiki web
-check shop
-case 63
-host 192.168.1.2 1024 none none
+host 0:0:0:0:0:0:0:1 80 [0:0:0:0:0:0:0:1]:5000 0.0.0.0:8090
 workload blog api
-workload blog db 0.0.0.0,8080,443,tcp 192.168.1.2,5000,443,tcp
-workload blog web 0:0:0:0:0:0:0:1,8090,443,udp -,8090,443,tcp
-workload shop api 0:0:0:0:0:0:0:1,5000,80,tcp -,8080,443,tcp
-workload wiki api
+workload wiki api 127.0.0.1,5000,80,udp 0:0:0:0:0:0:0:1,80,80,tcp
 workload wiki db
-check shop
-problem workload[api].ports[1] taken blog/db
-instance i0 shop web 10.80.0.2 running
-instance i1 gone api 10.80.0.3
-instance i2 shop web 10.80.0.4 running
-instance i3 wiki web 10.80.0.5 running
-instance i4 shop api 10.80.0.6 running orphaned
-instance i5 gone gone 10.80.0.7
-case 64
-host 192.168.1.2 0 [0:0:0:0:0:0:0:1]:5000 none
-workload blog api 127.0.0.1,8080,80,tcp
-workload blog db 0.0.0.0,80,80,tcp
-workload blog web 127.0.0.1,8081,443,tcp
-workload shop api 0.0.0.0,8090,443,tcp
-workload shop db 127.0.0.1,8080,80,udp -,5000,80,tcp
-workload wiki api 127.0.0.1,80,80,tcp
-workload wiki db 0.0.0.0,80,443,tcp
-workload wiki web -,80,443,tcp
+idle wiki db
+check blog
+instance i0 blog web 10.80.0.2 running
+instance i1 gone db 10.80.0.3 running
+case 60
+host 127.0.0.1 80 127.0.0.1:5000 [0:0:0:0:0:0:0:0]:8090
+workload blog api 127.0.0.1,80,443,tcp 127.0.0.1,5000,80,udp
+workload shop api -,8081,443,tcp
+workload wiki api -,8080,80,tcp 0:0:0:0:0:0:0:0,80,80,tcp
+workload wiki db 0.0.0.0,80,443,tcp -,8090,443,tcp
+workload wiki web -,8080,443,tcp 0:0:0:0:0:0:0:1,8080,443,tcp
 check wiki
 problem workload[db].ports[0] twice api
-problem workload[web].ports[0] twice db
-problem workload[api].ports[0] taken blog/db
-problem workload[db].ports[0] taken blog/db
-problem workload[web].ports[0] taken blog/db
-instance i0 wiki web 10.80.0.2 running
-instance i1 wiki web 10.80.0.3 running
-instance i2 gone gone 10.80.0.4 running
-instance i3 shop db 10.80.0.5 running
-instance i4 wiki web 10.80.0.6 running
-instance i5 shop api 10.80.0.7 running
-instance i6 shop gone 10.80.0.8 running orphaned
-instance i7 wiki web 10.80.0.9 running
-publish 0.0.0.0 8090 10.80.0.7:443
-publish 192.168.1.2 5000 10.80.0.5:80
-publish 192.168.1.2 80 10.80.0.2:443 10.80.0.3:443 10.80.0.6:443 10.80.0.9:443
-case 65
-host 127.0.0.1 80 0.0.0.0:5000 192.168.1.2:8090
-workload shop api 127.0.0.1,8080,443,tcp -,8080,443,tcp
-workload wiki api 0:0:0:0:0:0:0:1,8080,443,tcp 192.168.1.2,8081,443,tcp
-workload wiki db -,5000,443,tcp -,80,80,tcp
-check wiki
-problem workload[db].ports[0] registry
-instance i0 gone gone 10.80.0.2 running
-instance i1 gone api 10.80.0.3 running
-instance i2 blog web 10.80.0.4 running
-case 66
-host 192.168.1.2 0 none 127.0.0.1:8090
-workload shop api -,8080,443,tcp
-check wiki
-case 67
-host 127.0.0.1 0 0.0.0.0:5000 none
-workload blog api 0.0.0.0,8090,443,tcp
-workload shop api
-workload shop db -,8090,80,tcp
-check shop
-problem workload[db].ports[0] taken blog/api
-instance i0 wiki api 10.80.0.2 running
-instance i1 shop gone 10.80.0.3
-instance i2 shop gone 10.80.0.4 running
-case 68
-host 0.0.0.0 80 [0:0:0:0:0:0:0:0]:5000 0.0.0.0:8090
-workload blog api 192.168.1.2,8090,443,tcp
-workload blog db -,8080,443,tcp
-workload blog web
-workload shop api
-workload shop db
-workload shop web -,80,443,tcp -,8080,80,tcp
-check shop
-problem workload[web].ports[1] taken blog/db
-instance i0 shop api 10.80.0.2 running
-instance i1 shop web 10.80.0.3 running
-instance i2 wiki db - running
-instance i3 wiki web 10.80.0.5 running
-publish 0.0.0.0 8080 10.80.0.3:80
-publish 0.0.0.0 80 10.80.0.3:443
-case 69
-host 0.0.0.0 1024 192.168.1.2:5000 127.0.0.1:8090
-workload blog api
-workload shop api -,8080,443,tcp 0:0:0:0:0:0:0:1,5000,443,tcp
-workload shop db
-workload wiki api 0:0:0:0:0:0:0:0,80,443,tcp
-workload wiki db -,8080,80,tcp
-check blog
-instance i0 gone web 10.80.0.2 running
-instance i1 blog db 10.80.0.3 running restoring
-instance i2 shop db 10.80.0.4 running restoring
-instance i3 gone web 10.80.0.5 running
-instance i4 shop api 10.80.0.6 running
-instance i5 blog db 10.80.0.7 running restoring
-instance i6 gone gone 10.80.0.8 running
-instance i7 gone web 10.80.0.9 running
-publish 0.0.0.0 8080 10.80.0.6:443
-publish 0:0:0:0:0:0:0:1 5000 10.80.0.6:443
-case 70
-host 127.0.0.1 0 127.0.0.1:5000 none
-workload blog api
-workload blog db
-workload shop api 192.168.1.2,8081,443,tcp
-workload shop db 127.0.0.1,80,80,tcp
-workload wiki api
-workload wiki db 0:0:0:0:0:0:0:0,8080,80,tcp -,8080,80,tcp
-workload wiki web 0:0:0:0:0:0:0:0,8080,443,tcp -,8080,80,tcp
-check shop
-instance i0 blog db 10.80.0.2 running
-case 71
-host 0:0:0:0:0:0:0:0 80 none 127.0.0.1:8090
-workload shop api 127.0.0.1,8080,443,tcp 127.0.0.1,8081,443,tcp
-workload shop db 0:0:0:0:0:0:0:0,8081,443,tcp
-workload shop web -,8081,80,tcp -,8081,443,tcp
-check wiki
-instance i0 blog web 10.80.0.2 running orphaned
-instance i1 blog gone 10.80.0.3
-instance i2 gone web 10.80.0.4 running
-instance i3 wiki db 10.80.0.5 running
-instance i4 wiki gone 10.80.0.6 running
-case 72
-host 0:0:0:0:0:0:0:0 1024 none 192.168.1.2:8090
-workload blog api 0:0:0:0:0:0:0:0,8080,443,udp 0:0:0:0:0:0:0:0,8081,80,tcp
-workload shop api 0.0.0.0,8090,443,tcp
-workload shop db
-workload wiki api 127.0.0.1,8090,443,tcp -,8080,443,tcp
-check blog
-problem workload[api].ports[0] udp
-problem workload[api].ports[0] taken wiki/api
-instance i0 shop web 10.80.0.2 running
-instance i1 shop db - running restoring
-instance i2 wiki web 10.80.0.4 running
-instance i3 blog web 10.80.0.5 running
-case 73
-host 0.0.0.0 80 none 192.168.1.2:8090
-workload blog api -,80,443,tcp 127.0.0.1,8081,80,tcp
-workload wiki api 192.168.1.2,8090,443,tcp
-check wiki
-problem workload[api].ports[0] setup
-instance i0 blog api 10.80.0.2 running
-instance i1 gone gone 10.80.0.3 running
-instance i2 blog gone 10.80.0.4 running
-instance i3 shop api 10.80.0.5 running
-instance i4 wiki db 10.80.0.6
-instance i5 shop api 10.80.0.7 running
-instance i6 blog web 10.80.0.8 running
-instance i7 blog api 10.80.0.9 running
-publish 0.0.0.0 80 10.80.0.2:443 10.80.0.9:443
-publish 127.0.0.1 8081 10.80.0.2:80 10.80.0.9:80
-case 74
-host 0.0.0.0 80 none 127.0.0.1:8090
-workload blog api 0:0:0:0:0:0:0:1,8090,443,tcp
-workload blog db -,8080,80,tcp
-workload blog web 192.168.1.2,80,443,tcp
-workload shop api 127.0.0.1,80,443,udp 0:0:0:0:0:0:0:1,8090,443,tcp
-workload shop db -,5000,80,tcp
-workload shop web 192.168.1.2,8080,80,tcp 0:0:0:0:0:0:0:0,80,80,tcp
-check shop
-problem workload[api].ports[0] udp
+problem workload[web].ports[0] twice api
+problem workload[web].ports[1] twice web
 problem workload[api].ports[1] taken blog/api
-problem workload[web].ports[0] taken blog/db
-problem workload[web].ports[1] taken blog/web
-instance i0 blog db -
-instance i1 gone db - running
-instance i2 wiki api 10.80.0.4
-case 75
-host 0:0:0:0:0:0:0:1 0 none [0:0:0:0:0:0:0:0]:8090
-workload blog api -,80,443,tcp
-workload blog db 127.0.0.1,8080,443,tcp -,8090,443,tcp
-workload shop api 192.168.1.2,5000,443,tcp 192.168.1.2,8080,443,tcp
-workload shop db
-workload shop web -,8090,80,tcp
-workload wiki api 127.0.0.1,5000,443,tcp
-workload wiki db -,8081,443,tcp
-workload wiki web
-check blog
+problem workload[db].ports[0] taken blog/api
 problem workload[db].ports[1] setup
-problem workload[db].ports[1] taken shop/web
-instance i0 blog web 10.80.0.2 running
-case 76
-host 0:0:0:0:0:0:0:1 80 [0:0:0:0:0:0:0:0]:5000 192.168.1.2:8090
-workload blog api
-workload wiki api 0.0.0.0,80,443,tcp 0:0:0:0:0:0:0:0,5000,443,tcp
-check wiki
-problem workload[api].ports[1] registry
-instance i0 blog gone 10.80.0.2 running
-instance i1 blog web 10.80.0.3
-instance i2 blog web 10.80.0.4 running
-instance i3 wiki web 10.80.0.5 running
-case 77
-host 127.0.0.1 1024 none 127.0.0.1:8090
-workload shop api
-workload wiki api 0.0.0.0,8090,443,tcp
-workload wiki db -,8081,80,tcp
-workload wiki web
+instance i0 shop gone 10.80.0.2 running
+case 61
+host 0:0:0:0:0:0:0:0 0 none 127.0.0.1:8090
 check shop
-instance i0 blog api 10.80.0.2 running
-instance i1 wiki db 10.80.0.3 running
-instance i2 wiki web 10.80.0.4 running
-publish 127.0.0.1 8081 10.80.0.3:80
-case 78
-host 0:0:0:0:0:0:0:1 80 [0:0:0:0:0:0:0:0]:5000 none
-workload blog api 0:0:0:0:0:0:0:1,8080,443,tcp
-workload blog db
-workload shop api -,80,80,tcp
-workload shop db -,8080,443,tcp 0:0:0:0:0:0:0:0,8080,443,tcp
-workload shop web
+instance i0 gone web 10.80.0.2 running
+instance i1 gone db 10.80.0.3 running
+instance i2 gone api 10.80.0.4 running
+case 62
+host 127.0.0.1 0 0.0.0.0:5000 none
+workload shop api 0:0:0:0:0:0:0:1,8081,443,tcp 127.0.0.1,80,80,tcp
+idle shop api
+check shop
+instance i0 blog gone 10.80.0.2 running
+instance i1 blog web 10.80.0.3 running
+instance i2 wiki api 10.80.0.4 running
+instance i3 gone web - running
+instance i4 blog gone 10.80.0.6 running
+instance i5 shop web 10.80.0.7 running
+publish 0:0:0:0:0:0:0:1 8081
+publish 127.0.0.1 80
+case 63
+host 0:0:0:0:0:0:0:1 0 127.0.0.1:5000 none
+workload blog api -,5000,443,tcp
+idle blog api
+workload shop api -,80,443,tcp
 check blog
-problem workload[api].ports[0] taken shop/db
-instance i0 blog web 10.80.0.2
-case 79
-host 192.168.1.2 1024 127.0.0.1:5000 127.0.0.1:8090
+publish 0:0:0:0:0:0:0:1 5000
+case 64
+host 0:0:0:0:0:0:0:1 80 none 192.168.1.2:8090
 workload blog api
-workload blog db
-workload blog web 0.0.0.0,8081,443,tcp
-workload shop api 0:0:0:0:0:0:0:1,5000,443,tcp 127.0.0.1,8090,443,tcp
-workload shop db -,8090,443,tcp
-workload shop web 0:0:0:0:0:0:0:0,8090,80,udp
-workload wiki api -,80,443,udp 192.168.1.2,8090,80,udp
-workload wiki db -,5000,80,tcp
+workload shop api -,8081,443,tcp 0:0:0:0:0:0:0:1,8080,443,tcp
+workload wiki api -,8090,443,tcp
 check wiki
-problem workload[api].ports[0] udp
-problem workload[api].ports[1] udp
-problem workload[api].ports[0] privileged
-problem workload[api].ports[1] taken shop/db
-case 80
-host 0.0.0.0 1024 none none
-workload blog api
-workload blog db
+instance i0 blog web 10.80.0.2 running
+case 65
+host 127.0.0.1 1024 127.0.0.1:5000 127.0.0.1:8090
 workload shop api
-workload shop db
-workload shop web 127.0.0.1,8081,443,tcp -,8080,443,tcp
+idle shop api
+workload shop db -,8081,80,udp
+workload shop web
+idle shop web
+workload wiki api -,8090,80,tcp -,8080,443,tcp
 check blog
-instance i0 blog gone -
-instance i1 wiki web 10.80.0.3 running
-case 81
+case 66
+host 127.0.0.1 1024 none [0:0:0:0:0:0:0:1]:8090
+workload blog api 0:0:0:0:0:0:0:1,8080,80,tcp
+workload blog db 127.0.0.1,8080,80,tcp
+workload shop api 127.0.0.1,8081,80,tcp -,5000,80,tcp
+workload shop db 0.0.0.0,8090,443,tcp
+workload wiki api -,80,80,tcp
+workload wiki db 127.0.0.1,80,443,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
+idle wiki db
+check blog
+problem workload[db].ports[0] twice api
+problem workload[api].ports[0] taken wiki/db
+problem workload[db].ports[0] taken wiki/db
+instance i0 wiki web 10.80.0.2 running
+instance i1 gone web 10.80.0.3
+publish 127.0.0.1 80
+publish 0:0:0:0:0:0:0:0 8080
+case 67
 host 127.0.0.1 80 127.0.0.1:5000 0.0.0.0:8090
 workload blog api
-workload wiki api 0.0.0.0,8090,443,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
-workload wiki db 0:0:0:0:0:0:0:0,8081,443,tcp -,5000,443,tcp
+workload blog db
+workload shop api 127.0.0.1,5000,443,tcp 127.0.0.1,80,80,tcp
+workload shop db 0:0:0:0:0:0:0:1,8081,80,tcp
 check shop
-instance i0 wiki db 10.80.0.2 restoring
+problem workload[api].ports[0] registry
+instance i0 gone web 10.80.0.2
+case 68
+host 0:0:0:0:0:0:0:0 1024 none 192.168.1.2:8090
+workload shop api 127.0.0.1,8080,443,tcp -,8080,443,tcp
+check wiki
+instance i0 shop web 10.80.0.2 running
 instance i1 gone api 10.80.0.3 running
-instance i2 shop gone 10.80.0.4 running
-instance i3 shop web 10.80.0.5 running
-instance i4 shop db 10.80.0.6 running restoring
-instance i5 shop api 10.80.0.7 running
-instance i6 gone web 10.80.0.8 running
-instance i7 blog gone - running
-case 82
-host 192.168.1.2 0 192.168.1.2:5000 127.0.0.1:8090
-workload blog api -,8090,443,tcp 127.0.0.1,8081,443,tcp
-workload shop api -,8081,80,tcp 0:0:0:0:0:0:0:0,8080,443,tcp
-workload wiki api 127.0.0.1,5000,80,tcp -,80,80,tcp
-workload wiki db
-workload wiki web -,8080,443,tcp
-check blog
-instance i0 shop web 10.80.0.2 running
-instance i1 wiki web 10.80.0.3
-instance i2 wiki gone 10.80.0.4 running
-instance i3 wiki web 10.80.0.5 running
-instance i4 wiki gone 10.80.0.6
-publish 192.168.1.2 8080 10.80.0.5:443
-case 83
-host 192.168.1.2 1024 127.0.0.1:5000 127.0.0.1:8090
-check blog
-instance i0 blog gone 10.80.0.2 running
-case 84
-host 127.0.0.1 0 [0:0:0:0:0:0:0:0]:5000 127.0.0.1:8090
-workload blog api 192.168.1.2,8080,443,tcp 0:0:0:0:0:0:0:0,8081,80,tcp
-workload shop api 127.0.0.1,5000,443,tcp 0:0:0:0:0:0:0:0,8080,443,tcp
-workload shop db -,80,443,udp
-workload shop web
-workload wiki api -,8090,80,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
-workload wiki db
-check blog
-problem workload[api].ports[0] taken shop/api
-instance i0 gone web 10.80.0.2 running
-instance i1 wiki web 10.80.0.3 running
-instance i2 gone gone 10.80.0.4
-instance i3 blog db 10.80.0.5 restoring
-instance i4 wiki web 10.80.0.6 running
-instance i5 blog web 10.80.0.7 running
-instance i6 blog api 10.80.0.8
-case 85
-host 127.0.0.1 0 127.0.0.1:5000 127.0.0.1:8090
-workload blog api
-workload blog db
+instance i2 gone db 10.80.0.4 running
+instance i3 shop web 10.80.0.5 running orphaned
+case 69
+host 0:0:0:0:0:0:0:1 1024 0.0.0.0:5000 192.168.1.2:8090
 workload shop api
-workload shop db -,5000,80,tcp
-workload wiki api 192.168.1.2,8090,443,tcp 0:0:0:0:0:0:0:1,8080,80,tcp
-check blog
-instance i0 shop web 10.80.0.2 running
-instance i1 shop api 10.80.0.3
-instance i2 shop web 10.80.0.4
-instance i3 shop api 10.80.0.5 running orphaned
-instance i4 blog db 10.80.0.6 running
-instance i5 blog gone 10.80.0.7
-instance i6 shop api 10.80.0.8 running
-case 86
-host 127.0.0.1 1024 none none
-workload blog api -,5000,80,tcp
-workload wiki api 0.0.0.0,8080,80,udp
-workload wiki db 0.0.0.0,8080,80,tcp -,5000,443,tcp
-workload wiki web 127.0.0.1,8081,80,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
-check blog
-problem workload[api].ports[0] taken wiki/db
-case 87
-host 192.168.1.2 0 127.0.0.1:5000 127.0.0.1:8090
-workload blog api -,5000,443,tcp
-workload blog db 0:0:0:0:0:0:0:0,80,80,tcp -,8080,80,tcp
-workload wiki api -,5000,80,tcp -,8090,443,tcp
-workload wiki db
-check wiki
-problem workload[api].ports[0] taken blog/api
-case 88
-host 0:0:0:0:0:0:0:0 1024 127.0.0.1:5000 none
-workload blog api
-workload wiki api
-workload wiki db
-check wiki
-instance i0 wiki api 10.80.0.2
-case 89
-host 0:0:0:0:0:0:0:1 1024 none none
-workload blog api 192.168.1.2,8080,443,tcp 127.0.0.1,8090,80,tcp
-workload blog db -,8090,443,tcp
-workload blog web
-workload shop api
-check wiki
-instance i0 blog gone 10.80.0.2 running
-instance i1 wiki api - running
-instance i2 blog db 10.80.0.4 running
-instance i3 gone web 10.80.0.5 running
-publish 0:0:0:0:0:0:0:1 8090 10.80.0.4:443
-case 90
-host 0.0.0.0 80 192.168.1.2:5000 127.0.0.1:8090
-workload blog api
-workload blog db
-workload blog web 0:0:0:0:0:0:0:1,8080,80,udp
-workload wiki api 0:0:0:0:0:0:0:0,8080,443,tcp -,80,443,tcp
-workload wiki db -,8080,443,tcp 0.0.0.0,8090,80,tcp
-workload wiki web
-check wiki
-problem workload[db].ports[0] twice api
-problem workload[api].ports[0] taken blog/web
-problem workload[db].ports[0] taken blog/web
-problem workload[db].ports[1] setup
-case 91
-host 127.0.0.1 1024 0.0.0.0:5000 127.0.0.1:8090
-workload wiki api
-workload wiki db -,80,443,tcp
-workload wiki web 0.0.0.0,8080,443,tcp -,8080,80,tcp
-check blog
-instance i0 wiki web 10.80.0.2 running
-instance i1 wiki db 10.80.0.3 running orphaned
-instance i2 shop db 10.80.0.4 running
-instance i3 blog web 10.80.0.5 running
-instance i4 shop web 10.80.0.6 running
-instance i5 shop web 10.80.0.7
-instance i6 blog web 10.80.0.8 running
-instance i7 wiki web 10.80.0.9 running
-publish 0.0.0.0 8080 10.80.0.2:443 10.80.0.9:443
-publish 127.0.0.1 8080 10.80.0.2:80 10.80.0.9:80
-case 92
-host 127.0.0.1 80 127.0.0.1:5000 none
-workload blog api 127.0.0.1,8090,443,tcp
-workload blog db
-workload shop api
-workload shop db 0.0.0.0,8081,443,tcp 0:0:0:0:0:0:0:0,8081,443,tcp
-workload shop web -,8080,443,tcp
-workload wiki api
-check shop
-problem workload[db].ports[1] twice db
-instance i0 gone db 10.80.0.2 running
-instance i1 wiki web 10.80.0.3 running
-instance i2 blog gone - running
-instance i3 wiki api 10.80.0.5 running
-instance i4 wiki web 10.80.0.6 running
-instance i5 shop web 10.80.0.7 running
-instance i6 blog api 10.80.0.8 running
-instance i7 wiki web 10.80.0.9 running
-publish 127.0.0.1 8090 10.80.0.8:443
-publish 127.0.0.1 8080 10.80.0.7:443
-case 93
-host 0:0:0:0:0:0:0:1 80 none 192.168.1.2:8090
-workload blog api -,8080,80,tcp
-workload shop api 0:0:0:0:0:0:0:1,8080,443,tcp 127.0.0.1,8080,80,tcp
-workload shop db 192.168.1.2,5000,443,tcp
-workload shop web
-workload wiki api
-check blog
-problem workload[api].ports[0] taken shop/api
-case 94
-host 127.0.0.1 80 0.0.0.0:5000 [0:0:0:0:0:0:0:0]:8090
-workload blog api 127.0.0.1,8090,80,tcp
-workload blog db 127.0.0.1,8090,80,udp
-workload blog web -,5000,443,tcp
-workload shop api 0:0:0:0:0:0:0:0,8080,80,tcp
-workload wiki api 127.0.0.1,8081,80,tcp
-workload wiki db 127.0.0.1,8080,443,tcp
-workload wiki web
-check blog
-problem workload[db].ports[0] udp
-problem workload[api].ports[0] setup
-problem workload[db].ports[0] setup
-problem workload[web].ports[0] registry
-instance i0 wiki web 10.80.0.2 running
-instance i1 gone gone 10.80.0.3 running
-instance i2 shop web 10.80.0.4
-instance i3 shop web 10.80.0.5 running
-instance i4 gone gone 10.80.0.6
-instance i5 shop db 10.80.0.7
-instance i6 blog gone 10.80.0.8 running
-instance i7 wiki db 10.80.0.9
-case 95
-host 127.0.0.1 1024 127.0.0.1:5000 127.0.0.1:8090
-workload blog api
-workload shop api 127.0.0.1,8090,443,tcp -,80,443,tcp
-workload shop db 0.0.0.0,80,443,tcp -,8080,80,tcp
-check wiki
-instance i0 wiki db - running orphaned
-instance i1 blog api 10.80.0.3 running
-case 96
-host 0.0.0.0 1024 127.0.0.1:5000 none
-workload blog api
-workload shop api 127.0.0.1,8090,443,tcp -,5000,443,tcp
-workload shop db -,8080,80,tcp
-workload wiki api 127.0.0.1,8081,80,tcp 192.168.1.2,80,80,tcp
-workload wiki db 0.0.0.0,8090,443,tcp
-check wiki
-problem workload[api].ports[1] privileged
-problem workload[db].ports[0] taken shop/api
-instance i0 wiki api 10.80.0.2 running
-instance i1 shop db 10.80.0.3 running restoring
-instance i2 gone api 10.80.0.4
-instance i3 gone web 10.80.0.5 running
-instance i4 wiki gone 10.80.0.6 running
-instance i5 wiki web 10.80.0.7 running
-instance i6 shop web 10.80.0.8 running
-instance i7 shop web 10.80.0.9 running
-publish 127.0.0.1 8081 10.80.0.2:80
-publish 192.168.1.2 80 10.80.0.2:80
-case 97
-host 127.0.0.1 0 0.0.0.0:5000 none
-workload blog api
-workload shop api -,8081,80,tcp
-workload shop db 0.0.0.0,5000,443,tcp
-workload shop web -,8081,443,tcp
-workload wiki api 0:0:0:0:0:0:0:1,8080,443,tcp
-workload wiki db 0.0.0.0,8080,80,tcp 0.0.0.0,8081,443,tcp
-workload wiki web 0:0:0:0:0:0:0:0,8081,80,tcp
-check blog
-instance i0 blog web 10.80.0.2 running
-instance i1 shop web 10.80.0.3 running
-instance i2 wiki web - running orphaned
-publish 127.0.0.1 8081 10.80.0.3:443
-case 98
-host 192.168.1.2 1024 127.0.0.1:5000 127.0.0.1:8090
-workload shop api
-workload shop db 0.0.0.0,8080,443,tcp
-workload wiki api 0.0.0.0,8080,443,tcp -,8080,443,tcp
-workload wiki db
-check blog
-case 99
-host 0.0.0.0 80 127.0.0.1:5000 127.0.0.1:8090
-workload blog api 127.0.0.1,8090,80,tcp
-workload blog db
-workload shop api
-check blog
-problem workload[api].ports[0] setup
-instance i0 gone api -
-case 100
-host 127.0.0.1 80 [0:0:0:0:0:0:0:0]:5000 none
-workload blog api
-workload shop api 0:0:0:0:0:0:0:1,80,80,tcp -,8081,443,tcp
-workload shop db
-workload wiki api
-workload wiki db 127.0.0.1,8081,443,tcp
-workload wiki web 0:0:0:0:0:0:0:1,5000,443,tcp 0.0.0.0,80,80,tcp
-check shop
-problem workload[api].ports[0] taken wiki/web
-problem workload[api].ports[1] taken wiki/db
-instance i0 blog api 10.80.0.2 running
-instance i1 wiki api 10.80.0.3 running
-instance i2 wiki web 10.80.0.4 running
-instance i3 blog web 10.80.0.5 running
-publish 0:0:0:0:0:0:0:1 5000 10.80.0.4:443
-publish 0.0.0.0 80 10.80.0.4:80
-case 101
-host 0:0:0:0:0:0:0:0 80 127.0.0.1:5000 none
-workload blog api 0:0:0:0:0:0:0:1,5000,80,tcp 0:0:0:0:0:0:0:0,8090,80,tcp
-workload blog db 0:0:0:0:0:0:0:1,5000,80,tcp 192.168.1.2,8080,443,tcp
-workload shop api
-workload shop db
-workload shop web 192.168.1.2,5000,443,tcp
-workload wiki api
-workload wiki db -,8081,443,tcp
-workload wiki web 127.0.0.1,5000,80,tcp
-check blog
-problem workload[db].ports[0] twice api
-instance i0 shop api 10.80.0.2 running
-instance i1 gone web 10.80.0.3
-instance i2 gone web 10.80.0.4 running
-instance i3 shop gone 10.80.0.5 running
-instance i4 blog gone 10.80.0.6 orphaned
-instance i5 shop web 10.80.0.7 running
-instance i6 blog api 10.80.0.8 running
-publish 0:0:0:0:0:0:0:1 5000 10.80.0.8:80
-publish 0:0:0:0:0:0:0:0 8090 10.80.0.8:80
-publish 192.168.1.2 5000 10.80.0.7:443
-case 102
-host 127.0.0.1 0 none [0:0:0:0:0:0:0:0]:8090
-workload blog api -,8080,80,tcp
-workload blog db 0:0:0:0:0:0:0:1,8080,443,tcp
-workload shop api 0:0:0:0:0:0:0:0,5000,80,tcp
-workload shop db 192.168.1.2,80,80,tcp
-workload shop web -,8080,80,tcp 127.0.0.1,8081,80,udp
-check shop
-problem workload[web].ports[1] udp
-problem workload[web].ports[0] taken blog/api
-instance i0 shop web 10.80.0.2 running
-instance i1 shop web 10.80.0.3 running
-publish 127.0.0.1 8080 10.80.0.2:80 10.80.0.3:80
-case 103
-host 0.0.0.0 80 127.0.0.1:5000 [0:0:0:0:0:0:0:1]:8090
-workload blog api 0:0:0:0:0:0:0:1,8081,443,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
-workload blog db 127.0.0.1,5000,80,tcp
-workload blog web
-workload shop api
-workload shop db
-workload shop web
-workload wiki api 0:0:0:0:0:0:0:0,80,80,tcp 0:0:0:0:0:0:0:1,8090,80,tcp
-workload wiki db 192.168.1.2,8090,443,udp 0:0:0:0:0:0:0:1,8080,80,tcp
-workload wiki web -,80,80,tcp
-check blog
-problem workload[api].ports[1] taken wiki/db
-problem workload[db].ports[0] registry
-instance i0 wiki api 10.80.0.2 running
-publish 0:0:0:0:0:0:0:0 80 10.80.0.2:80
-publish 0:0:0:0:0:0:0:1 8090 10.80.0.2:80
-case 104
-host 127.0.0.1 80 127.0.0.1:5000 none
-workload blog api -,8090,80,tcp
-check shop
-case 105
-host 0:0:0:0:0:0:0:0 0 127.0.0.1:5000 [0:0:0:0:0:0:0:1]:8090
-workload blog api -,8080,80,tcp
-workload blog db -,8081,80,tcp 0.0.0.0,80,80,tcp
-workload shop api
-workload shop db 0.0.0.0,8090,80,tcp -,8090,443,tcp
-workload wiki api
-workload wiki db
-workload wiki web -,5000,443,tcp 0:0:0:0:0:0:0:0,8080,443,tcp
-check blog
-problem workload[api].ports[0] taken wiki/web
-instance i0 blog db 10.80.0.2 running restoring
-instance i1 shop gone 10.80.0.3 running
-instance i2 shop web 10.80.0.4
-instance i3 gone api 10.80.0.5 running
-case 106
-host 0.0.0.0 0 [0:0:0:0:0:0:0:1]:5000 none
-workload shop api 192.168.1.2,80,80,tcp 192.168.1.2,8081,443,tcp
-workload wiki api -,8090,80,tcp -,8080,80,tcp
-workload wiki db 127.0.0.1,8080,443,tcp -,8080,80,tcp
-workload wiki web -,8090,443,tcp
-check shop
-instance i0 gone web 10.80.0.2 running orphaned
-case 107
-host 0:0:0:0:0:0:0:1 1024 0.0.0.0:5000 [0:0:0:0:0:0:0:1]:8090
-workload wiki api -,80,80,udp 192.168.1.2,8081,80,tcp
-check shop
-instance i0 shop api 10.80.0.2 running
-instance i1 shop api 10.80.0.3 running
-instance i2 wiki db 10.80.0.4 running
-instance i3 blog web 10.80.0.5 running
-instance i4 wiki api 10.80.0.6
-case 108
-host 0:0:0:0:0:0:0:0 80 none 127.0.0.1:8090
-workload blog api -,8090,80,tcp 127.0.0.1,8080,80,tcp
-workload blog db
-workload wiki api -,8081,80,tcp -,8080,80,tcp
-check blog
-problem workload[api].ports[0] setup
-problem workload[api].ports[1] taken wiki/api
-instance i0 shop api 10.80.0.2 running
-instance i1 wiki web 10.80.0.3 running
-instance i2 gone web 10.80.0.4
-instance i3 shop web 10.80.0.5 running
-instance i4 blog gone 10.80.0.6 running
-instance i5 wiki web 10.80.0.7 running orphaned
-case 109
-host 127.0.0.1 0 192.168.1.2:5000 127.0.0.1:8090
-workload blog api 0.0.0.0,5000,80,tcp
-workload blog db -,8080,80,tcp
-workload shop api -,5000,443,tcp 127.0.0.1,8090,80,tcp
-workload shop db 127.0.0.1,8080,443,tcp -,8081,443,tcp
+workload shop db 192.168.1.2,8090,443,tcp
 workload shop web 127.0.0.1,80,80,tcp
 workload wiki api
-workload wiki db -,8090,443,tcp
-check wiki
+idle wiki api
+workload wiki db 192.168.1.2,8080,80,tcp -,8081,443,tcp
+check shop
 problem workload[db].ports[0] setup
-problem workload[db].ports[0] taken shop/api
-instance i0 wiki db - running
-instance i1 blog gone 10.80.0.3 running
-instance i2 blog gone 10.80.0.4
-instance i3 blog web 10.80.0.5 running
-instance i4 gone gone 10.80.0.6
-case 110
-host 0.0.0.0 80 none [0:0:0:0:0:0:0:1]:8090
+problem workload[web].ports[0] privileged
+instance i0 wiki web 10.80.0.2 running
+instance i1 blog api 10.80.0.3 running
+instance i2 gone web 10.80.0.4 running
+instance i3 blog api 10.80.0.5 running
+instance i4 shop web 10.80.0.6 running
+instance i5 blog web 10.80.0.7 running
+instance i6 blog gone 10.80.0.8 running
+instance i7 blog db 10.80.0.9 running restoring
+publish 127.0.0.1 80 10.80.0.6:80
+case 70
+host 192.168.1.2 1024 192.168.1.2:5000 none
 workload blog api
+workload blog db -,80,443,tcp -,8080,80,tcp
+idle blog db
+workload blog web 0:0:0:0:0:0:0:1,8081,443,tcp
+idle blog web
+workload shop api 0:0:0:0:0:0:0:1,5000,443,tcp 127.0.0.1,8080,443,tcp
+workload shop db
+idle shop db
+workload shop web 0:0:0:0:0:0:0:0,8080,443,tcp -,8090,80,tcp
+workload wiki api
+workload wiki db 0.0.0.0,8090,80,tcp
+workload wiki web 0:0:0:0:0:0:0:0,80,443,tcp
+check blog
+problem workload[db].ports[0] privileged
+problem workload[db].ports[0] taken wiki/web
+problem workload[db].ports[1] taken shop/web
+instance i0 wiki api 10.80.0.2 running
+instance i1 gone db 10.80.0.3 running
+instance i2 wiki web 10.80.0.4 running
+instance i3 blog gone 10.80.0.5 running
+publish 192.168.1.2 80
+publish 192.168.1.2 8080
+publish 0:0:0:0:0:0:0:1 8081
+publish 0:0:0:0:0:0:0:0 80 10.80.0.4:443
+case 71
+host 192.168.1.2 0 [0:0:0:0:0:0:0:1]:5000 127.0.0.1:8090
+workload wiki api 0:0:0:0:0:0:0:0,80,80,tcp 192.168.1.2,8090,80,tcp
+workload wiki db 127.0.0.1,80,443,tcp
+check wiki
+problem workload[db].ports[0] twice api
+instance i0 blog web 10.80.0.2 running
+instance i1 gone gone 10.80.0.3 running
+instance i2 blog web 10.80.0.4 running orphaned
+instance i3 blog web 10.80.0.5 running
+instance i4 blog web 10.80.0.6 running
+instance i5 blog web 10.80.0.7 running
+case 72
+host 127.0.0.1 80 192.168.1.2:5000 0.0.0.0:8090
+workload blog api -,5000,80,tcp
+idle blog api
+workload blog db -,8081,443,tcp 0:0:0:0:0:0:0:1,5000,80,tcp
+workload shop api
+idle shop api
+workload shop db -,5000,443,tcp
+workload shop web 0.0.0.0,8090,443,tcp
+workload wiki api -,5000,80,tcp
+workload wiki db
+idle wiki db
+check wiki
+problem workload[api].ports[0] taken blog/api
+instance i0 blog api 10.80.0.2 running
+instance i1 wiki web 10.80.0.3
+publish 127.0.0.1 5000 10.80.0.2:80
+case 73
+host 192.168.1.2 1024 [0:0:0:0:0:0:0:0]:5000 [0:0:0:0:0:0:0:0]:8090
+workload blog api
+workload shop api 0:0:0:0:0:0:0:0,8090,443,tcp -,8081,80,tcp
+workload shop db
+workload wiki api 192.168.1.2,8080,80,tcp
+check shop
+problem workload[api].ports[0] setup
+instance i0 gone gone 10.80.0.2 running
+instance i1 shop db 10.80.0.3 running
+instance i2 gone web 10.80.0.4 running
+instance i3 blog gone 10.80.0.5
+instance i4 gone db 10.80.0.6
+instance i5 shop web 10.80.0.7 running orphaned
+instance i6 wiki web 10.80.0.8 running
+case 74
+host 0:0:0:0:0:0:0:0 80 [0:0:0:0:0:0:0:1]:5000 [0:0:0:0:0:0:0:0]:8090
+workload shop api
+workload wiki api
+check wiki
+instance i0 blog db 10.80.0.2
+case 75
+host 127.0.0.1 80 [0:0:0:0:0:0:0:1]:5000 0.0.0.0:8090
+workload blog api 127.0.0.1,8080,80,tcp -,8080,443,tcp
+workload blog db 0:0:0:0:0:0:0:0,5000,80,tcp
+workload blog web 0:0:0:0:0:0:0:1,5000,80,tcp
+workload shop api 127.0.0.1,8081,443,tcp 192.168.1.2,8080,80,tcp
+workload shop db 127.0.0.1,8080,443,tcp -,8081,80,tcp
+workload wiki api -,8090,443,tcp 127.0.0.1,8081,443,tcp
+workload wiki db
+idle wiki db
+check blog
+problem workload[api].ports[1] twice api
+problem workload[web].ports[0] twice db
+problem workload[api].ports[0] taken shop/db
+problem workload[api].ports[1] taken shop/db
+problem workload[db].ports[0] registry
+problem workload[web].ports[0] registry
+case 76
+host 0:0:0:0:0:0:0:1 1024 127.0.0.1:5000 [0:0:0:0:0:0:0:0]:8090
+workload shop api 127.0.0.1,8090,80,tcp -,5000,80,tcp
+idle shop api
+workload shop db
+workload shop web
+workload wiki api
+check blog
+instance i0 blog api 10.80.0.2 running
+instance i1 gone api - orphaned
+instance i2 gone gone 10.80.0.4
+instance i3 gone web 10.80.0.5 running
+publish 127.0.0.1 8090
+publish 0:0:0:0:0:0:0:1 5000
+case 77
+host 192.168.1.2 80 [0:0:0:0:0:0:0:0]:5000 127.0.0.1:8090
+workload blog api -,8080,80,udp
+workload blog db 127.0.0.1,80,443,tcp
+workload shop api 192.168.1.2,5000,443,tcp 192.168.1.2,8080,443,tcp
+workload shop db -,8090,80,tcp
+workload shop web 127.0.0.1,5000,443,tcp
+workload wiki api
+workload wiki db 192.168.1.2,80,443,tcp
+idle wiki db
+check wiki
+instance i0 shop web 10.80.0.2 running orphaned
+instance i1 shop db 10.80.0.3 running
+instance i2 blog db 10.80.0.4 running
+instance i3 shop api 10.80.0.5 running
+instance i4 shop web - running
+publish 192.168.1.2 8080 10.80.0.5:443
+publish 127.0.0.1 80 10.80.0.4:443
+publish 192.168.1.2 5000 10.80.0.5:443
+publish 192.168.1.2 8090 10.80.0.3:80
+publish 192.168.1.2 80
+case 78
+host 127.0.0.1 0 none none
+check shop
+instance i0 gone gone 10.80.0.2 running
+instance i1 shop gone 10.80.0.3 running
+instance i2 blog db 10.80.0.4 orphaned restoring
+instance i3 blog api 10.80.0.5 running
+instance i4 shop gone 10.80.0.6 running
+instance i5 wiki web - running
+instance i6 gone gone 10.80.0.8 running
+instance i7 gone web - running
+case 79
+host 0.0.0.0 0 0.0.0.0:5000 0.0.0.0:8090
+workload shop api -,80,80,tcp
+workload shop db 127.0.0.1,8090,443,udp -,8090,443,tcp
+workload shop web -,8080,443,udp 127.0.0.1,8080,80,tcp
+idle shop web
+workload wiki api -,8080,80,tcp
+check wiki
+problem workload[api].ports[0] taken shop/web
+instance i0 shop web 10.80.0.2 running
+instance i1 gone gone 10.80.0.3 running
+instance i2 gone gone 10.80.0.4 running
+instance i3 shop web 10.80.0.5 running orphaned
+instance i4 wiki db - running
+instance i5 wiki web 10.80.0.7 running orphaned
+instance i6 wiki gone 10.80.0.8 running
+publish 127.0.0.1 8080 10.80.0.2:80
+case 80
+host 0:0:0:0:0:0:0:0 80 none none
+workload blog api
+workload blog db 0:0:0:0:0:0:0:0,8080,443,tcp
+workload blog web -,5000,80,tcp
+workload shop api -,8090,80,tcp 127.0.0.1,80,80,udp
+idle shop api
+workload shop db 127.0.0.1,5000,80,udp
+idle shop db
+workload shop web 0:0:0:0:0:0:0:1,8080,80,tcp
+workload wiki api -,8090,80,tcp -,5000,443,tcp
+idle wiki api
+check blog
+problem workload[db].ports[0] taken shop/web
+problem workload[web].ports[0] taken shop/db
+instance i0 shop db 10.80.0.2 running
+instance i1 shop gone 10.80.0.3 running
+instance i2 blog web 10.80.0.4 running
+instance i3 blog api 10.80.0.5 running
+instance i4 gone api 10.80.0.6 running
+instance i5 blog db 10.80.0.7
+instance i6 shop web 10.80.0.8 running
+publish 0:0:0:0:0:0:0:0 5000 10.80.0.4:80
+publish 0:0:0:0:0:0:0:0 8090
+publish 0:0:0:0:0:0:0:1 8080 10.80.0.8:80
+case 81
+host 0.0.0.0 80 0.0.0.0:5000 127.0.0.1:8090
+workload shop api 0:0:0:0:0:0:0:1,8080,80,tcp 192.168.1.2,8080,443,tcp
+idle shop api
+workload shop db 192.168.1.2,8080,443,tcp 127.0.0.1,8080,443,udp
+workload wiki api
+workload wiki db -,8080,80,tcp
+check wiki
+problem workload[db].ports[0] taken shop/api
+instance i0 shop api 10.80.0.2
+instance i1 wiki api 10.80.0.3 running
+instance i2 blog gone 10.80.0.4
+instance i3 blog db 10.80.0.5 running restoring
+publish 0:0:0:0:0:0:0:1 8080
+publish 192.168.1.2 8080
+case 82
+host 127.0.0.1 80 127.0.0.1:5000 127.0.0.1:8090
+workload blog api
+workload blog db
+workload shop api -,8081,443,tcp -,8090,443,tcp
+workload shop db -,8080,80,udp
+idle shop db
+workload wiki api 0:0:0:0:0:0:0:0,8080,80,tcp
+workload wiki db
+idle wiki db
+check blog
+instance i0 shop web 10.80.0.2 running
+instance i1 blog web 10.80.0.3 running
+instance i2 gone api 10.80.0.4 running orphaned
+instance i3 gone web 10.80.0.5 orphaned
+instance i4 blog gone 10.80.0.6 running
+instance i5 gone db 10.80.0.7 running
+instance i6 wiki gone 10.80.0.8 running
+instance i7 gone web 10.80.0.9 running
+case 83
+host 0.0.0.0 0 none 192.168.1.2:8090
+workload blog api -,8080,443,tcp
+workload shop api
+workload shop db -,8090,80,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
+idle shop db
+check shop
+problem workload[db].ports[0] setup
+problem workload[db].ports[1] taken blog/api
+instance i0 wiki api 10.80.0.2 running
+instance i1 wiki api 10.80.0.3 running
+instance i2 shop db 10.80.0.4 running orphaned
+instance i3 wiki api 10.80.0.5 running
+publish 0.0.0.0 8090
+publish 0:0:0:0:0:0:0:0 8080
+case 84
+host 0.0.0.0 1024 [0:0:0:0:0:0:0:1]:5000 none
+workload shop api -,80,443,tcp -,8090,443,tcp
+workload shop db
+workload wiki api -,80,443,tcp
+workload wiki db -,8080,80,tcp
+idle wiki db
+workload wiki web 192.168.1.2,8080,80,tcp 127.0.0.1,8081,80,tcp
+idle wiki web
+check shop
+problem workload[api].ports[0] privileged
+problem workload[api].ports[0] taken wiki/api
+instance i0 shop web 10.80.0.2
+instance i1 shop web 10.80.0.3 running
+instance i2 wiki api 10.80.0.4 running
+instance i3 shop gone 10.80.0.5 running
+instance i4 gone gone 10.80.0.6
+instance i5 blog api 10.80.0.7 running
+instance i6 wiki api 10.80.0.8 running
+instance i7 wiki api 10.80.0.9 running
+publish 0.0.0.0 80 10.80.0.4:443 10.80.0.8:443 10.80.0.9:443
+publish 0.0.0.0 8080
+publish 192.168.1.2 8080
+publish 127.0.0.1 8081
+case 85
+host 127.0.0.1 0 [0:0:0:0:0:0:0:0]:5000 none
+workload blog api
+workload shop api -,8080,443,tcp 127.0.0.1,5000,80,tcp
+workload wiki api 127.0.0.1,8081,80,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
+workload wiki db
+workload wiki web
+idle wiki web
+check shop
+problem workload[api].ports[0] taken wiki/api
+problem workload[api].ports[1] registry
+instance i0 wiki gone 10.80.0.2 running
+instance i1 blog api 10.80.0.3 running
+instance i2 blog api - running
+instance i3 shop api 10.80.0.5 running
+instance i4 wiki api - running
+instance i5 blog db 10.80.0.7 running
+publish 127.0.0.1 8080 10.80.0.5:443
+publish 127.0.0.1 5000 10.80.0.5:80
+case 86
+host 127.0.0.1 80 192.168.1.2:5000 192.168.1.2:8090
+workload blog api
+idle blog api
+workload shop api
+workload shop db 127.0.0.1,5000,443,udp -,8081,443,tcp
+workload wiki api 192.168.1.2,8080,443,tcp 127.0.0.1,8090,80,tcp
+workload wiki db 127.0.0.1,8080,443,tcp 0:0:0:0:0:0:0:0,8080,80,udp
+workload wiki web 127.0.0.1,5000,80,udp -,8081,443,tcp
+check blog
+instance i0 gone web 10.80.0.2 running
+instance i1 gone api 10.80.0.3
+instance i2 gone gone 10.80.0.4 running
+instance i3 blog gone 10.80.0.5 running
+instance i4 gone web 10.80.0.6 running
+instance i5 blog web 10.80.0.7 running
+case 87
+host 127.0.0.1 1024 none [0:0:0:0:0:0:0:1]:8090
+workload blog api 0.0.0.0,8090,80,tcp 127.0.0.1,80,443,tcp
+workload blog db 127.0.0.1,80,80,udp 127.0.0.1,8080,80,tcp
+workload shop api 127.0.0.1,8080,443,tcp -,80,80,tcp
+check shop
+problem workload[api].ports[0] taken blog/db
+problem workload[api].ports[1] privileged
+problem workload[api].ports[1] taken blog/api
+case 88
+host 0.0.0.0 0 127.0.0.1:5000 none
+workload blog api
+workload shop api 0:0:0:0:0:0:0:0,8081,443,tcp
+workload wiki api
+workload wiki db 127.0.0.1,8090,443,tcp 0.0.0.0,8090,80,tcp
+idle wiki db
+check wiki
+problem workload[db].ports[1] twice db
+instance i0 gone web 10.80.0.2
+instance i1 gone web 10.80.0.3
+instance i2 shop web 10.80.0.4 running
+instance i3 blog web 10.80.0.5 running
+instance i4 shop web 10.80.0.6 running
+instance i5 shop web 10.80.0.7 running
+instance i6 blog gone 10.80.0.8 orphaned
+instance i7 blog db 10.80.0.9
+publish 127.0.0.1 8090
+publish 0.0.0.0 8090
+case 89
+host 0:0:0:0:0:0:0:1 0 none 127.0.0.1:8090
+workload blog api -,5000,443,udp 127.0.0.1,5000,443,tcp
+workload blog db 0:0:0:0:0:0:0:0,8090,443,tcp 192.168.1.2,80,80,tcp
+workload shop api
+workload shop db
+workload shop web 127.0.0.1,80,443,tcp 192.168.1.2,8081,80,tcp
+workload wiki api 0:0:0:0:0:0:0:1,8080,80,tcp
+idle wiki api
+workload wiki db
+check shop
+instance i0 gone gone 10.80.0.2 running
+instance i1 shop db 10.80.0.3 running
+instance i2 shop api 10.80.0.4 running
+publish 0:0:0:0:0:0:0:1 8080
+case 90
+host 127.0.0.1 80 0.0.0.0:5000 [0:0:0:0:0:0:0:0]:8090
+workload blog api 127.0.0.1,8090,80,tcp
+workload blog db 0:0:0:0:0:0:0:1,8081,80,tcp -,5000,443,tcp
+idle blog db
+workload blog web 0:0:0:0:0:0:0:0,8080,80,tcp
+check wiki
+instance i0 shop web 10.80.0.2 running
+instance i1 shop api 10.80.0.3 running
+instance i2 blog web 10.80.0.4 running
+instance i3 wiki api 10.80.0.5 running
+publish 0:0:0:0:0:0:0:1 8081
+publish 127.0.0.1 5000
+publish 0:0:0:0:0:0:0:0 8080 10.80.0.4:80
+case 91
+host 0:0:0:0:0:0:0:0 80 none [0:0:0:0:0:0:0:0]:8090
+workload blog api 192.168.1.2,8090,443,tcp -,8080,443,tcp
+workload blog db -,5000,80,tcp 127.0.0.1,8080,80,udp
+workload blog web 0:0:0:0:0:0:0:1,8080,80,tcp 0:0:0:0:0:0:0:1,5000,443,tcp
+workload shop api 127.0.0.1,8090,443,tcp 0:0:0:0:0:0:0:1,5000,443,udp
+idle shop api
+workload wiki api 0:0:0:0:0:0:0:1,8090,443,tcp 0:0:0:0:0:0:0:0,80,443,tcp
+workload wiki db -,5000,443,tcp
+idle wiki db
+workload wiki web
+check wiki
+problem workload[api].ports[0] setup
+problem workload[db].ports[0] taken blog/db
+instance i0 blog api 10.80.0.2 running
+instance i1 gone web 10.80.0.3 running orphaned
+instance i2 gone api 10.80.0.4 running
+instance i3 gone api 10.80.0.5 running
+instance i4 blog gone 10.80.0.6 orphaned
+instance i5 shop web 10.80.0.7 running
+instance i6 blog gone 10.80.0.8 running
+publish 192.168.1.2 8090 10.80.0.2:443
+publish 0:0:0:0:0:0:0:0 8080 10.80.0.2:443
+publish 0:0:0:0:0:0:0:0 5000
+publish 127.0.0.1 8090
+case 92
+host 127.0.0.1 1024 none [0:0:0:0:0:0:0:1]:8090
+workload blog api
+workload blog db -,8081,80,tcp
+workload blog web
+workload shop api 0:0:0:0:0:0:0:1,8090,80,tcp 0.0.0.0,8090,80,tcp
+workload shop db 0:0:0:0:0:0:0:1,8090,80,tcp 192.168.1.2,8080,443,tcp
+workload shop web
+idle shop web
+workload wiki api -,5000,80,tcp
+workload wiki db -,8080,443,tcp
+check blog
+instance i0 shop db 10.80.0.2 running
+instance i1 wiki web 10.80.0.3 running
+instance i2 gone web 10.80.0.4 running orphaned
+instance i3 gone web 10.80.0.5 running
+instance i4 wiki gone 10.80.0.6 running
+publish 0:0:0:0:0:0:0:1 8090 10.80.0.2:80
+publish 192.168.1.2 8080 10.80.0.2:443
+case 93
+host 0:0:0:0:0:0:0:1 0 127.0.0.1:5000 [0:0:0:0:0:0:0:0]:8090
+workload blog api
+workload blog db -,80,443,tcp 127.0.0.1,5000,443,tcp
+check wiki
+instance i0 blog gone 10.80.0.2 running
+instance i1 blog web 10.80.0.3 running
+instance i2 gone gone 10.80.0.4 running orphaned
+instance i3 blog web 10.80.0.5 running
+instance i4 shop api 10.80.0.6 running
+instance i5 gone web -
+instance i6 gone web 10.80.0.8 running
+case 94
+host 127.0.0.1 0 none [0:0:0:0:0:0:0:0]:8090
+workload blog api
+workload blog db 127.0.0.1,8081,80,tcp
+workload blog web -,80,443,udp
+workload shop api -,8090,80,tcp
+idle shop api
+workload wiki api 0:0:0:0:0:0:0:1,80,80,tcp -,8081,443,tcp
+workload wiki db -,80,80,tcp -,8090,80,tcp
+check wiki
+problem workload[db].ports[0] twice api
+problem workload[api].ports[1] taken blog/db
+problem workload[db].ports[0] taken blog/web
+problem workload[db].ports[1] setup
+problem workload[db].ports[1] taken shop/api
+instance i0 blog db 10.80.0.2 running
+instance i1 wiki db 10.80.0.3 running
+instance i2 shop web 10.80.0.4
+instance i3 blog web 10.80.0.5 running
+publish 127.0.0.1 8081 10.80.0.2:80
+publish 127.0.0.1 80 10.80.0.3:80
+publish 127.0.0.1 8090 10.80.0.3:80
+case 95
+host 0:0:0:0:0:0:0:0 80 127.0.0.1:5000 none
+workload shop api 192.168.1.2,8080,80,tcp 127.0.0.1,8080,80,tcp
+workload shop db 127.0.0.1,8080,443,tcp 127.0.0.1,80,443,tcp
+workload shop web
+idle shop web
+workload wiki api 192.168.1.2,8080,80,tcp
+check shop
+problem workload[api].ports[1] twice api
+problem workload[db].ports[0] twice api
+problem workload[api].ports[0] taken wiki/api
+instance i0 shop db 10.80.0.2
+case 96
+host 0:0:0:0:0:0:0:0 80 [0:0:0:0:0:0:0:1]:5000 none
+workload blog api 192.168.1.2,8081,443,udp
+idle blog api
+workload blog db 127.0.0.1,8090,80,tcp
+idle blog db
+workload wiki api 0.0.0.0,80,443,tcp 0:0:0:0:0:0:0:1,8080,443,tcp
+check wiki
+publish 127.0.0.1 8090
+case 97
+host 127.0.0.1 0 none none
+workload blog api -,80,443,tcp 192.168.1.2,8081,80,udp
+idle blog api
+workload blog db -,8081,443,tcp
+workload blog web
+workload shop api 127.0.0.1,8081,443,tcp
+idle shop api
+workload shop db
+workload shop web 0.0.0.0,80,443,tcp
+idle shop web
+check wiki
+instance i0 gone db 10.80.0.2 running
+instance i1 wiki web - running
+instance i2 shop web 10.80.0.4 running
+instance i3 gone gone 10.80.0.5 running
+instance i4 wiki gone 10.80.0.6 running
+publish 127.0.0.1 80
+publish 127.0.0.1 8081
+publish 0.0.0.0 80 10.80.0.4:443
+case 98
+host 0.0.0.0 1024 none [0:0:0:0:0:0:0:0]:8090
+workload blog api 127.0.0.1,8090,80,tcp
+idle blog api
+workload blog db 0:0:0:0:0:0:0:1,8081,443,tcp
+workload blog web
+workload wiki api
+check wiki
+publish 127.0.0.1 8090
+case 99
+host 0.0.0.0 0 none [0:0:0:0:0:0:0:1]:8090
+workload shop api -,8081,80,tcp -,8080,443,tcp
+workload shop db 127.0.0.1,8090,443,tcp -,5000,443,udp
+workload wiki api -,8080,80,tcp -,5000,80,tcp
+workload wiki db 0:0:0:0:0:0:0:0,8080,443,tcp -,8081,80,tcp
+check blog
+instance i0 wiki web 10.80.0.2 running
+instance i1 gone api 10.80.0.3 running orphaned
+instance i2 blog api 10.80.0.4 running
+instance i3 shop web 10.80.0.5 running
+instance i4 wiki api 10.80.0.6 running
+publish 0.0.0.0 8080 10.80.0.6:80
+publish 0.0.0.0 5000 10.80.0.6:80
+case 100
+host 0:0:0:0:0:0:0:1 80 none [0:0:0:0:0:0:0:1]:8090
+workload blog api
+idle blog api
+workload blog db -,8090,80,tcp
+workload shop api 0:0:0:0:0:0:0:0,8080,443,tcp
+workload wiki api -,5000,443,tcp
+workload wiki db -,8090,443,udp 0:0:0:0:0:0:0:0,8080,443,tcp
+check blog
+problem workload[db].ports[0] setup
+problem workload[db].ports[0] taken wiki/db
+instance i0 gone gone 10.80.0.2 running orphaned
+instance i1 wiki gone 10.80.0.3 running
+instance i2 gone gone 10.80.0.4 running
+instance i3 shop db 10.80.0.5 running
+case 101
+host 192.168.1.2 1024 none none
+workload blog api 127.0.0.1,8080,443,tcp -,8080,80,tcp
+workload blog db -,5000,80,tcp -,8081,443,tcp
+idle blog db
+workload shop api 0.0.0.0,8080,443,tcp 0:0:0:0:0:0:0:1,8080,80,tcp
+workload wiki api 192.168.1.2,8081,80,tcp
+workload wiki db 0:0:0:0:0:0:0:1,5000,443,tcp 0:0:0:0:0:0:0:0,8090,443,tcp
+check blog
+problem workload[api].ports[1] twice api
+problem workload[api].ports[0] taken shop/api
+problem workload[api].ports[1] taken shop/api
+problem workload[db].ports[1] taken wiki/api
+instance i0 blog web 10.80.0.2 running orphaned
+instance i1 shop web - orphaned
+publish 192.168.1.2 5000
+publish 192.168.1.2 8081
+case 102
+host 127.0.0.1 80 127.0.0.1:5000 none
+workload shop api 192.168.1.2,8080,443,tcp
+idle shop api
+workload shop db
+idle shop db
+workload wiki api -,80,80,tcp
+workload wiki db 0:0:0:0:0:0:0:0,80,80,tcp
+workload wiki web
+check wiki
+problem workload[db].ports[0] twice api
+instance i0 wiki web 10.80.0.2 running
+publish 192.168.1.2 8080
+case 103
+host 0.0.0.0 0 192.168.1.2:5000 none
+workload blog api -,80,443,tcp 0.0.0.0,8090,443,tcp
+workload blog db
+idle blog db
+workload shop api 127.0.0.1,5000,80,tcp
+workload shop db -,80,80,tcp
+check wiki
+instance i0 wiki api 10.80.0.2 running
+case 104
+host 0:0:0:0:0:0:0:1 1024 192.168.1.2:5000 [0:0:0:0:0:0:0:0]:8090
+workload blog api 0:0:0:0:0:0:0:1,8081,443,tcp
+workload blog db 0:0:0:0:0:0:0:1,80,80,tcp
+workload blog web 127.0.0.1,80,80,tcp
+idle blog web
+workload shop api -,8090,443,tcp
+workload wiki api 192.168.1.2,80,443,tcp 0:0:0:0:0:0:0:1,8081,80,tcp
+workload wiki db
+workload wiki web
+check wiki
+problem workload[api].ports[0] privileged
+problem workload[api].ports[1] taken blog/api
+instance i0 blog api 10.80.0.2 running
+instance i1 shop gone 10.80.0.3 running
+publish 0:0:0:0:0:0:0:1 8081 10.80.0.2:443
+publish 127.0.0.1 80
+case 105
+host 0.0.0.0 1024 192.168.1.2:5000 none
+workload blog api -,80,443,udp
+workload wiki api -,8080,80,tcp
+check blog
+problem workload[api].ports[0] udp
+problem workload[api].ports[0] privileged
+instance i0 gone gone 10.80.0.2 running
+instance i1 wiki web 10.80.0.3 running
+instance i2 shop web 10.80.0.4 running
+instance i3 shop db 10.80.0.5 running restoring
+instance i4 gone gone 10.80.0.6
+case 106
+host 127.0.0.1 1024 127.0.0.1:5000 192.168.1.2:8090
+workload blog api
+workload blog db
+workload blog web
+idle blog web
+workload shop api
+workload wiki api 0:0:0:0:0:0:0:0,80,80,tcp -,8090,443,tcp
+check wiki
+problem workload[api].ports[0] privileged
+instance i0 wiki web 10.80.0.2 running
+instance i1 wiki gone 10.80.0.3 running
+instance i2 blog db -
+case 107
+host 0:0:0:0:0:0:0:0 1024 0.0.0.0:5000 0.0.0.0:8090
+workload wiki api
+idle wiki api
+workload wiki db 192.168.1.2,8080,443,tcp
+idle wiki db
+workload wiki web 0:0:0:0:0:0:0:0,8080,80,tcp
+idle wiki web
+check shop
+instance i0 blog api - running
+instance i1 shop web 10.80.0.3 running
+instance i2 blog api 10.80.0.4 running
+instance i3 shop gone - running orphaned
+instance i4 shop web 10.80.0.6 running
+instance i5 gone gone - running
+instance i6 wiki gone 10.80.0.8 running orphaned
+publish 192.168.1.2 8080
+publish 0:0:0:0:0:0:0:0 8080
+case 108
+host 127.0.0.1 80 192.168.1.2:5000 0.0.0.0:8090
+workload shop api
+idle shop api
+check wiki
+instance i0 gone api 10.80.0.2 running
+instance i1 gone web 10.80.0.3 running
+instance i2 shop db 10.80.0.4 running restoring
+instance i3 shop gone 10.80.0.5 running
+instance i4 wiki web 10.80.0.6 running
+instance i5 blog api 10.80.0.7 running
+instance i6 wiki db 10.80.0.8 running restoring
+case 109
+host 127.0.0.1 80 127.0.0.1:5000 [0:0:0:0:0:0:0:1]:8090
+workload blog api
+workload blog db -,8080,80,tcp
+workload blog web
+workload shop api 0:0:0:0:0:0:0:0,8081,443,tcp
+workload shop db
+workload shop web
+workload wiki api
+idle wiki api
+workload wiki db -,80,443,tcp 192.168.1.2,5000,80,tcp
+check wiki
+instance i0 gone web 10.80.0.2
+instance i1 wiki api 10.80.0.3 running
+instance i2 blog gone 10.80.0.4
+instance i3 blog gone - running
+case 110
+host 127.0.0.1 1024 [0:0:0:0:0:0:0:1]:5000 none
+workload shop api 0:0:0:0:0:0:0:0,80,80,tcp
+workload shop db
+workload shop web -,8090,443,tcp
+idle shop web
+check shop
+problem workload[api].ports[0] privileged
+instance i0 gone web 10.80.0.2 running
+instance i1 blog gone 10.80.0.3 running
+instance i2 shop db 10.80.0.4 running
+instance i3 wiki web 10.80.0.5 running orphaned
+instance i4 wiki api - running
+instance i5 gone db 10.80.0.7 running
+publish 127.0.0.1 8090
+case 111
+host 127.0.0.1 0 192.168.1.2:5000 192.168.1.2:8090
+workload shop api -,8090,80,tcp 0:0:0:0:0:0:0:0,8080,443,tcp
+idle shop api
+check wiki
+instance i0 shop web 10.80.0.2 running
+instance i1 wiki db 10.80.0.3 restoring
+instance i2 shop gone 10.80.0.4 running orphaned
+instance i3 shop web 10.80.0.5
+instance i4 shop web 10.80.0.6 running
+instance i5 wiki gone 10.80.0.7 running orphaned
+instance i6 shop db 10.80.0.8 restoring
+instance i7 shop web 10.80.0.9 running
+publish 127.0.0.1 8090
+publish 0:0:0:0:0:0:0:0 8080
+case 112
+host 0:0:0:0:0:0:0:0 1024 192.168.1.2:5000 none
+workload shop api -,8080,80,tcp
+workload shop db
+idle shop db
 workload wiki api -,80,443,udp
 check wiki
 problem workload[api].ports[0] udp
-instance i0 shop api 10.80.0.2 running
-case 111
-host 127.0.0.1 0 0.0.0.0:5000 [0:0:0:0:0:0:0:1]:8090
-workload blog api -,80,80,tcp 192.168.1.2,5000,80,tcp
-workload blog db -,8090,443,tcp -,80,443,tcp
-workload blog web -,8080,443,udp -,8081,443,tcp
-workload shop api
-workload shop db 192.168.1.2,8080,443,tcp
-workload shop web
-workload wiki api 0:0:0:0:0:0:0:1,8080,80,tcp
-workload wiki db -,8090,443,tcp
-check blog
-problem workload[db].ports[1] twice api
-problem workload[web].ports[0] udp
-problem workload[api].ports[1] registry
-problem workload[db].ports[0] taken wiki/db
-instance i0 wiki db 10.80.0.2 running orphaned restoring
-instance i1 shop web 10.80.0.3 running
-instance i2 blog gone 10.80.0.4
-instance i3 wiki api 10.80.0.5 running
-instance i4 wiki gone 10.80.0.6 running
-publish 0:0:0:0:0:0:0:1 8080 10.80.0.5:80
-case 112
-host 192.168.1.2 0 192.168.1.2:5000 none
-workload blog api
-workload shop api 0:0:0:0:0:0:0:1,5000,443,tcp
-workload shop db -,5000,80,tcp 0:0:0:0:0:0:0:0,80,80,udp
-workload shop web 127.0.0.1,8080,80,tcp -,8090,443,tcp
-workload wiki api -,80,80,tcp
-check wiki
-problem workload[api].ports[0] taken shop/db
-instance i0 gone gone 10.80.0.2
-instance i1 blog api 10.80.0.3 running
+problem workload[api].ports[0] privileged
+instance i0 blog web 10.80.0.2 running
+instance i1 shop web -
+instance i2 wiki api 10.80.0.4 running
+instance i3 wiki web 10.80.0.5 running
+instance i4 gone web 10.80.0.6 running
 case 113
-host 127.0.0.1 0 none 192.168.1.2:8090
-workload blog api 0:0:0:0:0:0:0:0,8081,443,tcp -,8090,80,tcp
+host 0:0:0:0:0:0:0:1 80 [0:0:0:0:0:0:0:1]:5000 127.0.0.1:8090
 workload shop api
-workload wiki api 0.0.0.0,8080,443,tcp
-workload wiki db -,80,443,tcp -,8090,80,udp
-check blog
-problem workload[api].ports[1] taken wiki/db
-instance i0 gone web 10.80.0.2 running
-instance i1 gone web 10.80.0.3
-instance i2 shop gone 10.80.0.4 running
-case 114
-host 0:0:0:0:0:0:0:0 0 [0:0:0:0:0:0:0:1]:5000 none
-workload blog api
-workload shop api
-workload shop db -,8080,443,tcp -,8090,443,tcp
-workload shop web 127.0.0.1,80,80,udp
-workload wiki api
+workload shop db -,80,443,tcp
+workload wiki api 127.0.0.1,5000,80,udp
 workload wiki db
-workload wiki web 127.0.0.1,8080,443,tcp
-check blog
-instance i0 wiki web 10.80.0.2
-instance i1 blog api 10.80.0.3 running
-instance i2 gone db 10.80.0.4 running restoring
-instance i3 blog web - running
-instance i4 wiki web 10.80.0.6 running
-publish 127.0.0.1 8080 10.80.0.6:443
-case 115
-host 127.0.0.1 1024 127.0.0.1:5000 [0:0:0:0:0:0:0:1]:8090
-workload blog api 127.0.0.1,80,443,tcp
-workload blog db 127.0.0.1,8081,80,tcp
-workload blog web -,8090,443,tcp
-workload shop api -,8081,443,tcp
-workload shop db
-workload shop web 0:0:0:0:0:0:0:0,5000,443,tcp -,8080,443,tcp
-workload wiki api 127.0.0.1,5000,80,tcp
-workload wiki db
-check shop
-problem workload[api].ports[0] taken blog/db
-problem workload[web].ports[0] registry
-problem workload[web].ports[0] taken wiki/api
-instance i0 wiki gone 10.80.0.2 running
-instance i1 gone api 10.80.0.3 running orphaned
-instance i2 gone gone 10.80.0.4 running
-case 116
-host 0.0.0.0 1024 [0:0:0:0:0:0:0:1]:5000 192.168.1.2:8090
-workload blog api 0.0.0.0,8081,80,tcp
-workload shop api
-workload wiki api 0:0:0:0:0:0:0:0,8081,443,tcp
-check shop
-case 117
-host 0.0.0.0 1024 127.0.0.1:5000 192.168.1.2:8090
-workload blog api
-workload shop api 127.0.0.1,8080,443,tcp 0:0:0:0:0:0:0:1,8081,80,tcp
-workload shop db
-workload wiki api -,8080,443,tcp 0:0:0:0:0:0:0:0,8090,80,tcp
 check wiki
-problem workload[api].ports[0] taken shop/api
-problem workload[api].ports[1] setup
-case 118
-host 0:0:0:0:0:0:0:1 1024 127.0.0.1:5000 none
-workload blog api 192.168.1.2,8080,80,tcp
-workload blog db -,80,443,udp
-workload shop api -,8090,80,tcp 127.0.0.1,8081,80,udp
-workload shop db -,8081,80,tcp
+problem workload[api].ports[0] udp
+instance i0 blog web 10.80.0.2 running orphaned
+case 114
+host 0.0.0.0 80 none 127.0.0.1:8090
+workload blog api -,8081,80,tcp 127.0.0.1,8080,443,tcp
+workload blog db -,8080,80,tcp
+idle blog db
+workload blog web
+idle blog web
+workload shop api -,8081,80,tcp
+idle shop api
 check shop
-problem workload[api].ports[1] udp
-case 119
-host 127.0.0.1 0 none none
-workload blog api 0:0:0:0:0:0:0:1,8090,443,tcp
-workload blog db -,8090,443,tcp
-workload blog web 127.0.0.1,8080,443,tcp -,8090,80,tcp
-workload shop api 127.0.0.1,8081,443,tcp
-check shop
-instance i0 blog db 10.80.0.2 running
-instance i1 blog db 10.80.0.3
-instance i2 gone gone 10.80.0.4 running orphaned
-instance i3 gone web 10.80.0.5 running
-instance i4 blog web 10.80.0.6 running
-publish 127.0.0.1 8090 10.80.0.2:443 10.80.0.6:80
-publish 127.0.0.1 8080 10.80.0.6:443
-case 120
-host 0:0:0:0:0:0:0:0 80 [0:0:0:0:0:0:0:1]:5000 192.168.1.2:8090
-workload blog api -,8081,80,tcp
-check shop
+problem workload[api].ports[0] taken blog/api
 instance i0 wiki db - restoring
 instance i1 shop web 10.80.0.3
 instance i2 gone web 10.80.0.4
 instance i3 blog web 10.80.0.5 running
-case 121
+publish 0.0.0.0 8081
+publish 0.0.0.0 8080
+case 115
 host 0:0:0:0:0:0:0:0 1024 [0:0:0:0:0:0:0:0]:5000 192.168.1.2:8090
 workload blog api -,8080,443,tcp
-workload blog db -,5000,443,tcp
-workload blog web
-workload shop api 0:0:0:0:0:0:0:0,80,443,tcp 127.0.0.1,5000,443,tcp
+idle blog api
+workload blog db -,5000,80,udp
+workload blog web 0:0:0:0:0:0:0:0,80,443,tcp 127.0.0.1,5000,443,tcp
+idle blog web
+workload shop api 127.0.0.1,8081,443,tcp 192.168.1.2,8080,443,tcp
 workload shop db -,8081,80,tcp
-workload shop web 0:0:0:0:0:0:0:1,5000,80,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
-workload wiki api 0:0:0:0:0:0:0:1,8090,443,tcp
-workload wiki db 0:0:0:0:0:0:0:1,8080,80,tcp
-check wiki
-problem workload[db].ports[0] taken blog/api
-instance i0 gone api - running orphaned
-case 122
-host 127.0.0.1 0 127.0.0.1:5000 none
-workload blog api
-workload blog db
-workload shop api 192.168.1.2,8080,443,tcp
-workload shop db
-workload shop web 0:0:0:0:0:0:0:1,8081,443,tcp 0:0:0:0:0:0:0:1,8081,443,tcp
-workload wiki api -,8080,443,tcp
+workload wiki api 127.0.0.1,8090,443,tcp 0:0:0:0:0:0:0:0,8090,80,tcp
+idle wiki api
 workload wiki db
-check shop
-problem workload[web].ports[1] twice web
-instance i0 shop db 10.80.0.2 running
-instance i1 shop web 10.80.0.3 running
-instance i2 blog db 10.80.0.4 running
-instance i3 gone gone 10.80.0.5 running orphaned
-instance i4 wiki web 10.80.0.6 running
-publish 0:0:0:0:0:0:0:1 8081 10.80.0.3:443 10.80.0.3:443
-case 123
-host 0:0:0:0:0:0:0:0 0 none [0:0:0:0:0:0:0:0]:8090
-workload blog api -,8080,80,tcp -,8080,80,tcp
-workload blog db 192.168.1.2,8080,80,tcp
-workload shop api -,8080,443,tcp 127.0.0.1,8090,443,tcp
-workload shop db -,8080,80,tcp -,8080,80,tcp
-workload shop web
-check shop
-problem workload[db].ports[0] twice api
-problem workload[db].ports[1] twice db
-problem workload[api].ports[0] taken blog/api
-problem workload[api].ports[1] setup
-problem workload[db].ports[0] taken blog/api
-problem workload[db].ports[1] taken blog/api
-instance i0 gone web 10.80.0.2
-instance i1 gone db 10.80.0.3 running restoring
-instance i2 blog web 10.80.0.4 running
-instance i3 gone api 10.80.0.5 running
-instance i4 blog api 10.80.0.6 running
-instance i5 gone gone 10.80.0.7
-instance i6 shop web 10.80.0.8 running
-instance i7 blog gone 10.80.0.9
-publish 0:0:0:0:0:0:0:0 8080 10.80.0.6:80 10.80.0.6:80
-case 124
-host 0.0.0.0 80 192.168.1.2:5000 none
-workload blog api
-workload wiki api 0.0.0.0,8080,443,tcp 192.168.1.2,5000,443,tcp
-workload wiki db 0:0:0:0:0:0:0:0,8080,443,tcp 192.168.1.2,8081,80,tcp
-check wiki
-problem workload[db].ports[0] twice api
-problem workload[api].ports[1] registry
-case 125
-host 192.168.1.2 80 127.0.0.1:5000 [0:0:0:0:0:0:0:0]:8090
-workload shop api -,80,443,tcp 192.168.1.2,80,443,tcp
-workload shop db 127.0.0.1,5000,80,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
-workload shop web -,80,80,tcp 0:0:0:0:0:0:0:0,8090,443,tcp
-workload wiki api -,5000,443,tcp
-workload wiki db
-check shop
-problem workload[api].ports[1] twice api
-problem workload[web].ports[0] twice api
+workload wiki web 127.0.0.1,5000,80,tcp
+check blog
+problem workload[db].ports[0] udp
+problem workload[api].ports[0] taken shop/api
 problem workload[db].ports[0] registry
-problem workload[web].ports[1] setup
+problem workload[db].ports[0] taken wiki/web
+problem workload[web].ports[0] privileged
+problem workload[web].ports[1] registry
+problem workload[web].ports[1] taken wiki/web
+publish 0:0:0:0:0:0:0:0 8080
+publish 0:0:0:0:0:0:0:0 80
+publish 127.0.0.1 5000
+publish 127.0.0.1 8090
+publish 0:0:0:0:0:0:0:0 8090
+case 116
+host 0:0:0:0:0:0:0:1 80 none [0:0:0:0:0:0:0:1]:8090
+workload blog api -,80,443,tcp
+workload blog db -,8080,80,tcp 127.0.0.1,8090,443,tcp
+workload blog web -,8090,80,tcp
+workload shop api -,8080,80,tcp -,80,80,udp
+idle shop api
+workload wiki api
+workload wiki db
+check blog
+problem workload[web].ports[0] twice db
+problem workload[api].ports[0] taken shop/api
+problem workload[db].ports[0] taken shop/api
+problem workload[web].ports[0] setup
+instance i0 wiki db 10.80.0.2 running orphaned
+instance i1 wiki web 10.80.0.3
+instance i2 wiki gone 10.80.0.4 running
+instance i3 gone web 10.80.0.5 running
+publish 0:0:0:0:0:0:0:1 8080
+case 117
+host 192.168.1.2 80 none 0.0.0.0:8090
+workload blog api -,8080,443,tcp
+workload blog db 127.0.0.1,8090,443,tcp 0:0:0:0:0:0:0:1,8090,80,tcp
+workload blog web 127.0.0.1,8090,80,tcp -,8090,443,tcp
+workload wiki api 127.0.0.1,8090,80,tcp -,8080,80,tcp
+workload wiki db -,5000,80,tcp 127.0.0.1,8080,443,tcp
+workload wiki web -,80,443,tcp -,8081,80,tcp
+check shop
+instance i0 blog api 10.80.0.2 running
+instance i1 wiki web 10.80.0.3 running
+instance i2 shop web 10.80.0.4
+instance i3 shop api 10.80.0.5
+instance i4 gone gone 10.80.0.6 running
+publish 192.168.1.2 8080 10.80.0.2:443
+publish 192.168.1.2 80 10.80.0.3:443
+publish 192.168.1.2 8081 10.80.0.3:80
+case 118
+host 192.168.1.2 80 [0:0:0:0:0:0:0:0]:5000 0.0.0.0:8090
+workload blog api
+workload blog db 0:0:0:0:0:0:0:0,5000,443,tcp
+workload blog web -,80,443,tcp 192.168.1.2,80,443,tcp
+idle blog web
+workload shop api 192.168.1.2,8090,80,tcp
+idle shop api
+workload wiki api 192.168.1.2,8090,80,tcp 0:0:0:0:0:0:0:0,8090,443,tcp
+idle wiki api
+workload wiki db -,5000,443,tcp
+check shop
+problem workload[api].ports[0] setup
+problem workload[api].ports[0] taken wiki/api
 instance i0 gone api 10.80.0.2 running orphaned
 instance i1 shop web 10.80.0.3 running
 instance i2 gone web 10.80.0.4 running
@@ -1742,315 +1820,513 @@ instance i4 blog web 10.80.0.6 running
 instance i5 shop api 10.80.0.7 running
 instance i6 gone web 10.80.0.8 running orphaned
 instance i7 shop gone 10.80.0.9 running
-publish 192.168.1.2 80 10.80.0.3:80 10.80.0.7:443 10.80.0.7:443
-publish 0:0:0:0:0:0:0:0 8090 10.80.0.3:443
-case 126
+publish 192.168.1.2 80 10.80.0.6:443 10.80.0.6:443
+publish 192.168.1.2 8090 10.80.0.7:80
+publish 0:0:0:0:0:0:0:0 8090
+case 119
 host 127.0.0.1 0 0.0.0.0:5000 127.0.0.1:8090
 workload blog api 127.0.0.1,8090,80,tcp
-workload wiki api 0.0.0.0,8090,80,tcp
-workload wiki db 127.0.0.1,8081,443,tcp
-check blog
+workload shop api 0.0.0.0,8090,80,tcp
+workload shop db 127.0.0.1,8080,443,tcp
+workload wiki api 0.0.0.0,8090,80,tcp -,8081,443,tcp
+idle wiki api
+check wiki
 problem workload[api].ports[0] setup
-problem workload[api].ports[0] taken wiki/api
-instance i0 wiki web - running orphaned
-instance i1 shop web 10.80.0.3 running
-instance i2 shop gone 10.80.0.4 running
-instance i3 gone web 10.80.0.5 running
+problem workload[api].ports[0] taken blog/api
+instance i0 blog gone 10.80.0.2 running
+instance i1 gone web 10.80.0.3 running
+instance i2 wiki gone 10.80.0.4 running
+instance i3 wiki api 10.80.0.5 running
 instance i4 gone web 10.80.0.6 running
-instance i5 blog db 10.80.0.7 running orphaned restoring
-case 127
-host 0:0:0:0:0:0:0:0 80 127.0.0.1:5000 192.168.1.2:8090
-workload blog api
-workload blog db 0:0:0:0:0:0:0:1,5000,443,tcp
-workload shop api 127.0.0.1,8090,443,tcp
-workload shop db -,8090,443,tcp
-workload shop web 127.0.0.1,8090,443,tcp -,5000,443,tcp
-workload wiki api 127.0.0.1,80,80,tcp
-workload wiki db -,8080,443,tcp
-workload wiki web 0:0:0:0:0:0:0:0,8080,80,tcp -,80,80,tcp
+publish 0.0.0.0 8090 10.80.0.5:80
+publish 127.0.0.1 8081 10.80.0.5:443
+case 120
+host 127.0.0.1 0 [0:0:0:0:0:0:0:1]:5000 127.0.0.1:8090
+workload blog api 0:0:0:0:0:0:0:1,5000,80,tcp -,8090,443,tcp
+idle blog api
+workload blog db -,8090,80,tcp -,5000,443,tcp
+workload shop api
+workload shop db 0.0.0.0,80,80,tcp
+workload shop web -,8080,443,tcp 0.0.0.0,8081,80,tcp
+idle shop web
+workload wiki api 127.0.0.1,80,80,tcp -,8080,443,tcp
+workload wiki db
+workload wiki web
 check shop
-problem workload[db].ports[0] twice api
-problem workload[web].ports[0] twice db
-problem workload[db].ports[0] setup
-problem workload[web].ports[1] registry
-problem workload[web].ports[1] taken blog/db
-instance i0 blog api 10.80.0.2 running
-instance i1 gone gone 10.80.0.3
-instance i2 shop db 10.80.0.4
-instance i3 gone db 10.80.0.5
-instance i4 wiki web 10.80.0.6 running
-publish 0:0:0:0:0:0:0:0 8080 10.80.0.6:80
-publish 0:0:0:0:0:0:0:0 80 10.80.0.6:80
-case 128
-host 192.168.1.2 0 127.0.0.1:5000 0.0.0.0:8090
-workload shop api
-workload wiki api 127.0.0.1,80,443,tcp -,80,443,tcp
-workload wiki db -,8090,80,tcp
-workload wiki web 0:0:0:0:0:0:0:1,8081,80,tcp
-check wiki
-problem workload[api].ports[1] twice api
-problem workload[db].ports[0] setup
-instance i0 blog web 10.80.0.2 running
-instance i1 wiki web 10.80.0.3 running
-publish 0:0:0:0:0:0:0:1 8081 10.80.0.3:80
-case 129
-host 0:0:0:0:0:0:0:0 1024 127.0.0.1:5000 127.0.0.1:8090
+problem workload[db].ports[0] taken wiki/api
+problem workload[web].ports[0] taken wiki/api
+instance i0 blog web - running
+instance i1 shop web 10.80.0.3
+instance i2 gone api 10.80.0.4 running
+instance i3 shop web 10.80.0.5 running
+instance i4 gone web 10.80.0.6 running
+publish 0:0:0:0:0:0:0:1 5000
+publish 127.0.0.1 8090
+publish 127.0.0.1 8080 10.80.0.5:443
+publish 0.0.0.0 8081 10.80.0.5:80
+case 121
+host 127.0.0.1 80 0.0.0.0:5000 [0:0:0:0:0:0:0:1]:8090
 workload blog api
-workload shop api
-workload shop db 0:0:0:0:0:0:0:1,8081,80,tcp
-workload wiki api 192.168.1.2,5000,443,tcp -,8080,443,udp
+workload blog db 0:0:0:0:0:0:0:1,8081,80,tcp
+workload shop api 127.0.0.1,80,443,tcp
+workload wiki api -,8080,80,tcp
+workload wiki db
+workload wiki web 0:0:0:0:0:0:0:0,8080,80,tcp
 check wiki
-problem workload[api].ports[1] udp
-instance i0 blog api 10.80.0.2 running
-instance i1 shop web 10.80.0.3 running
-instance i2 gone gone 10.80.0.4 running
-case 130
-host 127.0.0.1 1024 none none
-workload blog api -,8080,443,tcp 0:0:0:0:0:0:0:0,80,80,tcp
-workload blog db 0.0.0.0,8080,80,tcp
-workload shop api
-workload shop db 0.0.0.0,8090,80,tcp -,8080,80,tcp
-workload shop web -,80,443,tcp 0:0:0:0:0:0:0:1,5000,443,tcp
-check wiki
-instance i0 wiki web 10.80.0.2 running
-case 131
-host 0.0.0.0 0 127.0.0.1:5000 192.168.1.2:8090
-workload blog api
-workload blog db
-workload shop api
-workload wiki api 127.0.0.1,8081,80,tcp 0:0:0:0:0:0:0:0,80,80,tcp
-check blog
-instance i0 gone gone 10.80.0.2 running
+problem workload[web].ports[0] twice api
+instance i0 shop web 10.80.0.2 running
 instance i1 gone api 10.80.0.3 running
 instance i2 blog gone 10.80.0.4 running
-instance i3 gone web 10.80.0.5 running
-case 132
-host 127.0.0.1 0 [0:0:0:0:0:0:0:1]:5000 none
-workload blog api -,8080,443,tcp
-workload blog db 0:0:0:0:0:0:0:0,8080,443,tcp 192.168.1.2,8081,80,tcp
-workload blog web
-workload shop api 127.0.0.1,5000,80,tcp
-workload shop db 192.168.1.2,8080,80,tcp
-workload wiki api
-workload wiki db
-workload wiki web
-check shop
-problem workload[db].ports[0] taken blog/db
-instance i0 gone web 10.80.0.2 running
-instance i1 gone web - orphaned
-instance i2 wiki web 10.80.0.4 running
-instance i3 gone api 10.80.0.5
-instance i4 shop db 10.80.0.6 restoring
-instance i5 wiki api 10.80.0.7 running
-case 133
-host 0.0.0.0 80 127.0.0.1:5000 none
-workload blog api -,8080,80,tcp -,5000,443,tcp
-workload blog db
-workload blog web 127.0.0.1,8081,80,tcp
-workload shop api
-workload shop db 127.0.0.1,8080,443,tcp
-workload shop web
-workload wiki api -,8080,80,tcp -,8080,443,tcp
-check wiki
-problem workload[api].ports[1] twice api
-problem workload[api].ports[0] taken blog/api
-problem workload[api].ports[1] taken blog/api
-instance i0 gone api 10.80.0.2
-instance i1 blog web 10.80.0.3 running
-instance i2 shop api 10.80.0.4 running
-publish 127.0.0.1 8081 10.80.0.3:80
-case 134
-host 0:0:0:0:0:0:0:1 1024 0.0.0.0:5000 127.0.0.1:8090
-workload blog api 192.168.1.2,8080,443,tcp -,8080,443,tcp
-workload blog db 127.0.0.1,8090,80,tcp
-check wiki
-instance i0 gone db - running
-instance i1 wiki gone 10.80.0.3 running
-case 135
-host 0:0:0:0:0:0:0:1 1024 127.0.0.1:5000 192.168.1.2:8090
-workload blog api
-workload blog db -,8090,443,tcp
-workload shop api 127.0.0.1,8080,443,tcp 0.0.0.0,5000,443,tcp
-workload wiki api -,80,80,tcp 0:0:0:0:0:0:0:0,8090,443,tcp
-check wiki
-problem workload[api].ports[0] privileged
-problem workload[api].ports[1] setup
-problem workload[api].ports[1] taken blog/db
-instance i0 gone web 10.80.0.2 running
-instance i1 blog gone 10.80.0.3 running
-instance i2 blog web 10.80.0.4 running
-instance i3 shop api 10.80.0.5 running
-instance i4 blog api 10.80.0.6 running
+instance i3 shop web 10.80.0.5
+instance i4 gone web 10.80.0.6 running
 instance i5 shop web 10.80.0.7 running
-instance i6 shop web 10.80.0.8 running
-publish 127.0.0.1 8080 10.80.0.5:443
-publish 0.0.0.0 5000 10.80.0.5:443
-case 136
-host 192.168.1.2 80 192.168.1.2:5000 127.0.0.1:8090
-workload shop api 0.0.0.0,80,80,tcp -,8080,80,tcp
-check shop
-instance i0 gone web 10.80.0.2 running
-instance i1 blog web 10.80.0.3 running
-instance i2 gone gone 10.80.0.4 running
-instance i3 blog db 10.80.0.5 running
-case 137
-host 192.168.1.2 80 none 192.168.1.2:8090
+instance i6 wiki web 10.80.0.8
+instance i7 shop web - running
+case 122
+host 0.0.0.0 0 [0:0:0:0:0:0:0:0]:5000 none
 check wiki
-case 138
+instance i0 blog gone 10.80.0.2 running
+instance i1 wiki web 10.80.0.3
+instance i2 gone gone 10.80.0.4 running
+instance i3 blog api 10.80.0.5 running
+instance i4 gone gone 10.80.0.6 running
+instance i5 wiki web 10.80.0.7 running
+instance i6 wiki gone 10.80.0.8 running
+case 123
+host 192.168.1.2 80 127.0.0.1:5000 127.0.0.1:8090
+workload blog api 127.0.0.1,8081,80,tcp 0:0:0:0:0:0:0:0,80,80,tcp
+workload shop api 127.0.0.1,8090,80,tcp
+workload shop db
+idle shop db
+workload shop web
+check shop
+problem workload[api].ports[0] setup
+instance i0 gone gone 10.80.0.2 running
+instance i1 gone web 10.80.0.3 running
+instance i2 gone api 10.80.0.4
+instance i3 shop web 10.80.0.5 running
+instance i4 blog gone 10.80.0.6 running
+instance i5 shop gone 10.80.0.7 running
+instance i6 shop web 10.80.0.8 running
+instance i7 wiki gone 10.80.0.9 running
+case 124
+host 192.168.1.2 0 127.0.0.1:5000 none
+workload blog api -,8080,80,tcp
+workload blog db -,8080,443,tcp 0:0:0:0:0:0:0:1,80,443,tcp
+workload blog web
+workload shop api
+idle shop api
+workload wiki api
+check wiki
+instance i0 wiki api 10.80.0.2 running
+instance i1 gone web 10.80.0.3 running
+instance i2 shop db 10.80.0.4
+instance i3 shop db 10.80.0.5
+instance i4 gone db 10.80.0.6 running
+instance i5 gone web 10.80.0.7 running orphaned
+case 125
+host 192.168.1.2 0 127.0.0.1:5000 127.0.0.1:8090
+workload blog api -,8080,80,tcp -,8080,443,tcp
+workload shop api -,8080,443,tcp
+check shop
+problem workload[api].ports[0] taken blog/api
+instance i0 gone db 10.80.0.2 running
+instance i1 shop db 10.80.0.3 running
+instance i2 wiki web 10.80.0.4 running orphaned
+instance i3 shop web 10.80.0.5 running
+instance i4 shop api 10.80.0.6
+instance i5 blog web 10.80.0.7 running
+instance i6 blog api 10.80.0.8 running
+instance i7 shop db 10.80.0.9 running
+publish 192.168.1.2 8080 10.80.0.8:80 10.80.0.8:443
+case 126
+host 127.0.0.1 1024 [0:0:0:0:0:0:0:1]:5000 none
+workload shop api -,8080,80,tcp -,8090,443,tcp
+workload shop db 127.0.0.1,8080,443,tcp 0.0.0.0,5000,443,tcp
+workload shop web -,80,80,tcp 0:0:0:0:0:0:0:0,8090,443,tcp
+idle shop web
+workload wiki api 0:0:0:0:0:0:0:0,5000,443,tcp
+idle wiki api
+workload wiki db
+workload wiki web 0:0:0:0:0:0:0:0,8080,80,tcp
+idle wiki web
+check blog
+instance i0 gone api 10.80.0.2
+instance i1 gone api 10.80.0.3 running
+instance i2 shop db 10.80.0.4 running restoring
+instance i3 blog db - running restoring
+publish 127.0.0.1 80
+publish 0:0:0:0:0:0:0:0 8090
+publish 0:0:0:0:0:0:0:0 5000
+publish 0:0:0:0:0:0:0:0 8080
+case 127
+host 192.168.1.2 80 none [0:0:0:0:0:0:0:1]:8090
+workload shop api 0.0.0.0,8080,80,tcp 0:0:0:0:0:0:0:0,5000,80,tcp
+idle shop api
+workload shop db 0:0:0:0:0:0:0:1,8081,443,tcp
+workload wiki api
+check blog
+publish 0.0.0.0 8080
+publish 0:0:0:0:0:0:0:0 5000
+case 128
+host 0.0.0.0 1024 [0:0:0:0:0:0:0:0]:5000 127.0.0.1:8090
+workload blog api
+idle blog api
+workload blog db
+workload shop api
+check wiki
+case 129
 host 192.168.1.2 1024 127.0.0.1:5000 none
 workload blog api -,8080,80,tcp
-workload blog db 0.0.0.0,8080,80,tcp
-workload shop api -,8080,443,tcp 0:0:0:0:0:0:0:1,8090,443,tcp
-workload shop db 192.168.1.2,5000,443,tcp
-workload shop web
-check blog
-problem workload[db].ports[0] twice api
-problem workload[api].ports[0] taken shop/api
-problem workload[db].ports[0] taken shop/api
-case 139
-host 127.0.0.1 0 [0:0:0:0:0:0:0:0]:5000 none
-workload blog api -,8090,443,tcp 192.168.1.2,8081,443,tcp
-workload wiki api 0:0:0:0:0:0:0:0,5000,443,tcp
-check blog
-instance i0 blog api 10.80.0.2 running
-instance i1 gone db 10.80.0.3 running
-instance i2 blog web 10.80.0.4 running
-instance i3 blog web - running
-instance i4 gone api 10.80.0.6 running
-instance i5 blog gone 10.80.0.7 running
-instance i6 wiki web 10.80.0.8 running
-instance i7 shop web 10.80.0.9 running orphaned
-publish 127.0.0.1 8090 10.80.0.2:443
-publish 192.168.1.2 8081 10.80.0.2:443
-case 140
-host 127.0.0.1 0 127.0.0.1:5000 127.0.0.1:8090
-workload shop api 0:0:0:0:0:0:0:1,5000,80,tcp -,80,80,tcp
-workload shop db
-workload shop web 127.0.0.1,8090,80,tcp
-check blog
-case 141
-host 192.168.1.2 80 [0:0:0:0:0:0:0:0]:5000 none
-workload blog api -,8080,443,tcp
-workload blog db 127.0.0.1,80,443,tcp -,8090,443,tcp
-workload shop api 0:0:0:0:0:0:0:1,80,443,tcp
-workload shop db -,8080,80,tcp
-workload shop web -,80,80,tcp
-workload wiki api 127.0.0.1,8080,443,tcp
-workload wiki db
-check blog
-problem workload[api].ports[0] taken shop/db
-instance i0 gone gone 10.80.0.2 running
-instance i1 wiki web 10.80.0.3 running
-case 142
-host 127.0.0.1 0 [0:0:0:0:0:0:0:0]:5000 none
-workload blog api -,8080,443,tcp
-workload blog db -,8080,443,tcp
-workload blog web -,8080,80,tcp
-workload shop api 0:0:0:0:0:0:0:1,5000,80,tcp -,8081,80,tcp
-workload shop db -,8081,443,udp
-workload shop web
-workload wiki api 0:0:0:0:0:0:0:0,80,443,tcp 127.0.0.1,5000,80,tcp
-check shop
-problem workload[db].ports[0] udp
-problem workload[api].ports[0] registry
-instance i0 gone api 10.80.0.2 running
-instance i1 blog web 10.80.0.3 running
-instance i2 shop db 10.80.0.4 running
-publish 127.0.0.1 8080 10.80.0.3:80
-case 143
-host 192.168.1.2 1024 [0:0:0:0:0:0:0:0]:5000 0.0.0.0:8090
-workload blog api
-workload blog db 127.0.0.1,8080,443,tcp -,8081,80,tcp
-workload wiki api
-check shop
-instance i0 blog web 10.80.0.2 running
-instance i1 gone web 10.80.0.3 running
-instance i2 gone web 10.80.0.4 running
-instance i3 wiki web 10.80.0.5 running
-instance i4 wiki api 10.80.0.6 running
-instance i5 shop web 10.80.0.7 running
-instance i6 gone web 10.80.0.8
-case 144
-host 0.0.0.0 80 none [0:0:0:0:0:0:0:0]:8090
-workload shop api 0:0:0:0:0:0:0:0,8080,80,tcp -,8090,80,tcp
-workload shop db 127.0.0.1,8080,80,tcp 0:0:0:0:0:0:0:1,5000,80,tcp
-workload shop web 0.0.0.0,5000,80,tcp
-workload wiki api
-workload wiki db
-check wiki
-instance i0 shop web 10.80.0.2 running
-instance i1 shop api 10.80.0.3 running
-instance i2 blog web 10.80.0.4
-publish 0:0:0:0:0:0:0:0 8080 10.80.0.3:80
-publish 0.0.0.0 8090 10.80.0.3:80
-publish 0.0.0.0 5000 10.80.0.2:80
-case 145
-host 127.0.0.1 80 192.168.1.2:5000 [0:0:0:0:0:0:0:1]:8090
-workload blog api
-workload blog db 192.168.1.2,8080,443,tcp
+workload blog db 192.168.1.2,8081,443,tcp -,8080,80,udp
+idle blog db
 workload shop api
-workload wiki api
-workload wiki db
-workload wiki web 127.0.0.1,8080,80,tcp -,8080,443,tcp
+idle shop api
+workload wiki api 192.168.1.2,8081,443,tcp 127.0.0.1,5000,443,tcp
 check blog
-instance i0 blog web 10.80.0.2 running orphaned
+problem workload[db].ports[1] udp
+problem workload[db].ports[0] taken wiki/api
+instance i0 shop db 10.80.0.2 running restoring
 instance i1 gone web 10.80.0.3 running
-instance i2 blog web 10.80.0.4 running
-instance i3 shop gone 10.80.0.5 running
-instance i4 wiki web 10.80.0.6 running orphaned
-instance i5 wiki web 10.80.0.7 running
-publish 127.0.0.1 8080 10.80.0.7:80 10.80.0.7:443
-case 146
-host 127.0.0.1 80 [0:0:0:0:0:0:0:1]:5000 127.0.0.1:8090
-workload shop api -,8081,443,tcp -,8080,80,tcp
-workload shop db -,8080,80,tcp
-workload wiki api -,8081,80,tcp 0.0.0.0,80,80,tcp
+instance i2 gone web 10.80.0.4 running orphaned
+instance i3 gone db 10.80.0.5 running restoring
+instance i4 gone api 10.80.0.6 running
+instance i5 wiki gone 10.80.0.7 running
+instance i6 gone gone 10.80.0.8 running
+publish 192.168.1.2 8081
+case 130
+host 192.168.1.2 1024 0.0.0.0:5000 192.168.1.2:8090
+workload blog api
+workload blog db -,8081,443,tcp -,8080,80,tcp
+idle blog db
+workload shop api 0:0:0:0:0:0:0:1,8080,443,tcp
+workload shop db 127.0.0.1,5000,80,tcp -,5000,80,tcp
+workload wiki api
+workload wiki db -,80,80,tcp
+check shop
+problem workload[db].ports[1] twice db
+problem workload[db].ports[0] registry
+problem workload[db].ports[1] registry
+instance i0 shop web 10.80.0.2
+instance i1 wiki web 10.80.0.3 running
+publish 192.168.1.2 8081
+publish 192.168.1.2 8080
+case 131
+host 0:0:0:0:0:0:0:0 0 127.0.0.1:5000 127.0.0.1:8090
+workload shop api 127.0.0.1,80,443,tcp -,8090,443,tcp
+workload shop db 0:0:0:0:0:0:0:1,80,443,tcp
+workload shop web 127.0.0.1,8081,443,tcp 0:0:0:0:0:0:0:0,8080,80,tcp
+idle shop web
+workload wiki api -,80,80,tcp
+idle wiki api
 check shop
 problem workload[db].ports[0] twice api
 problem workload[api].ports[0] taken wiki/api
-case 147
-host 0:0:0:0:0:0:0:0 80 127.0.0.1:5000 none
-workload blog api 0:0:0:0:0:0:0:1,8081,443,tcp
+problem workload[api].ports[1] setup
+problem workload[db].ports[0] taken wiki/api
+instance i0 wiki web 10.80.0.2 running
+instance i1 blog api - running
+instance i2 wiki api 10.80.0.4
+publish 127.0.0.1 8081
+publish 0:0:0:0:0:0:0:0 8080
+publish 0:0:0:0:0:0:0:0 80
+case 132
+host 0.0.0.0 0 127.0.0.1:5000 none
+workload blog api
 workload blog db
-workload blog web
 workload wiki api
-check blog
+workload wiki db -,8080,443,tcp
+check shop
+instance i0 blog db 10.80.0.2 running restoring
+instance i1 blog web - running
+instance i2 wiki db 10.80.0.4 running restoring
+instance i3 gone gone - running
+case 133
+host 0:0:0:0:0:0:0:1 80 127.0.0.1:5000 none
+workload blog api 127.0.0.1,8090,443,tcp 192.168.1.2,8080,443,tcp
+idle blog api
+workload blog db
+workload shop api 192.168.1.2,8090,80,tcp
+workload shop db
+workload wiki api
+idle wiki api
+workload wiki db 192.168.1.2,80,443,udp
+check shop
 instance i0 shop web 10.80.0.2 running
-instance i1 shop web 10.80.0.3 running
-instance i2 blog gone 10.80.0.4
-instance i3 blog web 10.80.0.5 running
-instance i4 shop db 10.80.0.6 running restoring
-case 148
-host 127.0.0.1 80 0.0.0.0:5000 [0:0:0:0:0:0:0:0]:8090
+instance i1 shop gone 10.80.0.3 running
+instance i2 wiki gone 10.80.0.4 running
+instance i3 blog gone 10.80.0.5 running
+instance i4 wiki web 10.80.0.6 running
+instance i5 wiki web 10.80.0.7 running
+instance i6 blog web - running
+instance i7 shop web 10.80.0.9 running
+publish 127.0.0.1 8090
+publish 192.168.1.2 8080
+case 134
+host 192.168.1.2 1024 none [0:0:0:0:0:0:0:0]:8090
+workload blog api -,8090,80,tcp
+workload blog db
+idle blog db
 workload shop api -,80,443,tcp
-workload shop db 0:0:0:0:0:0:0:1,8090,80,tcp
-workload wiki api
-workload wiki db 0:0:0:0:0:0:0:0,80,443,tcp
-workload wiki web
+check shop
+problem workload[api].ports[0] privileged
+instance i0 blog gone 10.80.0.2 running
+case 135
+host 192.168.1.2 0 192.168.1.2:5000 none
+workload blog api
+workload shop api 0:0:0:0:0:0:0:0,8090,80,tcp -,8081,80,tcp
+idle shop api
+workload wiki api 0.0.0.0,8080,443,tcp -,5000,80,tcp
+idle wiki api
+workload wiki db 127.0.0.1,5000,80,tcp 192.168.1.2,8090,80,tcp
 check wiki
-problem workload[db].ports[0] taken shop/api
-instance i0 blog db - running
-instance i1 blog api 10.80.0.3 running
+problem workload[db].ports[0] twice api
+problem workload[api].ports[1] registry
+problem workload[db].ports[1] taken shop/api
+instance i0 blog db 10.80.0.2 running restoring
+instance i1 shop db 10.80.0.3 running restoring
+instance i2 wiki gone 10.80.0.4 running
+instance i3 shop web 10.80.0.5 running
+publish 0:0:0:0:0:0:0:0 8090
+publish 192.168.1.2 8081
+publish 0.0.0.0 8080
+publish 192.168.1.2 5000
+case 136
+host 0:0:0:0:0:0:0:1 80 127.0.0.1:5000 [0:0:0:0:0:0:0:0]:8090
+workload blog api -,5000,80,tcp 127.0.0.1,8080,443,tcp
+workload shop api
+idle shop api
+workload shop db -,8090,80,tcp -,8081,443,udp
+idle shop db
+workload shop web -,8080,80,tcp
+workload wiki api 127.0.0.1,8080,80,tcp
+workload wiki db -,5000,443,tcp -,8081,443,tcp
+idle wiki db
+workload wiki web 0:0:0:0:0:0:0:1,8081,443,tcp
+check blog
+problem workload[api].ports[0] taken wiki/db
+problem workload[api].ports[1] taken wiki/api
+instance i0 wiki gone 10.80.0.2
+instance i1 blog db 10.80.0.3
 instance i2 blog api 10.80.0.4 running
 instance i3 gone gone 10.80.0.5 running
-instance i4 blog api - running orphaned
-instance i5 blog web 10.80.0.7 running
-instance i6 blog web 10.80.0.8 running orphaned
-instance i7 gone web 10.80.0.9 running
-case 149
-host 192.168.1.2 0 192.168.1.2:5000 [0:0:0:0:0:0:0:1]:8090
-workload blog api
-workload blog db 0.0.0.0,8080,443,tcp
-workload shop api -,8080,80,tcp
-workload shop db 0.0.0.0,8090,80,tcp
+instance i4 gone db 10.80.0.6 running
+publish 0:0:0:0:0:0:0:1 5000 10.80.0.4:80
+publish 127.0.0.1 8080 10.80.0.4:443
+publish 0:0:0:0:0:0:0:1 8090
+publish 0:0:0:0:0:0:0:1 8081
+case 137
+host 0:0:0:0:0:0:0:1 80 0.0.0.0:5000 127.0.0.1:8090
+workload blog api 127.0.0.1,8080,80,tcp -,80,443,tcp
+idle blog api
+workload blog db -,80,80,tcp 127.0.0.1,8080,443,tcp
+idle blog db
+workload shop api
+workload shop db -,8090,80,tcp 127.0.0.1,8081,443,tcp
+idle shop db
+check blog
+problem workload[db].ports[0] twice api
+problem workload[db].ports[1] twice api
+instance i0 shop db 10.80.0.2 running
+publish 127.0.0.1 8080
+publish 0:0:0:0:0:0:0:1 80
+publish 0:0:0:0:0:0:0:1 8090 10.80.0.2:80
+publish 127.0.0.1 8081 10.80.0.2:443
+case 138
+host 0:0:0:0:0:0:0:0 80 none [0:0:0:0:0:0:0:0]:8090
+workload shop api 0:0:0:0:0:0:0:1,5000,80,tcp 127.0.0.1,80,80,tcp
+idle shop api
+workload wiki api -,80,80,tcp 0:0:0:0:0:0:0:1,5000,443,tcp
+workload wiki db 0.0.0.0,8080,443,tcp
+idle wiki db
+workload wiki web -,8080,80,tcp
+check wiki
+problem workload[web].ports[0] twice db
+problem workload[api].ports[0] taken shop/api
+problem workload[api].ports[1] taken shop/api
+instance i0 blog api 10.80.0.2 running
+instance i1 shop api 10.80.0.3 running orphaned
+instance i2 shop db 10.80.0.4 running restoring
+instance i3 gone db 10.80.0.5 running restoring
+publish 0:0:0:0:0:0:0:1 5000
+publish 127.0.0.1 80
+publish 0.0.0.0 8080
+case 139
+host 127.0.0.1 0 none none
+check blog
+instance i0 shop web 10.80.0.2
+instance i1 wiki gone 10.80.0.3 running
+instance i2 blog db 10.80.0.4 running
+instance i3 blog web 10.80.0.5 running
+instance i4 shop web 10.80.0.6 running orphaned
+instance i5 wiki db 10.80.0.7 running
+case 140
+host 0:0:0:0:0:0:0:0 0 none none
+workload wiki api
+check wiki
+instance i0 gone web 10.80.0.2 running
+case 141
+host 127.0.0.1 80 0.0.0.0:5000 none
+workload blog api 0:0:0:0:0:0:0:0,8090,443,tcp -,80,80,tcp
+idle blog api
+workload shop api 0:0:0:0:0:0:0:1,8080,443,tcp
+workload shop db
 check shop
-problem workload[api].ports[0] taken blog/db
-problem workload[db].ports[0] setup
-instance i0 shop api 10.80.0.2 running
-instance i1 gone web 10.80.0.3 running
+instance i0 gone api 10.80.0.2
+instance i1 wiki web - running orphaned
+publish 0:0:0:0:0:0:0:0 8090
+publish 127.0.0.1 80
+case 142
+host 127.0.0.1 1024 127.0.0.1:5000 127.0.0.1:8090
+workload blog api 192.168.1.2,5000,443,tcp
+idle blog api
+workload shop api
+idle shop api
+workload shop db
+workload wiki api 0:0:0:0:0:0:0:0,5000,443,tcp 0:0:0:0:0:0:0:0,8081,80,tcp
+idle wiki api
+check blog
+problem workload[api].ports[0] taken wiki/api
+instance i0 blog web 10.80.0.2 running
+instance i1 shop api 10.80.0.3 running
 instance i2 shop web 10.80.0.4 running
-instance i3 blog web 10.80.0.5
-instance i4 wiki web 10.80.0.6 running
-instance i5 blog web 10.80.0.7
-instance i6 wiki web 10.80.0.8 running
-publish 192.168.1.2 8080 10.80.0.2:80
+instance i3 blog api 10.80.0.5 running
+publish 192.168.1.2 5000 10.80.0.5:443
+publish 0:0:0:0:0:0:0:0 5000
+publish 0:0:0:0:0:0:0:0 8081
+case 143
+host 192.168.1.2 0 0.0.0.0:5000 127.0.0.1:8090
+workload shop api 0.0.0.0,5000,443,tcp
+idle shop api
+workload shop db 0:0:0:0:0:0:0:1,8080,80,tcp 0:0:0:0:0:0:0:1,8090,443,tcp
+workload shop web
+idle shop web
+workload wiki api
+workload wiki db
+check shop
+problem workload[api].ports[0] registry
+instance i0 wiki web 10.80.0.2 running
+instance i1 blog gone 10.80.0.3 running
+instance i2 wiki gone 10.80.0.4 running orphaned
+instance i3 blog api 10.80.0.5 running
+publish 0.0.0.0 5000
+case 144
+host 127.0.0.1 80 none none
+workload blog api -,8080,80,tcp 0:0:0:0:0:0:0:1,8080,80,tcp
+workload blog db
+idle blog db
+workload blog web 127.0.0.1,5000,80,udp
+workload shop api -,8080,443,udp -,5000,80,tcp
+idle shop api
+workload shop db -,8081,443,tcp 0:0:0:0:0:0:0:1,8081,80,udp
+workload wiki api
+workload wiki db 0.0.0.0,80,443,tcp -,8080,80,tcp
+workload wiki web 0:0:0:0:0:0:0:0,8081,443,udp -,8080,443,udp
+check wiki
+problem workload[web].ports[0] udp
+problem workload[web].ports[1] udp
+problem workload[db].ports[1] taken blog/api
+problem workload[web].ports[0] taken shop/db
+problem workload[web].ports[1] taken blog/api
+publish 127.0.0.1 5000
+case 145
+host 127.0.0.1 80 192.168.1.2:5000 127.0.0.1:8090
+workload shop api -,8080,80,tcp -,80,443,udp
+idle shop api
+workload shop db 0:0:0:0:0:0:0:1,8080,80,tcp
+workload wiki api 0:0:0:0:0:0:0:0,8081,80,tcp
+workload wiki db 0:0:0:0:0:0:0:0,8080,80,tcp
+check wiki
+problem workload[db].ports[0] taken shop/api
+instance i0 blog web 10.80.0.2 running
+instance i1 blog web 10.80.0.3
+instance i2 blog gone 10.80.0.4 running
+instance i3 gone web 10.80.0.5 running
+instance i4 shop web 10.80.0.6 running
+instance i5 gone api 10.80.0.7 running
+instance i6 shop web 10.80.0.8 running orphaned
+instance i7 gone db 10.80.0.9 running
+publish 127.0.0.1 8080
+case 146
+host 127.0.0.1 80 none 0.0.0.0:8090
+workload blog api 127.0.0.1,8080,443,tcp
+idle blog api
+workload blog db -,8090,443,udp 192.168.1.2,5000,80,tcp
+workload blog web 0.0.0.0,8080,443,tcp 127.0.0.1,8081,80,udp
+idle blog web
+workload shop api
+workload shop db
+workload shop web 0:0:0:0:0:0:0:1,8081,443,tcp
+workload wiki api -,8080,80,tcp -,80,443,tcp
+workload wiki db 127.0.0.1,8080,443,tcp -,8090,80,tcp
+workload wiki web 127.0.0.1,8080,443,tcp -,80,80,tcp
+idle wiki web
+check wiki
+problem workload[db].ports[0] twice api
+problem workload[web].ports[0] twice db
+problem workload[web].ports[1] twice api
+problem workload[api].ports[0] taken blog/api
+problem workload[db].ports[0] taken blog/api
+problem workload[db].ports[1] setup
+problem workload[db].ports[1] taken blog/db
+problem workload[web].ports[0] taken blog/api
+instance i0 blog web 10.80.0.2 running
+instance i1 wiki web 10.80.0.3 running
+instance i2 wiki api 10.80.0.4 running
+instance i3 shop gone 10.80.0.5 running
+instance i4 blog db 10.80.0.6 running
+instance i5 shop gone - running
+instance i6 wiki gone 10.80.0.8 running
+instance i7 blog web 10.80.0.9 running
+publish 127.0.0.1 8080 10.80.0.3:443 10.80.0.4:80
+publish 192.168.1.2 5000 10.80.0.6:80
+publish 0.0.0.0 8080 10.80.0.2:443 10.80.0.9:443
+publish 127.0.0.1 80 10.80.0.3:80 10.80.0.4:443
+case 147
+host 127.0.0.1 80 127.0.0.1:5000 none
+workload blog api
+workload blog db 127.0.0.1,5000,443,tcp -,8080,80,tcp
+workload shop api -,8090,443,tcp 0:0:0:0:0:0:0:0,8090,80,tcp
+workload shop db
+workload shop web 192.168.1.2,80,443,tcp
+check wiki
+instance i0 wiki web 10.80.0.2 running
+instance i1 blog db - running restoring
+instance i2 shop api 10.80.0.4 running
+instance i3 shop db 10.80.0.5 running restoring
+instance i4 wiki gone 10.80.0.6 running
+instance i5 wiki web 10.80.0.7 running
+instance i6 shop web 10.80.0.8 running
+instance i7 blog gone 10.80.0.9 running
+publish 127.0.0.1 8090 10.80.0.4:443
+publish 0:0:0:0:0:0:0:0 8090 10.80.0.4:80
+publish 192.168.1.2 80 10.80.0.8:443
+case 148
+host 127.0.0.1 1024 192.168.1.2:5000 0.0.0.0:8090
+workload blog api
+workload blog db 0.0.0.0,5000,443,tcp 192.168.1.2,8080,443,tcp
+workload blog web
+idle blog web
+workload shop api 0:0:0:0:0:0:0:1,8081,80,tcp
+workload shop db
+workload shop web 0.0.0.0,5000,80,tcp
+workload wiki api
+workload wiki db 0:0:0:0:0:0:0:1,8090,80,tcp 127.0.0.1,80,443,tcp
+check blog
+problem workload[db].ports[0] registry
+problem workload[db].ports[0] taken shop/web
+instance i0 shop gone 10.80.0.2 running
+instance i1 blog gone 10.80.0.3 running
+instance i2 blog db 10.80.0.4
+case 149
+host 0:0:0:0:0:0:0:0 80 none none
+workload shop api -,8081,80,tcp -,8081,443,tcp
+workload wiki api 0.0.0.0,8081,80,tcp -,8081,443,tcp
+workload wiki db 127.0.0.1,5000,80,tcp 127.0.0.1,5000,443,tcp
+check blog
+instance i0 gone web 10.80.0.2 running orphaned
+instance i1 gone web 10.80.0.3 running
+instance i2 wiki web - running
+instance i3 blog gone 10.80.0.5 running
+instance i4 shop gone 10.80.0.6 running
+instance i5 blog web - running

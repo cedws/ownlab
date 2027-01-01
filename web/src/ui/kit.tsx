@@ -83,6 +83,7 @@ export function stateTone(state: string): Tone {
     case "skipped":
     case "exited":
     case "stopped":
+    case "asleep":
       return "neutral";
     default:
       return "neutral";

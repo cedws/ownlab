@@ -129,6 +129,10 @@ pub struct WorkloadView {
     pub spec: WorkloadSpec,
     /// Stopped by `ownlab stop`: desired replicas are ignored until `start`.
     pub stopped: bool,
+    /// Nobody uses it, so its instances are stopped until the next
+    /// connection (`idle` in its spec).
+    #[serde(default)]
+    pub asleep: bool,
     /// Ran to completion (its restart policy doesn't restart it); it is not
     /// started again until it changes or is started.
     #[serde(default)]

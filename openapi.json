@@ -3182,6 +3182,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "idle": {
+            "$ref": "#/components/schemas/Duration",
+            "description": "Stop it after this long without connections, e.g. `\"10m\"`, and start it\nagain for the next one, which waits until it is up. Needs something\nthat wakes it: a published port or a Tailscale Service."
+          },
           "image": {
             "description": "OCI reference for containers; URL or local path of a disk image for\nVMs.",
             "type": "string"
@@ -3343,6 +3347,17 @@
               "null"
             ]
           },
+          "idle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Duration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stop it after this long without connections, e.g. `\"10m\"`, and start it\nagain for the next one, which waits until it is up. Needs something\nthat wakes it: a published port or a Tailscale Service."
+          },
           "image": {
             "description": "OCI reference for containers; URL or local path of a disk image for\nVMs.",
             "type": "string"
@@ -3472,6 +3487,11 @@
       "WorkloadView": {
         "description": "A workload with its observed instances.",
         "properties": {
+          "asleep": {
+            "default": false,
+            "description": "Nobody uses it, so its instances are stopped until the next\nconnection (`idle` in its spec).",
+            "type": "boolean"
+          },
           "completed": {
             "default": false,
             "description": "Ran to completion (its restart policy doesn't restart it); it is not\nstarted again until it changes or is started.",
@@ -3524,6 +3544,7 @@
           "project",
           "spec",
           "stopped",
+          "asleep",
           "completed",
           "origin",
           "instances",

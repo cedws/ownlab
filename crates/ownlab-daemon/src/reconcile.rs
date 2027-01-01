@@ -129,6 +129,8 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
     let mut completed = Vec::new();
     let mut old_logs = Vec::new();
     let mut start_errors = std::collections::HashMap::new();
+    let mut fell_asleep = Vec::new();
+    let stopping: Vec<String>;
     let now = Instant::now();
     {
         let mut rt = d.rt();
@@ -166,6 +168,18 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
                 let mine = mine.filter(|i| i.belongs_to(pname, wname) && i.run_id.is_none());
                 let mine: Vec<&Instance> = mine.collect();
                 let name = |i: &Instance| i.status.name.clone();
+
+                // One that sleeps is as one that was stopped.
+                let key = (pname.clone(), wname.clone());
+                let pass = d.sleep.pass(&key, w, &mine);
+                if pass.fell_asleep {
+                    fell_asleep.push(key);
+                }
+                let sleeping = pass.asleep.then(|| WorkloadRecord {
+                    stopped: true,
+                    ..w.clone()
+                });
+                let w = sleeping.as_ref().unwrap_or(w);
 
                 let (live, finished) = excess(w, &mine);
                 to_stop.extend(live.into_iter().map(name));
@@ -237,7 +251,21 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
                 }
             }
         }
+
+        // Before anyone else sees the instances: a new connection mustn't get
+        // to one that is about to stop.
+        to_stop.retain(|name| Daemon::ask_to_stop(&mut rt, name) == Some(true));
+        stopping = to_stop;
     }
+    for key in &fell_asleep {
+        tracing::info!(project = %key.0, workload = %key.1, "asleep: nobody uses it");
+        crate::sleep::say(d, key, "asleep");
+    }
+    for name in &stopping {
+        d.say_stopping(name);
+    }
+    d.sleep
+        .retain(|(p, w)| projects.get(p).is_some_and(|p| p.workloads.contains_key(w)));
 
     crate::grow::check(d, &projects);
 
@@ -264,9 +292,6 @@ fn once(d: &Arc<Daemon>) -> Result<()> {
                     .mark_completed(&project, &workload, generation, slot)?;
             }
         }
-    }
-    for name in to_stop {
-        d.request_stop(&name);
     }
     for dir in old_logs {
         let _ = std::fs::remove_dir_all(dir);

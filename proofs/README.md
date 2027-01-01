@@ -50,6 +50,7 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Uplink.resolve_safe` | The relay connects to nothing on the host itself, however the address is written, but its resolver for DNS |
 | `Published.no_clash`, `Published.no_clash_own` | No two ports published on the host clash, of one project or of two, nor does one with the daemon's own, whatever changes were made to projects before |
 | `Published.leads_to`, `Published.one_workload` | A connection to a published port gets only to a running instance of the one workload that publishes it |
+| `Listeners.bound_iff`, `Listeners.failed_iff`, `Listeners.freed` | Each published port is listened on, also right after its address has changed, unless another program has it. That is then said, and the next try after it is free gets it |
 | `Sigv4.same_request`, `Sigv4.keys_signed` | S3 requests with the same signed text are the same request: method, path, parameters, payload hash, and every header that says what a request does |
 | `Chunked.signed_body` | A signed `aws-chunked` body is accepted as it was signed or not at all: chunks can't be altered, dropped, added, or moved |
 | `Chunked.decode_write` | What a client writes in chunks is read back, whatever is in it |
@@ -374,3 +375,20 @@ were found by reading, and not seen to happen.
 **An instance could get the name of a running one.** Names end in five random characters,
 and nobody looked whether one was taken. The new instance would have replaced the other in
 the daemon's books, whose VM went on running (`Mounts.Step.start` asks for a free name).
+
+**A port went away when only its address changed.** With `127.0.0.1:8080` changed to
+`0.0.0.0:8080`, the old listener was told to stop, but still there when the new one was
+bound, which failed (`Listeners.bound_iff`). Ports that couldn't be bound were meant to be
+tried again every 30 seconds. Whether there were any was looked up before the answer that
+says so had come, though, so nothing was tried until something else was published or
+unpublished. The same held for a port that another program had for a moment.
+
+**A job could start while the daemon stopped.** Instances are asked to stop once. A run that
+was started after that, by hand or by its schedule, went on until the daemon gave up waiting
+after 75 seconds and its VM was killed, with its volumes in use. This is tested, but not
+part of a model.
+
+**Requests were answered before the daemon had recovered.** A restore of a backup that was
+asked for in that moment was taken for one that the last daemon hadn't finished, and undone.
+Requests now wait until what was left is dealt with. This was found by reading, and not seen
+to happen.

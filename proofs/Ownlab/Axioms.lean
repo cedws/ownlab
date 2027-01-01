@@ -14,6 +14,7 @@ import Ownlab.Ipam
 import Ownlab.Layers
 import Ownlab.Learned
 import Ownlab.Limiter
+import Ownlab.Listeners
 import Ownlab.Listing
 import Ownlab.Loads
 import Ownlab.Metadata
@@ -87,6 +88,7 @@ open Ownlab
   PolicyText.lines_apart PolicyText.egress_print PolicyText.parseRule_ok
   -- Published ports
   Published.no_clash Published.no_clash_own Published.leads_to Published.one_workload
+  Listeners.bound_iff Listeners.failed_iff Listeners.freed
   -- S3
   Sigv4.same_request Sigv4.keys_signed Sigv4.params_perm
   Chunked.signed_body Chunked.decode_write

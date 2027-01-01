@@ -5,6 +5,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -88,7 +89,7 @@ async fn watch_ipv6(d: Arc<Daemon>) {
                 Err(e) => tracing::warn!("switching IPv6 egress: {e:#}"),
             }
         }
-        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
     }
 }
 
@@ -255,11 +256,6 @@ async fn main(cfg: Config) -> Result<bool> {
         .with_context(|| format!("binding {}", d.cfg.socket.display()))?;
     std::fs::set_permissions(&d.cfg.socket, std::fs::Permissions::from_mode(0o600))?;
     let router = crate::api::socket(d.clone());
-    tokio::spawn(async move {
-        if let Err(e) = axum::serve(api, router).await {
-            tracing::error!("API server: {e}");
-        }
-    });
 
     // Metadata service.
     let imds = TcpListener::bind((ownlab_net::METADATA_IP, 80))
@@ -305,13 +301,20 @@ async fn main(cfg: Config) -> Result<bool> {
 
     // Published ports.
     tokio::spawn(ingress(d.clone()));
-    tokio::spawn(publisher(d.clone()));
+    tokio::spawn(publisher(d.clone(), PUBLISH_RETRY));
 
     gc_vm_dirs(&d);
     d.rt().leases = crate::daemon::read_leases(&d.cfg.vms_dir());
     crate::trash::recover(&d).await;
     crate::databases::backup::recover_restores(&d).await?;
     crate::network::refresh(&d).await;
+    // Requests have waited until here: what they change, and the restores and
+    // job runs they start, mustn't be taken for what the last daemon left.
+    tokio::spawn(async move {
+        if let Err(e) = axum::serve(api, router).await {
+            tracing::error!("API server: {e}");
+        }
+    });
     tokio::spawn(watch_ipv6(d.clone()));
     crate::tailscale::grants::start(&d);
     tokio::spawn(crate::tailscale::run(d.clone()));
@@ -380,12 +383,15 @@ async fn build_initrd(cfg: &Config) -> Option<std::path::PathBuf> {
     }
 }
 
+/// How often ports that couldn't be bound are tried again.
+const PUBLISH_RETRY: Duration = Duration::from_secs(30);
+
 /// Keep the supervisor's listeners in sync with the publish map.
-async fn publisher(d: Arc<Daemon>) {
+async fn publisher(d: Arc<Daemon>, retry: Duration) {
     let mut rx = d.publish.subscribe();
     loop {
         let Ok(stream) = UnixStream::connect(d.cfg.host_socket()).await else {
-            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
             continue;
         };
         let (reader, mut stream) = stream.into_split();
@@ -400,15 +406,24 @@ async fn publisher(d: Arc<Daemon>) {
             {
                 break;
             }
-            // Ports that couldn't be bound are retried now and then (their
-            // holder may have gone away).
-            let retry = !d.rt().publish_errors.is_empty();
-            tokio::select! {
-                r = rx.changed() => if r.is_err() {
-                    failures.abort();
-                    return;
-                },
-                () = tokio::time::sleep(std::time::Duration::from_secs(30)), if retry => {}
+            // Ports that couldn't be bound are tried again now and then (their
+            // holder may have gone away). Which they are isn't known before
+            // the supervisor has answered.
+            loop {
+                tokio::select! {
+                    r = rx.changed() => {
+                        if r.is_err() {
+                            failures.abort();
+                            return;
+                        }
+                        break;
+                    }
+                    () = tokio::time::sleep(retry) => {
+                        if !d.rt().publish_errors.is_empty() {
+                            break;
+                        }
+                    }
+                }
             }
         }
         failures.abort();
@@ -471,7 +486,7 @@ async fn ingress(d: Arc<Daemon>) {
             Err(e) => {
                 // E.g. out of file descriptors: back off instead of spinning.
                 tracing::warn!("ingress: accept: {e}");
-                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
             }
         };
@@ -555,5 +570,41 @@ fn gc_vm_dirs(d: &Daemon) {
             }
         }
         let _ = std::fs::remove_dir(project_dir.path()); // only if now empty
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::{AsyncBufReadExt as _, BufReader};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_port_that_was_taken_is_tried_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = test_daemon(dir.path());
+        std::fs::create_dir_all(&d.cfg.runtime_dir).unwrap();
+        let supervisor = UnixListener::bind(d.cfg.host_socket()).unwrap();
+        let key = (IpAddr::from([127, 0, 0, 1]), 8080);
+        d.publish.send_replace([(key, Target::Registry)].into());
+        let task = tokio::spawn(publisher(d.clone(), Duration::from_millis(50)));
+
+        let (stream, _) = supervisor.accept().await.unwrap();
+        let (reader, mut writer) = stream.into_split();
+        let mut lines = BufReader::new(reader).lines();
+        let mut next = async || {
+            let line = tokio::time::timeout(Duration::from_secs(10), lines.next_line());
+            line.await.expect("asked again").unwrap().unwrap()
+        };
+        let asked = next().await;
+        // It answers once the daemon waits for the next change.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let failed = serde_json::json!([[key.0, key.1, "in use"]]);
+        writer
+            .write_all(format!("{failed}\n").as_bytes())
+            .await
+            .unwrap();
+        assert_eq!(next().await, asked);
+        task.abort();
     }
 }

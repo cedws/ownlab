@@ -37,6 +37,7 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-daemon/src/services.rs` | `Metadata`, `Names` |
 | `ownlab-daemon/src/snapshots.rs` | `Snapshots` |
 | `ownlab-daemon/src/store.rs` | `Store` |
+| `ownlab-daemon/src/supervisor.rs` | `Listeners`. Starting and stopping the daemon's other half isn't covered |
 | `ownlab-daemon/src/tailscale.rs` | `Serve` (what is served, once it is known which relay is whose). Running tailscaled isn't covered |
 | `ownlab-daemon/src/tailscale/grants.rs` | `Grants`, `Tailnet` |
 | `ownlab-daemon/src/tailscale/localapi.rs` | `Serve`. The rest is tailscaled's API |
@@ -77,8 +78,7 @@ These could have mistakes that no theorem rules out.
 
 | File | Why |
 | --- | --- |
-| `ownlab-daemon/src/inner.rs` | Starts everything, in an order that isn't proven. What it recovers is: `Trash`, `Reconcile` |
-| `ownlab-daemon/src/supervisor.rs` | Starts and stops processes, and opens the ports it is told to |
+| `ownlab-daemon/src/inner.rs` | Starts everything, in an order that isn't proven. What it recovers is: `Trash`, `Reconcile`. That ports are tried again is tested |
 | `ownlab-daemon/src/paths.rs` | Reads the configuration |
 | `ownlab-daemon/src/tailscale/relay.rs` | Passes connections on. That they get to the right workload is tested |
 | `ownlab-daemon/src/drives.rs` | Asks ownlab OS |

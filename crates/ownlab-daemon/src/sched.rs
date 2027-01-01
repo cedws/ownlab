@@ -139,6 +139,11 @@ pub fn start_run(
     // so two triggers at once can't both pass a `forbid` check.
     let (w, started) = {
         let mut rt = d.rt();
+        // Nobody would stop it: `reconcile::stop_all` has looked, or is about
+        // to, which takes this lock.
+        if d.shutting_down() {
+            bail!("the daemon is shutting down");
+        }
         // Read while nobody can disown instances, as when reconciling.
         let proj = d.store.load_project(project)?;
         let w = proj
@@ -278,6 +283,32 @@ pub fn recover(d: &Daemon) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn no_run_starts_once_the_daemon_stops() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = crate::inner::test_daemon(dir.path());
+        let project: Name = "shop".parse().unwrap();
+        let spec: ownlab_api::resource::WorkloadSpec = serde_json::from_value(serde_json::json!({
+            "name": "job", "kind": "container", "image": "x", "schedule": "@daily",
+        }))
+        .unwrap();
+        let job = spec.name.clone();
+        let rec = crate::store::WorkloadRecord::new(spec, ownlab_api::api::Origin::Cli);
+        d.mutate(&project, |p| {
+            p.workloads.insert(job.clone(), rec);
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+        d.shutting_down
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let run = start_run(&d, &project, &job, RunTrigger::Manual);
+        assert!(run.unwrap_err().to_string().contains("shutting down"));
+        assert!(d.rt().instances.is_empty());
+        assert!(d.store.runs(&project, &job).unwrap().is_empty());
+    }
 
     /// The model is `proofs/Ownlab/Reconcile.lean`.
     #[test]

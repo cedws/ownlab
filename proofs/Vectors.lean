@@ -11,6 +11,7 @@ import Ownlab.Ipam
 import Ownlab.Layers
 import Ownlab.Learned
 import Ownlab.Limiter
+import Ownlab.Listeners
 import Ownlab.Policy
 import Ownlab.PolicyText
 import Ownlab.Listing
@@ -204,6 +205,8 @@ def firewallCase (i : Nat) : Gen String := do
 def list (f : α → String) (l : List α) : String := " ".intercalate (l.map f)
 
 def opt (f : α → String) (o : Option α) : String := (o.map f).getD "-"
+
+def commas (l : List String) : String := if l.isEmpty then "none" else ",".intercalate l
 
 def netCases : Gen String := do
   let mut out : List String := []
@@ -1007,6 +1010,27 @@ def publishedCase (k : Nat) : Gen String := do
 
 def publishedCases : Gen String := return String.join (← (List.range 150).mapM publishedCase)
 
+/-- Lines of what other programs listen on, what is published, and what is bound then and what
+isn't. A socket is an address, of `0.0.0.0`, `127.0.0.1`, and `127.0.0.2`, and one of two ports. -/
+def listenerCases : Gen String := do
+  let mut out : List String := []
+  let all : List Listeners.Socket := [0, 1].flatMap fun p => [0, 1, 2].map fun a => (.v4 a, p)
+  let text (l : List Listeners.Socket) := commas <| (all.filter (· ∈ l)).map fun
+    | (.v4 a, p) => s!"{a}:{p}"
+    | (.v6 _, _) => "?"
+  for k in List.range 30 do
+    out := out ++ [s!"case {k}"]
+    let mut bound : List Listeners.Socket := []
+    for _ in List.range 12 do
+      let mut taken : List Listeners.Socket := []
+      for s in ← upTo 2 (pick' (all.map pure)) do
+        if !(taken ++ bound).any (Listeners.clash s) then taken := s :: taken
+      let some : List Listeners.Socket ← all.filterM fun _ => chance 40
+      let (now, failed) := Listeners.sync taken some bound
+      bound := now
+      out := out ++ [s!"{text taken} {text some} = {text now} {text failed}"]
+  return "\n".intercalate out ++ "\n"
+
 /-! ## Objects -/
 
 /-- ETags are what they are of, and the test puts the digests in their place. -/
@@ -1096,8 +1120,6 @@ def storageCases : Gen String := do
 /-! ## The console -/
 
 def some' (f : α → String) : Option α → String := fun o => (o.map f).getD "none"
-
-def commas (l : List String) : String := if l.isEmpty then "none" else ",".intercalate l
 
 def levelText : Web.Level → String
   | .read => "read" | .write => "write" | .admin => "admin"
@@ -2258,6 +2280,7 @@ def main : IO Unit := do
   write "ownlab-image" "disks" 50 diskCases
   write "ownlab-daemon" "tokens" 51 tokenCases
   write "ownlab-daemon" "serve" 52 serveCases
+  write "ownlab-daemon" "listeners" 53 listenerCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

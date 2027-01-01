@@ -194,38 +194,14 @@ async fn shutdown(child: &mut tokio::process::Child) -> Result<()> {
 /// line per change. Keep listeners in sync with it, and answer each line
 /// with the ports that couldn't be bound (`[[addr, port, error], ...]`).
 async fn serve_control(stream: UnixStream, ingress: std::path::PathBuf) {
-    let mut listeners: HashMap<(IpAddr, u16), tokio::task::JoinHandle<()>> = HashMap::new();
+    let mut listeners = Listeners::new(ingress);
     let (reader, mut writer) = stream.into_split();
     let mut lines = BufReader::new(reader).lines();
     while let Ok(Some(line)) = lines.next_line().await {
-        let Ok(wanted) = serde_json::from_str::<Vec<(IpAddr, u16)>>(&line) else {
+        let Ok(wanted) = serde_json::from_str::<Vec<Socket>>(&line) else {
             continue;
         };
-        listeners.retain(|k, task| {
-            let keep = wanted.contains(k);
-            if !keep {
-                task.abort();
-                tracing::info!("unpublished {}", SocketAddr::from(*k));
-            }
-            keep
-        });
-        let mut failed = Vec::new();
-        for key in wanted {
-            if listeners.contains_key(&key) {
-                continue;
-            }
-            let addr = SocketAddr::from(key);
-            match TcpListener::bind(addr).await {
-                Ok(l) => {
-                    tracing::info!("published {addr}");
-                    listeners.insert(key, tokio::spawn(accept_loop(l, key, ingress.clone())));
-                }
-                Err(e) => {
-                    tracing::error!("cannot publish {addr}: {e}");
-                    failed.push((key.0, key.1, e.to_string()));
-                }
-            }
-        }
+        let failed = listeners.sync(&wanted).await;
         let reply = serde_json::to_string(&failed).unwrap_or_default();
         if writer
             .write_all(format!("{reply}\n").as_bytes())
@@ -235,12 +211,60 @@ async fn serve_control(stream: UnixStream, ingress: std::path::PathBuf) {
             break;
         }
     }
-    for (_, t) in listeners {
-        t.abort();
+    listeners.sync(&[]).await;
+}
+
+/// An address and port of the host.
+type Socket = (IpAddr, u16);
+
+/// The published ports that are listened on.
+struct Listeners {
+    ingress: std::path::PathBuf,
+    bound: HashMap<Socket, tokio::task::JoinHandle<()>>,
+}
+
+impl Listeners {
+    fn new(ingress: std::path::PathBuf) -> Self {
+        Self {
+            ingress,
+            bound: HashMap::new(),
+        }
+    }
+
+    /// Listen on what is `wanted`, and on nothing else. Returns what couldn't
+    /// be bound, and why.
+    async fn sync(&mut self, wanted: &[Socket]) -> Vec<(IpAddr, u16, String)> {
+        let unwanted = self.bound.extract_if(|k, _| !wanted.contains(k));
+        for (key, task) in unwanted.collect::<Vec<_>>() {
+            task.abort();
+            // The listener is closed once the task has ended, and the same
+            // port can't be bound at another address before.
+            let _ = task.await;
+            tracing::info!("unpublished {}", SocketAddr::from(key));
+        }
+        let mut failed = Vec::new();
+        for &key in wanted {
+            if self.bound.contains_key(&key) {
+                continue;
+            }
+            let addr = SocketAddr::from(key);
+            match TcpListener::bind(addr).await {
+                Ok(l) => {
+                    tracing::info!("published {addr}");
+                    let task = tokio::spawn(accept_loop(l, key, self.ingress.clone()));
+                    self.bound.insert(key, task);
+                }
+                Err(e) => {
+                    tracing::error!("cannot publish {addr}: {e}");
+                    failed.push((key.0, key.1, e.to_string()));
+                }
+            }
+        }
+        failed
     }
 }
 
-async fn accept_loop(listener: TcpListener, key: (IpAddr, u16), ingress: std::path::PathBuf) {
+async fn accept_loop(listener: TcpListener, key: Socket, ingress: std::path::PathBuf) {
     loop {
         let mut tcp = match listener.accept().await {
             Ok((tcp, _)) => tcp,
@@ -265,5 +289,64 @@ async fn accept_loop(listener: TcpListener, key: (IpAddr, u16), ingress: std::pa
             }
             let _ = tokio::io::copy_bidirectional(&mut tcp, &mut inner).await;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::net::Ipv4Addr;
+
+    use super::*;
+
+    /// The model is `proofs/Ownlab/Listeners.lean`.
+    #[tokio::test]
+    async fn ports_are_bound_as_the_model_says() {
+        // Two that nothing listens on at any address.
+        let free = [(); 2].map(|()| std::net::TcpListener::bind("0.0.0.0:0").unwrap());
+        let ports = free.map(|l| l.local_addr().unwrap().port());
+        let addresses = [
+            Ipv4Addr::UNSPECIFIED,
+            Ipv4Addr::LOCALHOST,
+            Ipv4Addr::new(127, 0, 0, 2),
+        ];
+        let sockets = |s: &str| -> Vec<Socket> {
+            let all = s.split(',').filter(|s| *s != "none");
+            all.map(|s| {
+                let (address, port) = s.split_once(':').unwrap();
+                let address = addresses[address.parse::<usize>().unwrap()];
+                (address.into(), ports[port.parse::<usize>().unwrap()])
+            })
+            .collect()
+        };
+        let sorted = |mut l: Vec<Socket>| {
+            l.sort_unstable();
+            l
+        };
+
+        let vectors = include_str!("../testdata/listeners.txt");
+        for case in vectors.split("case ").skip(1) {
+            let mut listeners = Listeners::new("/nowhere".into());
+            let mut others = BTreeMap::<Socket, std::net::TcpListener>::new();
+            for line in case.lines().skip(1) {
+                let l: Vec<&str> = line.split(' ').collect();
+                let [taken, wanted, "=", bound, failed] = l[..] else {
+                    panic!("{line}");
+                };
+                let taken = sockets(taken);
+                others.retain(|s, _| taken.contains(s));
+                for s in taken {
+                    others
+                        .entry(s)
+                        .or_insert_with(|| std::net::TcpListener::bind(s).unwrap());
+                }
+                let missing = listeners.sync(&sockets(wanted)).await;
+                let missing = missing.into_iter().map(|(ip, port, _)| (ip, port));
+                assert_eq!(missing.collect::<Vec<_>>(), sockets(failed), "{line}");
+                let now = listeners.bound.keys().copied().collect();
+                assert_eq!(sorted(now), sorted(sockets(bound)), "{line}");
+            }
+            listeners.sync(&[]).await;
+        }
     }
 }

@@ -2499,6 +2499,19 @@ def replaceCases : Gen String := do
     out := out ++ [s!"{orNone (changes.map fun (a, b) => s!"{a}>{b}")} {show' text} {show' (Client.replace changes text)}"]
   return "\n".intercalate out ++ "\n"
 
+/-- What an image is called, random letters, and the workload's name. -/
+def generatedCases : Gen String := do
+  let parts := ["alpine", "9lives", "My_App", "-", "--x", "a.b", "é", "x-", "node", "0", "Z",
+    "averyveryverylongnameforanimagethatisntcut"]
+  let mut out : List String := []
+  for _ in List.range 200 do
+    let base := String.join (← times (1 + (← below 3)) (pick parts))
+    let registry ← pick ["", "", "ghcr.io/x/", "localhost:5000/"]
+    let tag ← pick ["", ":1.2", "@sha256:abc", ":v1@sha256:abc"]
+    let suffix ← times 5 (pick "abcdefghijklmnop".toList)
+    out := out ++ [s!"{registry}{base}{tag} {String.ofList suffix} {String.ofList (Client.named base.toList suffix)}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -2570,6 +2583,7 @@ def main : IO Unit := do
   write "ownlab-daemon" "settings" 63 settingCases
   write "ownlab-image" "downloads" 64 (return downloadCases)
   write "ownlab-guest" "words" 65 replaceCases
+  write "ownlab-cli" "generated" 66 generatedCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

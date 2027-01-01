@@ -339,3 +339,23 @@ fn create_persistent_tap(name: &str, multi_queue: bool) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_and_addresses_of_links() {
+        // The kernel takes names of up to 15 bytes, and instances' are
+        // longer than that.
+        let tap = tap_name("a-very-long-name-of-a-workload-x7k2p", "default");
+        assert!(tap.len() < libc::IFNAMSIZ && tap.starts_with(TAP_PREFIX));
+        assert_ne!(
+            tap,
+            tap_name("a-very-long-name-of-a-workload-x7k2q", "default")
+        );
+        // Of one machine, and given out by nobody.
+        let first = u8::from_str_radix(&mac_for("api-x7k2p", "default")[..2], 16).unwrap();
+        assert_eq!(first & 0b11, 0b10);
+    }
+}

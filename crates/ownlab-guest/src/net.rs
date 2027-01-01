@@ -280,3 +280,29 @@ fn add_default_route(sock: &OwnedFd, dev: &str, gateway: Ipv4Addr) -> Result<()>
         "adding default route",
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn masks_and_macs() {
+        for prefix in 0..=32 {
+            let mask = u32::from(prefix_to_mask(prefix));
+            assert_eq!(mask.leading_ones(), u32::from(prefix));
+            assert_eq!(mask.count_ones(), u32::from(prefix));
+        }
+        assert_eq!(
+            parse_mac("06:00:ab:CD:ef:01"),
+            Some([6, 0, 0xab, 0xcd, 0xef, 1])
+        );
+        for bad in [
+            "",
+            "06:00:ab:cd:ef",
+            "06:00:ab:cd:ef:01:02",
+            "06:00:ab:cd:ef:g1",
+        ] {
+            assert_eq!(parse_mac(bad), None, "{bad}");
+        }
+    }
+}

@@ -1,10 +1,13 @@
+import Ownlab.Small
+
 /-!
 # Small decisions around the daemon
 
 Who a sign-in's answer is from (`Browser::callback` in `ownlab-client/src/login.rs`), what may be
 set in `config.toml` over the API (`edit` in `ownlab-daemon/src/api/settings.rs`), which download is
-used (`ImageStore::pinned` in `ownlab-image/src/pinned.rs`), and what a resumed guest changes in
-its files (`replace_words` in `ownlab-guest/src/adopt.rs`).
+used (`ImageStore::pinned` in `ownlab-image/src/pinned.rs`), what a resumed guest changes in
+its files (`replace_words` in `ownlab-guest/src/adopt.rs`), and what a workload is called if nobody
+says (`generated_name` in `ownlab-cli/src/parse.rs`).
 -/
 
 namespace Ownlab.Client
@@ -136,5 +139,83 @@ theorem replace_spec (changes : List (String × String)) (text : List (String ×
     (w space : String) (h : text[i]? = some (w, space)) :
     (replace changes text)[i]? = some ((changes.lookup w).getD w, space) := by
   simp [replace, h]
+
+/-! ## Names for workloads -/
+
+/-- A letter of an image's name. ASCII only, as `to_ascii_lowercase`. -/
+def letter (c : Char) : Char :=
+  if 'A' ≤ c ∧ c ≤ 'Z' then c.toLower else if isLower c || isDigit c then c else '-'
+
+def dashes (l : List Char) : List Char := l.dropWhile (· == '-')
+
+/-- `named`: the last part of an image's name, and random letters. -/
+def named (base suffix : List Char) : List Char :=
+  let clean := (dashes (dashes (base.map letter)).reverse).reverse.take 40
+  let start := match clean with | c :: _ => isLower c | [] => false
+  (if start then clean else "run-".toList ++ clean) ++ '-' :: suffix
+
+def plain (c : Char) : Bool := isLower c || isDigit c || c == '-'
+
+theorem letter_plain (c : Char) : plain (letter c) = true := by
+  unfold letter
+  split
+  · rename_i h
+    obtain ⟨n, hn, rfl⟩ : ∃ n : Nat, n < 128 ∧ c = Char.ofNat n := by
+      have h2 : c.toNat ≤ 90 := h.2
+      exact ⟨c.toNat, by omega, (Char.ofNat_toNat c).symm⟩
+    revert h
+    have : ∀ n < 128, 'A' ≤ Char.ofNat n ∧ Char.ofNat n ≤ 'Z' → plain (Char.ofNat n).toLower = true := by
+      decide
+    exact this n hn
+  · split
+    · rename_i h; simp only [plain, h, Bool.true_or]
+    · rfl
+
+/-- **A workload that isn't given a name gets a valid one**, whatever its image is called. -/
+theorem named_valid (base : List Char) {suffix : List Char} (hl : suffix.length = 5)
+    (hs : ∀ c ∈ suffix, isLower c = true) : validName (named base suffix) = true := by
+  have hclean : ∀ c ∈ (dashes (dashes (base.map letter)).reverse).reverse.take 40, plain c = true := by
+    intro c hc
+    have h1 := List.mem_reverse.1 (List.mem_of_mem_take hc)
+    have h2 := List.mem_reverse.1 ((List.dropWhile_suffix _).subset h1)
+    have h3 := (List.dropWhile_suffix _).subset h2
+    obtain ⟨d, _, rfl⟩ := List.mem_map.1 h3
+    exact letter_plain d
+  have hlen : ((dashes (dashes (base.map letter)).reverse).reverse.take 40).length ≤ 40 := by
+    rw [List.length_take]; omega
+  unfold named
+  generalize (dashes (dashes (base.map letter)).reverse).reverse.take 40 = clean at hclean hlen
+  have key : ∀ front : List Char, (∃ c r, front = c :: r ∧ isLower c = true) → front.length ≤ 44 →
+      (∀ c ∈ front, plain c = true) → validName (front ++ '-' :: suffix) = true := by
+    rintro _ ⟨c, r, rfl, hc⟩ hlen hall
+    have hlast : ((c :: r) ++ '-' :: suffix).getLast? ≠ some '-' := by
+      obtain ⟨x, hx⟩ : ∃ x, suffix.getLast? = some x := by
+        cases h : suffix.getLast? with
+        | some x => exact ⟨x, rfl⟩
+        | none => rw [List.getLast?_eq_none_iff] at h; subst h; cases hl
+      have hm := hs x (List.mem_of_getLast? hx)
+      have : ((c :: r) ++ '-' :: suffix).getLast? = some x := by
+        rw [List.getLast?_append, List.getLast?_cons, hx]; rfl
+      rw [this]; rintro ⟨⟩; exact absurd hm (by decide)
+    simp only [List.cons_append] at hlast ⊢
+    simp only [validName, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, List.all_eq_true]
+    refine ⟨⟨⟨?_, hc⟩, hlast⟩, fun x hx => ?_⟩
+    · simp only [List.length_cons, List.length_append] at hlen ⊢; omega
+    · rcases List.mem_append.1 (List.cons_append ▸ hx) with h | h
+      · exact hall x h
+      · rcases List.mem_cons.1 h with rfl | h
+        · rfl
+        · simp [hs x h]
+  cases clean with
+  | nil => exact key _ ⟨'r', _, rfl, rfl⟩ (by decide) (by decide)
+  | cons c r =>
+    simp only
+    split
+    · rename_i h; exact key _ ⟨c, r, rfl, h⟩ (by omega) hclean
+    · refine key _ ⟨'r', _, rfl, rfl⟩ (by simp at hlen ⊢; omega) fun x hx => ?_
+      rcases List.mem_append.1 hx with h | h
+      · have : ∀ y ∈ "run-".toList, plain y = true := by decide
+        exact this x h
+      · exact hclean x h
 
 end Ownlab.Client

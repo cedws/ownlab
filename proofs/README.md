@@ -98,6 +98,7 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Modules.order_spec` | Kernel modules are loaded after those they depend on, and none is left out |
 | `Logs.capped`, `Logs.tail_spec` | An instance's logs take no more than twice their limit, and the end of what it printed is always there |
 | `Follow.read_next`, `Follow.read_all` | `ownlab logs` shows all that an instance printed, in order and once, also when its log is replaced meanwhile, as long as it is no more than one file (64 MiB) behind |
+| `Output.all_sent` | `exec` passes on all that a program printed before it says that it exited, however slowly that is taken, and whatever the program leaves behind; database backups are made with it |
 | `Requests.nothing_missing`, `Requests.others_stay` | No request to the API leaves a workload or the policy with something that isn't there, and each changes only what it is about |
 | `Requests.database_stays`, `Requests.data_kept` | What a database has made is only changed with the database, and deleting a volume or a bucket puts it in the trash |
 | `Flows.step_good`, `Flows.steady` | All UDP flows of a source leave the host from one port while there are any, if the host gives it, which NAT traversal needs |
@@ -105,6 +106,7 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Client.edit_spec` | Which programs the daemon runs can't be set over the API, and a change leaves all other settings as they are |
 | `Client.pinned_right`, `Client.pinned_again` | The kernel and firmware that the daemon downloads are those it was tested with, whatever the server sends, and it does so once |
 | `Client.replace_spec` | A guest that is resumed as another instance replaces its old name and addresses in its files, and nothing else |
+| `Client.named_valid` | A workload that isn't given a name gets a valid one, whatever its image is called |
 | `RepoNames.component_plain`, `RepoNames.tag_plain`, `RepoNames.split_inj` | No name of a repository or a tag leads out of the registry's directory, or to its own files, and no two lead to the same place |
 | `Endings.succeeded_iff`, `Endings.crash_fails`, `Endings.gone_fails` | A run succeeded if and only if its workload exited with 0 in time, and its guest didn't crash. One that crashed, or was gone without a word, failed |
 | `Disks.base_spec`, `Disks.base_kept` | Whatever a VM's disk names as its base image, the VMM is given only downloaded images and the workload's own; and a VM keeps the one it has |
@@ -169,6 +171,8 @@ there depends on anything but Lean's standard axioms.
   `Life.lean` was checked by reading it; only an instance that can't start is tested.
 - **The kernel doesn't give a process the number of one that has only just ended**
   (`Guest.told_own`). It goes through all others first.
+- **A pipe or a terminal holds no more than 1 MiB** (`Output.all_sent`), the kernel's limit unless
+  root in the guest asks for more.
 - **A log that was replaced isn't written to any more** (`Follow.read_next`), which is so as one
   task writes it.
 - **The host doesn't give a flow a port that another of that source has** (`Flows.step_good`),
@@ -189,7 +193,9 @@ there depends on anything but Lean's standard axioms.
   modelled (`Vmm.lean`), not what it does.
 - That Tailscale says the truth about a device. What is made of it is covered.
 - Drives: ownlab OS's own daemon, which isn't in this repository, sets them up.
-- How the bytes of a connection are passed on, by the relays and the consoles.
+- How the bytes of a connection are passed on, by the relays and the consoles. One
+  limit is known: if a client of a forwarded socket has stopped sending, and then takes more than two
+  seconds over the last of an answer, cloud-hypervisor throws away what is left.
 - The MCP server's tools. Each is a request to the daemon's API as whoever calls
   it, so what `Web.lean` and `SignIn.lean` say of those holds for tools, too.
 - The command line, the web console's pages, and what is only shown.
@@ -467,3 +473,15 @@ around, though nothing in it was about that one (`Requests.Project.used`).
 was written in place and not synced. If power failed right after the first start, the file could
 have been empty, and the daemon wouldn't have started again. It was the same for the S3 keys
 and the IPv6 prefix. This was found by reading, and not seen to happen.
+
+**Backups could be cut short, and count as good.** Once a program that `exec` ran had exited, the
+guest gave what it had printed one second to get through, and then said that it was done. If
+the host took longer, as with a busy disk, up to 64 KiB at the end were missing, with exit code 0
+(`Output.all_sent`). Database backups are dumped that way. With real VMs and a reader that waits a few
+seconds, 4 of 303 runs lost their end like this. In 3 more, the connection was lost, as the guest
+closed it before all was read. With both fixed, 606 of 606 were whole. This was tried with
+`ownlab exec`, not with a backup. **Backups from before may be incomplete**: `pg_restore -f /dev/null` reads a dump
+to its end, while `--list` only looks at its beginning.
+
+**Small ones.** `--volume data:/srv:ro:rw` was taken without a word about its end. A generated name
+could end in `-`, which is refused, if a random number had no letters in it.

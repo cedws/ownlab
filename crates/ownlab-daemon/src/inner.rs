@@ -579,6 +579,37 @@ mod tests {
 
     use super::*;
 
+    /// A new VM mustn't inherit an old disk, and none may lose its own.
+    #[tokio::test]
+    async fn only_disks_of_deleted_vms_are_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = test_daemon(dir.path());
+        let mut p = crate::store::Project::default();
+        for (name, kind) in [("vm", "vm"), ("web", "container")] {
+            let spec = serde_json::json!({ "name": name, "kind": kind, "image": "x" });
+            let spec = serde_json::from_value(spec).unwrap();
+            let rec = crate::store::WorkloadRecord::new(spec, ownlab_api::api::Origin::Cli);
+            p.workloads.insert(name.parse().unwrap(), rec);
+        }
+        let none = crate::store::Project::default();
+        d.store
+            .save_project(&"shop".parse().unwrap(), &none, &p)
+            .unwrap();
+        let disk = |p, w| d.cfg.vm_disk(p, w, 0);
+        let all = [
+            disk("shop", "vm"),
+            disk("shop", "web"),
+            disk("shop", "gone"),
+            disk("gone", "vm"),
+        ];
+        for disk in &all {
+            std::fs::create_dir_all(disk.parent().unwrap()).unwrap();
+            std::fs::write(disk, "").unwrap();
+        }
+        gc_vm_dirs(&d);
+        assert_eq!(all.map(|d| d.exists()), [true, false, false, false]);
+    }
+
     #[tokio::test]
     async fn a_port_that_was_taken_is_tried_again() {
         let dir = tempfile::tempdir().unwrap();

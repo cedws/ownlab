@@ -49,6 +49,9 @@ pub fn mount(s: &str) -> Result<Mount> {
         Some("ro") => true,
         Some(other) => bail!("unknown volume option `{other}` (use ro)"),
     };
+    if let Some(more) = parts.next() {
+        bail!("--volume takes VOLUME:/path[:ro], got `{s}` with `{more}` after it");
+    }
     Ok(Mount {
         volume: volume.parse()?,
         path: path.to_owned(),
@@ -67,8 +70,15 @@ pub fn env(s: &str) -> Result<(String, EnvValue)> {
     Ok((k.to_owned(), EnvValue::Literal(v.to_owned())))
 }
 
-/// A workload name derived from an image reference, e.g. `alpine-x7k2p`.
+/// A workload name derived from an image reference, e.g. `alpine-gkcbp`.
 pub fn generated_name(image: &str) -> String {
+    let random = uuid::Uuid::new_v4();
+    let letters = random.as_bytes()[..5].iter();
+    let letters: String = letters.map(|b| char::from(b'a' + b % 16)).collect();
+    named(image, &letters)
+}
+
+fn named(image: &str, suffix: &str) -> String {
     let base = image.rsplit('/').next().unwrap_or(image);
     let base = base.split([':', '@']).next().unwrap_or(base);
     let mut clean: String = base
@@ -88,13 +98,6 @@ pub fn generated_name(image: &str) -> String {
     if clean.is_empty() || !clean.starts_with(|c: char| c.is_ascii_lowercase()) {
         clean.insert_str(0, "run-");
     }
-    let suffix: String = uuid::Uuid::new_v4()
-        .simple()
-        .to_string()
-        .chars()
-        .filter(char::is_ascii_lowercase)
-        .take(5)
-        .collect();
     format!("{clean}-{suffix}")
 }
 
@@ -120,6 +123,10 @@ mod tests {
         let m = mount("pgdata:/var/lib/postgresql/data").unwrap();
         assert!(!m.read_only);
         assert!(mount("data:/srv:ro").unwrap().read_only);
+        assert!(!mount("data:/srv:rw").unwrap().read_only);
+        for bad in ["data", "data:/srv:r", "data:/srv:rw:ro", "Data:/srv"] {
+            assert!(mount(bad).is_err(), "{bad}");
+        }
         assert!(matches!(env("A=b=c").unwrap().1, EnvValue::Literal(v) if v == "b=c"));
         assert!(
             matches!(env("PW@secret=pg-pass").unwrap(), (k, EnvValue::Secret { .. }) if k == "PW")
@@ -132,5 +139,15 @@ mod tests {
         assert!(n.starts_with("alpine-"), "{n}");
         assert!(n.parse::<ownlab_api::name::Name>().is_ok());
         assert!(generated_name("ghcr.io/x/9lives").starts_with("run-9lives-"));
+    }
+
+    /// The model is `proofs/Ownlab/Client.lean`.
+    #[test]
+    fn names_are_made_as_the_model_says() {
+        for line in include_str!("../testdata/generated.txt").lines().skip(2) {
+            let w: Vec<&str> = line.split(' ').collect();
+            assert_eq!(named(w[0], w[1]), w[2], "{line}");
+            assert!(w[2].parse::<ownlab_api::name::Name>().is_ok(), "{line}");
+        }
     }
 }

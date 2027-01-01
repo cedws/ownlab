@@ -7,9 +7,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
-use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use ownlab_api::guest::{AGENT_PORT, AgentRequest, frame};
@@ -98,7 +97,7 @@ const FORWARD_WAIT: Duration = Duration::from_secs(30);
 /// nothing listens on it, so clients that connect while the workload is
 /// starting are served once it's up instead of being reset.
 fn connect_waiting(path: &str) -> Result<std::os::unix::net::UnixStream> {
-    let deadline = std::time::Instant::now() + FORWARD_WAIT;
+    let deadline = Instant::now() + FORWARD_WAIT;
     loop {
         match std::os::unix::net::UnixStream::connect(path) {
             Ok(s) => return Ok(s),
@@ -106,7 +105,7 @@ fn connect_waiting(path: &str) -> Result<std::os::unix::net::UnixStream> {
                 if matches!(
                     e.kind(),
                     std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
-                ) && std::time::Instant::now() < deadline =>
+                ) && Instant::now() < deadline =>
             {
                 std::thread::sleep(Duration::from_millis(100));
             }
@@ -168,28 +167,23 @@ fn send(w: &Writer, kind: u8, payload: &[u8]) -> std::io::Result<()> {
         .write_all(&frame::encode(kind, payload))
 }
 
-/// Copy everything from `src` to the client as `kind` frames; signal `done`
-/// at EOF (or EIO, which is how a pty master reports a closed slave).
-fn pump_output(mut src: impl Read + Send + 'static, w: Writer, kind: u8, done: mpsc::Sender<()>) {
+/// Pass what comes from `src` on to the client as `kind` frames.
+fn pump_output(
+    mut src: impl Read + AsFd + Send + 'static,
+    w: Writer,
+    kind: u8,
+    exited: Arc<OnceLock<Instant>>,
+) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        let mut buf = [0u8; 16 * 1024];
-        loop {
-            match src.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    if send(&w, kind, &buf[..n]).is_err() {
-                        break;
-                    }
-                }
-            }
-        }
-        let _ = done.send(());
-    });
+        // It also ends if the client is gone, or with EIO, which is how a
+        // pty master reports a closed slave.
+        let _ = crate::output::pass_on(&mut src, &exited, |data| send(&w, kind, data));
+    })
 }
 
 enum Input {
     Pipe(std::process::ChildStdin),
-    Pty(OwnedFd),
+    Pty(std::fs::File),
 }
 
 fn exec(
@@ -203,7 +197,7 @@ fn exec(
     let writer: Writer = Arc::new(Mutex::new(stream.try_clone()?));
     let Some(program) = argv.first() else {
         send(&writer, frame::ERROR, b"empty command")?;
-        return send(&writer, frame::EXIT, &127i32.to_be_bytes()).map_err(Into::into);
+        return finish(&writer, stream, 127, || read_out(&mut reader));
     };
 
     let mut cmd = Command::new(program);
@@ -223,8 +217,8 @@ fn exec(
         .current_dir(workdir);
     crate::user::apply(&mut cmd, guest.uid, guest.gid);
 
-    let (done_tx, done_rx) = mpsc::channel();
-    let mut outputs = 0;
+    let exited_at = Arc::new(OnceLock::new());
+    let mut outputs = Vec::new();
     let mut master = None;
 
     if tty {
@@ -259,35 +253,43 @@ fn exec(
             } else {
                 126
             };
-            return send(&writer, frame::EXIT, &code.to_be_bytes()).map_err(Into::into);
+            return finish(&writer, stream, code, || read_out(&mut reader));
         }
     };
     let exited = spawned.exited;
 
     let input = if let Some(m) = &master {
-        pump_output(
+        outputs.push(pump_output(
             std::fs::File::from(m.try_clone()?),
             Arc::clone(&writer),
             frame::STDOUT,
-            done_tx.clone(),
-        );
-        outputs += 1;
-        Some(Input::Pty(m.try_clone()?))
+            Arc::clone(&exited_at),
+        ));
+        Some(Input::Pty(m.try_clone()?.into()))
     } else {
         if let Some(out) = spawned.stdout {
-            pump_output(out, Arc::clone(&writer), frame::STDOUT, done_tx.clone());
-            outputs += 1;
+            let writer = Arc::clone(&writer);
+            outputs.push(pump_output(
+                out,
+                writer,
+                frame::STDOUT,
+                Arc::clone(&exited_at),
+            ));
         }
         if let Some(err) = spawned.stderr {
-            pump_output(err, Arc::clone(&writer), frame::STDERR, done_tx.clone());
-            outputs += 1;
+            let writer = Arc::clone(&writer);
+            outputs.push(pump_output(
+                err,
+                writer,
+                frame::STDERR,
+                Arc::clone(&exited_at),
+            ));
         }
         spawned.stdin.map(Input::Pipe)
     };
-    drop(done_tx);
 
     // Client -> process.
-    std::thread::spawn(move || {
+    let client = std::thread::spawn(move || {
         let mut input = input;
         while let Ok((kind, payload)) = frame::read(&mut reader) {
             match (kind, &mut input) {
@@ -297,7 +299,7 @@ fn exec(
                     }
                 }
                 (frame::STDIN, Some(Input::Pty(m))) => {
-                    let _ = rustix::io::write(m.as_fd(), &payload);
+                    let _ = m.write_all(&payload);
                 }
                 (frame::STDIN_EOF, Some(Input::Pipe(_))) => input = None,
                 (frame::RESIZE, Some(Input::Pty(m))) if payload.len() == 4 => {
@@ -315,17 +317,29 @@ fn exec(
     });
 
     let code = exited.recv().unwrap_or(255);
-    // Drain remaining output, but don't hang on background processes that
-    // inherited the pipes.
-    for _ in 0..outputs {
-        if done_rx.recv_timeout(Duration::from_secs(1)).is_err() {
-            break;
-        }
+    // The exit code is the last that the client reads.
+    let _ = exited_at.set(Instant::now());
+    for output in outputs {
+        let _ = output.join();
     }
     drop(master);
-    send(&writer, frame::EXIT, &code.to_be_bytes())?;
-    let _ = stream.shutdown(std::net::Shutdown::Both);
+    finish(&writer, stream, code, || drop(client.join()))
+}
+
+/// Send the exit code, and wait for the client to go.
+///
+/// Once both directions are closed the VMM gives the client two seconds to
+/// take what is left, and throws the rest away.
+fn finish(w: &Writer, stream: &VsockStream, code: i32, client_gone: impl FnOnce()) -> Result<()> {
+    send(w, frame::EXIT, &code.to_be_bytes())?;
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    client_gone();
     Ok(())
+}
+
+/// Read until the client is gone.
+fn read_out(reader: &mut impl Read) {
+    let _ = std::io::copy(reader, &mut std::io::sink());
 }
 
 fn open_pty() -> Result<(OwnedFd, OwnedFd)> {

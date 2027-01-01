@@ -26,6 +26,7 @@ mod agent;
 mod boot;
 mod mounts;
 mod net;
+mod output;
 mod reaper;
 mod user;
 

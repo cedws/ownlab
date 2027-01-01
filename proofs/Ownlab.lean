@@ -28,6 +28,7 @@ import Ownlab.Follow
 import Ownlab.Flows
 import Ownlab.Requests
 import Ownlab.Client
+import Ownlab.Output
 import Ownlab.Metadata
 import Ownlab.Disks
 import Ownlab.Endings

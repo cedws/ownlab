@@ -17,6 +17,7 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-api/src/net.rs` | `PolicyText` |
 | `ownlab-api/src/policy.rs` | `Policy`, `PolicyText` |
 | `ownlab-api/src/size.rs` | `Small` |
+| `ownlab-cli/src/parse.rs` | `Client` (names). The other options are tested |
 | `ownlab-client/src/login.rs` | `Client` (through a browser here). The daemon's side is `SignIn` |
 | `ownlab-client/src/remote.rs` | `Renewal` |
 | `ownlab-daemon/src/api/resources.rs` | `Requests`. That a volume which a running instance still has isn't deleted was checked by reading |
@@ -52,8 +53,10 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-daemon/src/web/mod.rs` | `Web` |
 | `ownlab-daemon/src/web/oauth.rs` | `SignIn` |
 | `ownlab-guest/src/adopt.rs` | `Client` (its files). The rest asks the kernel |
+| `ownlab-guest/src/agent.rs` | `Output` (`exec`), `Guest` (stopping). The rest was tried with real VMs by hand |
 | `ownlab-guest/src/lib.rs` | `Guest` (stopping). Making the workload's environment isn't covered |
 | `ownlab-guest/src/mounts.rs` | `Mountpoints` |
+| `ownlab-guest/src/output.rs` | `Output` |
 | `ownlab-guest/src/reaper.rs` | `Guest` |
 | `ownlab-guest/src/user.rs` | `Guest` |
 | `ownlab-image/src/gc.rs` | `Images` |
@@ -85,61 +88,68 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-vmm/src/lib.rs` | `Vmm` |
 | `ownlab-vmm/src/saved.rs` | `Vmm` |
 
-## Without
+## Without, but tested
 
-These could have mistakes that no theorem rules out.
+These decide something, or depend on what the kernel, a library, or another program does. They
+could have mistakes that no theorem rules out.
 
 | File | Why |
 | --- | --- |
-| `ownlab-daemon/src/inner.rs` | Starts everything, in an order that isn't proven. What it recovers is: `Trash`, `Reconcile`. That ports are tried again is tested |
-| `ownlab-daemon/src/paths.rs` | Reads the configuration |
-| `ownlab-daemon/src/tailscale/relay.rs` | Passes connections on. That they get to the right workload is tested |
-| `ownlab-daemon/src/drives.rs` | Asks ownlab OS |
-| `ownlab-daemon/src/drives_none.rs` | There are no drives |
-| `ownlab-daemon/src/api.rs` | Turns requests into changes, which `Store`, `Apply` and `Trash` are about; who may make them is `Web` |
-| `ownlab-daemon/src/databases/api.rs` | As above, and what a database makes is `Apply` |
-| `ownlab-daemon/src/databases/exec.rs` | Passes bytes on, in the frames of `Clients` |
-| `ownlab-daemon/src/web/term.rs` | Passes bytes on |
+| `ownlab-daemon/src/inner.rs` | Starts everything. The order was checked by reading: what the last daemon left is dealt with before any request is, or any instance started. What that does is `Trash` and `Reconcile`. Which disks are removed then, and that ports are tried again, is tested |
+| `ownlab-daemon/src/paths.rs` | Reads the configuration, with a library. What a setting means is up to its user |
+| `ownlab-daemon/src/tailscale/relay.rs` | Passes connections on to the instances that a workload has at that moment |
+| `ownlab-daemon/src/drives.rs` | Asks ownlab OS. That a drive which isn't there isn't taken for an empty one is tested |
+| `ownlab-daemon/src/databases/api.rs` | Turns requests into changes, which `Store`, `Apply` and `Trash` are about; who may make them is `Web` |
+| `ownlab-daemon/src/api.rs` | As above. That a project is only deleted once it is empty was checked by reading |
 | `ownlab-daemon/src/mcp.rs` | Each tool is a request to the API as whoever calls it |
+| `ownlab-daemon/src/events.rs` | Says what has changed, which is only shown |
+| `ownlab-daemon/src/stats.rs` | Reads numbers, which are only shown |
+| `ownlab-guest/src/boot.rs` | Runs in the guest, which is only trusted with itself: what is proven of isolation holds whatever it does. Tested by hand, with real VMs. Where volumes go is `Mountpoints` |
+| `ownlab-guest/src/net.rs` | As above. Masks and MAC addresses are tested |
+| `ownlab-image/src/oci.rs` | Downloads images, with a library, and checks their digests; how layers are merged is `Layers` |
+| `ownlab-imds/src/signer.rs` | Signs tokens, with a library |
+| `ownlab-net/src/links.rs` | Has the kernel make links and routes. Tested with real ones |
+| `ownlab-nft/src/queue.rs` | Holds packets until the kernel is told what to do with them. Tested with real connections |
+| `ownlab-api/src/resource.rs` | Types, and which changes need new instances: all but those to a few fields that it names, so that a new field does unless someone says otherwise |
+| `ownlab-client/src/hosts.rs` | Keeps the user's sign-ins. That they are only sent over `https`, or within the machine, is tested |
+
+## Without
+
+These only hold types and constants, or pass on and show what others decide. There is no statement
+about them that would say more than they do. That doesn't mean they have no mistakes.
+
+| File | Why |
+| --- | --- |
+| `ownlab-daemon/src/drives_none.rs` | There are no drives without ownlab OS |
+| `ownlab-daemon/src/databases/exec.rs` | Passes bytes on, in the frames of `Clients`. That all are there is `Output` |
+| `ownlab-daemon/src/web/term.rs` | Passes bytes on |
 | `ownlab-daemon/src/web/setup.rs` | A page that shows how to join the tailnet |
-| `ownlab-daemon/src/events.rs` | Only shown |
-| `ownlab-daemon/src/stats.rs` | Only shown |
-| `ownlab-daemon/src/databases/stats.rs` | Only shown |
+| `ownlab-daemon/src/databases/stats.rs` | Reads numbers, which are only shown |
 | `ownlab-daemon/src/telemetry.rs` | Only sent to where the configuration says |
 | `ownlab-daemon/src/lib.rs` | Starts the two halves of the daemon |
-| `ownlab-guest/src/agent.rs` | Runs in the guest, which is only trusted with itself: what is proven of isolation holds whatever it does. Not tested |
-| `ownlab-guest/src/boot.rs` | As above, but only tested by hand. Where volumes go is `Mountpoints` |
-| `ownlab-guest/src/net.rs` | As above, but not tested |
-| `ownlab-image/src/oci.rs` | Downloads and unpacks images; how layers are merged is `Layers` |
-| `ownlab-image/src/firmware.rs` | Which file that is |
-| `ownlab-image/src/kernel.rs` | Which file that is |
+| `ownlab-image/src/firmware.rs` | Which file is downloaded (`pinned.rs`) |
+| `ownlab-image/src/kernel.rs` | Which file is downloaded (`pinned.rs`) |
 | `ownlab-image/src/lib.rs` | Types |
-| `ownlab-imds/src/signer.rs` | Signs tokens, with a library |
 | `ownlab-imds/src/lib.rs` | Types |
-| `ownlab-net/src/links.rs` | Has the kernel make links and routes |
 | `ownlab-net/src/ns.rs` | Has the kernel make namespaces |
 | `ownlab-net/src/lib.rs` | Constants |
-| `ownlab-nft/src/queue.rs` | Holds packets until the kernel is told what to do with them |
 | `ownlab-nft/src/lib.rs` | Sends messages to the kernel |
 | `ownlab-api/src/api.rs` | Types |
 | `ownlab-api/src/error.rs` | Types |
 | `ownlab-api/src/lib.rs` | Types |
-| `ownlab-api/src/resource.rs` | Types, and which changes need new instances. Tested |
 | `ownlab-api/src/status.rs` | Types |
 | `ownlab-client/src/lib.rs` | Sends requests |
 | `ownlab-client/src/unix.rs` | Sends requests |
-| `ownlab-client/src/hosts.rs` | Keeps the user's sign-ins. Tested |
 | `ownlab-cli/src/lib.rs` | The command line, which can do nothing that the API doesn't let it |
-| `ownlab-cli/src/commands.rs` | As above |
-| `ownlab-cli/src/db.rs` | As above |
-| `ownlab-cli/src/drive.rs` | As above |
-| `ownlab-cli/src/engine.rs` | As above |
-| `ownlab-cli/src/login.rs` | As above |
-| `ownlab-cli/src/observe.rs` | As above |
-| `ownlab-cli/src/parse.rs` | As above |
-| `ownlab-cli/src/policy.rs` | As above |
-| `ownlab-cli/src/registry.rs` | As above |
-| `ownlab-cli/src/snapshot.rs` | As above |
-| `ownlab-cli/src/term.rs` | As above |
-| `ownlab-cli/src/trash.rs` | As above |
+| `ownlab-cli/src/commands.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/db.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/drive.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/engine.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/login.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/observe.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/policy.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/registry.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/snapshot.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/term.rs` | The command line, which can do nothing that the API doesn't let it |
+| `ownlab-cli/src/trash.rs` | The command line, which can do nothing that the API doesn't let it |
 | `ownlab/src/main.rs` | Calls the others |

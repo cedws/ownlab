@@ -19,7 +19,7 @@ use tokio::process::Child;
 use crate::daemon::{Attachment, ConsoleHub, Daemon};
 use crate::logfile::{FifoLog, tail};
 use crate::snapshots::Start;
-use crate::store::WorkloadRecord;
+use crate::store::{Project, SavedVolume, WorkloadRecord};
 
 const STOP_GRACE: Duration = Duration::from_secs(10);
 const VM_STOP_GRACE: Duration = Duration::from_secs(60);
@@ -293,6 +293,8 @@ async fn boot_and_wait_inner(
 
     // Pulling an image can take long: a stop doesn't wait for it.
     let from = crate::snapshots::start(d, &plan.project, &plan.record, plan.slot)?;
+    // A container has no use for the snapshot without its memory.
+    let from = from.filter(|f| !f.afresh || plan.spec.kind == WorkloadKind::Vm);
     let prepare = async {
         match (plan.spec.kind, &from) {
             (WorkloadKind::Container, None) => prepare_container(d, plan).await,
@@ -1014,8 +1016,9 @@ async fn attach_volumes(
     Ok(mounts)
 }
 
-/// The image of a volume, made if there is none yet, or anew from the `saved`
-/// one.
+/// The image of a volume, made if there is none yet. It is made anew from the
+/// `saved` one, which the instance's memory goes with, or else from the one it
+/// is still to be filled from, if any.
 async fn volume_image(
     d: &Daemon,
     plan: &Plan,
@@ -1023,28 +1026,44 @@ async fn volume_image(
     saved: Option<&Path>,
 ) -> Result<PathBuf> {
     // Copying can take a while, so it is done before anything is locked.
-    let copy = match saved {
-        Some(saved) => {
-            let p = d.store.load_project(&plan.project)?;
-            let rec = p
-                .volumes
-                .get(volume)
-                .with_context(|| format!("volume `{volume}` does not exist"))?;
+    let p = d.store.load_project(&plan.project)?;
+    let rec = p
+        .volumes
+        .get(volume)
+        .with_context(|| format!("volume `{volume}` does not exist"))?;
+    let pending = rec.from.as_ref().map(|from| {
+        crate::snapshots::Files::of(d, &plan.project, &from.snapshot).volume(&from.volume)
+    });
+    let copy = match saved.or(pending.as_deref()) {
+        Some(image) => {
             let to = d
                 .volumes_on(rec.spec.drive.as_ref())?
                 .path(plan.project.as_str(), volume.as_str())
                 .with_extension("copy");
-            ownlab_storage::place_copy(saved, &to).await?;
-            Some(to)
+            ownlab_storage::place_copy(image, &to).await?;
+            Some(Copied {
+                image: to,
+                with_memory: saved.is_some(),
+                from: rec.from.clone(),
+            })
         }
         None => None,
     };
 
-    let image = place_image(d, plan, volume, copy.as_deref()).await;
+    let image = place_image(d, plan, volume, copy.as_ref()).await;
     if let (Err(_), Some(copy)) = (&image, copy) {
-        let _ = tokio::fs::remove_file(copy).await;
+        let _ = tokio::fs::remove_file(copy.image).await;
     }
     image
+}
+
+/// A copy of a snapshot's volume, yet to be put in place.
+struct Copied {
+    image: PathBuf,
+    /// It goes with the memory that the instance goes on from.
+    with_memory: bool,
+    /// What the volume was to be filled from.
+    from: Option<SavedVolume>,
 }
 
 /// Put the `copy` in the volume's place, or see that there is an image.
@@ -1055,29 +1074,54 @@ async fn place_image(
     d: &Daemon,
     plan: &Plan,
     volume: &Name,
-    copy: Option<&Path>,
+    copy: Option<&Copied>,
 ) -> Result<PathBuf> {
     let _guard = d.write_lock.lock().await;
-    let project = crate::trash::out_of_the_way(d, &plan.project, volume).await?;
+    let old = crate::trash::out_of_the_way(d, &plan.project, volume).await?;
     if d.rt().instances.get(&plan.name).is_none_or(|i| i.orphaned) {
         bail!("the workload was deleted");
     }
-    let rec = project
+    let rec = old
         .volumes
         .get(volume)
         .with_context(|| format!("volume `{volume}` does not exist"))?;
     let volumes = d.volumes_on(rec.spec.drive.as_ref())?;
     let (project, name) = (plan.project.as_str(), volume.as_str());
-    let Some(copy) = copy else {
-        return volumes.ensure(project, name, rec.spec.size.as_u64()).await;
-    };
-    // At its size in the snapshot, which is the one the guest knows; it
-    // grows, if it has to, once the guest runs.
+    let size = rec.spec.size.as_u64();
     let path = volumes.path(project, name);
+    if rec.from.is_some() && copy.is_none_or(|c| c.from != rec.from) {
+        bail!("volume `{volume}` was taken back to a snapshot meanwhile");
+    }
+    let Some(copy) = copy else {
+        return volumes.ensure(project, name, size).await;
+    };
+    if !copy.with_memory && rec.from.is_none() {
+        // Another instance that reads it was quicker.
+        let _ = std::fs::remove_file(&copy.image);
+        return volumes.ensure(project, name, size).await;
+    }
     // Not in the background, where it would go on without the lock if this
-    // instance is stopped.
-    std::fs::rename(copy, &path).with_context(|| format!("putting {} in place", path.display()))?;
-    Ok(path)
+    // instance is stopped. It has to last before it is on record that it is
+    // there.
+    std::fs::rename(&copy.image, &path)
+        .and_then(|()| match path.parent() {
+            Some(dir) => std::fs::File::open(dir)?.sync_all(),
+            None => Ok(()),
+        })
+        .with_context(|| format!("putting {} in place", path.display()))?;
+    if rec.from.is_some() {
+        let mut new = Project::clone(&old);
+        if let Some(rec) = new.volumes.get_mut(volume) {
+            rec.from = None;
+        }
+        d.store.save_project(&plan.project, &old, &new)?;
+    }
+    if copy.with_memory {
+        // At its size in the snapshot, which is the one the guest knows; it
+        // grows, if it has to, once the guest runs.
+        return Ok(path);
+    }
+    volumes.ensure(project, name, size).await
 }
 
 /// Longer than a stopping instance takes to release its resources.
@@ -1378,6 +1422,8 @@ async fn prepare_vm(d: &Daemon, plan: &Plan, from: Option<&Start>) -> Result<Pre
         image_type: "raw".into(),
         direct: false,
     });
+    // Without its memory, the volumes are as the workload has them now.
+    let from = from.filter(|f| !f.afresh);
     let _ = attach_volumes(d, plan, &mut vm, from).await?;
 
     // Its memory knows the addresses it had, and there is no telling it
@@ -1758,6 +1804,72 @@ mod tests {
         second.await.unwrap();
         assert_eq!(vmm.size(), "4x512");
         assert_eq!(set_size(&d, &project, "4x512").await, generation);
+    }
+
+    /// Whatever has become of the workload that went back to it.
+    #[tokio::test]
+    async fn a_volume_is_filled_from_its_snapshot_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = crate::inner::test_daemon(dir.path());
+        let project: Name = "shop".parse().unwrap();
+        let [snapshot, saved, volume] = ["before", "data", "copy"].map(|n| n.parse().unwrap());
+        let size = 1 << 24;
+        let generation = set_size(&d, &project, "1x256").await;
+        d.mutate(&project, |p| {
+            let rec = crate::store::VolumeRecord {
+                spec: ownlab_api::resource::VolumeSpec {
+                    name: volume,
+                    size: bytesize::ByteSize(2 * size),
+                    drive: None,
+                },
+                origin: ownlab_api::api::Origin::Cli,
+                database: None,
+                from: Some(SavedVolume {
+                    snapshot: snapshot.clone(),
+                    volume: saved.clone(),
+                }),
+            };
+            p.volumes.insert(rec.spec.name.clone(), rec);
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let volume: Name = "copy".parse().unwrap();
+        let image = crate::snapshots::Files::of(&d, &project, &snapshot).volume(&saved);
+        std::fs::create_dir_all(image.parent().unwrap()).unwrap();
+        let mut data = b"saved".to_vec();
+        data.resize(usize::try_from(size).unwrap(), 0);
+        std::fs::write(&image, &data).unwrap();
+
+        let inst = running("web-0", "shop", generation);
+        d.rt().instances.insert("web-0".into(), inst);
+        let record = d.store.load_project(&project).unwrap();
+        let record = record.workloads.values().next().unwrap().clone();
+        let plan = Plan {
+            project: project.clone(),
+            name: "web-0".into(),
+            spec: record.spec.clone(),
+            nets: Vec::new(),
+            cid: 3,
+            slot: Some(0),
+            generation,
+            dir: d.cfg.instance_dir("web-0"),
+            log_dir: dir.path().join("logs"),
+            stop: Arc::default(),
+            record,
+        };
+        let path = volume_image(&d, &plan, &volume, None).await.unwrap();
+        let there = std::fs::read(&path).unwrap();
+        assert!(there.starts_with(b"saved"));
+        // Grown to what it is to have.
+        assert_eq!(there.len() as u64, 2 * size);
+        let p = d.store.load_project(&project).unwrap();
+        assert_eq!(p.volumes[&volume].from, None);
+
+        // What is written to it since stays.
+        std::fs::write(&path, [b"later".to_vec(), there].concat()).unwrap();
+        let path = volume_image(&d, &plan, &volume, None).await.unwrap();
+        assert!(std::fs::read(&path).unwrap().starts_with(b"later"));
     }
 
     /// The model is `proofs/Ownlab/Endings.lean`.

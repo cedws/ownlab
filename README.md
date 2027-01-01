@@ -440,6 +440,9 @@ original.
   the kind of CPU it was taken with. A VM boots from its disk if they changed.
 - It is a one-off start: when an instance that came from a snapshot is
   restarted, it boots like any other.
+- Changing the workload before it has started from a snapshot, or `ownlab start`,
+  makes it boot without the snapshot's memory. Its volumes, and a VM's disk, are
+  still the snapshot's. The snapshot can't be deleted until they are copied.
 - Databases have backups instead, and jobs can't be saved.
 
 A project exists while it holds anything, and is deleted once it is empty:

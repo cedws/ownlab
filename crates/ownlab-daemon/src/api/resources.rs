@@ -162,6 +162,7 @@ pub(super) async fn create_volume(
                 spec,
                 origin: Origin::Cli,
                 database: None,
+                from: None,
             },
         );
         Ok(())

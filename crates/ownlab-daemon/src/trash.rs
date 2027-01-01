@@ -24,7 +24,7 @@ use time::OffsetDateTime;
 
 use crate::api::{ConflictError, NotFoundError};
 use crate::daemon::Daemon;
-use crate::store::{BucketRecord, DatabaseRecord, Project, TrashRecord, VolumeRecord};
+use crate::store::{BucketRecord, DatabaseRecord, Project, SavedVolume, TrashRecord, VolumeRecord};
 
 /// Volume or bucket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,18 +55,18 @@ fn new_id(p: &Project) -> String {
 /// Move a live volume or bucket of `p` to its trash (the record only;
 /// [`Daemon::commit`] moves the data). Returns the trash id.
 pub fn take(p: &mut Project, kind: Kind, name: &Name, by: Origin) -> Result<String> {
-    let resource = match kind {
+    let (resource, from) = match kind {
         Kind::Volume => p
             .volumes
             .remove(name)
-            .map(|r| TrashedResource::Volume(r.spec)),
+            .map(|r| (TrashedResource::Volume(r.spec), r.from)),
         Kind::Bucket => p
             .buckets
             .remove(name)
-            .map(|r| TrashedResource::Bucket(r.spec)),
+            .map(|r| (TrashedResource::Bucket(r.spec), None)),
     }
     .ok_or_else(|| NotFoundError(format!("{} `{name}`", kind.as_str())))?;
-    Ok(put(p, resource, by))
+    Ok(put(p, resource, from, by))
 }
 
 /// Send the volumes and buckets of `old` that `new` no longer has to
@@ -80,20 +80,25 @@ pub fn take_removed(old: &Project, new: &mut Project, by: Origin) {
             let now = new.volumes.get(*n);
             now.is_none_or(|now| now.database != r.database)
         })
-        .map(|(_, r)| TrashedResource::Volume(r.spec.clone()))
+        .map(|(_, r)| (TrashedResource::Volume(r.spec.clone()), r.from.clone()))
         .chain(
             old.buckets
                 .iter()
                 .filter(|(n, _)| !new.buckets.contains_key(*n))
-                .map(|(_, r)| TrashedResource::Bucket(r.spec.clone())),
+                .map(|(_, r)| (TrashedResource::Bucket(r.spec.clone()), None)),
         );
-    for resource in removed.collect::<Vec<_>>() {
-        put(new, resource, by);
+    for (resource, from) in removed.collect::<Vec<_>>() {
+        put(new, resource, from, by);
     }
 }
 
 /// Add an entry to `p`'s trash. Returns its id.
-fn put(p: &mut Project, resource: TrashedResource, by: Origin) -> String {
+fn put(
+    p: &mut Project,
+    resource: TrashedResource,
+    from: Option<SavedVolume>,
+    by: Origin,
+) -> String {
     let id = new_id(p);
     let resource_name = resource.name().clone();
     p.trash.insert(
@@ -103,6 +108,7 @@ fn put(p: &mut Project, resource: TrashedResource, by: Origin) -> String {
             deleted_at: OffsetDateTime::now_utc(),
             deleted_by: by,
             at: Some(resource_name),
+            from,
         },
     );
     id
@@ -349,6 +355,7 @@ pub async fn restore(
                     spec,
                     origin: Origin::Cli,
                     database: None,
+                    from: rec.from.clone(),
                 },
             );
         }
@@ -546,6 +553,7 @@ mod tests {
                     spec,
                     origin,
                     database,
+                    from: None,
                 };
                 assert!(p.volumes.insert(name, rec).is_none());
             }
@@ -663,6 +671,7 @@ mod tests {
                     deleted_at: OffsetDateTime::UNIX_EPOCH,
                     deleted_by: Origin::Cli,
                     at: w[2].split_once(':').map(|(_, n)| n.parse().unwrap()),
+                    from: None,
                 };
                 Self::write(self.trash_file(&w[1][..1], &id), w[3]);
                 new.trash.insert(id.clone(), rec);

@@ -34,7 +34,9 @@ use time::OffsetDateTime;
 use crate::api::routes::{Api, read, write};
 use crate::api::{ConflictError, D, NotFoundError, R, name};
 use crate::daemon::{Attachment, Daemon};
-use crate::store::{Project, Resume, SnapshotRecord, VolumeRecord, WorkloadRecord};
+use crate::store::{
+    Project, Resume, SavedVolume, SnapshotRecord, TrashRecord, VolumeRecord, WorkloadRecord,
+};
 
 /// Held while a snapshot is taken (one at a time: each writes a guest's
 /// memory to disk), while leftovers are removed, and while the disk of a
@@ -112,6 +114,8 @@ pub struct Start {
     pub snapshot: Name,
     pub record: SnapshotRecord,
     pub files: Files,
+    /// Without its memory.
+    pub afresh: bool,
 }
 
 /// The snapshot the workload's replica `slot` is to start from, if any.
@@ -133,6 +137,7 @@ pub fn start(
         record: find(&p, &snapshot)?.clone(),
         files: Files::of(d, project, &snapshot),
         snapshot,
+        afresh: resume.afresh,
     }))
 }
 
@@ -465,7 +470,7 @@ fn restored(
     }
     for v in &snap.volumes {
         check(&wname, &v.name)?;
-        replace_volume(p, v)?;
+        replace_volume(p, snapshot, v)?;
     }
     let w = p.workloads.get_mut(&wname).context("it was just there")?;
     w.spec = WorkloadSpec {
@@ -481,6 +486,7 @@ fn restored(
     w.resume = Some(Resume {
         snapshot: snapshot.clone(),
         slots: (0..replicas).collect(),
+        afresh: false,
     });
     Ok(wname)
 }
@@ -509,7 +515,7 @@ fn refuse_if_used_by_another(
 
 /// Send a volume to the trash and put a new one in its place, for the
 /// instance to fill from the snapshot.
-fn replace_volume(p: &mut Project, saved: &VolumeSpec) -> Result<()> {
+fn replace_volume(p: &mut Project, snapshot: &Name, saved: &VolumeSpec) -> Result<()> {
     let mut spec = saved.clone();
     if let Some(current) = p.volumes.get(&saved.name) {
         if let Some(db) = &current.database {
@@ -530,6 +536,10 @@ fn replace_volume(p: &mut Project, saved: &VolumeSpec) -> Result<()> {
             spec,
             origin: Origin::Cli,
             database: None,
+            from: Some(SavedVolume {
+                snapshot: snapshot.clone(),
+                volume: saved.name.clone(),
+            }),
         },
     );
     Ok(())
@@ -549,7 +559,7 @@ fn add_fork(p: &mut Project, snapshot: &Name, host: &str, new: &Name) -> Result<
         bail!(ConflictError(format!("workload `{new}` already exists")));
     }
     let (spec, volumes) = forked(&snap, new)?;
-    for v in volumes {
+    for (v, saved) in volumes.into_iter().zip(&snap.volumes) {
         if p.volumes.contains_key(&v.name) {
             bail!(ConflictError(format!("volume `{}` already exists", v.name)));
         }
@@ -559,6 +569,10 @@ fn add_fork(p: &mut Project, snapshot: &Name, host: &str, new: &Name) -> Result<
                 spec: v,
                 origin: Origin::Cli,
                 database: None,
+                from: Some(SavedVolume {
+                    snapshot: snapshot.clone(),
+                    volume: saved.name.clone(),
+                }),
             },
         );
     }
@@ -566,6 +580,7 @@ fn add_fork(p: &mut Project, snapshot: &Name, host: &str, new: &Name) -> Result<
     w.resume = Some(Resume {
         snapshot: snapshot.clone(),
         slots: [0].into(),
+        afresh: false,
     });
     p.workloads.insert(new.clone(), w);
     Ok(())
@@ -615,21 +630,36 @@ async fn delete(d: &Arc<Daemon>, project: &Name, snapshot: &Name) -> Result<()> 
 
 fn deleted(p: &mut Project, snapshot: &Name) -> Result<()> {
     find(p, snapshot)?;
-    if let Some(w) = waiting(p, snapshot) {
-        bail!(ConflictError(format!(
-            "`{}` is about to start from snapshot `{snapshot}`",
-            w.spec.name
-        )));
+    if let Some(what) = waiting(p, snapshot) {
+        bail!(ConflictError(format!("{what} snapshot `{snapshot}`")));
     }
     p.snapshots.remove(snapshot);
     Ok(())
 }
 
-/// A workload that has yet to start from the snapshot.
-fn waiting<'p>(p: &'p Project, snapshot: &Name) -> Option<&'p WorkloadRecord> {
-    p.workloads
-        .values()
-        .find(|w| w.resume.as_ref().is_some_and(|r| r.snapshot == *snapshot))
+/// What still needs the snapshot, and for what: a workload that has yet to
+/// start from it, or a volume that has yet to be filled, also if that is in the
+/// trash.
+fn waiting(p: &Project, snapshot: &Name) -> Option<String> {
+    let of = |from: &Option<SavedVolume>| from.as_ref().is_some_and(|f| f.snapshot == *snapshot);
+    let mut workloads = p.workloads.iter();
+    if let Some((name, _)) =
+        workloads.find(|(_, w)| w.resume.as_ref().is_some_and(|r| r.snapshot == *snapshot))
+    {
+        return Some(format!("`{name}` is about to start from"));
+    }
+    if let Some((name, _)) = p.volumes.iter().find(|(_, v)| of(&v.from)) {
+        return Some(format!(
+            "volume `{name}`, which nothing has used since, has yet to get its data from"
+        ));
+    }
+    let trashed = |(_, r): &(&String, &TrashRecord)| of(&r.from);
+    p.trash.iter().find(trashed).map(|(id, r)| {
+        format!(
+            "volume `{}` in the trash (`{id}`; purge it first) would get its data from",
+            r.resource.name()
+        )
+    })
 }
 
 /// Remove what interrupted snapshots, and deletions of some, left, and
@@ -892,13 +922,14 @@ mod tests {
             }
         };
         let name = |s: &str| -> Name { s.parse().unwrap() };
-        let workload = |w: &str, mounts: &[String], replicas: u32| -> WorkloadSpec {
+        let workload = |w: &str, mounts: &[String], replicas: u32, vm: bool| -> WorkloadSpec {
             let mounts = mounts
                 .iter()
                 .map(|m| serde_json::json!({ "volume": m, "path": format!("/{m}") }));
             let mounts: Vec<_> = mounts.collect();
             serde_json::from_value(serde_json::json!({
-                "name": w, "kind": "container", "image": "x", "replicas": replicas, "mounts": mounts,
+                "name": w, "kind": if vm { "vm" } else { "container" }, "image": "x",
+                "replicas": replicas, "mounts": mounts,
             }))
             .unwrap()
         };
@@ -921,12 +952,14 @@ mod tests {
                             spec: volume(v, size.parse().unwrap()),
                             origin: Origin::Cli,
                             database: (database == "true").then(|| name("db")),
+                            from: None,
                         };
                         p.volumes.insert(name(v), rec);
                         Ok(())
                     }
-                    ["workload", w, mounts, replicas] => {
-                        let spec = workload(w, &list(mounts), replicas.parse().unwrap());
+                    ["workload", w, mounts, replicas, vm] => {
+                        let replicas = replicas.parse().unwrap();
+                        let spec = workload(w, &list(mounts), replicas, vm == "true");
                         p.workloads
                             .insert(name(w), WorkloadRecord::new(spec, Origin::Cli));
                         Ok(())
@@ -973,15 +1006,49 @@ mod tests {
                             Ok(())
                         }
                     },
+                    ["change", w, mounts] => match p.workloads.get_mut(&name(w)) {
+                        None => Err(anyhow::anyhow!("gone")),
+                        Some(rec) => {
+                            let vm = rec.spec.kind == WorkloadKind::Vm;
+                            let mut spec = workload(w, &list(mounts), rec.spec.replicas, vm);
+                            // It is another one even if the mounts aren't.
+                            spec.image = format!("x{}", rec.generation);
+                            rec.update(spec, Origin::Cli);
+                            Ok(())
+                        }
+                    },
+                    ["boot", w] => {
+                        if let Some(w) = p.workloads.get_mut(&name(w)) {
+                            w.boot_afresh();
+                        }
+                        Ok(())
+                    }
+                    ["fill", v] => {
+                        if let Some(v) = p.volumes.get_mut(&name(v)) {
+                            v.from = None;
+                        }
+                        Ok(())
+                    }
+                    ["discard", v] => {
+                        let volume = crate::trash::Kind::Volume;
+                        let _ = crate::trash::take(&mut p, volume, &name(v), Origin::Cli);
+                        Ok(())
+                    }
                     ["remove", w] => {
                         p.workloads.remove(&name(w));
                         Ok(())
                     }
                     ["=", done, ..] => {
-                        let size = |v: &VolumeSpec| format!("{}:{}", v.name, v.size.as_u64());
-                        let volumes = p.volumes.values().map(|v| size(&v.spec)).collect();
+                        let size = |v: &VolumeSpec, from: &Option<SavedVolume>| {
+                            let from = from.as_ref();
+                            let from = from.map(|f| format!("{}/{}", f.snapshot, f.volume));
+                            let from = from.unwrap_or_else(|| "-".into());
+                            format!("{}:{}:{from}", v.name, v.size.as_u64())
+                        };
+                        let volumes = p.volumes.values();
+                        let volumes = volumes.map(|v| size(&v.spec, &v.from)).collect();
                         let trash = p.trash.values().map(|t| match &t.resource {
-                            ownlab_api::api::TrashedResource::Volume(v) => size(v),
+                            ownlab_api::api::TrashedResource::Volume(v) => size(v, &t.from),
                             ownlab_api::api::TrashedResource::Bucket(_) => panic!("a bucket"),
                         });
                         let mut trash: Vec<String> = trash.collect();
@@ -990,7 +1057,9 @@ mod tests {
                             let mounts = w.spec.mounts.iter().map(|m| m.volume.to_string());
                             let resume = w.resume.as_ref().map_or("-".to_owned(), |r| {
                                 let slots = r.slots.iter().map(ToString::to_string);
-                                format!("{}:{}", r.snapshot, slots.collect::<Vec<_>>().join("+"))
+                                let slots = slots.collect::<Vec<_>>().join("+");
+                                let afresh = if r.afresh { "!" } else { "" };
+                                format!("{}:{slots}{afresh}", r.snapshot)
                             });
                             let mounts = mounts.collect::<Vec<_>>().join("+");
                             let (w, replicas) = (&w.spec.name, w.spec.replicas);
@@ -1013,6 +1082,57 @@ mod tests {
                 refused = done.is_err();
             }
         }
+    }
+
+    #[tokio::test]
+    async fn applying_keeps_what_volumes_are_to_hold() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = crate::inner::test_daemon(dir.path());
+        let project: Name = "shop".parse().unwrap();
+        let apply = async |toml: &str, prune| {
+            let req = ownlab_api::api::ApplyRequest {
+                manifest: ownlab_api::manifest::Manifest::from_toml(toml).unwrap(),
+                secrets: std::collections::BTreeMap::new(),
+                prune,
+                dry_run: false,
+            };
+            crate::apply::apply(&d, req).await.unwrap();
+        };
+        let volume = "project = \"shop\"\n[[volume]]\nname = \"data\"\nsize = \"1GiB\"\n";
+        let api = |env: &str| {
+            format!(
+                "{volume}[[workload]]\nname = \"api\"\nkind = \"container\"\nimage = \"x\"\n\
+                 env = {{ A = \"{env}\" }}\nmounts = [{{ volume = \"data\", path = \"/data\" }}]\n"
+            )
+        };
+        apply(&api("1"), false).await;
+        let (snap, data): (Name, Name) = ("before".parse().unwrap(), "data".parse().unwrap());
+        d.mutate(&project, |p| {
+            p.snapshots.insert(snap.clone(), snapshot());
+            restored(p, &snap, "here", |_, _| Ok(())).map(drop)
+        })
+        .await
+        .unwrap();
+        let from = Some(SavedVolume {
+            snapshot: snap.clone(),
+            volume: data.clone(),
+        });
+
+        // Before it has started from the snapshot.
+        apply(&api("2"), true).await;
+        let p = d.store.load_project(&project).unwrap();
+        assert_eq!(p.volumes[&data].from, from);
+        assert_eq!(p.workloads.values().next().unwrap().resume, None);
+        assert!(delete(&d, &project, &snap).await.is_err());
+
+        // Also if it is deleted, and brought back.
+        apply("project = \"shop\"\n", true).await;
+        let p = d.store.load_project(&project).unwrap();
+        let (id, _) = p.trash.iter().find(|(_, r)| r.from == from).unwrap();
+        assert!(delete(&d, &project, &snap).await.is_err());
+        crate::trash::restore(&d, &project, id, None).await.unwrap();
+        let p = d.store.load_project(&project).unwrap();
+        assert_eq!(p.volumes[&data].from, from);
     }
 
     #[tokio::test]
@@ -1056,14 +1176,15 @@ mod tests {
     #[test]
     fn restoring_keeps_the_present_data_in_the_trash() {
         let snap = snapshot();
+        let s: Name = "s".parse().unwrap();
         let mut p = Project::default();
         // Gone meanwhile: it just comes back.
-        replace_volume(&mut p, &snap.volumes[0]).unwrap();
+        replace_volume(&mut p, &s, &snap.volumes[0]).unwrap();
         assert!(p.trash.is_empty());
         // Grown meanwhile: it doesn't shrink.
         let name = snap.volumes[0].name.clone();
         p.volumes.get_mut(&name).unwrap().spec.size = bytesize::ByteSize::gib(2);
-        replace_volume(&mut p, &snap.volumes[0]).unwrap();
+        replace_volume(&mut p, &s, &snap.volumes[0]).unwrap();
         assert_eq!(p.trash.len(), 1);
         assert_eq!(p.volumes[&name].spec.size, bytesize::ByteSize::gib(2));
     }

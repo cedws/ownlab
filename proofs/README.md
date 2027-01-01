@@ -99,6 +99,7 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Tokens.authenticate_iff` | Only a registry token's own secret gets what it is for, until it expires |
 | `Snapshots.restore_spec`, `Snapshots.fork_spec` | Going back to a snapshot loses nothing, as what is in its volumes now goes to the trash; a fork shares no volume with what it was made from |
 | `Snapshots.step_ready` | A workload that is to start from a snapshot finds it, and each snapshot can be deleted once the replicas that are to have started from it |
+| `Snapshots.restore_pending`, `Snapshots.step_kept`, `Snapshots.step_found` | The volumes of a snapshot that was gone back to are filled from it, whatever becomes of the workload before it starts, and the snapshot stays until they are |
 | `Vmm.adapt_spec`, `Vmm.queues_agree` | A VM brought back has the hardware its memory knows, but only the new instance's files, sockets, and TAPs, and is confined to them; its TAPs have as many queues as it opens |
 | `Vmm.room_spec` | A VM can grow to what was asked for, less than 128 MiB short of it, and never beyond |
 | `Tailnet.update_last` | What holds about the tailnet is what its last status says: a grant or a device that is gone there is gone here |
@@ -405,3 +406,12 @@ VM.
 
 **Resizing replaced instances that could have been resized.** One that was stopping, such as
 after scaling down, can't be resized. That was taken to mean that all had to be replaced.
+
+**Going back to a snapshot could leave volumes empty.** The data was copied when the workload
+started from the snapshot. If the workload was changed before that, or started by hand with
+`ownlab start`, it no longer started from the snapshot, and nothing was copied: its volumes
+were new and empty, with the data from before in the trash. A fork lost its copy altogether,
+and a VM went on with its old disk, or a fork of one with a new one. Each volume now knows
+what it is to be filled from until it is (`Snapshots.restore_pending`, `Snapshots.step_kept`),
+also in the trash, and the snapshot can't be deleted before (`Snapshots.step_found`). A VM
+boots from the snapshot's disk. That was not tried with a real VM.

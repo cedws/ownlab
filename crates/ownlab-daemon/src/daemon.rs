@@ -1075,6 +1075,7 @@ mod tests {
                 },
                 origin: Origin::Cli,
                 database: None,
+                from: None,
             },
         );
         p

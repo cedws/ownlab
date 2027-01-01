@@ -336,12 +336,14 @@ fn desired(project: &Name, old: &Project, req: &ApplyRequest) -> Result<(Project
         origin: Origin::Apply,
     };
     for v in &m.volumes {
+        let same = old.volumes.get(&v.name).filter(|r| r.database.is_none());
         new.volumes.insert(
             v.name.clone(),
             VolumeRecord {
                 spec: v.clone(),
                 origin: Origin::Apply,
                 database: None,
+                from: same.and_then(|r| r.from.clone()),
             },
         );
     }

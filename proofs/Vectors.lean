@@ -1797,12 +1797,12 @@ def snapshotCases : Gen String := do
     let mut p : Snapshots.Project := ⟨[], [], [], [], 0⟩
     for (v, database) in [("data", ← chance 15), ("more", false)] do
       let size := 100 * (1 + (← below 9))
-      p := { p with volumes := p.volumes ++ [⟨v, p.next, size, database⟩], next := p.next + 1 }
+      p := { p with volumes := p.volumes ++ [⟨v, p.next, size, database, none⟩], next := p.next + 1 }
       out := out ++ [s!"volume {v} {size} {database}"]
-    for (w, mounts) in [("api", ← pick [["data"], ["data", "more"]]), ("web", [])] do
+    for (w, mounts) in [("api", ← pick [["data"], ["data", "more"]]), ("web", []), ("box", ← pick [[], ["more"]])] do
       let replicas ← if w == "web" then pick [1, 2, 3] else pure 1
-      p := { p with workloads := p.workloads ++ [⟨w, mounts, replicas, 1, none⟩] }
-      out := out ++ [s!"workload {w} {commas mounts} {replicas}"]
+      p := { p with workloads := p.workloads ++ [⟨w, mounts, replicas, 1, none, false, w == "box"⟩] }
+      out := out ++ [s!"workload {w} {commas mounts} {replicas} {w == "box"}"]
     for i in List.range (4 + (← below 14)) do
       let some' (l : List String) := if l.isEmpty then pure "gone" else pick l
       let s ← some' (p.snapshots.map (·.name))
@@ -1811,8 +1811,10 @@ def snapshotCases : Gen String := do
         match p.workload w with
         | none => return (.remove "gone", "remove gone")
         | some o =>
+          if !o.mounts.all fun m => p.volumes.any (·.name == m) then
+            return (.remove "gone", "remove gone")
           let sizes := o.mounts.map fun m => (m, ((p.volumes.find? (·.name == m)).map (·.size)).getD 0)
-          return (.take ⟨s!"s{i}", w, o.mounts, sizes, false⟩, s!"take s{i} {w}")
+          return (.take ⟨s!"s{i}", w, o.mounts, sizes, false, o.vm⟩, s!"take s{i} {w}")
       let used : Gen (Snapshots.Op × String) := do
         let waits := p.workloads.filterMap fun w => w.resume.map fun r => (w.name, w.generation, r)
         let (n, g, s, slots) ← pick (("gone", 1, "gone", [0]) :: waits ++ waits ++ waits)
@@ -1826,14 +1828,19 @@ def snapshotCases : Gen String := do
         pure (.delete s, s!"delete {s}"), pure (.delete s, s!"delete {s}"), used, used, used,
         -- A volume is for one instance only.
         do let n ← pick [1, 2, 3]; return (.scale "web" n, s!"scale web {n}"),
-        do if ← chance 40 then return (.remove w, s!"remove {w}") else used]
+        do if ← chance 40 then return (.remove w, s!"remove {w}") else used,
+        do let m ← pick (["data"] :: ["more"] :: (p.workload w).toList.map (·.mounts))
+           return (.change w m, s!"change {w} {commas m}"),
+        pure (.boot w, s!"boot {w}"),
+        do let v ← pick ["data", "more", "f1-data"]; return (.fill v, s!"fill {v}"),
+        do let v ← pick ["more", "f1-data"]; return (.discard v, s!"discard {v}")]
       let done := Snapshots.step p op
       p := done.getD p
-      let volumes (l : List Snapshots.Volume) := sorted (l.map fun v => s!"{v.name}:{v.size}")
+      let volumes (l : List Snapshots.Volume) := sorted (l.map fun v => s!"{v.name}:{v.size}:{opt (fun (s, n) => s!"{s}/{n}") v.source}")
       let workloads := sorted (p.workloads.map fun w =>
         let resume := match w.resume with
           | none => "-"
-          | some (s, slots) => s!"{s}:{"+".intercalate (slots.map toString)}"
+          | some (s, slots) => s!"{s}:{"+".intercalate (slots.map toString)}{if w.afresh then "!" else ""}"
         s!"{w.name}/{"+".intercalate w.mounts}/{w.replicas}/{w.generation}/{resume}")
       out := out ++ [text, s!"= {if done.isSome then "done" else "refused"} {volumes p.volumes} " ++
         s!"{volumes p.trash} {workloads} {sorted (p.snapshots.map (·.name))}"]

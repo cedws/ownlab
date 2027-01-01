@@ -119,7 +119,7 @@ open Ownlab
   Layers.merge_tree Layers.empty_tree Layers.whiteout_spec Layers.opaque_spec Layers.deleted_stays Layers.place_spec Layers.add_some
   Registry.route_path Registry.empty_good Registry.step_good Registry.gc_spec Registry.no_leak
   Clients.allows_iff Clients.public_spec Clients.read_encode Clients.read_limited
-  Snapshots.restore_spec Snapshots.fork_spec Snapshots.step_ready
+  Snapshots.restore_spec Snapshots.fork_spec Snapshots.step_ready Snapshots.step_kept Snapshots.restore_pending Snapshots.step_found
   Vmm.room_spec Vmm.queues_agree Vmm.adapt_spec
   Tailnet.update_last Tailnet.device_spec
   Buckets.only_meant

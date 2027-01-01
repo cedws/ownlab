@@ -24,7 +24,9 @@ use ipnet::{Ipv4Net, Ipv6Net};
 use ownlab_api::Manifest;
 use ownlab_api::api::{BackupView, JobRun, Origin, TrashedResource};
 use ownlab_api::name::Name;
-use ownlab_api::resource::{BucketSpec, DatabaseSpec, NetworkSpec, VolumeSpec, WorkloadSpec};
+use ownlab_api::resource::{
+    BucketSpec, DatabaseSpec, NetworkSpec, VolumeSpec, WorkloadKind, WorkloadSpec,
+};
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -58,6 +60,18 @@ pub struct VolumeRecord {
     /// The database whose data it holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub database: Option<Name>,
+    /// Where its data is still to be copied from. The first instance to
+    /// attach it does that, of whatever workload.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<SavedVolume>,
+}
+
+/// A volume in a snapshot.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SavedVolume {
+    pub snapshot: Name,
+    /// What it is called there.
+    pub volume: Name,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -78,6 +92,9 @@ pub struct TrashRecord {
     /// place (see [`crate::trash`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Name>,
+    /// [`VolumeRecord::from`], for when it is brought back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<SavedVolume>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -154,6 +171,10 @@ impl Completed {
 pub struct Resume {
     pub snapshot: Name,
     pub slots: BTreeSet<u32>,
+    /// The workload was changed since: they boot from the snapshot's disk
+    /// rather than go on from its memory.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub afresh: bool,
 }
 
 /// A saved instance ([`crate::snapshots`]).
@@ -203,6 +224,16 @@ impl WorkloadRecord {
         }
     }
 
+    /// Have those that are to start from a snapshot do so without its memory,
+    /// which is of the workload as it was. A VM still gets its disk. Volumes
+    /// know themselves what they are to hold ([`VolumeRecord::from`]).
+    pub fn boot_afresh(&mut self) {
+        match &mut self.resume {
+            Some(resume) if self.spec.kind == WorkloadKind::Vm => resume.afresh = true,
+            resume => *resume = None,
+        }
+    }
+
     /// Whether no replica is to run (again).
     pub fn is_completed(&self) -> bool {
         let completed = self.completed.as_ref();
@@ -219,7 +250,7 @@ impl WorkloadRecord {
         if !live && !resized {
             self.generation += 1;
             self.completed = None;
-            self.resume = None;
+            self.boot_afresh();
         }
         self.spec = spec;
         // Those that are gone won't start from a snapshot any more.
@@ -901,6 +932,7 @@ mod tests {
         rec.resume = Some(Resume {
             snapshot: s.clone(),
             slots: [0, 1].into(),
+            afresh: false,
         });
         let mut p = Project::default();
         p.workloads.insert(w.clone(), rec);
@@ -932,6 +964,7 @@ mod tests {
                 spec: volume("data"),
                 origin: Origin::Cli,
                 database: None,
+                from: None,
             },
         );
         store
@@ -1040,6 +1073,7 @@ mod tests {
                             spec,
                             origin: Origin::Cli,
                             database,
+                            from: None,
                         };
                         new.volumes.insert(name.parse().unwrap(), rec);
                     } else {

@@ -363,6 +363,7 @@ pub fn materialize(project: &Name, p: &mut Project) -> Result<()> {
                         },
                         origin: rec.origin,
                         database: mine.clone(),
+                        from: None,
                     },
                 );
             }

@@ -38,14 +38,14 @@ pub(super) fn view(d: &Daemon, project: &Name, rec: &WorkloadRecord) -> Workload
             {
                 w.push(format!("a replica cannot start: {e}"));
             }
-            if let Some(r) = &rec.resume
+            if let Some(r) = rec.resume.as_ref().filter(|r| !r.afresh)
                 && d.instances_of(project, &rec.spec.name)
                     .iter()
                     .any(|i| i.state == InstanceState::Failed)
             {
                 w.push(format!(
                     "it could not start from snapshot `{}` (its logs say why) and is trying \
-                     again; `ownlab start {}` boots it without",
+                     again; `ownlab start {}` boots it without its memory",
                     r.snapshot, rec.spec.name
                 ));
             }
@@ -228,8 +228,8 @@ pub(super) async fn start_workload(
             .ok_or_else(|| NotFoundError(format!("workload `{wname}`")))?;
         w.stopped = false;
         w.completed = None;
-        // Where a snapshot can't be started from, this is the way out.
-        w.resume = None;
+        // Where a snapshot's memory can't be used, this is the way out.
+        w.boot_afresh();
         // Forget finished service instances so the reconciler starts fresh
         // ones.
         d.rt().instances.retain(|_, i| {

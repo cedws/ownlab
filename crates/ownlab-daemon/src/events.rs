@@ -250,6 +250,7 @@ mod tests {
                 },
                 origin: Origin::Cli,
                 database: None,
+                from: None,
             },
         );
         let mut trashed = live.clone();
@@ -278,6 +279,7 @@ mod tests {
                 spec: spec.clone(),
                 origin: Origin::Cli,
                 database: None,
+                from: None,
             },
         );
         assert_eq!(

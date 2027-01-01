@@ -200,6 +200,7 @@ mod tests {
             },
             origin: Origin::Cli,
             database: None,
+            from: None,
         };
         let mut project = Project::default();
         project.volumes.insert(name, rec);

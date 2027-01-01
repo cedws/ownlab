@@ -12,6 +12,8 @@ use std::process::ExitCode;
 use clap::Parser;
 use ownlab_cli::{Cli, Command};
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::layer::SubscriberExt as _;
+use tracing_subscriber::util::SubscriberInitExt as _;
 
 fn main() -> ExitCode {
     if std::process::id() == 1 {
@@ -23,6 +25,9 @@ fn main() -> ExitCode {
         .with_env_filter(EnvFilter::try_from_env("OWNLAB_LOG").unwrap_or_else(|_| "info".into()))
         .with_writer(std::io::stderr)
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
+        .finish()
+        // Keeps nothing unless this turns out to be the daemon.
+        .with(ownlab_daemon::SystemLog)
         .init();
 
     let result = match cli.command {

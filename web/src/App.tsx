@@ -16,6 +16,7 @@ import { Snapshots } from "./pages/Snapshots";
 import { Buckets, Secrets, Trash, Volumes } from "./pages/Resources";
 import { PolicyPage } from "./pages/Policy";
 import { EventsPage, Registry, Settings, Tailnet } from "./pages/Host";
+import { SystemLogPage } from "./pages/SystemLog";
 import { UserSettings } from "./pages/User";
 import { Apply } from "./pages/Apply";
 import { Drives } from "./pages/Drives";
@@ -89,6 +90,7 @@ export function App() {
                 <Route path="registry" element={<Registry />} />
                 <Route path="tailnet" element={<Tailnet />} />
                 <Route path="events" element={<EventsPage />} />
+                <Route path="system-log" element={<SystemLogPage />} />
                 <Route path="settings" element={<Settings />} />
                 <Route path="user" element={<UserSettings user={auth.data.user} />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

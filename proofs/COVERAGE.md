@@ -56,6 +56,7 @@ A few functions have proofs about the code itself, too: see
 | `ownlab-daemon/src/snapshots.rs` | `Snapshots` |
 | `ownlab-daemon/src/store.rs` | `Store` |
 | `ownlab-daemon/src/supervisor.rs` | `Listeners`, `Relay`. Starting and stopping the daemon's other half isn't covered |
+| `ownlab-daemon/src/syslog.rs` | `Follow` (reading it). That two processes write it, and one of them replaces it, is tested |
 | `ownlab-daemon/src/tailscale.rs` | `Serve` (what is served, once it is known which relay is whose). Running tailscaled isn't covered |
 | `ownlab-daemon/src/tailscale/grants.rs` | `Grants`, `Tailnet` |
 | `ownlab-daemon/src/tailscale/localapi.rs` | `Serve`. The rest is tailscaled's API |

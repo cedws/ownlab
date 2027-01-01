@@ -587,6 +587,20 @@ export type LimitsInput = {
   network_bandwidth?: Size | null;
 };
 
+/** How much a record of ownlab's own log matters. */
+export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";
+
+/** Something ownlab itself logged, for `ownlab system-log`. */
+export type LogRecord = {
+  /** What else was said about it, by name. */
+  fields?: Record<string, string>;
+  level: LogLevel;
+  message: string;
+  /** The part of ownlab it comes from, e.g. `ownlab_daemon::instance`. */
+  target: string;
+  time: Timestamp;
+};
+
 /**
  * A parsed `ownlab.toml`.
  *

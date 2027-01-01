@@ -29,6 +29,7 @@ pub fn run(cfg: &Config) -> Result<()> {
     // Held until the process exits: two daemons sharing a runtime
     // directory would replace each other's initramfs and sockets.
     let _lock = cfg.lock_runtime_dir()?;
+    crate::syslog::start(cfg.system_log(), false);
     cfg.check_guest_artifacts()?;
     std::fs::write(
         cfg.resolv_conf(),

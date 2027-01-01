@@ -76,6 +76,15 @@ pub enum Command {
         #[arg(long, default_value_t = 10)]
         tail: usize,
     },
+    /// Print ownlab's own log.
+    SystemLog {
+        /// Keep printing what is added.
+        #[arg(long, short)]
+        follow: bool,
+        /// Number of past records to show.
+        #[arg(long, default_value_t = 100)]
+        tail: usize,
+    },
     /// Show the daemon's Tailscale node (now `ownlab tailnet status`).
     #[command(hide = true)]
     Tailscale,
@@ -181,6 +190,7 @@ impl Command {
             Self::Info => "info",
             Self::Top { .. } => "top",
             Self::Events { .. } => "events",
+            Self::SystemLog { .. } => "system-log",
             Self::Tailscale => "tailscale",
             Self::Start(_) => "start",
             Self::Stop(_) => "stop",

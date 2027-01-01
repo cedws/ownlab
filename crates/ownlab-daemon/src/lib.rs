@@ -56,6 +56,7 @@ mod snapshots;
 mod stats;
 mod store;
 mod supervisor;
+mod syslog;
 mod tailscale;
 mod telemetry;
 mod trash;
@@ -64,6 +65,7 @@ mod web;
 use anyhow::Result;
 
 pub use paths::Config;
+pub use syslog::SystemLog;
 
 /// Set in the environment of the inner daemon process.
 const INNER_ENV: &str = "OWNLAB_DAEMON_INNER";
@@ -74,11 +76,16 @@ const RESTART_EXIT: i32 = 75;
 /// Run the daemon until shutdown.
 pub fn run(config: &Config) -> Result<()> {
     if std::env::var_os(INNER_ENV).is_some() {
-        if inner::run(config)? {
+        if inner::run(config).inspect_err(why_it_stops)? {
             std::process::exit(RESTART_EXIT);
         }
         Ok(())
     } else {
-        supervisor::run(config)
+        supervisor::run(config).inspect_err(why_it_stops)
     }
+}
+
+/// An error that ends the daemon goes to stderr, and to its log.
+fn why_it_stops(e: &anyhow::Error) {
+    syslog::error(format!("{e:#}"));
 }

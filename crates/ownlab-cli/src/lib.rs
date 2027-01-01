@@ -285,6 +285,7 @@ async fn dispatch(cli: Cli) -> Result<u8> {
             no_follow,
             tail,
         } => observe::events(&ctx, all, !no_follow, tail).await?,
+        Command::SystemLog { follow, tail } => observe::system_log(&ctx, follow, tail).await?,
         Command::Tailscale => observe::tailscale(&ctx).await?,
         Command::Run(args) => return run_container(&ctx, args).await,
         Command::Ls => ls(&ctx).await?,

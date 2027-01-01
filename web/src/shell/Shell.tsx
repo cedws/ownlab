@@ -9,7 +9,7 @@ import {
   useWorkloads,
 } from "../lib/queries";
 import { age, time } from "../lib/format";
-import { Badge, Dot, cx, stateTone, Ticks } from "../ui/kit";
+import { Badge, Dot, cx, Ticks } from "../ui/kit";
 import { Icon } from "../ui/icons";
 import { RestartBanner } from "../pages/Config";
 import { DeleteProject } from "./DeleteProject";
@@ -153,39 +153,6 @@ function NavItem({
   );
 }
 
-function ResourceTree({ project }: { project: string }) {
-  const workloads = useWorkloads(project);
-  const loc = useLocation();
-  // A database's server is listed under Databases.
-  const list = [...(workloads.data ?? [])]
-    .filter((w) => !w.database)
-    .sort((a, b) => a.spec.name.localeCompare(b.spec.name));
-  if (!list.length) return null;
-  return (
-    <div className="mt-1">
-      {list.map((w) => {
-        const to = `/p/${encodeURIComponent(project)}/workloads/${encodeURIComponent(w.spec.name)}`;
-        const active = loc.pathname.startsWith(to + "/") || loc.pathname === to;
-        const st = workloadState(w);
-        return (
-          <Link
-            key={w.spec.name}
-            to={to}
-            className={cx(
-              "flex h-7 items-center gap-2 rounded-[3px] pl-7 pr-2.5 text-[12.5px] transition-colors",
-              active ? "bg-hover text-fg" : "text-fg-3 hover:bg-hover hover:text-fg-2",
-            )}
-          >
-            <Dot tone={st === "scheduled" ? "blue" : stateTone(st)} pulse={["pending", "pulling", "starting", "stopping"].includes(st)} />
-            <span className="flex-1 truncate font-mono text-[12px]">{w.spec.name}</span>
-            <span className="text-fg-4">{kindIcon(w, 12)}</span>
-          </Link>
-        );
-      })}
-    </div>
-  );
-}
-
 function Sidebar({ project, user }: { project: string; user: string | null }) {
   const workloads = useWorkloads(project);
   const databases = useDatabases(project);
@@ -205,8 +172,7 @@ function Sidebar({ project, user }: { project: string; user: string | null }) {
           <ProjectSwitcher project={project} />
         </div>
         <div className="mt-2 px-2">
-          <NavItem to={`${p}/workloads`} end icon={<Icon.Container />} label="Workloads" count={workloads.data?.length} />
-          <ResourceTree project={project} />
+          <NavItem to={`${p}/workloads`} icon={<Icon.Container />} label="Workloads" count={workloads.data?.length} />
           <NavItem to={`${p}/databases`} icon={<Icon.Database />} label="Databases" count={databases.data?.length || undefined} />
           <NavItem to={`${p}/policy`} icon={<Icon.Network />} label="Policy" />
           <NavItem to={`${p}/volumes`} icon={<Icon.Volume />} label="Volumes" />
@@ -222,6 +188,7 @@ function Sidebar({ project, user }: { project: string; user: string | null }) {
           <NavItem to="/registry" icon={<Icon.Registry />} label="Registry" />
           <NavItem to="/tailnet" icon={<Icon.Tailnet />} label="Tailnet" />
           <NavItem to="/events" icon={<Icon.Events />} label="Events" />
+          <NavItem to="/system-log" icon={<Icon.Log />} label="System log" />
           <NavItem to="/settings" icon={<Icon.Settings />} label="Settings" />
         </div>
       </div>

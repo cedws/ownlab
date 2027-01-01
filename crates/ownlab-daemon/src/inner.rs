@@ -21,6 +21,7 @@ use crate::store::Store;
 pub fn run(cfg: &Config) -> Result<bool> {
     // Must happen while single-threaded.
     ownlab_net::ns::enter(&cfg.resolv_conf(), cfg!(feature = "os"))?;
+    crate::syslog::start(cfg.system_log(), true);
     raise_fd_limit();
     {
         let mut out = std::io::stdout();

@@ -1038,8 +1038,8 @@ With `[tailscale]` enabled, the daemon serves a web console: an overview of
 the host, every project's workloads (live state, metrics, logs, a shell in a
 container or a VM's serial console, job runs), the policy (a graph and its
 text, side by side), volumes, buckets, secrets, the trash, the project's manifest (edit,
-diff, and apply it as TOML), the registry, the tailnet, and the event log. It
-updates live from the daemon's event stream.
+diff, and apply it as TOML), the registry, the tailnet, the event log, and
+ownlab's own log. It updates live from the daemon's event stream.
 
 Everything a manifest can say about a workload, database, volume, or bucket
 can be edited in a form, except its name and kind. Edits change what the
@@ -1163,6 +1163,12 @@ was sent to for a day is dropped.
   `-n <secs>`).
 - `ownlab events` — stream lifecycle and desired-state events (`--all`,
   `--no-follow`, `--tail <n>`).
+- `ownlab system-log` — ownlab's own log, as opposed to a workload's (`ownlab logs`)
+  or what happened to resources (`ownlab events`): `--follow`, `--tail <n>`.
+  The console shows it under System log. It is kept in `system.log` in the
+  data directory (at most twice 8 MiB), also across restarts, and has what
+  `OWNLAB_LOG` lets through, as on stderr. Reading it takes `admin` access,
+  as it isn't limited to a project.
 - `ownlab job runs <name>` — inspect run history for a scheduled workload
   (`succeeded`, `failed`, `timed-out`, `skipped` by `concurrency = "forbid"`,
   or `cancelled` by `concurrency = "replace"` or `ownlab stop`).
@@ -1221,7 +1227,7 @@ ID Metadata Document, which the daemon fetches from the client's public site
 when you approve it. Dynamic client registration isn't supported, and neither
 are agents that connect from outside the tailnet, such as claude.ai on the web.
 
-The tools cover the whole API but the daemon's settings: workloads (with
+The tools cover the whole API but the daemon's settings and its own log: workloads (with
 `exec`, `logs`, and a VM's `console`), jobs, the policy, databases and their
 backups, volumes, buckets, secrets, snapshots, the trash, events, the registry, and
 manifests (`export`, `diff`, `apply`). `apply` doesn't read the files and

@@ -63,7 +63,7 @@ impl CappedLog {
     }
 }
 
-fn rotated(path: &Path) -> PathBuf {
+pub fn rotated(path: &Path) -> PathBuf {
     let mut p = path.as_os_str().to_owned();
     p.push(".1");
     p.into()

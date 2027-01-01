@@ -1799,6 +1799,49 @@
         },
         "type": "object"
       },
+      "LogLevel": {
+        "description": "How much a record of ownlab's own log matters.",
+        "enum": [
+          "error",
+          "warn",
+          "info",
+          "debug",
+          "trace"
+        ],
+        "type": "string"
+      },
+      "LogRecord": {
+        "description": "Something ownlab itself logged, for `ownlab system-log`.",
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What else was said about it, by name.",
+            "type": "object"
+          },
+          "level": {
+            "$ref": "#/components/schemas/LogLevel"
+          },
+          "message": {
+            "type": "string"
+          },
+          "target": {
+            "description": "The part of ownlab it comes from, e.g. `ownlab_daemon::instance`.",
+            "type": "string"
+          },
+          "time": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "time",
+          "level",
+          "target",
+          "message"
+        ],
+        "type": "object"
+      },
       "Manifest": {
         "additionalProperties": false,
         "description": "A parsed `ownlab.toml`.\n\nField names are singular so that TOML arrays of tables read naturally:\n`[[workload]]`, `[[bucket]]`.",
@@ -7551,6 +7594,64 @@
           }
         ],
         "summary": "Resource usage of running instances",
+        "tags": [
+          "daemon"
+        ]
+      }
+    },
+    "/v1/system-log": {
+      "get": {
+        "operationId": "system_log",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "follow",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "How many past records to send first (500 by default).",
+            "in": "query",
+            "name": "tail",
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogRecord"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "oauth": [
+              "admin"
+            ]
+          }
+        ],
+        "summary": "ownlab's own log, oldest first",
         "tags": [
           "daemon"
         ]

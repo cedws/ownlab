@@ -1,4 +1,5 @@
-//! `ownlab top`, `ownlab events`, and `ownlab tailnet status`.
+//! `ownlab top`, `ownlab events`, `ownlab system-log`, and `ownlab tailnet
+//! status`.
 
 use std::collections::HashMap;
 use std::io::Write as _;
@@ -6,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use http_body_util::BodyExt as _;
-use ownlab_api::status::{Event, InstanceStats, TailnetServiceStatus, TailscaleStatus};
+use ownlab_api::status::{Event, InstanceStats, LogRecord, TailnetServiceStatus, TailscaleStatus};
 
 use super::{Ctx, Output, q, table};
 
@@ -149,13 +150,15 @@ pub async fn top(ctx: &Ctx, all: bool, once: bool, interval: Duration) -> Result
     }
 }
 
+fn clock(t: time::OffsetDateTime) -> String {
+    t.format(&time::macros::format_description!(
+        "[year]-[month]-[day] [hour]:[minute]:[second]Z"
+    ))
+    .unwrap_or_default()
+}
+
 fn print_event(e: &Event) {
-    let time = e
-        .time
-        .format(&time::macros::format_description!(
-            "[year]-[month]-[day] [hour]:[minute]:[second]Z"
-        ))
-        .unwrap_or_default();
+    let time = clock(e.time);
     let what = match &e.workload {
         Some(w) if e.kind == "instance" => format!("{} {} ({w})", e.kind, e.name),
         Some(w) => format!("{} {w}/{}", e.kind, e.name),
@@ -174,7 +177,36 @@ pub async fn events(ctx: &Ctx, all: bool, follow: bool, tail: usize) -> Result<(
     if !all {
         path.push_str(&format!("&project={}", q(ctx.project.as_str())));
     }
-    let mut body = ctx.client.stream(&path).await?;
+    print_lines(ctx, &path, print_event).await
+}
+
+/// ownlab's own log.
+pub async fn system_log(ctx: &Ctx, follow: bool, tail: usize) -> Result<()> {
+    let path = format!("/v1/system-log?follow={follow}&tail={tail}");
+    print_lines(ctx, &path, print_record).await
+}
+
+fn print_record(r: &LogRecord) {
+    let mut line = format!(
+        "{}  {:<5} {}: {}",
+        clock(r.time),
+        r.level,
+        r.target,
+        r.message
+    );
+    for (k, v) in &r.fields {
+        line.extend([" ", k, "=", v]);
+    }
+    println!("{line}");
+}
+
+/// Print a stream of JSON lines as they come.
+async fn print_lines<T: serde::de::DeserializeOwned>(
+    ctx: &Ctx,
+    path: &str,
+    print: impl Fn(&T),
+) -> Result<()> {
+    let mut body = ctx.client.stream(path).await?;
     let mut buf: Vec<u8> = Vec::new();
     while let Some(frame) = body.frame().await {
         let Ok(data) = frame?.into_data() else {
@@ -185,8 +217,8 @@ pub async fn events(ctx: &Ctx, all: bool, follow: bool, tail: usize) -> Result<(
             let line: Vec<u8> = buf.drain(..=pos).collect();
             if ctx.output == Output::Json {
                 std::io::stdout().write_all(&line)?;
-            } else if let Ok(e) = serde_json::from_slice::<Event>(&line) {
-                print_event(&e);
+            } else if let Ok(e) = serde_json::from_slice::<T>(&line) {
+                print(&e);
             }
             std::io::stdout().flush()?;
         }

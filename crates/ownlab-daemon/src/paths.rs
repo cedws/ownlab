@@ -427,6 +427,10 @@ impl Config {
         Ok(())
     }
 
+    /// What ownlab itself logs (see [`crate::syslog`]).
+    pub fn system_log(&self) -> PathBuf {
+        self.data_dir.join("system.log")
+    }
     pub fn database(&self) -> PathBuf {
         self.data_dir.join("ownlab.redb")
     }

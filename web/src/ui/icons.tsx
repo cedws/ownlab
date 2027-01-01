@@ -129,6 +129,12 @@ export const Icon = {
       <path d="M1.75 8h2.5l1.75-4.5 3.5 9 1.75-4.5h2.5" />
     </I>
   ),
+  Log: (p: P) => (
+    <I {...p}>
+      <rect x="2.25" y="2.25" width="11.5" height="11.5" rx="1" />
+      <path d="M5 5.5h6M5 8h6M5 10.5h3.5" />
+    </I>
+  ),
   Settings: (p: P) => (
     <I {...p}>
       <path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" />

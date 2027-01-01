@@ -1,5 +1,6 @@
 //! Observed state reported by the daemon, and the result of `apply`/`diff`.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::net::IpAddr;
 
@@ -120,6 +121,44 @@ pub struct Event {
     pub action: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+}
+
+/// How much a record of ownlab's own log matters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum LogLevel {
+    Error,
+    Warn,
+    Info,
+    Debug,
+    Trace,
+}
+
+impl fmt::Display for LogLevel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.pad(match self {
+            Self::Error => "error",
+            Self::Warn => "warn",
+            Self::Info => "info",
+            Self::Debug => "debug",
+            Self::Trace => "trace",
+        })
+    }
+}
+
+/// Something ownlab itself logged, for `ownlab system-log`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LogRecord {
+    #[serde(with = "time::serde::rfc3339")]
+    #[schemars(with = "crate::Timestamp")]
+    pub time: OffsetDateTime,
+    pub level: LogLevel,
+    /// The part of ownlab it comes from, e.g. `ownlab_daemon::instance`.
+    pub target: String,
+    pub message: String,
+    /// What else was said about it, by name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: BTreeMap<String, String>,
 }
 
 /// Resource usage of one running instance (cumulative counters; clients

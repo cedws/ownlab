@@ -180,6 +180,13 @@ pub fn routes() -> Api {
         )
         .route(
             GET,
+            "/v1/system-log",
+            admin("system_log", "ownlab's own log, oldest first")
+                .returns::<ownlab_api::status::LogRecord>("application/x-ndjson"),
+            crate::syslog::show,
+        )
+        .route(
+            GET,
             "/v1/stats",
             read("stats", "Resource usage of running instances").any_project(),
             stats,

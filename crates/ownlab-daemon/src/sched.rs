@@ -280,6 +280,29 @@ pub fn recover(d: &Daemon) -> Result<()> {
     Ok(())
 }
 
+/// Proofs about the code itself, by Kani (see `proofs/README.md`).
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    /// Of every time and every state: a job runs exactly when its time has
+    /// come, and otherwise its schedule is only looked at anew if the clock
+    /// went back.
+    #[kani::proof]
+    fn jobs_are_due_in_time() {
+        let job = JobState {
+            key: String::new(),
+            since: kani::any(),
+            next: kani::any(),
+        };
+        let now: i64 = kani::any();
+        let due = due_at(Some(&job), now);
+        assert!((due == Some(true)) == (job.next <= now));
+        assert!(due != Some(false) || now < job.since);
+        assert!(due_at(None, now) == Some(false));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

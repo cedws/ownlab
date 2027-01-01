@@ -819,17 +819,22 @@ fn parse_range(value: &str, size: u64) -> Option<(u64, u64)> {
         return None;
     }
     let (a, b) = spec.split_once('-')?;
-    let (start, end) = if a.is_empty() {
-        let n: u64 = b.parse().ok()?;
-        (size.saturating_sub(n), size.checked_sub(1)?)
-    } else {
-        let start: u64 = a.parse().ok()?;
-        let end = if b.is_empty() {
-            size.checked_sub(1)?
-        } else {
-            b.parse::<u64>().ok()?.min(size.checked_sub(1)?)
-        };
-        (start, end)
+    // Either may be left out, but one that can't be read is no range at all.
+    let number = |s: &str| match s {
+        "" => Some(None),
+        s => s.parse().ok().map(Some),
+    };
+    range_of(number(a)?, number(b)?, size)
+}
+
+/// The first and last byte to read of an object of `size` bytes, asked for
+/// as `first-last`, `first-`, or `-count` (from its end).
+fn range_of(a: Option<u64>, b: Option<u64>, size: u64) -> Option<(u64, u64)> {
+    let last = size.checked_sub(1)?;
+    let (start, end) = match (a, b) {
+        (None, count) => (size.saturating_sub(count?), last),
+        (Some(start), None) => (start, last),
+        (Some(start), Some(end)) => (start, end.min(last)),
     };
     (start <= end && start < size).then_some((start, end))
 }
@@ -1524,6 +1529,34 @@ async fn complete_upload(
         esc(key),
         esc(&meta.etag)
     )))
+}
+
+/// Proofs about the code itself, by Kani (see `proofs/README.md`).
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    /// Of every size and every range, what is read is inside the object,
+    /// starts where asked, and is no more than asked for.
+    #[kani::proof]
+    fn ranges_are_inside() {
+        let (a, b): (Option<u64>, Option<u64>) = (kani::any(), kani::any());
+        let size: u64 = kani::any();
+        let Some((start, end)) = range_of(a, b, size) else {
+            // Refused: nothing that was asked for is there.
+            assert!(match (a, b) {
+                (None, None) => true,
+                (None, Some(count)) => count == 0 || size == 0,
+                (Some(a), b) => a >= size || b.is_some_and(|b| b < a),
+            });
+            return;
+        };
+        assert!(start <= end && end < size);
+        match (a, b) {
+            (Some(a), b) => assert!(start == a && b.is_none_or(|b| end <= b)),
+            (None, count) => assert!(end == size - 1 && end - start < count.unwrap()),
+        }
+    }
 }
 
 #[cfg(test)]

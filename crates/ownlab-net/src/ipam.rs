@@ -113,6 +113,56 @@ pub fn address6(subnet6: Ipv6Net, subnet: Ipv4Net, ip: Ipv4Addr) -> Ipv6Addr {
     Ipv6Addr::from(u128::from(subnet6.network()) | u128::from(host))
 }
 
+/// Proofs about the code itself, by Kani (see `proofs/README.md`).
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    fn subnet() -> Ipv4Net {
+        let prefix: u8 = kani::any();
+        kani::assume(prefix <= 32);
+        Ipv4Net::new(kani::any::<u32>().into(), prefix).expect("a prefix")
+    }
+
+    /// Of every subnet, the gateway is in it.
+    #[kani::proof]
+    fn gateway_is_inside() {
+        let subnet = subnet();
+        assert!(subnet.contains(&gateway(subnet)));
+    }
+
+    /// Of every subnet, what it has room for is counted without overflow.
+    #[kani::proof]
+    fn capacity_is_counted() {
+        let subnet = subnet();
+        assert!(capacity(subnet) < 1 << (32 - subnet.prefix_len()));
+    }
+
+    /// Two addresses in a network never share an IPv6 address, and it is in
+    /// the network's IPv6 subnet.
+    #[kani::proof]
+    fn addresses6_differ() {
+        let subnet = subnet();
+        let net6 = Ipv6Net::new(kani::any::<u128>().into(), 64).expect("a prefix");
+        let (a, b): (Ipv4Addr, Ipv4Addr) = (kani::any::<u32>().into(), kani::any::<u32>().into());
+        kani::assume(subnet.contains(&a) && subnet.contains(&b));
+        let (a6, b6) = (address6(net6, subnet, a), address6(net6, subnet, b));
+        assert!(net6.contains(&a6));
+        assert!((u128::from(a6) == u128::from(b6)) == (u32::from(a) == u32::from(b)));
+    }
+
+    /// Of every random number, the prefix is a /48 of `fd00::/8` with it in.
+    #[kani::proof]
+    #[kani::unwind(7)]
+    fn prefixes_are_local() {
+        let random: [u8; 5] = kani::any();
+        let net = ula_prefix(random);
+        assert!(net.prefix_len() == 48);
+        let octets = net.network().octets();
+        assert!(octets[0] == 0xfd && octets[1..6] == random);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

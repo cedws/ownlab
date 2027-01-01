@@ -325,6 +325,58 @@ fn is_response_to(query: &Query, resp: &[u8]) -> bool {
         && resp[12..question_end].eq_ignore_ascii_case(&query.question)
 }
 
+/// Proofs about the code itself, by Kani (see `proofs/README.md`): for
+/// every message of up to the given length.
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    fn message<const N: usize>(buf: &[u8; N]) -> &[u8] {
+        let len: usize = kani::any();
+        kani::assume(len <= N);
+        &buf[..len]
+    }
+
+    /// Whether `end` may be where a name that starts at `pos` ends.
+    fn may_end(buf: &[u8], pos: usize, end: usize) -> bool {
+        pos < buf.len() && pos < end && end <= buf.len() + 64
+    }
+
+    /// Skipping a name never panics, and always gets further.
+    #[kani::proof]
+    #[kani::unwind(44)]
+    fn names_are_skipped() {
+        let buf: [u8; 42] = kani::any();
+        let buf = message(&buf);
+        let pos: usize = kani::any();
+        kani::assume(pos <= 1 << 20);
+        if let Some(end) = skip_name(buf, pos) {
+            assert!(may_end(buf, pos, end));
+        }
+    }
+
+    /// What `names_are_skipped` says of [`skip_name`], and no more.
+    fn some_name(buf: &[u8], pos: usize) -> Option<usize> {
+        let end: Option<usize> = kani::any();
+        kani::assume(end.is_none_or(|end| may_end(buf, pos, end)));
+        end
+    }
+
+    /// No response makes reading it panic.
+    #[kani::proof]
+    #[kani::unwind(4)]
+    #[kani::stub(skip_name, some_name)]
+    fn responses_are_read() {
+        let mut buf: [u8; 42] = kani::any();
+        // At most two questions and two answers.
+        buf[4] = 0;
+        buf[6] = 0;
+        kani::assume(buf[5] <= 2 && buf[7] <= 2);
+        let found = answer_addresses(message(&buf));
+        assert!(found.len() <= usize::from(buf[7]));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

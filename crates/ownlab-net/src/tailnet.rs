@@ -158,6 +158,30 @@ impl HeldPackets {
     }
 }
 
+/// Proofs about the code itself, by Kani (see `proofs/README.md`).
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    /// No packet makes reading it panic, and what is read is what is there.
+    #[kani::proof]
+    #[kani::unwind(18)]
+    fn packets_are_read() {
+        let buf: [u8; 48] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let flow = Flow::of(Direction::In, &buf[..len]);
+        let understood = len >= 44 && buf[0] >> 4 == 6 && (buf[6] == 6 || buf[6] == 17);
+        assert!(flow.is_some() == understood);
+        if let Some(flow) = flow {
+            assert!(flow.src.octets()[..] == buf[8..24]);
+            assert!(flow.dst.octets()[..] == buf[24..40]);
+            assert!((flow.proto == Proto::Tcp) == (buf[6] == 6));
+            assert!(flow.port == u16::from_be_bytes([buf[42], buf[43]]));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -120,33 +120,67 @@ impl Queue {
 /// The packets in what the kernel sent.
 fn held_in(mut data: &[u8]) -> Vec<Held> {
     let mut out = Vec::new();
-    while data.len() >= 20 {
-        let len = u32::from_ne_bytes(data[..4].try_into().expect("4 bytes")) as usize;
-        let ty = u16::from_ne_bytes([data[4], data[5]]);
-        if len < 20 || len > data.len() {
-            break;
+    while let Some((packet, rest)) = next_message(data) {
+        if let Some((id, head)) = packet {
+            out.push(Held {
+                id,
+                head: head.to_vec(),
+            });
         }
-        if ty == (SUBSYS_QUEUE << 8) | MSG_PACKET {
-            let (mut id, mut head) = (None, Vec::new());
-            for (ty, value) in crate::wire::attributes(&data[20..len]) {
-                match ty {
-                    // The packet's header starts with its id.
-                    1 => {
-                        id = value
-                            .get(..4)
-                            .map(|b| u32::from_be_bytes(b.try_into().expect("4 bytes")));
-                    }
-                    10 => head = value.to_vec(),
-                    _ => {}
-                }
-            }
-            if let Some(id) = id {
-                out.push(Held { id, head });
-            }
-        }
-        data = data.get(len.next_multiple_of(4)..).unwrap_or(&[]);
+        data = rest;
     }
     out
+}
+
+/// The packet in the first message of `data` (its id and first bytes), if it
+/// has one, and what follows the message. `None`: no more messages.
+#[allow(clippy::type_complexity)] // said above
+fn next_message(data: &[u8]) -> Option<(Option<(u32, &[u8])>, &[u8])> {
+    if data.len() < 20 {
+        return None;
+    }
+    let len = u32::from_ne_bytes(data[..4].try_into().expect("4 bytes")) as usize;
+    let ty = u16::from_ne_bytes([data[4], data[5]]);
+    if len < 20 || len > data.len() {
+        return None;
+    }
+    let (mut id, mut head) = (None, &[][..]);
+    if ty == (SUBSYS_QUEUE << 8) | MSG_PACKET {
+        for (ty, value) in crate::wire::attributes(&data[20..len]) {
+            match ty {
+                // The packet's header starts with its id.
+                1 => {
+                    id = value
+                        .get(..4)
+                        .map(|b| u32::from_be_bytes(b.try_into().expect("4 bytes")));
+                }
+                10 => head = value,
+                _ => {}
+            }
+        }
+    }
+    let rest = data.get(len.next_multiple_of(4)..).unwrap_or(&[]);
+    Some((id.map(|id| (id, head)), rest))
+}
+
+/// Proofs about the code itself, by Kani (see `proofs/README.md`).
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    /// No message of up to 64 bytes, whatever it says, makes reading it
+    /// panic or go on forever: each step leaves at least 20 bytes less.
+    #[kani::proof]
+    #[kani::unwind(13)]
+    fn messages_are_read() {
+        let data: [u8; 64] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= data.len());
+        if let Some((packet, rest)) = next_message(&data[..len]) {
+            assert!(rest.len() + 20 <= len);
+            assert!(packet.is_none_or(|(_, head)| head.len() + 20 < len));
+        }
+    }
 }
 
 #[cfg(test)]

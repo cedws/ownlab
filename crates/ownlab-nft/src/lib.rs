@@ -314,36 +314,48 @@ impl Nft {
 
 /// The error messages (acknowledgements, `errno` 0, included) in a packet
 /// from the kernel: (`errno`, sequence number, the kernel's explanation).
-fn answers_in(packet: &[u8]) -> Vec<(i32, u32, Option<String>)> {
+fn answers_in(mut packet: &[u8]) -> Vec<(i32, u32, Option<String>)> {
     let mut out = Vec::new();
-    let mut at = 0;
-    while at + 16 <= packet.len() {
-        let u32_at = |o: usize| u32::from_ne_bytes(packet[o..o + 4].try_into().expect("4 bytes"));
-        let u16_at = |o: usize| u16::from_ne_bytes(packet[o..o + 2].try_into().expect("2 bytes"));
-        let len = u32_at(at) as usize;
-        if len < 16 || at + len > packet.len() {
-            break;
-        }
-        if u16_at(at + 4) == NLMSG_ERROR && len >= 36 {
-            let flags = u16_at(at + 6);
-            let seq = u32_at(at + 8);
-            let errno = -i32::from_ne_bytes(packet[at + 16..at + 20].try_into().expect("4 bytes"));
-            let mut detail = None;
-            if flags & NLM_F_ACK_TLVS != 0 {
-                // The attributes follow the request that failed, which is
-                // included whole unless the kernel capped it to its header.
-                let request = if flags & NLM_F_CAPPED != 0 {
-                    16
-                } else {
-                    u32_at(at + 20) as usize
-                };
-                detail = extack_message(packet.get(at + 20 + request..at + len).unwrap_or(&[]));
-            }
-            out.push((errno, seq, detail));
-        }
-        at += len.next_multiple_of(4);
+    while let Some((answer, rest)) = next_answer(packet) {
+        out.extend(answer.map(|(errno, seq, attrs)| (errno, seq, extack_message(attrs))));
+        packet = rest;
     }
     out
+}
+
+/// The answer in the first message of `packet` (`errno`, sequence number,
+/// attributes), if it is one, and what follows the message. `None`: no more
+/// messages.
+#[allow(clippy::type_complexity)] // said above
+fn next_answer(packet: &[u8]) -> Option<(Option<(i32, u32, &[u8])>, &[u8])> {
+    let u32_at = |o: usize| u32::from_ne_bytes(packet[o..o + 4].try_into().expect("4 bytes"));
+    let u16_at = |o: usize| u16::from_ne_bytes(packet[o..o + 2].try_into().expect("2 bytes"));
+    if packet.len() < 16 {
+        return None;
+    }
+    let len = u32_at(0) as usize;
+    if len < 16 || len > packet.len() {
+        return None;
+    }
+    let mut answer = None;
+    if u16_at(4) == NLMSG_ERROR && len >= 36 {
+        let flags = u16_at(6);
+        let errno = u32_at(16).cast_signed().wrapping_neg();
+        let mut attrs = &[][..];
+        if flags & NLM_F_ACK_TLVS != 0 {
+            // The attributes follow the request that failed, which is
+            // included whole unless the kernel capped it to its header.
+            let request = if flags & NLM_F_CAPPED != 0 {
+                16
+            } else {
+                u32_at(20) as usize
+            };
+            attrs = packet.get(20 + request..len).unwrap_or(&[]);
+        }
+        answer = Some((errno, u32_at(8), attrs));
+    }
+    let rest = packet.get(len.next_multiple_of(4)..).unwrap_or(&[]);
+    Some((answer, rest))
 }
 
 fn extack_message(mut attrs: &[u8]) -> Option<String> {
@@ -361,6 +373,42 @@ fn extack_message(mut attrs: &[u8]) -> Option<String> {
         attrs = attrs.get(len.next_multiple_of(4)..).unwrap_or(&[]);
     }
     None
+}
+
+/// Proofs about the code itself, by Kani (see `proofs/README.md`).
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    /// No packet of up to 64 bytes, whatever it says, makes reading the
+    /// kernel's answers panic or go on forever: each step leaves at least 16
+    /// bytes less.
+    #[kani::proof]
+    fn answers_are_read() {
+        let packet: [u8; 64] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= packet.len());
+        if let Some((answer, rest)) = next_answer(&packet[..len]) {
+            assert!(rest.len() + 16 <= len);
+            assert!(answer.is_none_or(|(_, _, attrs)| attrs.len() + 20 <= len));
+        }
+    }
+
+    /// Nor does any explanation in them, of up to 16 bytes.
+    #[kani::proof]
+    #[kani::unwind(18)]
+    #[kani::stub(std::string::String::from_utf8_lossy, some_text)]
+    fn explanations_are_read() {
+        let attrs: [u8; 16] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= attrs.len());
+        let _ = extack_message(&attrs[..len]);
+    }
+
+    /// The standard library's own business.
+    fn some_text(_: &[u8]) -> std::borrow::Cow<'_, str> {
+        "".into()
+    }
 }
 
 #[cfg(test)]

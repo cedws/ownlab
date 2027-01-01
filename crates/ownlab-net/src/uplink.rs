@@ -367,6 +367,53 @@ fn receive(stream: &UnixStream) -> io::Result<OwnedFd> {
     }
 }
 
+/// Proofs about the code itself, by Kani (see `proofs/README.md`): for
+/// every address there is.
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    /// Whether `ip` is in `net/prefix`.
+    fn within(ip: u32, net: [u8; 4], prefix: u32) -> bool {
+        (ip ^ u32::from_be_bytes(net)) >> (32 - prefix) == 0
+    }
+
+    /// The IPv4 addresses that are out of reach are these.
+    #[kani::proof]
+    fn forbidden_v4() {
+        let ip: u32 = kani::any();
+        let out_of_reach = within(ip, [0, 0, 0, 0], 8)
+            || within(ip, [127, 0, 0, 0], 8)
+            || within(ip, [169, 254, 0, 0], 16)
+            || within(ip, [224, 0, 0, 0], 4)
+            || ip == u32::MAX
+            || ip == u32::from_be_bytes([100, 100, 100, 100]);
+        assert!(forbidden(IpAddr::V4(ip.into())) == out_of_reach);
+    }
+
+    /// Writing an IPv4 address as an IPv6 one doesn't get around it.
+    #[kani::proof]
+    #[kani::unwind(9)]
+    fn forbidden_mapped() {
+        let ip: u32 = kani::any();
+        let v4 = std::net::Ipv4Addr::from(ip);
+        assert!(forbidden(IpAddr::V6(v4.to_ipv6_mapped())) == forbidden(IpAddr::V4(v4)));
+    }
+
+    /// The host's own IPv6 addresses for itself and its links are out of
+    /// reach.
+    #[kani::proof]
+    #[kani::unwind(17)]
+    fn forbidden_v6() {
+        let bits: u128 = kani::any();
+        let local = bits <= 1 || bits >> 118 == 0xfe80 >> 6 || bits >> 120 == 0xff;
+        let out = forbidden(IpAddr::V6(Ipv6Addr::from(bits)));
+        assert!(!local || out);
+        let service = 0xfd7a_115c_a1e0_0000_0000_0000_0000_0053;
+        assert!(!out || local || bits == service || bits >> 32 == 0xffff);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

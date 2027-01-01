@@ -211,6 +211,51 @@ pub fn is_tailnet(ip: Ipv4Addr) -> bool {
 /// Prefix of instance TAP device names.
 pub const TAP_PREFIX: &str = "ti";
 
+/// Proofs about the code itself, by Kani (see `proofs/README.md`).
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    /// Of every address, [`is_tailnet`] is being in 100.64.0.0/10.
+    #[kani::proof]
+    fn tailnet_addresses() {
+        let ip: u32 = kani::any();
+        assert!(is_tailnet(ip.into()) == (0x6440_0000..0x6480_0000).contains(&ip));
+    }
+
+    /// No private, shared, loopback, link-local or multicast address counts
+    /// as public.
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn public_addresses() {
+        let ip = Ipv4Addr::from(kani::any::<u32>());
+        let public = is_public(ip.into());
+        let inside = ip.is_private()
+            || ip.is_loopback()
+            || ip.is_link_local()
+            || ip.is_multicast()
+            || ip.is_broadcast()
+            || ip.is_unspecified()
+            || is_tailnet(ip);
+        assert!(!(public && inside));
+    }
+
+    /// The same of IPv6 addresses.
+    #[kani::proof]
+    #[kani::unwind(17)]
+    fn public_addresses6() {
+        let ip = Ipv6Addr::from(kani::any::<u128>());
+        let public = is_public(ip.into());
+        let inside = ip.is_unique_local()
+            || ip.is_loopback()
+            || ip.is_unicast_link_local()
+            || ip.is_multicast()
+            || ip.is_unspecified()
+            || ip.to_ipv4_mapped().is_some();
+        assert!(!(public && inside));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

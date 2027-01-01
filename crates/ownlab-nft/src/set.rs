@@ -190,15 +190,8 @@ fn range_elements(
     ip: impl Fn(u128) -> Value,
 ) -> Vec<Element> {
     spans.sort_unstable();
-    let mut merged: Vec<(u128, u128)> = Vec::new();
-    for (start, end) in spans {
-        match merged.last_mut() {
-            Some(last) if start <= last.1.saturating_add(1) => last.1 = last.1.max(end),
-            _ => merged.push((start, end)),
-        }
-    }
     let mut out = Vec::new();
-    for (start, end) in merged {
+    for (start, end) in merged(&spans) {
         out.push(Element::new(vec![ip(start)]));
         if end < max {
             let mut marker = Element::new(vec![ip(end + 1)]);
@@ -207,6 +200,18 @@ fn range_elements(
         }
     }
     out
+}
+
+/// `spans`, which are sorted, with overlapping and adjacent ones made one.
+fn merged(spans: &[(u128, u128)]) -> Vec<(u128, u128)> {
+    let mut merged: Vec<(u128, u128)> = Vec::with_capacity(spans.len());
+    for &(start, end) in spans {
+        match merged.last_mut() {
+            Some(last) if start <= last.1.saturating_add(1) => last.1 = last.1.max(end),
+            _ => merged.push((start, end)),
+        }
+    }
+    merged
 }
 
 /// A set's definition.
@@ -358,6 +363,42 @@ pub fn put_elements(
     use MsgType::{DelSetElem, NewSetElem};
     for change in [NewSetElem, DelSetElem, NewSetElem] {
         change_elements(batch, change, family, table, set, None, elements);
+    }
+}
+
+/// Proofs about the code itself, by Kani (see `proofs/README.md`).
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    /// Of any three ranges within 256 addresses from `base`: merged, they
+    /// hold the same addresses, and have at least one address between them
+    /// (so that the end of one is never the start of the next).
+    fn merged_from(base: u128) {
+        let spans: [(u8, u8); 3] = kani::any();
+        kani::assume(spans.iter().all(|(a, b)| a <= b));
+        kani::assume(spans[0].0 <= spans[1].0 && spans[1].0 <= spans[2].0);
+        let spans = spans.map(|(a, b)| (base + u128::from(a), base + u128::from(b)));
+        let x = base + u128::from(kani::any::<u8>());
+        let holds = |all: &[(u128, u128)]| all.iter().any(|&(a, b)| a <= x && x <= b);
+        let merged = merged(&spans);
+        assert!(holds(&merged) == holds(&spans));
+        for pair in merged.windows(2) {
+            assert!(pair[1].0 - pair[0].1 >= 2);
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn merged_at_the_start() {
+        merged_from(0);
+    }
+
+    /// Where one past the last address is no address.
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn merged_at_the_end() {
+        merged_from(u128::MAX - 255);
     }
 }
 

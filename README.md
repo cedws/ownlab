@@ -1158,6 +1158,7 @@ just check   # formatting, clippy (-D warnings), and tests
 just build   # release build
 just openapi # openapi.json and the console's types, after changing the API
 just prove   # the proofs, and the test vectors made from their model
+just verify  # the proofs about the Rust code itself
 ```
 
 What keeps projects apart (policies, the firewall ruleset, addresses) is modelled

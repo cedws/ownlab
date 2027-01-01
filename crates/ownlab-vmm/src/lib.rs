@@ -889,6 +889,20 @@ pub async fn vsock_connect(socket: &Path, port: u32) -> Result<UnixStream> {
     Ok(stream)
 }
 
+/// Proofs about the code itself, by Kani (see `proofs/README.md`).
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    /// Of every number of vCPUs, there is a queue, and not too many.
+    #[kani::proof]
+    fn queues_are_bounded() {
+        let cpus: u32 = kani::any();
+        let pairs = u32::from(queue_pairs(cpus));
+        assert!(pairs >= 1 && pairs <= MAX_QUEUES && pairs <= cpus.max(1));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};

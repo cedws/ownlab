@@ -281,6 +281,32 @@ fn add_default_route(sock: &OwnedFd, dev: &str, gateway: Ipv4Addr) -> Result<()>
     )
 }
 
+/// Proofs about the code itself, by Kani (see `proofs/README.md`).
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    /// Of every prefix length, the mask has that many ones, in front.
+    #[kani::proof]
+    fn masks_are_prefixes() {
+        let prefix: u8 = kani::any();
+        let mask = u32::from(prefix_to_mask(prefix));
+        assert!(mask.count_ones() == u32::from(prefix.min(32)));
+        assert!(mask.leading_ones() == mask.count_ones());
+    }
+
+    /// Of every address, the kernel gets its bytes in order.
+    #[kani::proof]
+    fn addresses_keep_their_bytes() {
+        let ip = Ipv4Addr::from(kani::any::<u32>());
+        let raw = sockaddr_in(ip);
+        // After the port.
+        for i in 0..4 {
+            assert!(raw.sa_data[2 + i].to_ne_bytes()[0] == ip.octets()[i]);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

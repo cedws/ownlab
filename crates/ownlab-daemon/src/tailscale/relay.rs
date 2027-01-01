@@ -110,6 +110,29 @@ async fn accept(listener: TcpListener, key: Key, targets: Targets) {
     }
 }
 
+/// Proofs about the code itself, by Kani (see `proofs/README.md`).
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    /// Wherever the count is, even where it starts over, there is a target
+    /// if there are any, and it is one of them.
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn someone_has_the_turn() {
+        let all: [u8; 4] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= all.len());
+        let targets = &all[..len];
+        let start: usize = kani::any();
+        let mut next = start;
+        let target = turn(targets, &mut next);
+        assert!(target.is_some() == (len > 0));
+        assert!(target.is_none_or(|t| targets.contains(&t)));
+        assert!(len == 0 || next == start.wrapping_add(1));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

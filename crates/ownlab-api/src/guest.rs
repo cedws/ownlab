@@ -147,12 +147,16 @@ pub mod frame {
     fn parse_header(h: [u8; 5]) -> std::io::Result<(u8, usize)> {
         let len = u32::from_be_bytes([h[1], h[2], h[3], h[4]]) as usize;
         if len > MAX_PAYLOAD {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                format!("a frame of {len} bytes"),
-            ));
+            return Err(too_large(len));
         }
         Ok((h[0], len))
+    }
+
+    fn too_large(len: usize) -> std::io::Error {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("a frame of {len} bytes"),
+        )
     }
 
     /// Read one frame: its kind and payload.
@@ -192,6 +196,54 @@ pub mod frame {
         out.extend_from_slice(&len.to_be_bytes());
         out.extend_from_slice(payload);
         out
+    }
+
+    /// Proofs about the code itself, by Kani (see `proofs/README.md`).
+    #[cfg(kani)]
+    mod verified {
+        use super::*;
+
+        /// Of every header, the length is accepted only up to the limit, which
+        /// is what is made room for.
+        #[kani::proof]
+        #[kani::stub(too_large, some_error)]
+        fn headers_are_limited() {
+            let header: [u8; 5] = kani::any();
+            let stated = u32::from_be_bytes([header[1], header[2], header[3], header[4]]) as usize;
+            match parse_header(header) {
+                Ok((kind, len)) => {
+                    assert!(kind == header[0] && len == stated && len <= MAX_PAYLOAD)
+                }
+                Err(_) => assert!(stated > MAX_PAYLOAD),
+            }
+        }
+
+        /// Every frame with a payload of up to four bytes is read as written.
+        #[kani::proof]
+        #[kani::unwind(6)]
+        #[kani::stub(too_large, some_error)]
+        fn frames_round_trip() {
+            let payload: [u8; 4] = kani::any();
+            let len: usize = kani::any();
+            kani::assume(len <= payload.len());
+            let kind: u8 = kani::any();
+            let bytes = encode(kind, &payload[..len]);
+            let Ok((k, p)) = read(&mut &bytes[..]) else {
+                unreachable!()
+            };
+            assert!(k == kind && p == payload[..len]);
+        }
+
+        /// Of every exit code, the other side reads the same.
+        #[kani::proof]
+        fn exit_codes_round_trip() {
+            let code: i32 = kani::any();
+            assert!(exit_code(&code.to_be_bytes()) == code);
+        }
+
+        fn some_error(_: usize) -> std::io::Error {
+            std::io::ErrorKind::InvalidData.into()
+        }
     }
 }
 

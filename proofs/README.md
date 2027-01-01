@@ -9,7 +9,8 @@ together is testing: `Vectors.lean` runs the model on made-up inputs and writes
 its answers to `crates/*/testdata`, and `cargo test` has the Rust code give the
 same ones. For the firewall that means the same netlink messages, compared by
 hash. That catches a change to either side, but unlike a proof only for the
-inputs tried.
+inputs tried. Some small functions have proofs about [the code itself](#the-code-itself),
+too.
 
 ## Running
 
@@ -149,6 +150,41 @@ commit the new vectors. `cargo test` needs no Lean.
 
 There is no `sorry`. `Ownlab/Axioms.lean` fails the build if a theorem listed
 there depends on anything but Lean's standard axioms.
+
+## The code itself
+
+[Kani](https://github.com/model-checking/kani) takes the compiled Rust code and
+looks at all inputs of a given size at once. Where it finds nothing, the function
+can't panic, overflow, or break what its proof says, for any of them. The proofs are
+in `mod verified`, next to the code:
+
+```console
+$ nix develop .#verify
+$ just verify
+```
+
+| Code | What holds | For |
+| --- | --- | --- |
+| `ownlab-net` `uplink.rs` | Which addresses are out of reach, also written as IPv6 ones | all addresses |
+| `ownlab-net` `lib.rs` | No private, local or multicast address is public; which ones are the tailnet's | all addresses |
+| `ownlab-net` `ipam.rs` | The gateway is in its subnet; room is counted right; two instances of a network never share an IPv6 address; IPv6 prefixes are local ones | all subnets and addresses |
+| `ownlab-net` `tailnet.rs` | A connection is read off a packet as it is there, or not at all | packets up to 48 bytes |
+| `ownlab-net` `dns.rs` | Reading an answer never panics | up to 42 bytes, two questions, two answers |
+| `ownlab-nft` `lib.rs`, `queue.rs` | Reading one message of the kernel's never panics, and always gets further; nor does reading its explanation | up to 64 bytes, explanations up to 16 |
+| `ownlab-nft` `set.rs` | Merged ranges hold the same addresses, and don't touch | three ranges of 256 addresses, at the start and the end of all IPv6 ones |
+| `ownlab-api` `guest.rs` | A frame is read as it was written, and never longer than the limit | all headers and exit codes, payloads up to 4 bytes |
+| `ownlab-s3` `lib.rs` | What is read of an object is inside it, and what was asked for | all sizes and numbers, once read from the text |
+| `ownlab-sched` `lib.rs` | The wait before a restart grows, up to a minute | all numbers of restarts |
+| `ownlab-daemon` `sched.rs` | A job is due exactly when its time has come | all times |
+| `ownlab-daemon` `tailscale/relay.rs` | Someone has the turn if there is anyone | up to four targets, any count |
+| `ownlab-guest` `net.rs` | Network masks, and addresses as the kernel takes them | all prefixes and addresses |
+| `ownlab-vmm` `lib.rs` | There is a queue, and no more than vCPUs or the limit | all numbers of vCPUs |
+
+All else is tied to its model by tests only. Kani can't do much about code that waits,
+talks to others, or keeps data in maps and on disk, which most of ownlab does. It is
+taken at its word, like Rust's compiler, and some proofs leave out a function: reading DNS answers takes
+skipping a name to do what its own proof says, and the others leave out how an error is
+worded and the standard library's conversion to text.
 
 ## What they assume
 

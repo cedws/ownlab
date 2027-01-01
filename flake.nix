@@ -76,6 +76,13 @@
             lean4
           ];
         };
+        # For `just verify`.
+        verify = pkgs.mkShell {
+          packages = [
+            pkgs.just
+            (pkgs.callPackage ./nix/kani.nix { })
+          ];
+        };
       });
 
       formatter = forEachSystem (pkgs: pkgs.nixfmt);

@@ -93,6 +93,8 @@ ipnet = { version = "2.12", features = ["serde"] }
 [workspace.lints.rust]
 unsafe_code = "deny"
 missing_debug_implementations = "warn"
+# Set by Kani, which checks the proofs in `mod verified`.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

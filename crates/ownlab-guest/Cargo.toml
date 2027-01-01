@@ -21,6 +21,8 @@ vsock.workspace = true
 # Each unsafe block is commented.
 unsafe_code = "allow"
 missing_debug_implementations = "warn"
+# Set by Kani, which checks the proofs in `mod verified`.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

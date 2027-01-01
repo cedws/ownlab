@@ -23,6 +23,14 @@ openapi:
 prove:
     cd proofs && lake build && lake env lean --run Vectors.lean
 
+# Check the proofs about the Rust code itself (needs Kani: `nix develop
+# .#verify`). `just verify ownlab-net` checks one crate.
+verify *crates='ownlab-api ownlab-daemon ownlab-guest ownlab-net ownlab-nft ownlab-s3 ownlab-sched ownlab-vmm':
+    for crate in {{ crates }}; do \
+        CARGO_TARGET_DIR=target/kani-build cargo kani -p $crate --output-format terse \
+            -Z stubbing -Z unstable-options --harness-timeout 300s -j 4 || exit 1; \
+    done
+
 check: fmt-check lint test
 
 build:

@@ -50,6 +50,22 @@ pub fn backoff(restarts: u32) -> Duration {
     Duration::from_secs(1u64 << restarts.min(6)).min(Duration::from_secs(60))
 }
 
+/// Proofs about the code itself, by Kani (see `proofs/README.md`).
+#[cfg(kani)]
+mod verified {
+    use super::*;
+
+    /// Of every number of restarts, the wait is between 1 and 60 seconds,
+    /// and never shorter than after one restart less.
+    #[kani::proof]
+    fn backoff_grows_and_is_capped() {
+        let n: u32 = kani::any();
+        let wait = backoff(n).as_secs();
+        assert!((1..=60).contains(&wait));
+        assert!(n == 0 || backoff(n - 1).as_secs() <= wait);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

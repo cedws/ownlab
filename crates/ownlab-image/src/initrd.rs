@@ -360,4 +360,30 @@ mod tests {
             ]
         );
     }
+
+    /// The model is `proofs/Ownlab/Modules.lean`.
+    #[test]
+    fn modules_are_ordered_as_the_model_says() {
+        for line in include_str!("../testdata/modules.txt").lines().skip(2) {
+            let (case, want) = line.split_once(" = ").unwrap();
+            let (deps, wanted) = case.split_once(' ').unwrap();
+            let path = |m: &str| format!("kernel/{m}.ko.xz");
+            let lines = deps.split(',').map(|d| {
+                let (m, on) = d.split_once('>').unwrap();
+                let on = on.split('+').filter(|d| !d.is_empty());
+                let on: Vec<String> = on.map(path).collect();
+                format!("{}: {}", path(m), on.join(" "))
+            });
+            let text = lines.collect::<Vec<_>>().join("\n");
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join("modules.dep"), text).unwrap();
+            let wanted: Vec<&str> = wanted.split(',').collect();
+            let want: Vec<String> = want.split(',').map(path).collect();
+            assert_eq!(
+                resolve_modules(dir.path(), &wanted).unwrap(),
+                want,
+                "{line}"
+            );
+        }
+    }
 }

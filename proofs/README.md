@@ -91,6 +91,11 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Upkeep.newer_left`, `Upkeep.outdated_only` | For each good backup that is pruned, as many newer good ones are left as are to be kept, at least one, however many failed since; backups taken by hand stay |
 | `Upkeep.never_shrinks`, `Upkeep.outgrown_spec` | A volume never gets smaller, whatever sizes it is given in whatever order |
 | `Mounts.written_once`, `Mounts.one_instance` | A volume that is written to is mounted once in its project, and no two instances ever have it at once, however mounts are changed |
+| `Mountpoints.none_hidden`, `Mountpoints.all_mounted`, `Mountpoints.resolve_plain` | Each of a container's volumes is mounted where its path leads in the container, through the image's links, and none is hidden by another, whatever order they are listed in |
+| `Life.stops`, `Life.nothing_left` | An instance that is told to stop does, whenever that is, also while its image is fetched or it boots; once it has finished, its VM doesn't run, and nothing is left of it |
+| `Guest.stop_kept`, `Guest.told_own`, `Guest.told_all` | In a container, a request to stop isn't lost if it comes before the workload has started, and an exit code is that of the program that was run |
+| `Guest.not_root`, `Guest.unknown_number` | A container runs as root only if its image says so, or names a user that has root's number; a number that the image doesn't know is in root's group |
+| `Modules.order_spec` | Kernel modules are loaded after those they depend on, and none is left out |
 | `Logs.capped`, `Logs.tail_spec` | An instance's logs take no more than twice their limit, and the end of what it printed is always there |
 | `RepoNames.component_plain`, `RepoNames.tag_plain`, `RepoNames.split_inj` | No name of a repository or a tag leads out of the registry's directory, or to its own files, and no two lead to the same place |
 | `Endings.succeeded_iff`, `Endings.crash_fails`, `Endings.gone_fails` | A run succeeded if and only if its workload exited with 0 in time, and its guest didn't crash. One that crashed, or was gone without a word, failed |
@@ -151,6 +156,12 @@ there depends on anything but Lean's standard axioms.
 - **Instances can be started and do stop** for `Reconcile.gets_there`, and the cron
   library finds the next time on a schedule for `Reconcile.runs_iff`.
 - **A VMM that says it resized its VM did** (`Resize.settles`).
+- **Each step of an instance's life ends** (`Life.stops`): making its disks, booting, and
+  shutting down have time limits, or are cut short. That the code goes through the steps of
+  `Life.lean` was checked by reading it; only an instance that can't start is tested.
+- **The kernel doesn't give a process the number of one that has only just ended**
+  (`Guest.told_own`). It goes through all others first.
+- **Volumes have no links where other volumes are mounted in them** (`Mountpoints.none_hidden`).
 - **Rules are loaded when something changes.** The theorems are about the rules
   for the state at hand, not about the moments until `refresh` has loaded them.
 - **No instance has a link-local address** (`World.Routable`): they are all from
@@ -168,8 +179,7 @@ there depends on anything but Lean's standard axioms.
 - The MCP server's tools. Each is a request to the daemon's API as whoever calls
   it, so what `Web.lean` and `SignIn.lean` say of those holds for tools, too.
 - The command line, the web console's pages, and what is only shown.
-- That the daemon's parts are put together right: how it starts, and in which order an
-  instance is booted and stopped.
+- That the daemon's parts are put together right: how it starts.
 
 ## Findings
 
@@ -415,3 +425,16 @@ and a VM went on with its old disk, or a fork of one with a new one. Each volume
 what it is to be filled from until it is (`Snapshots.restore_pending`, `Snapshots.step_kept`),
 also in the trash, and the snapshot can't be deleted before (`Snapshots.step_found`). A VM
 boots from the snapshot's disk. That was not tried with a real VM.
+
+**Volumes were hidden, and what was written to them lost.** A container's volumes were mounted
+in the order they are listed in, so one on `/data/sub` listed before one on `/data` was behind
+it (`Mountpoints.none_hidden`). One below `/run` was behind the file system that is mounted there
+after. The workload wrote to the outer volume, or to memory, and nothing said so. Two on the
+same path are refused now.
+
+**Containers with a volume behind a link didn't boot.** Images have `/var/run` as a link to
+`/run`, which was followed from the root of the initramfs (`Mountpoints.resolve_plain`).
+
+**Containers that run as a number were in the wrong group.** For a `USER` that isn't in the image's
+`/etc/passwd`, the group was the same number, not root's as with Docker, so files that images
+make writable for that group weren't (`Guest.unknown_number`).

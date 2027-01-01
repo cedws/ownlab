@@ -17,6 +17,10 @@ import Ownlab.Limiter
 import Ownlab.Listeners
 import Ownlab.Listing
 import Ownlab.Loads
+import Ownlab.Mountpoints
+import Ownlab.Guest
+import Ownlab.Modules
+import Ownlab.Life
 import Ownlab.Metadata
 import Ownlab.Disks
 import Ownlab.Endings
@@ -127,6 +131,10 @@ open Ownlab
   Images.running_stays Images.named_stays Images.no_dangling Images.base_stays Images.unreadable_stays Images.recent_stays Images.images_iff
   CloudInit.parts_combine CloudInit.both_kept CloudInit.mime_nested
   Store.load_save Store.others_kept Store.save_elsewhere Store.save_owned Store.replaced_forgotten Store.addRun_owned Store.updateRun_owned Store.updateWorkload_owned Store.emptied Store.scan_spec Store.range_spec
+  Mountpoints.resolve_plain Mountpoints.none_hidden Mountpoints.all_mounted
+  Guest.not_root Guest.unknown_number Guest.stop_kept Guest.told_own Guest.told_all
+  Modules.order_spec
+  Life.nothing_left Life.stops Life.forward Life.not_started
   Endings.succeeded_iff Endings.crash_fails Endings.gone_fails Endings.agree
   Disks.base_spec Disks.base_kept
   Serve.ask_spec Serve.served_iff

@@ -26,7 +26,7 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-daemon/src/databases/mod.rs` | `Apply` (what a database makes) |
 | `ownlab-daemon/src/grow.rs` | `Upkeep` |
 | `ownlab-daemon/src/housekeeping.rs` | `Images`. That it is told of all that is in use is tested |
-| `ownlab-daemon/src/instance.rs` | `Mounts` (volumes), `Vmm` (resuming), `Resize`, `Snapshots` (filling volumes), `Endings`. The order of boot and stop is only tested by hand, with real VMs |
+| `ownlab-daemon/src/instance.rs` | `Mounts` (volumes), `Vmm` (resuming), `Resize`, `Snapshots` (filling volumes), `Endings`, `Life`. That the code goes through the steps of `Life` was checked by reading it, and with real VMs by hand |
 | `ownlab-daemon/src/logfile.rs` | `Logs` |
 | `ownlab-daemon/src/names.rs` | `Names` |
 | `ownlab-daemon/src/network.rs` | `Daemon`, `Published` |
@@ -46,7 +46,12 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-daemon/src/web/clients.rs` | `Clients` |
 | `ownlab-daemon/src/web/mod.rs` | `Web` |
 | `ownlab-daemon/src/web/oauth.rs` | `SignIn` |
+| `ownlab-guest/src/lib.rs` | `Guest` (stopping). Making the workload's environment isn't covered |
+| `ownlab-guest/src/mounts.rs` | `Mountpoints` |
+| `ownlab-guest/src/reaper.rs` | `Guest` |
+| `ownlab-guest/src/user.rs` | `Guest` |
 | `ownlab-image/src/gc.rs` | `Images` |
+| `ownlab-image/src/initrd.rs` | `Modules`. The archive's format isn't covered: with a mistake in it nothing boots |
 | `ownlab-image/src/layers.rs` | `Layers` |
 | `ownlab-image/src/vm.rs` | `Disks`. Making disks is up to `qemu-img` |
 | `ownlab-imds/src/server.rs` | `Metadata` |
@@ -98,18 +103,14 @@ These could have mistakes that no theorem rules out.
 | `ownlab-daemon/src/databases/stats.rs` | Only shown |
 | `ownlab-daemon/src/telemetry.rs` | Only sent to where the configuration says |
 | `ownlab-daemon/src/lib.rs` | Starts the two halves of the daemon |
-| `ownlab-guest/src/lib.rs` | The guest's init. A guest is only trusted with itself: what is proven holds whatever it does |
-| `ownlab-guest/src/adopt.rs` | As above |
-| `ownlab-guest/src/agent.rs` | As above |
-| `ownlab-guest/src/boot.rs` | As above |
-| `ownlab-guest/src/net.rs` | As above |
-| `ownlab-guest/src/reaper.rs` | As above |
-| `ownlab-guest/src/user.rs` | As above |
+| `ownlab-guest/src/adopt.rs` | Runs in the guest, which is only trusted with itself: what is proven of isolation holds whatever it does. Tested |
+| `ownlab-guest/src/agent.rs` | As above, but not tested |
+| `ownlab-guest/src/boot.rs` | As above, but only tested by hand. Where volumes go is `Mountpoints` |
+| `ownlab-guest/src/net.rs` | As above, but not tested |
 | `ownlab-image/src/oci.rs` | Downloads and unpacks images; how layers are merged is `Layers` |
 | `ownlab-image/src/pinned.rs` | Downloads files with a known digest |
 | `ownlab-image/src/firmware.rs` | Which file that is |
 | `ownlab-image/src/kernel.rs` | Which file that is |
-| `ownlab-image/src/initrd.rs` | Makes the guest's initramfs. With a mistake in it nothing boots |
 | `ownlab-image/src/lib.rs` | Types |
 | `ownlab-imds/src/signer.rs` | Signs tokens, with a library |
 | `ownlab-imds/src/lib.rs` | Types |

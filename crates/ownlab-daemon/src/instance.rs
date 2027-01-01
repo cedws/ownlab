@@ -1806,6 +1806,39 @@ mod tests {
         assert_eq!(set_size(&d, &project, "4x512").await, generation);
     }
 
+    /// The model is `proofs/Ownlab/Life.lean`.
+    #[tokio::test]
+    async fn nothing_is_left_of_an_instance_that_cannot_start() {
+        for stopped in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut d = crate::inner::test_daemon(dir.path());
+            // Nothing is to be downloaded.
+            let cfg = &mut Arc::get_mut(&mut d).unwrap().cfg;
+            cfg.settings.kernel = Some(dir.path().join("kernel"));
+            let project: Name = "shop".parse().unwrap();
+            let generation = set_size(&d, &project, "1x256").await;
+            let inst = running("web-0", "shop", generation);
+            d.rt().instances.insert("web-0".into(), inst);
+            let scratch = d.cfg.scratch_dir().join("web-0.ext4");
+            std::fs::create_dir_all(d.cfg.scratch_dir()).unwrap();
+            std::fs::write(&scratch, "").unwrap();
+            if stopped {
+                assert!(d.request_stop("web-0"));
+            }
+            let p = d.store.load_project(&project).unwrap();
+            let record = p.workloads.values().next().unwrap().clone();
+            let run = run(d.clone(), project, "web-0".into(), record);
+            tokio::time::timeout(Duration::from_secs(30), run)
+                .await
+                .unwrap();
+            assert!(d.rt().instances["web-0"].finished);
+            assert!(!d.request_stop("web-0"));
+            assert!(!d.cfg.instance_dir("web-0").exists());
+            assert!(!d.cfg.snapshot_staging_dir("web-0").exists());
+            assert!(!scratch.exists());
+        }
+    }
+
     /// Whatever has become of the workload that went back to it.
     #[tokio::test]
     async fn a_volume_is_filled_from_its_snapshot_once() {

@@ -88,3 +88,49 @@ pub fn exit_code(status: WaitStatus) -> i32 {
         255
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The model is `proofs/Ownlab/Guest.lean`.
+    #[test]
+    fn everyone_gets_their_own_exit_code() {
+        let reaper = Reaper::start();
+        let threads: Vec<_> = (0..8)
+            .map(|t| {
+                let reaper = reaper.clone();
+                std::thread::spawn(move || {
+                    for n in 0..25 {
+                        let want = t * 25 + n;
+                        // Some leave a child behind, which nobody waits for.
+                        let orphan = if n % 5 == 0 { "true & " } else { "" };
+                        let mut cmd = Command::new("sh");
+                        cmd.arg("-c").arg(format!("{orphan}exit {want}"));
+                        let spawned = reaper.spawn(&mut cmd).unwrap();
+                        let patience = std::time::Duration::from_secs(20);
+                        assert_eq!(spawned.exited.recv_timeout(patience), Ok(want));
+                    }
+                })
+            })
+            .collect();
+        for t in threads {
+            t.join().unwrap();
+        }
+        assert!(reaper.waiters.lock().unwrap().is_empty());
+
+        // Nothing starts that couldn't be entered before it is looked up.
+        let file = std::env::temp_dir().join(format!("ownlab-reaper-{}", std::process::id()));
+        let waiters = reaper.waiters.lock().unwrap();
+        let thread = std::thread::spawn({
+            let (reaper, file) = (reaper.clone(), file.clone());
+            move || reaper.spawn(Command::new("touch").arg(file)).unwrap()
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let early = file.exists();
+        drop(waiters);
+        let code = thread.join().unwrap().exited.recv();
+        std::fs::remove_file(&file).unwrap();
+        assert!(!early && code == Ok(0));
+    }
+}

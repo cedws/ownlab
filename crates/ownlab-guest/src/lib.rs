@@ -24,6 +24,7 @@
 mod adopt;
 mod agent;
 mod boot;
+mod mounts;
 mod net;
 mod reaper;
 mod user;
@@ -66,6 +67,26 @@ pub(crate) enum Main {
     /// Asked to stop before it started: it is stopped as soon as it is.
     StopRequested,
     Running(Pid),
+}
+
+impl Main {
+    /// It has started as `pid`. Returns whether it is to be stopped.
+    fn started(&mut self, pid: Pid) -> bool {
+        matches!(
+            std::mem::replace(self, Self::Running(pid)),
+            Self::StopRequested
+        )
+    }
+
+    /// It is to stop. Returns it if it runs; otherwise it is stopped as soon
+    /// as it does.
+    pub(crate) fn stop(&mut self) -> Option<Pid> {
+        if let Self::Running(pid) = self {
+            return Some(*pid);
+        }
+        *self = Self::StopRequested;
+        None
+    }
 }
 
 /// Enter guest-init mode. Never returns.
@@ -134,13 +155,13 @@ fn boot_and_run() -> Result<i32> {
         .reaper
         .spawn(&mut cmd)
         .with_context(|| format!("starting {program}"))?;
-    let previous = std::mem::replace(&mut *guest.main.lock().expect("lock"), Main::Running(pid));
+    let stop = guest.main.lock().expect("lock").started(pid);
     log!(
         "started {:?} as pid {}",
         guest.config.argv,
         pid.as_raw_nonzero()
     );
-    if matches!(previous, Main::StopRequested) {
+    if stop {
         agent::terminate(&guest, pid);
     }
 
@@ -270,5 +291,26 @@ fn kill_all(sig: Signal) {
     // signals every other process in the guest.
     unsafe {
         libc::kill(-1, sig.as_raw());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The model is `proofs/Ownlab/Guest.lean`.
+    #[test]
+    fn stops_are_kept_as_the_model_says() {
+        for line in include_str!("../testdata/stops.txt").lines().skip(2) {
+            let (events, want) = line.split_once(" = ").unwrap();
+            let pid = Pid::from_raw(7).unwrap();
+            let mut main = Main::Starting;
+            let told = events.split(',').map(|e| match e {
+                "started" => main.started(pid),
+                _ => main.stop() == Some(pid),
+            });
+            let told: Vec<String> = told.map(|t| t.to_string()).collect();
+            assert_eq!(told.join(","), want, "{line}");
+        }
     }
 }

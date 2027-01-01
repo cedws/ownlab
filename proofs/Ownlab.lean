@@ -20,6 +20,10 @@ import Ownlab.Limiter
 import Ownlab.Listeners
 import Ownlab.Listing
 import Ownlab.Loads
+import Ownlab.Mountpoints
+import Ownlab.Guest
+import Ownlab.Modules
+import Ownlab.Life
 import Ownlab.Metadata
 import Ownlab.Disks
 import Ownlab.Endings

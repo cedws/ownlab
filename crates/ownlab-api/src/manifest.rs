@@ -514,6 +514,23 @@ fn check_workload_fields(w: &WorkloadSpec, err: &mut impl FnMut(&str, String)) {
                 "must be an absolute path".into(),
             );
         }
+        // One would hide the other, or the whole image.
+        let parts = |p: &str| -> Vec<String> {
+            let parts = p.split('/').filter(|c| !matches!(*c, "" | "."));
+            parts.map(str::to_owned).collect()
+        };
+        let path = parts(&m.path);
+        if path.is_empty() || path.iter().any(|c| c == "..") {
+            err(
+                &format!("mounts[{i}].path"),
+                "must be a directory below `/`, without `..`".into(),
+            );
+        } else if w.mounts[..i].iter().any(|o| parts(&o.path) == path) {
+            err(
+                &format!("mounts[{i}].path"),
+                format!("another volume is mounted on `{}`", m.path),
+            );
+        }
     }
     if !w.mounts.is_empty() && w.replicas > 1 {
         err(
@@ -729,6 +746,30 @@ mod tests {
             }
             assert_eq!(m.validate().is_ok(), valid == "true", "{line}");
         }
+    }
+
+    #[test]
+    fn mounts_have_places_of_their_own() {
+        let ok = |paths: &[&str]| {
+            let mut m = Manifest::empty("p".parse().unwrap());
+            let mut mounts = Vec::new();
+            for (i, path) in paths.iter().enumerate() {
+                let v = serde_json::json!({ "name": format!("v{i}"), "size": "1GiB" });
+                m.volumes.push(serde_json::from_value(v).unwrap());
+                mounts.push(serde_json::json!({ "volume": format!("v{i}"), "path": path }));
+            }
+            let w = serde_json::json!({
+                "name": "w", "kind": "container", "image": "x", "mounts": mounts,
+            });
+            m.workloads.push(serde_json::from_value(w).unwrap());
+            m.validate().is_ok()
+        };
+        assert!(ok(&["/data/sub", "/data", "/database"]));
+        assert!(!ok(&["/data", "/data"]));
+        assert!(!ok(&["/data", "//data/./"]));
+        assert!(!ok(&["/"]));
+        assert!(!ok(&["/data/.."]));
+        assert!(!ok(&["data"]));
     }
 
     #[test]

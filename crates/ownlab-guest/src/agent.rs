@@ -16,7 +16,7 @@ use ownlab_api::guest::{AGENT_PORT, AgentRequest, frame};
 use rustix::process::Signal;
 use vsock::{VMADDR_CID_ANY, VMADDR_CID_HOST, VsockListener, VsockStream};
 
-use crate::{Guest, Main, log};
+use crate::{Guest, log};
 
 pub fn start(guest: Arc<Guest>) {
     std::thread::Builder::new()
@@ -141,17 +141,10 @@ fn forward(reader: BufReader<VsockStream>, stream: VsockStream, path: &str) -> R
 /// Stop the workload ([`terminate`]), now or as soon as it has started. The
 /// main thread notices the exit and powers off.
 fn stop(guest: &Guest) {
-    let pid = {
-        let mut main = guest.main.lock().expect("lock");
-        match *main {
-            Main::Running(pid) => pid,
-            Main::Starting | Main::StopRequested => {
-                // The workload is stopped as soon as it has started.
-                *main = Main::StopRequested;
-                log!("stop requested before the workload started");
-                return;
-            }
-        }
+    let pid = guest.main.lock().expect("lock").stop();
+    let Some(pid) = pid else {
+        log!("stop requested before the workload started");
+        return;
     };
     terminate(guest, pid);
 }

@@ -32,8 +32,9 @@ pub fn boot() -> Result<GuestConfig> {
     );
 
     assemble_root(&disks)?;
-    mount_volumes(&config, &disks)?;
+    // Volumes may lie in these (`/run/...`), which would hide them after.
     mount_api_filesystems()?;
+    mount_volumes(&config, &disks)?;
     write_etc(&config)?;
 
     rustix::system::sethostname(config.hostname.as_bytes()).context("sethostname")?;
@@ -208,7 +209,13 @@ fn in_root(path: &str) -> String {
 }
 
 fn mount_volumes(config: &GuestConfig, disks: &HashMap<String, PathBuf>) -> Result<()> {
-    for m in &config.mounts {
+    let root = Path::new(NEW_ROOT);
+    let paths: Vec<&str> = config.mounts.iter().map(|m| m.path.as_str()).collect();
+    for (i, place) in crate::mounts::places(root, &paths)? {
+        let m = &config.mounts[i];
+        // The volume it lies in, if it does, may have links of its own.
+        let place = crate::mounts::resolve(root, &place.to_string_lossy())?;
+        let target = root.join(place).to_string_lossy().into_owned();
         let dev = disks
             .get(&m.serial)
             .with_context(|| format!("volume disk {} not found", m.serial))?;
@@ -219,15 +226,9 @@ fn mount_volumes(config: &GuestConfig, disks: &HashMap<String, PathBuf>) -> Resu
         } else {
             (MountFlags::empty(), "")
         };
-        mount_fs(
-            &dev.to_string_lossy(),
-            &in_root(&m.path),
-            "ext4",
-            flags,
-            data,
-        )?;
+        mount_fs(&dev.to_string_lossy(), &target, "ext4", flags, data)?;
         if !m.read_only
-            && let Err(e) = grow_ext4(dev, &in_root(&m.path))
+            && let Err(e) = grow_ext4(dev, &target)
         {
             log!("growing the filesystem on {}: {e:#}", m.path);
         }

@@ -17,6 +17,10 @@ import Ownlab.PolicyText
 import Ownlab.Listing
 import Ownlab.Published
 import Ownlab.Names
+import Ownlab.Mountpoints
+import Ownlab.Guest
+import Ownlab.Modules
+import Ownlab.Life
 import Ownlab.Metadata
 import Ownlab.Disks
 import Ownlab.Endings
@@ -2253,6 +2257,78 @@ def applyCases : Gen String := do
         s!"{commas trash} {commas disowned}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## In the guest -/
+
+def orNone (l : List String) : String := if l.isEmpty then "none" else commas l
+
+/-- Links in the image, the volumes' paths, and which goes where, in which order. -/
+def mountpointCases : Gen String := do
+  let links := ["var/run>/run", "l>data/x", "loop>/loop", "srv/up>../data", "srv/abs>/srv/up/y",
+    "out>../../etc", "self>."]
+  let paths := ["/var/run/a", "/run/a", "/run", "/data", "/data/x", "/data/x/y", "/l", "/l/z",
+    "/loop/a", "/srv/up", "/srv/abs", "/srv/up/../w", "/out", "/etc", "/self/data", "//data/./q",
+    "/database", "/srv", "/self"]
+  let mut out : List String := []
+  for _ in List.range 300 do
+    let there ← links.filterM fun _ => chance 60
+    let mut mounts : List String := []
+    for _ in List.range (1 + (← below 3)) do mounts := mounts ++ [← pick paths]
+    let table : List (Mountpoints.Path × (Bool × List String)) := there.map fun l => match l.splitOn ">" with
+      | [a, b] => (a.splitOn "/", (b.startsWith "/", b.splitOn "/"))
+      | _ => ([], (false, []))
+    let got : Option (List (Nat × Mountpoints.Path)) := Mountpoints.places (fun p => table.lookup p) (mounts.map (·.splitOn "/"))
+    let text := match got with
+      | none => "refused"
+      | some l => commas (l.map fun (m : Nat × Mountpoints.Path) => s!"{m.1}:{"/".intercalate m.2}")
+    out := out ++ [s!"{orNone there} {commas mounts} = {text}"]
+  return "\n".intercalate out ++ "\n"
+
+/-- What the image says, its users and groups, and who that is. -/
+def userCases : Gen String := do
+  let mut out : List String := []
+  let names := ["app", "www", "root", "nobody"]
+  for _ in List.range 200 do
+    let mut users : List Guest.User := []
+    for _ in List.range (← below 4) do
+      users := users ++ [⟨← pick names, ← pick [0, 7, 1000], ← pick [0, 7, 50]⟩]
+    let mut groups : List (String × Nat) := []
+    for _ in List.range (← below 3) do groups := groups ++ [(← pick names, ← pick [0, 7, 50])]
+    let who : Gen Guest.Id := do
+      if ← chance 50 then return .num (← pick [0, 7, 1000, 1001]) else return .name (← pick names)
+    let user ← who
+    let group ← if ← chance 50 then pure none else some <$> who
+    let text : Guest.Id → String | .num n => toString n | .name s => s
+    let spec := text user ++ (match group with | none => "" | some g => ":" ++ text g)
+    let passwd := users.map fun u => s!"{u.name}:x:{u.uid}:{u.gid}::/:/bin/sh"
+    let answer := match Guest.find users groups user group with
+      | none => "unknown" | some (u, g) => s!"{u}:{g}"
+    out := out ++ [s!"{spec} {orNone passwd} {orNone (groups.map fun (n, g) => s!"{n}:x:{g}:")} = {answer}"]
+  return "\n".intercalate out ++ "\n"
+
+/-- All orders in which a workload starts and is told to stop, and when its process is. -/
+def stopCases : String :=
+  let stops (n : Nat) := List.replicate n Guest.Event.stop
+  String.join <| (List.range 4).flatMap fun a => (List.range 3).map fun b =>
+    let l := stops a ++ [Guest.Event.started] ++ stops b
+    let text : Guest.Event → String | .started => "started" | .stop => "stop"
+    s!"{commas (l.map text)} = {commas ((Guest.told .starting l).map toString)}\n"
+
+/-- What each module depends on (only on ones named before it), which are wanted, and the
+order. -/
+def moduleCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 100 do
+    let mut deps : List (String × List String) := []
+    for m in ["a", "b", "c", "d", "e", "f"] do
+      let on ← (deps.map (·.1)).filterM fun _ => chance 35
+      deps := deps ++ [(m, if ← chance 50 then on else on.reverse)]
+    let mut wanted : List String := []
+    for _ in List.range (1 + (← below 4)) do wanted := wanted ++ [← pick (deps.map (·.1))]
+    let order := Modules.order (fun m => (deps.lookup m).getD []) 7 wanted
+    let all ← if ← chance 50 then pure deps else pure deps.reverse
+    out := out ++ [s!"{commas (all.map fun (m, d) => s!"{m}>{"+".intercalate d}")} {commas wanted} = {commas order}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -2313,6 +2389,10 @@ def main : IO Unit := do
   write "ownlab-daemon" "serve" 52 serveCases
   write "ownlab-daemon" "listeners" 53 listenerCases
   write "ownlab-daemon" "resizes" 54 resizeCases
+  write "ownlab-guest" "mountpoints" 55 mountpointCases
+  write "ownlab-guest" "users" 56 userCases
+  write "ownlab-guest" "stops" 57 (return stopCases)
+  write "ownlab-image" "modules" 58 moduleCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

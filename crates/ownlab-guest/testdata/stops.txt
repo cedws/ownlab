@@ -1,0 +1,14 @@
+# Test vectors: stops
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+started = false
+started,stop = false,true
+started,stop,stop = false,true,true
+stop,started = false,true
+stop,started,stop = false,true,true
+stop,started,stop,stop = false,true,true,true
+stop,stop,started = false,false,true
+stop,stop,started,stop = false,false,true,true
+stop,stop,started,stop,stop = false,false,true,true,true
+stop,stop,stop,started = false,false,false,true
+stop,stop,stop,started,stop = false,false,false,true,true
+stop,stop,stop,started,stop,stop = false,false,false,true,true,true

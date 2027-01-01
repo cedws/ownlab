@@ -478,7 +478,7 @@ and the IPv6 prefix. This was found by reading, and not seen to happen.
 guest gave what it had printed one second to get through, and then said that it was done. If
 the host took longer, as with a busy disk, up to 64 KiB at the end were missing, with exit code 0
 (`Output.all_sent`). Database backups are dumped that way. With real VMs and a reader that waits a few
-seconds, 4 of 303 runs lost their end like this. In 3 more, the connection was lost, as the guest
+seconds, 4 of 303 runs lost their end like this. In 2 more, the connection was lost, as the guest
 closed it before all was read. With both fixed, 606 of 606 were whole. This was tried with
 `ownlab exec`, not with a backup. **Backups from before may be incomplete**: `pg_restore -f /dev/null` reads a dump
 to its end, while `--list` only looks at its beginning.

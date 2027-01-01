@@ -19,7 +19,45 @@ pub const FILES: [&str; 3] = [CONFIG, STATE, MEMORY];
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prepared {
     pub multi_queue: bool,
+    /// In the order of the spec's networks.
+    pub nets: Vec<SavedNet>,
     pub hotplug: Option<Hotplug>,
+}
+
+/// A network interface of a saved VM.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedNet {
+    /// cloud-hypervisor's name for it.
+    pub id: String,
+    pub queue_pairs: u16,
+}
+
+/// Is `path` a file, and not a link to one? The VMM wrote what was saved, and
+/// a link would have the daemon read, and give a VM, something else.
+fn check_file(path: &Path) -> Result<()> {
+    let meta = std::fs::symlink_metadata(path)
+        .with_context(|| format!("looking for {}", path.display()))?;
+    if !meta.is_file() {
+        bail!("{} is not a regular file", path.display());
+    }
+    Ok(())
+}
+
+/// Is everything in `saved` what it should be?
+pub fn check(saved: &Path) -> Result<()> {
+    FILES.iter().try_for_each(|f| check_file(&saved.join(f)))
+}
+
+/// What the files in a `dir` from [`prepare`] are links to.
+pub(crate) fn linked(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut targets = Vec::new();
+    for file in FILES {
+        let path = dir.join(file);
+        if std::fs::symlink_metadata(&path)?.is_symlink() {
+            targets.push(std::fs::read_link(&path)?);
+        }
+    }
+    Ok(targets)
 }
 
 /// Where the saved VM's disk with this serial is.
@@ -39,13 +77,25 @@ pub fn disk(saved: &Path, serial: &str) -> Result<PathBuf> {
 /// sockets, outputs, and the paths of its disks, which go by their serials.
 /// Everything else stays as the guest knows it.
 pub fn prepare(saved: &Path, spec: &VmSpec, dir: &Path) -> Result<Prepared> {
+    check(saved)?;
     let mut config = read(saved)?;
     let prepared = adapt(&mut config, &serde_json::to_value(spec.config()?)?)?;
+    expect_fds(&mut config, &prepared.nets);
     std::fs::create_dir_all(dir)?;
     std::fs::write(dir.join(CONFIG), serde_json::to_vec(&config)?)?;
     std::fs::copy(saved.join(STATE), dir.join(STATE))?;
     std::os::unix::fs::symlink(saved.join(MEMORY), dir.join(MEMORY))?;
     Ok(prepared)
+}
+
+/// Have it wait for the TAPs as file descriptors, rather than look for them
+/// by name. In the file, only their number counts.
+fn expect_fds(config: &mut Value, nets: &[SavedNet]) {
+    let configs = config["net"].as_array_mut();
+    for (config, net) in configs.into_iter().flatten().zip(nets) {
+        config["tap"] = Value::Null;
+        config["fds"] = json!(vec![-1; usize::from(net.queue_pairs)]);
+    }
 }
 
 fn read(saved: &Path) -> Result<Value> {
@@ -69,6 +119,7 @@ fn adapt(config: &mut Value, new: &Value) -> Result<Prepared> {
 
     let new_nets = new["net"].as_array().unwrap_or(&none);
     let mut multi_queue = false;
+    let mut saved_nets = Vec::new();
     // Without any, the field is null or not there.
     let mut no_nets = Vec::new();
     let nets = config["net"].as_array_mut().unwrap_or(&mut no_nets);
@@ -78,7 +129,12 @@ fn adapt(config: &mut Value, new: &Value) -> Result<Prepared> {
     for (net, new) in nets.iter_mut().zip(new_nets) {
         net["tap"] = new["tap"].clone();
         net["mac"] = new["mac"].clone();
-        multi_queue |= net["num_queues"].as_u64().unwrap_or_default() > 2;
+        let queues = net["num_queues"].as_u64().unwrap_or(2);
+        multi_queue |= queues > 2;
+        saved_nets.push(SavedNet {
+            id: net["id"].as_str().unwrap_or_default().to_owned(),
+            queue_pairs: u16::try_from(queues / 2).context("too many queues")?,
+        });
     }
 
     if !config["vsock"].is_null() {
@@ -103,6 +159,7 @@ fn adapt(config: &mut Value, new: &Value) -> Result<Prepared> {
     });
     Ok(Prepared {
         multi_queue,
+        nets: saved_nets,
         hotplug,
     })
 }
@@ -154,6 +211,10 @@ mod tests {
             prepared,
             Prepared {
                 multi_queue: true,
+                nets: vec![SavedNet {
+                    id: "_net2".into(),
+                    queue_pairs: 2,
+                }],
                 hotplug: Some(Hotplug {
                     max_cpus: 8,
                     max_memory_mib: 1536
@@ -169,6 +230,23 @@ mod tests {
         // The guest knows its CID.
         assert_eq!(c["vsock"]["cid"], 3);
         assert_eq!(c["landlock_enable"], true);
+        expect_fds(&mut c, &prepared.nets);
+        assert_eq!(c["net"][0]["tap"], Value::Null);
+        assert_eq!(c["net"][0]["fds"], json!([-1, -1]));
+    }
+
+    #[test]
+    fn a_link_among_the_saved_files_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        for file in FILES {
+            std::fs::write(dir.path().join(file), "{}").unwrap();
+        }
+        check(dir.path()).unwrap();
+        let memory = dir.path().join(MEMORY);
+        std::fs::remove_file(&memory).unwrap();
+        std::os::unix::fs::symlink("/etc/passwd", &memory).unwrap();
+        assert!(check(dir.path()).is_err());
+        assert_eq!(linked(dir.path()).unwrap(), [Path::new("/etc/passwd")]);
     }
 
     #[test]

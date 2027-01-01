@@ -8,11 +8,15 @@
 //! ([`vsock_connect`]): a unix socket where the host writes
 //! `CONNECT <port>\n` and the VMM answers `OK <port>\n`.
 //!
-//! The daemon starts cloud-hypervisor inside its network namespace, so it
-//! inherits the TAP devices and needs no privileges beyond `/dev/kvm`.
+//! Each process is confined to its own VM's files ([`sandbox`]). It gets the
+//! VM's TAPs as open file descriptors, and needs no privileges beyond
+//! `/dev/kvm`.
 
+mod connect;
+pub mod sandbox;
 pub mod saved;
 
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -23,6 +27,9 @@ use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::process::{Child, Command};
+
+pub use connect::connect;
+use sandbox::{Access, Files};
 
 /// How the guest is booted.
 #[derive(Debug, Clone)]
@@ -52,6 +59,7 @@ pub struct DiskSpec {
 
 #[derive(Debug, Clone)]
 pub struct NetSpec {
+    /// Its name. The VMM gets the TAP itself opened ([`start`]).
     pub tap: String,
     pub mac: String,
 }
@@ -89,8 +97,7 @@ const MAX_QUEUES: u32 = 8;
 /// without sharing a queue. Fixed at boot; vCPUs hotplugged later share.
 ///
 /// A TAP for more than one pair must be created multiqueue
-/// (`IFF_MULTI_QUEUE`): cloud-hypervisor opens one with that flag exactly
-/// when it has more than one pair, and the kernel refuses the other mix.
+/// (`IFF_MULTI_QUEUE`), and opened that way, once for each pair.
 pub fn queue_pairs(cpus: u32) -> u16 {
     u16::try_from(cpus.clamp(1, MAX_QUEUES)).expect("at most MAX_QUEUES")
 }
@@ -480,6 +487,54 @@ impl VmSpec {
         })
     }
 
+    /// The directory of the VMM's sockets, which it makes itself.
+    fn dir(&self) -> Result<&Path> {
+        let dir = self.api_socket.parent();
+        dir.context("the API socket is in no directory")
+    }
+
+    /// The files it gets.
+    fn files(&self) -> Files {
+        let mut files = Files::default();
+        let mut add = |path: &Path, access| files.add(path, access);
+        let sockets = [
+            Some(&self.api_socket),
+            self.event_monitor.as_ref(),
+            self.vsock.as_ref().map(|(_, socket)| socket),
+        ];
+        let outputs = [&self.serial, &self.console].map(|o| match o {
+            Output::Off => None,
+            Output::File(path) | Output::Socket(path) => Some(path),
+        });
+        for path in sockets.into_iter().chain(outputs).flatten() {
+            add(path.parent().unwrap_or(path), Access::Write);
+        }
+        match &self.boot {
+            Boot::Kernel {
+                kernel, initramfs, ..
+            } => {
+                add(kernel, Access::Read);
+                add(initramfs, Access::Read);
+            }
+            Boot::Firmware(path) => add(path, Access::Read),
+        }
+        for disk in &self.disks {
+            let access = if disk.readonly {
+                Access::Read
+            } else {
+                Access::Write
+            };
+            add(&disk.path, access);
+        }
+        for path in &self.extra_read_paths {
+            add(path, Access::Read);
+        }
+        if let Some(dir) = &self.snapshot_dir {
+            add(dir, Access::Write);
+        }
+        files
+    }
+
     /// Command-line arguments for `cloud-hypervisor`: only the VMM-level
     /// options that the API doesn't cover.
     fn vmm_args(&self) -> Result<Vec<String>> {
@@ -562,24 +617,77 @@ pub fn kill_leftover_vmms(instances: &Path) -> usize {
 const API_READY_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Start cloud-hypervisor, then create and boot the VM through its API.
-/// Its own diagnostics go to `log_file`. If any step fails, the process is
-/// killed and the error returned.
-pub async fn start(binary: &Path, spec: &VmSpec, log_file: &Path) -> Result<Child> {
+/// `taps` has the TAP of each of the spec's networks, opened once for each
+/// queue pair. Its own diagnostics go to `log_file`. If any step fails, the
+/// process is killed and the error returned.
+pub async fn start(
+    binary: &Path,
+    spec: &VmSpec,
+    taps: Vec<Vec<OwnedFd>>,
+    log_file: &Path,
+) -> Result<Child> {
     // Build the config first: a bad spec fails before anything is started.
-    let config = serde_json::to_vec(&spec.config()?).context("encoding the VM config")?;
-    launch(binary, spec, log_file, async |api| {
+    let mut config = spec.config()?;
+    // Networks are added one by one, each with its TAP.
+    let nets = std::mem::take(&mut config.net);
+    if nets.len() != taps.len() {
+        bail!("{} TAPs for {} networks", taps.len(), nets.len());
+    }
+    let nets: Vec<_> = nets
+        .iter()
+        .map(|n| {
+            let mut net = serde_json::to_value(n)?;
+            // By name it would look for it in its own namespace.
+            if let Some(net) = net.as_object_mut() {
+                net.remove("tap");
+            }
+            serde_json::to_vec(&net)
+        })
+        .collect::<Result<_, _>>()
+        .context("encoding the VM's networks")?;
+    let config = serde_json::to_vec(&config).context("encoding the VM config")?;
+    launch(binary, spec, spec.files(), log_file, async |api| {
         api.put_json("vm.create", config).await?;
+        for (net, tap) in nets.into_iter().zip(taps) {
+            api.put_with("vm.add-net", net, tap).await?;
+        }
         api.put("vm.boot").await
     })
     .await
 }
 
-/// Like [`start`], but bring back the VM saved in `dir` ([`saved::prepare`]),
-/// paused: [`Api::resume`] lets it run.
-pub async fn restore(binary: &Path, spec: &VmSpec, dir: &Path, log_file: &Path) -> Result<Child> {
-    let body = serde_json::to_vec(&serde_json::json!({ "source_url": file_url(dir)? }))?;
-    launch(binary, spec, log_file, async |api| {
-        api.put_json("vm.restore", body).await
+/// Like [`start`], but bring back the VM saved in `dir`
+/// ([`saved::prepare`], which says what TAPs it has), paused:
+/// [`Api::resume`] lets it run.
+pub async fn restore(
+    binary: &Path,
+    spec: &VmSpec,
+    dir: &Path,
+    nets: &[saved::SavedNet],
+    taps: Vec<Vec<OwnedFd>>,
+    log_file: &Path,
+) -> Result<Child> {
+    let counts: Vec<_> = taps.iter().map(Vec::len).collect();
+    if !nets.iter().map(|n| usize::from(n.queue_pairs)).eq(counts) {
+        bail!("the TAPs aren't those of the saved VM");
+    }
+    let body = serde_json::json!({
+        "source_url": file_url(dir)?,
+        // Which network each of the descriptors is for, in their order.
+        "net_fds": nets
+            .iter()
+            .map(|n| serde_json::json!({ "id": n.id, "num_fds": n.queue_pairs }))
+            .collect::<Vec<_>>(),
+    });
+    let body = serde_json::to_vec(&body)?;
+    let mut files = spec.files();
+    files.add(dir, Access::Read);
+    for path in saved::linked(dir)? {
+        files.add(&path, Access::Read);
+    }
+    launch(binary, spec, files, log_file, async |api| {
+        api.put_with("vm.restore", body, taps.into_iter().flatten().collect())
+            .await
     })
     .await
 }
@@ -592,20 +700,25 @@ fn file_url(dir: &Path) -> Result<String> {
 async fn launch(
     binary: &Path,
     spec: &VmSpec,
+    files: Files,
     log_file: &Path,
     begin: impl AsyncFnOnce(&Api) -> Result<()>,
 ) -> Result<Child> {
     let log = std::fs::File::create(log_file)
         .with_context(|| format!("creating {}", log_file.display()))?;
-    let mut cmd = Command::new(binary);
+    // Its path, whichever links lead there: it has none of them.
+    let program =
+        std::fs::canonicalize(binary).with_context(|| format!("finding {}", binary.display()))?;
+    let mut cmd = Command::new(&program);
     cmd.args(spec.vmm_args()?)
+        // The daemon's may hold secrets.
+        .env_clear()
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log)
         .kill_on_drop(false);
-    die_with_parent(&mut cmd, rustix::process::Signal::KILL);
-    let mut child = cmd
-        .spawn()
+    let mut child = sandbox::spawn(cmd, &program, spec.dir()?, &files)
+        .await
         .with_context(|| format!("starting {}", binary.display()))?;
 
     let api = Api::new(&spec.api_socket);
@@ -646,29 +759,36 @@ impl Api {
         method: Method,
         endpoint: &str,
         body: Option<Vec<u8>>,
+        fds: Vec<OwnedFd>,
     ) -> Result<Vec<u8>> {
-        let (status, resp) = ownlab_client::unix::request(
-            &self.socket,
-            method,
-            &format!("/api/v1/{endpoint}"),
-            body,
-        )
-        .await?;
+        let path = format!("/api/v1/{endpoint}");
+        let (status, resp) = connect::request(&self.socket, method, &path, body, fds).await?;
         if !status.is_success() {
             bail!(
                 "{endpoint}: {status} {}",
                 String::from_utf8_lossy(&resp).trim()
             );
         }
-        Ok(resp.to_vec())
+        Ok(resp)
+    }
+
+    async fn get(&self, endpoint: &str) -> Result<Vec<u8>> {
+        self.request(Method::GET, endpoint, None, Vec::new()).await
     }
 
     async fn put(&self, endpoint: &str) -> Result<()> {
-        self.request(Method::PUT, endpoint, None).await.map(drop)
+        self.request(Method::PUT, endpoint, None, Vec::new())
+            .await
+            .map(drop)
     }
 
     async fn put_json(&self, endpoint: &str, body: Vec<u8>) -> Result<()> {
-        self.request(Method::PUT, endpoint, Some(body))
+        self.put_with(endpoint, body, Vec::new()).await
+    }
+
+    /// Hand over file descriptors, too.
+    async fn put_with(&self, endpoint: &str, body: Vec<u8>, fds: Vec<OwnedFd>) -> Result<()> {
+        self.request(Method::PUT, endpoint, Some(body), fds)
             .await
             .map(drop)
     }
@@ -677,7 +797,7 @@ impl Api {
     pub async fn wait_ready(&self, timeout: Duration) -> Result<()> {
         let deadline = tokio::time::Instant::now() + timeout;
         loop {
-            if self.request(Method::GET, "vmm.ping", None).await.is_ok() {
+            if self.get("vmm.ping").await.is_ok() {
                 return Ok(());
             }
             if tokio::time::Instant::now() > deadline {
@@ -690,7 +810,7 @@ impl Api {
     /// Device I/O counters (`vm.counters`): per device, e.g.
     /// `{"_disk0": {"read_bytes": ..}, "_net3": {"rx_bytes": ..}}`.
     pub async fn counters(&self) -> Result<serde_json::Value> {
-        let body = self.request(Method::GET, "vm.counters", None).await?;
+        let body = self.get("vm.counters").await?;
         Ok(serde_json::from_slice(&body)?)
     }
 
@@ -717,7 +837,7 @@ impl Api {
     }
 
     async fn info(&self) -> Result<serde_json::Value> {
-        let body = self.request(Method::GET, "vm.info", None).await?;
+        let body = self.get("vm.info").await?;
         Ok(serde_json::from_slice(&body)?)
     }
 
@@ -786,6 +906,19 @@ pub struct EventReader {
     ready: std::collections::VecDeque<VmmEvent>,
 }
 
+/// The most of the events read at once.
+const MAX_EVENTS: u64 = 1 << 20;
+
+/// The start of an event monitor file, as text.
+pub async fn read_events(path: &Path) -> String {
+    use tokio::io::AsyncReadExt as _;
+    let mut text = Vec::new();
+    if let Ok(f) = connect::open_output(path) {
+        let _ = f.take(MAX_EVENTS).read_to_end(&mut text).await;
+    }
+    String::from_utf8_lossy(&text).into_owned()
+}
+
 impl EventReader {
     pub fn new(path: impl Into<PathBuf>) -> Self {
         Self {
@@ -811,13 +944,14 @@ impl EventReader {
     /// Read new bytes; returns whether there were any.
     async fn poll(&mut self) -> bool {
         use tokio::io::{AsyncReadExt, AsyncSeekExt};
-        let Ok(mut f) = tokio::fs::File::open(&self.path).await else {
+        let Ok(mut f) = connect::open_output(&self.path) else {
             return false;
         };
         if f.seek(std::io::SeekFrom::Start(self.offset)).await.is_err() {
             return false;
         }
         let mut buf = Vec::new();
+        let mut f = f.take(MAX_EVENTS);
         if f.read_to_end(&mut buf).await.is_err() || buf.is_empty() {
             return false;
         }
@@ -860,7 +994,7 @@ const VSOCK_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_sec
 /// Connect to a guest vsock port through cloud-hypervisor's hybrid vsock
 /// socket.
 pub async fn vsock_connect(socket: &Path, port: u32) -> Result<UnixStream> {
-    let mut stream = UnixStream::connect(socket)
+    let mut stream = connect(socket)
         .await
         .with_context(|| format!("connecting to {}", socket.display()))?;
     stream

@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail};
 use ownlab_api::api::RunStatus;
 use ownlab_api::guest::{self, AgentRequest, GuestConfig, GuestInterface, GuestMount, Identity};
 use ownlab_api::name::Name;
-use ownlab_api::resource::{EnvValue, WorkloadKind, WorkloadSpec};
+use ownlab_api::resource::{ConcurrencyPolicy, EnvValue, WorkloadKind, WorkloadSpec};
 use ownlab_api::status::InstanceState;
 use ownlab_vmm::{Boot, DiskSpec, Hotplug, IoLimits, NetSpec, Output, VmSpec};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -323,11 +323,17 @@ async fn boot_and_wait_inner(
         Some(m) => (m.saved.multi_queue, m.saved.hotplug),
         None => (ownlab_vmm::queue_pairs(vm.cpus) > 1, vm.hotplug),
     };
-    for a in &plan.nets {
+    let mut taps = Vec::new();
+    for (i, a) in plan.nets.iter().enumerate() {
         d.links
             .create_tap(&a.tap, multi_queue, a.gateway, a.ip, a.ip6)
             .await
             .with_context(|| format!("creating TAP {}", a.tap))?;
+        let pairs = match &memory {
+            Some(m) => m.saved.nets.get(i).map_or(1, |n| n.queue_pairs),
+            None => ownlab_vmm::queue_pairs(vm.cpus),
+        };
+        taps.push(ownlab_net::links::open_tap(&a.tap, pairs)?);
     }
     crate::network::refresh(d).await;
 
@@ -363,10 +369,10 @@ async fn boot_and_wait_inner(
     let vmm_log = plan.log_dir.join("vmm.log");
     let binary = &d.cfg.tools.cloud_hypervisor;
     let started = if let Some(m) = &memory {
-        ownlab_vmm::restore(binary, &vm, &m.dir, &vmm_log).await
+        ownlab_vmm::restore(binary, &vm, &m.dir, &m.saved.nets, taps, &vmm_log).await
     } else {
         use_up().await?;
-        ownlab_vmm::start(binary, &vm, &vmm_log).await
+        ownlab_vmm::start(binary, &vm, taps, &vmm_log).await
     };
     for log in logs.iter_mut() {
         log.vmm_started();
@@ -519,9 +525,7 @@ fn verdict(
 
 /// Why a container ended although its guest init didn't power off.
 async fn unexpected_exit(plan: &Plan, status: Option<ExitStatus>) -> String {
-    let events = tokio::fs::read_to_string(plan.dir.join("events.json"))
-        .await
-        .unwrap_or_default();
+    let events = ownlab_vmm::read_events(&plan.dir.join("events.json")).await;
     let crashed = events.contains("\"panic\"") || events.contains("\"rebooting\"");
     let serial = tail(&plan.log_dir.join("serial.log")).await;
     let vmm_error = tail(&plan.log_dir.join("vmm.log"))
@@ -1290,7 +1294,19 @@ async fn prepare_container(d: &Arc<Daemon>, plan: &Plan) -> Result<Prepared> {
         .spec
         .scratch
         .as_ref()
-        .map_or(2 << 30, |s| s.size.as_u64());
+        .map_or(crate::quota::DEFAULT_SCRATCH, |s| s.size.as_u64());
+    if plan.spec.concurrency == ConcurrencyPolicy::Allow {
+        let others = {
+            let rt = d.rt();
+            let of_job = rt.instances.values().filter(|i| {
+                i.live()
+                    && i.status.name != plan.name
+                    && i.belongs_to(&plan.project, &plan.spec.name)
+            });
+            of_job.count()
+        };
+        crate::quota::check_runs(d, &plan.project, &plan.spec, others).await?;
+    }
     ownlab_storage::create_ext4(
         &d.cfg.tools.mkfs_ext4,
         &scratch,
@@ -1384,6 +1400,7 @@ async fn prepare_vm(d: &Daemon, plan: &Plan, from: Option<&Start>) -> Result<Pre
     // its `image` changes.
     let base = if new_disk {
         let base = d.images.fetch_vm_image(image).await?;
+        crate::quota::check_image(d, &plan.project, &plan.spec, base.virtual_size)?;
         tokio::fs::create_dir_all(disk.parent().expect("has parent")).await?;
         d.images
             .create_vm_disk(&base, &disk, plan.spec.disk.map(|s| s.as_u64()))
@@ -1621,7 +1638,7 @@ fn start_console_hub(d: &Arc<Daemon>, plan: &Plan, socket: PathBuf) {
     tokio::spawn(async move {
         let mut stream = None;
         for _ in 0..100 {
-            if let Ok(s) = tokio::net::UnixStream::connect(&socket).await {
+            if let Ok(s) = ownlab_vmm::connect(&socket).await {
                 stream = Some(s);
                 break;
             }

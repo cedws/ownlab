@@ -262,6 +262,12 @@ async fn take_now(
         disks.push((path, volume_file(&m.volume)));
     }
 
+    let on_disk = disks
+        .iter()
+        .map(|(path, _)| ownlab_storage::allocated(path));
+    let most = on_disk.sum::<u64>() + workload.spec.memory.as_u64();
+    crate::quota::check_more(d, project, most).await?;
+
     let dir = d.cfg.snapshot_dir(project.as_str(), name.as_str());
     let partial = d
         .cfg
@@ -378,6 +384,7 @@ async fn save(
     resumed.with_context(|| format!("resuming {}", source.name))?;
     saved?;
     moved?;
+    ownlab_vmm::saved::check(to)?;
     Ok(paused)
 }
 

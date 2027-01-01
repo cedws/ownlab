@@ -81,14 +81,14 @@ A few functions have proofs about the code itself, too: see
 | `ownlab-imds/src/server.rs` | `Metadata` |
 | `ownlab-net/src/dns.rs` | `Dns` |
 | `ownlab-net/src/egress.rs` | `Flows`, `Limiter` (how many), `Uplink` (where to), `Relay` |
-| `ownlab-net/src/firewall.rs` | `Firewall`, `Learned`, `Wire` |
+| `ownlab-net/src/firewall.rs` | `Firewall`, `Learned`, `Wire`. The table that counts connections isn't covered: it can only refuse, and is tested with the kernel |
 | `ownlab-net/src/ipam.rs` | `Ipam` |
 | `ownlab-net/src/lib.rs` | `Cidr` (what of a range is public) |
 | `ownlab-net/src/limit.rs` | `Limiter` |
 | `ownlab-net/src/relay.rs` | `Relay`. That `tokio` and the kernel tell it of an end or an error is assumed; tested with real connections |
 | `ownlab-net/src/tailnet.rs` | `Dns` (what a packet's flow is) |
 | `ownlab-net/src/uplink.rs` | `Uplink`, `Clients` |
-| `ownlab-nft/src/expr.rs` | `Nft`, `Wire` |
+| `ownlab-nft/src/expr.rs` | `Nft`, `Wire`. Counting connections isn't covered: tested with the kernel |
 | `ownlab-nft/src/queue.rs` | `Edges` (reading packets). Holding and letting go is tested with real connections |
 | `ownlab-nft/src/rule.rs` | `Nft`, `Wire` |
 | `ownlab-nft/src/set.rs` | `Ranges`, `Wire` |
@@ -113,6 +113,10 @@ could have mistakes that no theorem rules out.
 | File | Why |
 | --- | --- |
 | `ownlab-daemon/src/paths.rs` | Reads the configuration, with a library. What a setting means is up to its user |
+| `ownlab-daemon/src/quota.rs` | Adds up what a project takes. Tested, as is that uploads at once can't take the same room |
+| `ownlab-daemon/src/limited.rs` | Hands connections on to the web server. How many is `Limiter` |
+| `ownlab-vmm/src/sandbox.rs` | Has the kernel make namespaces. What a VMM can still reach is tested from inside one |
+| `ownlab-vmm/src/connect.rs` | Opens sockets and files without following links that a VMM made. Tested |
 | `ownlab-daemon/src/drives.rs` | Asks ownlab OS. That a drive which isn't there isn't taken for an empty one is tested |
 | `ownlab-daemon/src/databases/api.rs` | Turns requests into changes, which `Store`, `Apply` and `Trash` are about; who may make them is `Web` |
 | `ownlab-daemon/src/stats.rs` | Reads numbers, which are only shown |

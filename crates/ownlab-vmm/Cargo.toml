@@ -16,6 +16,15 @@ tokio.workspace = true
 http.workspace = true
 tracing.workspace = true
 rustix.workspace = true
+libc.workspace = true
+http-body-util.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[[test]]
+name = "sandbox"
+harness = false
 
 [lints]
 workspace = true

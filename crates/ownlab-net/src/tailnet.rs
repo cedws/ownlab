@@ -16,13 +16,17 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use ownlab_nft::{Decision, Queue};
-use tokio::sync::Semaphore;
 
 use crate::firewall::{FROM_TAILNET_QUEUE, Firewall, Proto, REFUSED_MARK, TO_TAILNET_QUEUE};
+use crate::limit::{Limiter, Limits};
 
-/// Decisions being made at once; packets past that are dropped, and their
-/// senders try again.
-const MAX_DECISIONS: usize = 256;
+/// Decisions being made at once, for each direction; packets past that are
+/// dropped, and their senders try again.
+const DECISIONS: Limits = Limits {
+    total: 1024,
+    per_project: 256,
+    per_client: 128,
+};
 
 /// Which way a connection is opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -44,6 +48,14 @@ pub struct Flow {
 }
 
 impl Flow {
+    /// The instance's address.
+    fn instance(&self) -> Ipv6Addr {
+        match self.direction {
+            Direction::In => self.dst,
+            Direction::Out => self.src,
+        }
+    }
+
     /// Of a packet, from its IPv6 header on. Packets with extension headers
     /// aren't understood.
     fn of(direction: Direction, packet: &[u8]) -> Option<Self> {
@@ -86,7 +98,7 @@ where
             queue: Arc::new(queue),
             firewall: firewall.clone(),
             recheck,
-            slots: Arc::new(Semaphore::new(MAX_DECISIONS)),
+            slots: Limiter::new(firewall.owners(), DECISIONS),
             runtime: tokio::runtime::Handle::current(),
         };
         let decide = Arc::clone(&decide);
@@ -103,7 +115,7 @@ struct HeldPackets {
     queue: Arc<Queue>,
     firewall: Firewall,
     recheck: Duration,
-    slots: Arc<Semaphore>,
+    slots: Arc<Limiter>,
     runtime: tokio::runtime::Handle,
 }
 
@@ -133,8 +145,9 @@ impl HeldPackets {
                 }
             };
             for p in packets {
-                let slot = Arc::clone(&self.slots).try_acquire_owned();
-                let (Some(flow), Ok(slot)) = (Flow::of(self.direction, &p.head), slot) else {
+                let flow = Flow::of(self.direction, &p.head);
+                let slot = flow.and_then(|f| self.slots.acquire(f.instance().into()));
+                let (Some(flow), Some(slot)) = (flow, slot) else {
                     answer(&self.queue, p.id, Decision::Drop);
                     continue;
                 };

@@ -22,10 +22,13 @@
 //! $XDG_CONFIG_HOME/ownlab/config.toml
 //! ```
 
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use bytesize::ByteSize;
+use ownlab_api::name::Name;
 use serde::{Deserialize, Serialize};
 
 /// `config.toml`. Every field is optional.
@@ -63,6 +66,20 @@ pub struct Settings {
     pub registry: RegistrySettings,
     pub web: WebSettings,
     pub mcp: McpSettings,
+    pub limits: LimitSettings,
+}
+
+/// `[limits]`: what one project may take of the host, so that there is
+/// something left for the others.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LimitSettings {
+    /// Disk space for each project (see [`crate::quota`]). No limit by
+    /// default.
+    #[serde(with = "ownlab_api::size::option")]
+    pub project_disk: Option<ByteSize>,
+    /// Projects with a limit of their own.
+    pub project_disks: BTreeMap<Name, ByteSize>,
 }
 
 /// `[mcp]`: the Model Context Protocol server for AI agents. It is part of

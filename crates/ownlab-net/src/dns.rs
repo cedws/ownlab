@@ -21,7 +21,7 @@ use std::time::Duration;
 use anyhow::{Result, bail};
 use tokio::net::UdpSocket;
 
-use crate::limit::Limiter;
+use crate::limit::{Limiter, Limits, Owners};
 
 pub const TYPE_A: u16 = 1;
 pub const TYPE_AAAA: u16 = 28;
@@ -30,13 +30,16 @@ const RCODE_NXDOMAIN: u8 = 3;
 const RCODE_REFUSED: u8 = 5;
 const RCODE_SERVFAIL: u8 = 2;
 
-/// Queries in flight at once, in total. Each forwarded query holds a
+/// Queries in flight at once. Each forwarded query holds a
 /// socket for up to the upstream timeout, so without a cap an instance
-/// flooding queries could exhaust the daemon's file descriptors.
-const MAX_IN_FLIGHT: usize = 512;
-/// Queries in flight at once from one instance, so one noisy instance
-/// can't use up the share of the others.
-const MAX_IN_FLIGHT_PER_CLIENT: usize = 32;
+/// flooding queries could exhaust the daemon's file descriptors. Less for
+/// each project and instance, so that a noisy one can't use up the share of
+/// the others.
+const IN_FLIGHT: Limits = Limits {
+    total: 2048,
+    per_project: 256,
+    per_client: 32,
+};
 
 /// What to do with a query.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -235,9 +238,10 @@ pub async fn serve(
     socket: UdpSocket,
     backend: Arc<dyn Backend>,
     upstream: SocketAddr,
+    owners: &Owners,
 ) -> Result<()> {
     let socket = Arc::new(socket);
-    let in_flight = Limiter::new(MAX_IN_FLIGHT, MAX_IN_FLIGHT_PER_CLIENT);
+    let in_flight = Limiter::new(owners, IN_FLIGHT);
     let mut buf = vec![0u8; 4096];
     loop {
         let (n, peer) = match socket.recv_from(&mut buf).await {

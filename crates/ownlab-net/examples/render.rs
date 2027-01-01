@@ -13,11 +13,13 @@ async fn main() {
                 tap: "tiabc".into(),
                 ip: ip("10.80.0.2"),
                 ip6: Some(ip6("fd00:0:0:1::2")),
+                project: "default".into(),
             },
             Endpoint {
                 tap: "tidef".into(),
                 ip: ip("10.80.0.3"),
                 ip6: Some(ip6("fd00:0:0:1::3")),
+                project: "default".into(),
             },
         ],
         allow: vec![(ip6("fd00:0:0:1::2"), ip6("fd00:0:0:1::3"), Proto::Tcp, 5432)],

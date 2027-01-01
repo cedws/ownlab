@@ -118,6 +118,11 @@ pub async fn start(
             "database `{db}` is not running; start it to back it up"
         )));
     }
+    // About as large as the one before.
+    let all = d.store.backups(project)?;
+    let last = all.iter().filter(|b| b.database == *db);
+    let last = last.max_by_key(|b| b.started_at).map_or(0, |b| b.bytes);
+    crate::quota::check_more(d, project, last).await?;
     let busy = super::begin(d, project, db, "backup")?;
     let b = BackupView {
         id: new_id(),

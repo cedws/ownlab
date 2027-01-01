@@ -208,6 +208,13 @@ enabled = false
 # MCP server for AI agents (see "Agent Control" below); needs the web console
 enabled = false
 
+[limits]
+# Disk space each project may take (default: no limit; see "What one project
+# can take" below)
+# project_disk = "200GiB"
+# Projects with a limit of their own
+# project_disks = { shop = "1TiB" }
+
 [metrics]
 # Push OpenTelemetry metrics over OTLP/HTTP (protobuf) to this collector;
 # they are posted to <url>/v1/metrics. Setting OTEL_EXPORTER_OTLP_ENDPOINT
@@ -497,9 +504,15 @@ and drive, and its data is there.
 
 ### VM sandboxing and guest health
 
-Every instance runs in its own `cloud-hypervisor` process with its seccomp
-filter enabled and a Landlock sandbox that limits the process to its own VM's
-files. The daemon also follows each VMM's lifecycle events:
+Every instance runs in its own `cloud-hypervisor` process, which a guest that
+breaks out of its VM would have to get out of as well. Each one has:
+
+- its own user, mount, PID, network, IPC, and UTS namespaces, and no
+  capabilities. It sees its own VM's files and nothing else of the host's, no
+  other process, and no network: the daemon hands it its TAP devices opened;
+- cloud-hypervisor's seccomp filter, and Landlock on top of the mounts.
+
+It ends with the daemon. The daemon also follows each VMM's lifecycle events:
 
 - A container whose guest reboots or panics (which means its init or kernel
   crashed) is marked as failed instead of silently booting its workload again.
@@ -507,6 +520,39 @@ files. The daemon also follows each VMM's lifecycle events:
   `ownlab events`, and a virtio watchdog resets a VM whose watchdog daemon
   stops responding.
 - Guests return freed memory to the host (virtio-balloon free page reporting).
+
+### What one project can take
+
+Projects share the host, so what one of them can take is limited, whatever its
+instances do:
+
+| | Instance | Project | Host |
+| --- | --- | --- | --- |
+| TCP connections to the internet, and as many UDP flows | 1,024 | 4,096 | 16,384 |
+| DNS queries being answered | 32 | 256 | 2,048 |
+| Connections to the metadata service, and as many to S3 | 256 | 1,024 | 4,096 |
+| Tailnet connections being decided on, each way | 128 | 256 | 1,024 |
+| Answers of DNS remembered for hostname rules | | 16,384 | 65,536 |
+| Connections the kernel tracks, for IPv4 and for IPv6 | | 1/8 of the host's `nf_conntrack_max`, at most 16,384 | |
+
+An instance's IPv4 and IPv6 addresses count separately. The first row is lower
+if the daemon may only have few files open (`ulimit -Hn` below 262,144).
+
+Disk space has no limit unless you set one: `project_disk` in `[limits]`. Disks
+are sparse and take space only as they are written to, when it is too late to
+refuse it. So volumes, scratch disks (2 GiB unless the workload says otherwise),
+and VM disks count with their full size, for every replica. Buckets, snapshots,
+backups, and the trash count with what they take. A change that would go past the
+limit is refused, and so are uploads to buckets (`QuotaExceeded`). If the limits
+of all projects together fit on the disk, none of them can fill it for the others.
+
+- VMs need a `disk` size then, no smaller than their image.
+- Images and the registry don't count: projects share them. Nor do logs, which
+  have a limit of their own.
+- Setting a limit below what a project has doesn't take anything from it. It
+  just can't grow.
+
+A bucket's own `quota` holds with or without it.
 
 ### Docker and Podman in a microVM (experimental)
 

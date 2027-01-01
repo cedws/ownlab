@@ -531,6 +531,7 @@ impl Daemon {
     ) -> Result<Project> {
         self.normalize(project, &mut new)?;
         self.check_change(project, old, &new)?;
+        crate::quota::check(self, project, old, &new).await?;
         crate::trash::make_way_for(self, project, old, &mut new).await?;
         for name in new.buckets.keys().filter(|n| !old.buckets.contains_key(*n)) {
             self.objects

@@ -110,6 +110,7 @@ pub enum Interface<'a> {
 /// Connection states (`ct state`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CtState {
+    New = 8,
     Invalid = 1,
     Established = 2,
     Related = 4,
@@ -395,6 +396,59 @@ impl Rule {
             op: CmpOp::Eq,
             data: vec![1],
         })
+    }
+
+    /// The connection's mark is `mark`.
+    #[must_use]
+    pub fn ct_marked(self, mark: u32) -> Self {
+        self.push(Expr::Ct {
+            key: CtKey::Mark,
+            dest: Reg::FIRST,
+        })
+        .push(Expr::Cmp {
+            src: Reg::FIRST,
+            op: CmpOp::Eq,
+            data: mark.to_ne_bytes().to_vec(),
+        })
+    }
+
+    /// Set the connection's mark.
+    #[must_use]
+    pub fn set_ct_mark(self, mark: u32) -> Self {
+        self.push(Expr::Load {
+            dest: Reg::FIRST,
+            data: mark.to_ne_bytes().to_vec(),
+        })
+        .push(Expr::CtSet {
+            key: CtKey::Mark,
+            src: Reg::FIRST,
+        })
+    }
+
+    /// Count the connection with the others from the same subnet, whose
+    /// prefix is `mask`, in `set` (a [`dynamic`](crate::SetSpec::dynamic) one
+    /// of addresses of that family). The rule goes on if there are more than
+    /// `limit`.
+    ///
+    /// The kernel may count a connection twice if it gets here twice.
+    #[must_use]
+    pub fn connections_over(self, mask: IpAddr, set: &SetRef, limit: u32) -> Self {
+        let (me, field, mask) = match mask {
+            IpAddr::V4(m) => (self.ipv4(), Field::SourceAddr, m.octets().to_vec()),
+            IpAddr::V6(m) => (self.ipv6(), Field::SourceAddr6, m.octets().to_vec()),
+        };
+        me.push(field.load(Reg::FIRST))
+            .push(Expr::Bitwise {
+                reg: Reg::FIRST,
+                len: u32::try_from(mask.len()).expect("small"),
+                mask,
+            })
+            .push(Expr::ConnectionsOver {
+                set: set.name.clone(),
+                set_id: set.id,
+                key: Reg::FIRST,
+                limit,
+            })
     }
 
     /// There is a transparent socket for the packet (`socket transparent 1`).

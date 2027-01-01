@@ -270,6 +270,21 @@ impl ownlab_s3::Backend for Services {
             .is_ok_and(|proj| proj.buckets.contains_key(&b))
     }
 
+    fn quota(&self, project: &str, bucket: &str) -> ownlab_s3::Quota {
+        let none = ownlab_s3::Quota::default();
+        let (Ok(name), Ok(bucket)) = (project.parse::<Name>(), bucket.parse::<Name>()) else {
+            return none;
+        };
+        let Ok(p) = self.0.store.load_project(&name) else {
+            return none;
+        };
+        let own = p.buckets.get(&bucket).and_then(|b| b.spec.quota);
+        ownlab_s3::Quota {
+            bucket: own.map(|q| q.as_u64()),
+            project: crate::quota::for_buckets(&self.0, &name, &p),
+        }
+    }
+
     fn buckets(&self) -> Vec<(String, String)> {
         self.0
             .store

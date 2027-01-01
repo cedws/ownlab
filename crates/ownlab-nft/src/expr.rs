@@ -52,6 +52,7 @@ pub(crate) enum CmpOp {
 pub(crate) enum CtKey {
     State = 0,
     Direction = 1,
+    Mark = 3,
 }
 
 /// What a rule does with a packet it matches.
@@ -99,6 +100,19 @@ pub(crate) enum Expr {
     Ct {
         key: CtKey,
         dest: Reg,
+    },
+    CtSet {
+        key: CtKey,
+        src: Reg,
+    },
+    /// Count the connection under the key in `key`, and go on with the rule
+    /// if that makes more than `limit` of them (`add @set { … ct count over
+    /// … }`).
+    ConnectionsOver {
+        set: String,
+        set_id: u32,
+        key: Reg,
+        limit: u32,
     },
     Lookup {
         set: String,
@@ -190,6 +204,30 @@ impl Expr {
                 "ct",
                 Box::new(move |a| {
                     a.be32(2, *key as u32).be32(1, dest.0);
+                }),
+            ),
+            Self::CtSet { key, src } => (
+                "ct",
+                Box::new(move |a| {
+                    a.be32(2, *key as u32).be32(4, src.0);
+                }),
+            ),
+            Self::ConnectionsOver {
+                set,
+                set_id,
+                key,
+                limit,
+            } => (
+                "dynset",
+                Box::new(move |a| {
+                    // `NFT_DYNSET_OP_ADD`, with an expression for each key.
+                    a.string(1, set).be32(2, *set_id).be32(3, 0).be32(4, key.0);
+                    a.nest(7, |e| {
+                        e.string(1, "connlimit").nest(2, |c| {
+                            // `NFT_CONNLIMIT_F_INV`: over, not up to.
+                            c.be32(1, *limit).be32(2, 1);
+                        });
+                    });
                 }),
             ),
             Self::Lookup {

@@ -192,12 +192,18 @@ pub fn open(
 /// instances.
 #[cfg(test)]
 pub fn test_daemon(dir: &std::path::Path) -> Arc<Daemon> {
+    test_daemon_with(dir, crate::paths::Settings::default())
+}
+
+/// The same, with settings.
+#[cfg(test)]
+pub fn test_daemon_with(dir: &std::path::Path, settings: crate::paths::Settings) -> Arc<Daemon> {
     let cfg = Config {
         data_dir: dir.join("data"),
         runtime_dir: dir.join("run"),
         config_file: dir.join("config.toml"),
         socket: dir.join("sock"),
-        settings: crate::paths::Settings::default(),
+        settings,
         tools: crate::paths::Tools::find(&crate::paths::ToolSettings::default()),
         unprivileged_port_start: 1024,
     };
@@ -237,9 +243,16 @@ async fn main(cfg: Config) -> Result<bool> {
         .context("installing firewall rules")?;
     // Everything that reaches the host network goes through the relay:
     // start it before anything needs it.
-    ownlab_net::egress::start(ownlab_net::uplink::Uplink::new(cfg.uplink_socket()), &links)
-        .await
-        .context("starting the egress relay")?;
+    ownlab_net::egress::start(
+        ownlab_net::uplink::Uplink::new(cfg.uplink_socket()),
+        &links,
+        firewall.owners(),
+    )
+    .await
+    .context("starting the egress relay")?;
+    if let Err(e) = firewall.limit_connections().await {
+        tracing::warn!("one project can use up the host's connection tracking: {e:#}");
+    }
 
     let initrd = build_initrd(&cfg).await;
     let d = open(cfg, links, firewall, initrd)?;
@@ -261,9 +274,9 @@ async fn main(cfg: Config) -> Result<bool> {
         .await
         .context("binding the metadata service")?;
     let imds_router = ownlab_imds::router(Arc::new(services.clone()), d.signer.clone())?;
+    let owners = d.firewall.owners().clone();
     tokio::spawn(async move {
-        let svc = imds_router.into_make_service_with_connect_info::<SocketAddr>();
-        if let Err(e) = axum::serve(imds, svc).await {
+        if let Err(e) = crate::limited::serve(imds, imds_router, &owners).await {
             tracing::error!("metadata service: {e}");
         }
     });
@@ -273,9 +286,9 @@ async fn main(cfg: Config) -> Result<bool> {
         .await
         .context("binding the S3 endpoint")?;
     let s3_router = ownlab_s3::router(Arc::new(services.clone()), d.objects.clone());
+    let owners = d.firewall.owners().clone();
     tokio::spawn(async move {
-        let svc = s3_router.into_make_service_with_connect_info::<SocketAddr>();
-        if let Err(e) = axum::serve(s3, svc).await {
+        if let Err(e) = crate::limited::serve(s3, s3_router, &owners).await {
             tracing::error!("S3 endpoint: {e}");
         }
     });
@@ -290,10 +303,11 @@ async fn main(cfg: Config) -> Result<bool> {
     let dns = UdpSocket::bind(("0.0.0.0", 53))
         .await
         .context("binding DNS")?;
+    let owners = d.firewall.owners().clone();
     let dns_backend: Arc<dyn ownlab_net::dns::Backend> = Arc::new(services.clone());
     tokio::spawn(async move {
         let upstream = SocketAddr::new(IpAddr::V4(ownlab_net::UPSTREAM_DNS_IP), 53);
-        if let Err(e) = ownlab_net::dns::serve(dns, dns_backend, upstream).await {
+        if let Err(e) = ownlab_net::dns::serve(dns, dns_backend, upstream, &owners).await {
             tracing::error!("DNS: {e}");
         }
     });

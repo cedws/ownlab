@@ -216,12 +216,14 @@ fn merged(spans: &[(u128, u128)]) -> Vec<(u128, u128)> {
 
 /// A set's definition.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // the kernel's flags
 pub struct SetSpec {
     pub(crate) name: String,
     pub(crate) keys: Vec<KeyType>,
     pub(crate) interval: bool,
     pub(crate) timeout: bool,
     pub(crate) anonymous: bool,
+    pub(crate) dynamic: bool,
 }
 
 impl SetSpec {
@@ -233,6 +235,7 @@ impl SetSpec {
             interval: false,
             timeout: false,
             anonymous: false,
+            dynamic: false,
         }
     }
 
@@ -258,13 +261,20 @@ impl SetSpec {
         self
     }
 
+    /// Rules add elements, as packets come.
+    #[must_use]
+    pub fn dynamic(mut self) -> Self {
+        self.dynamic = true;
+        self
+    }
+
     fn concatenated(&self) -> bool {
         self.keys.len() > 1
     }
 
     pub(crate) fn encode(&self, a: &mut Attrs, table: &str, id: u32) {
         // `NFT_SET_*`: anonymous 1, constant 2, interval 4, timeout 0x10,
-        // concatenated ranges 0x80.
+        // dynamic (`NFT_SET_EVAL`) 0x20, concatenated ranges 0x80.
         let mut flags = 0u32;
         if self.anonymous {
             flags |= 1 | 2;
@@ -277,6 +287,9 @@ impl SetSpec {
         }
         if self.timeout {
             flags |= 0x10;
+        }
+        if self.dynamic {
+            flags |= 0x20;
         }
         let key_type = self.keys.iter().fold(0, |t, k| (t << 6) | k.id());
         let key_len: usize = if self.concatenated() {

@@ -84,6 +84,18 @@ pub trait Backend: Send + Sync + 'static {
     fn bucket_exists(&self, project: &str, bucket: &str) -> bool;
     /// Every bucket as (project, bucket).
     fn buckets(&self) -> Vec<(String, String)>;
+    /// How much may be stored in the bucket. No limit by default.
+    fn quota(&self, _project: &str, _bucket: &str) -> Quota {
+        Quota::default()
+    }
+}
+
+/// The most bytes that may be stored: in one bucket, and in all buckets of its
+/// project together, with those in the trash.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Quota {
+    pub bucket: Option<u64>,
+    pub project: Option<u64>,
 }
 
 struct AppState {
@@ -159,6 +171,9 @@ impl S3Error {
             "InsufficientStorage",
             e.to_string(),
         )
+    }
+    fn over_quota(e: &std::io::Error) -> Self {
+        Self::new(StatusCode::FORBIDDEN, "QuotaExceeded", e.to_string())
     }
     fn internal(e: impl std::fmt::Display) -> Self {
         Self::new(
@@ -906,6 +921,96 @@ fn too_large() -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::FileTooLarge, "object too large")
 }
 
+/// What an upload takes of its bucket's and its project's quota. It counts
+/// until this is dropped, which mustn't be before what was uploaded is among
+/// the objects (or parts): several uploads at once stay within the quota
+/// together.
+#[derive(Debug)]
+struct Room {
+    store: Store,
+    project: String,
+    bucket: String,
+    quota: Quota,
+    /// Stored already, in the bucket and in the project.
+    used: (u64, u64),
+    taken: u64,
+}
+
+impl Room {
+    async fn new(s: &AppState, project: &str, bucket: &str) -> Result<Self, S3Error> {
+        let mut room = Self {
+            store: s.store.clone(),
+            project: project.to_owned(),
+            bucket: bucket.to_owned(),
+            quota: s.backend.quota(project, bucket),
+            used: (0, 0),
+            taken: 0,
+        };
+        room.used = room.stored().await.map_err(S3Error::internal)?;
+        Ok(room)
+    }
+
+    async fn stored(&self) -> anyhow::Result<(u64, u64)> {
+        let (p, b) = (&self.project, &self.bucket);
+        Ok((
+            match self.quota.bucket {
+                Some(_) => self.store.bucket_size(p, b).await?,
+                None => 0,
+            },
+            match self.quota.project {
+                Some(_) => self.store.project_size(p).await?,
+                None => 0,
+            },
+        ))
+    }
+
+    fn check(&self, received: (u64, u64), used: (u64, u64)) -> std::io::Result<()> {
+        for (quota, n, whose) in [
+            (self.quota.bucket, received.0 + used.0, "the bucket"),
+            (self.quota.project, received.1 + used.1, "the project"),
+        ] {
+            if quota.is_some_and(|q| n > q) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::QuotaExceeded,
+                    format!("this is more than {whose} may still store"),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Take `bytes` more.
+    fn take(&mut self, bytes: u64) -> std::io::Result<()> {
+        if self.quota == Quota::default() {
+            return Ok(());
+        }
+        self.store
+            .receiving(&self.project, &self.bucket, bytes, false);
+        self.taken += bytes;
+        let received = self.store.being_received(&self.project, &self.bucket);
+        self.check(received, self.used)
+    }
+
+    /// Whether there is still room, now that all has been received: others
+    /// may have finished meanwhile.
+    async fn confirm(&self) -> Result<(), S3Error> {
+        // In this order: one that finishes in between counts twice, not never.
+        let received = self.store.being_received(&self.project, &self.bucket);
+        let used = self.stored().await.map_err(S3Error::internal)?;
+        self.check(received, used)
+            .map_err(|e| S3Error::over_quota(&e))
+    }
+}
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        if self.taken > 0 {
+            self.store
+                .receiving(&self.project, &self.bucket, self.taken, true);
+        }
+    }
+}
+
 /// A received request body on disk.
 #[derive(Debug)]
 struct Received {
@@ -923,10 +1028,11 @@ struct BodySink {
     size: u64,
     limit: u64,
     store: Store,
+    room: Option<Room>,
 }
 
 impl BodySink {
-    fn new(s: &AppState, file: tokio::fs::File, limit: u64) -> Self {
+    fn new(s: &AppState, file: tokio::fs::File, limit: u64, room: Option<Room>) -> Self {
         Self {
             file,
             sha: Sha256::new(),
@@ -934,6 +1040,7 @@ impl BodySink {
             size: 0,
             limit,
             store: s.store.clone(),
+            room,
         }
     }
 
@@ -963,21 +1070,29 @@ impl chunked::Sink for BodySink {
         if self.size > self.limit {
             return Err(too_large());
         }
+        if let Some(room) = &mut self.room {
+            room.take(data.len() as u64)?;
+        }
         self.sha.update(data);
         self.md.update(data);
         self.file.write_all(data).await
     }
 }
 
-/// Stream the body to a staging file, decoding `aws-chunked` if needed, and
-/// verify the declared payload hash or chunk signatures.
+/// Stream the body of an object or part to a staging file, if there is room
+/// for it. What is returned with it has to be kept until it is stored.
 async fn receive(
     s: &AppState,
+    (project, bucket): (&str, &str),
     headers: &HeaderMap,
     signer: Option<sigv4::ChunkSigner>,
     body: Body,
-) -> Result<Received, S3Error> {
-    receive_limited(s, headers, signer, body, MAX_OBJECT).await
+) -> Result<(Received, Room), S3Error> {
+    let mut room = Some(Room::new(s, project, bucket).await?);
+    let received = receive_into(s, headers, signer, body, MAX_OBJECT, &mut room).await?;
+    let room = room.ok_or_else(|| S3Error::internal("the body wasn't counted"))?;
+    room.confirm().await?;
+    Ok((received, room))
 }
 
 /// The declared payload mode. Requests from clients always sign
@@ -999,12 +1114,26 @@ fn payload_mode(headers: &HeaderMap) -> Result<sigv4::Payload<'_>, S3Error> {
         })
 }
 
+/// Stream a body that isn't stored to a staging file.
 async fn receive_limited(
     s: &AppState,
     headers: &HeaderMap,
     signer: Option<sigv4::ChunkSigner>,
     body: Body,
     limit: u64,
+) -> Result<Received, S3Error> {
+    receive_into(s, headers, signer, body, limit, &mut None).await
+}
+
+/// Stream the body to a staging file, decoding `aws-chunked` if needed, and
+/// verify the declared payload hash or chunk signatures.
+async fn receive_into(
+    s: &AppState,
+    headers: &HeaderMap,
+    signer: Option<sigv4::ChunkSigner>,
+    body: Body,
+    limit: u64,
+    room: &mut Option<Room>,
 ) -> Result<Received, S3Error> {
     let payload = payload_mode(headers)?;
     let aws_chunked = headers
@@ -1042,7 +1171,7 @@ async fn receive_limited(
     let (staged, file) = s.store.stage().await.map_err(S3Error::internal)?;
     let reader = StreamReader::new(body.into_data_stream().map_err(std::io::Error::other));
     let mut reader = BufReader::new(reader);
-    let mut sink = BodySink::new(s, file, limit);
+    let mut sink = BodySink::new(s, file, limit, room.take());
 
     let result: std::io::Result<()> = async {
         if chunked {
@@ -1068,6 +1197,7 @@ async fn receive_limited(
         return Err(match e.kind() {
             std::io::ErrorKind::FileTooLarge => S3Error::too_large(limit),
             std::io::ErrorKind::StorageFull => S3Error::storage_full(&e),
+            std::io::ErrorKind::QuotaExceeded => S3Error::over_quota(&e),
             std::io::ErrorKind::PermissionDenied => S3Error::new(
                 StatusCode::FORBIDDEN,
                 "SignatureDoesNotMatch",
@@ -1076,6 +1206,7 @@ async fn receive_limited(
             _ => S3Error::bad(format!("reading body: {e}")),
         });
     }
+    *room = sink.room.take();
     let sha256 = hex::encode(sink.sha.finalize());
     if let sigv4::Payload::Sha256(declared) = payload
         && !declared.eq_ignore_ascii_case(&sha256)
@@ -1158,7 +1289,7 @@ async fn put_object(
     body: Body,
 ) -> S3Result {
     let precondition = precondition(headers)?;
-    let r = receive(s, headers, signer, body).await?;
+    let (r, _room) = receive(s, (project, bucket), headers, signer, body).await?;
     let meta = store::ObjectMeta {
         key: key.to_owned(),
         size: r.size,
@@ -1227,6 +1358,8 @@ async fn copy_object(
         .head(&src_project, &src_bucket, &src_key)
         .await
         .ok_or_else(S3Error::no_key)?;
+    let mut room = Room::new(s, project, bucket).await?;
+    room.take(meta.size).map_err(|e| S3Error::over_quota(&e))?;
     let staged = s
         .store
         .stage_copy(&src_project, &src_bucket, &meta)
@@ -1246,7 +1379,9 @@ async fn copy_object(
         last_modified: OffsetDateTime::now_utc(),
         ..meta
     };
+    room.confirm().await?;
     commit(s, project, bucket, staged, &new_meta, precondition).await?;
+    drop(room);
     Ok(xml(format!(
         "<CopyObjectResult><LastModified>{}</LastModified><ETag>{}</ETag></CopyObjectResult>",
         iso8601(new_meta.last_modified),
@@ -1400,7 +1535,7 @@ async fn upload_part(
 ) -> S3Result {
     check_part(part)?;
     check_upload(s, project, bucket, key, upload_id).await?;
-    let r = receive(s, headers, signer, body).await?;
+    let (r, _room) = receive(s, (project, bucket), headers, signer, body).await?;
     s.store
         .put_part(project, bucket, upload_id, part, r.staged)
         .await
@@ -1467,7 +1602,8 @@ async fn upload_part_copy(
     }
 
     let (staged, file) = s.store.stage().await.map_err(S3Error::internal)?;
-    let mut sink = BodySink::new(s, file, MAX_OBJECT);
+    let room = Room::new(s, project, bucket).await?;
+    let mut sink = BodySink::new(s, file, MAX_OBJECT, Some(room));
     let copied: std::io::Result<()> = async {
         src.seek(std::io::SeekFrom::Start(start)).await?;
         sink.write_all(&mut src.take(len)).await?;
@@ -1476,10 +1612,14 @@ async fn upload_part_copy(
     .await;
     copied.map_err(|e| match e.kind() {
         std::io::ErrorKind::StorageFull => S3Error::storage_full(&e),
+        std::io::ErrorKind::QuotaExceeded => S3Error::over_quota(&e),
         _ => S3Error::internal(e),
     })?;
     if sink.size != len {
         return Err(S3Error::internal("the source object's data is truncated"));
+    }
+    if let Some(room) = &sink.room {
+        room.confirm().await?;
     }
     s.store
         .put_part(project, bucket, upload_id, part, staged)
@@ -2717,5 +2857,113 @@ mod tests {
     fn http_dates() {
         let t = OffsetDateTime::from_unix_timestamp(1_369_353_600).unwrap();
         assert_eq!(http_date(t), "Fri, 24 May 2013 00:00:00 GMT");
+    }
+
+    /// Buckets `a` and `b` of a project that may store 100 bytes, 60 of them
+    /// in `a`.
+    #[derive(Debug)]
+    struct Limited;
+    impl Backend for Limited {
+        fn credential(&self, _: &str) -> Option<Credential> {
+            Some(Credential {
+                secret: "secret".into(),
+                session_token: None,
+                principal: Principal::Workload {
+                    project: "p".into(),
+                    source: None,
+                    grants: ["a", "b"]
+                        .map(|bucket| Grant {
+                            bucket: bucket.into(),
+                            read: true,
+                            write: true,
+                        })
+                        .into(),
+                },
+            })
+        }
+        fn bucket_exists(&self, _: &str, _: &str) -> bool {
+            true
+        }
+        fn buckets(&self) -> Vec<(String, String)> {
+            Vec::new()
+        }
+        fn quota(&self, _: &str, bucket: &str) -> Quota {
+            Quota {
+                bucket: (bucket == "a").then_some(60),
+                project: Some(100),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn quotas_hold() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        for bucket in ["a", "b"] {
+            store.create_bucket("p", bucket).await.unwrap();
+        }
+        let s: Shared = Arc::new(AppState {
+            backend: Arc::new(Limited),
+            store: store.clone(),
+        });
+        let put = async |uri: &str, n: usize| {
+            let (status, _, body) = send(&s, Method::PUT, uri, &[], &"x".repeat(n)).await;
+            if status != StatusCode::OK {
+                assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+                assert_eq!(element(&body, "Code"), "QuotaExceeded");
+            }
+            status == StatusCode::OK
+        };
+        assert!(!put("/a/big", 61).await, "the bucket's quota");
+        assert!(put("/a/k", 60).await);
+        assert!(!put("/a/k2", 1).await);
+        assert!(!put("/b/big", 41).await, "the project's quota");
+        assert!(put("/b/k", 10).await);
+        // Copies count, too.
+        let copy = [("x-amz-copy-source", "/a/k")];
+        let (status, ..) = send(&s, Method::PUT, "/b/copy", &copy, "").await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        // So do parts of an upload that isn't finished.
+        let (_, _, body) = send(&s, Method::POST, "/b/parts?uploads", &[], "").await;
+        let upload = format!(
+            "/b/parts?partNumber=1&uploadId={}",
+            element(&body, "UploadId")
+        );
+        assert!(put(&upload, 20).await);
+        assert_eq!(store.project_size("p").await.unwrap() / 10, 9);
+        assert!(!put("/b/k2", 11).await);
+
+        // And what is in the trash, until it is purged.
+        store.trash_bucket("p", "a", "t1").await.unwrap();
+        assert!(!put("/b/k2", 11).await);
+        store.purge_bucket("p", "t1").await.unwrap();
+        assert!(put("/b/k2", 11).await);
+        // Nothing is left of those that were refused.
+        assert_eq!(store.being_received("p", "b"), (0, 0));
+    }
+
+    /// Uploads at the same time can't take the same room.
+    #[tokio::test]
+    async fn quotas_hold_for_uploads_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = AppState {
+            backend: Arc::new(Limited),
+            store: Store::open(dir.path()).unwrap(),
+        };
+        let mut first = Room::new(&s, "p", "b").await.unwrap();
+        let mut second = Room::new(&s, "p", "b").await.unwrap();
+        first.take(60).unwrap();
+        assert!(second.take(60).is_err());
+        drop(second);
+        first.confirm().await.unwrap();
+        let mut third = Room::new(&s, "p", "a").await.unwrap();
+        third.take(40).unwrap();
+        // The first is stored: it counts as that from now on.
+        s.store.create_bucket("p", "b").await.unwrap();
+        let path = dir.path().join("p/b/uploads/u");
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("part-1"), [0; 61]).unwrap();
+        drop(first);
+        assert!(third.confirm().await.is_err());
     }
 }

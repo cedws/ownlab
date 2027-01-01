@@ -284,6 +284,7 @@ async fn ownlab() -> Result<()> {
         tap: "titest".into(),
         ip: "10.80.0.2".parse()?,
         ip6: Some(INSTANCE),
+        project: "default".into(),
     }];
     let policy = Policy {
         endpoints: endpoints.clone(),

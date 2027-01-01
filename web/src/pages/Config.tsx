@@ -29,6 +29,7 @@ const GROUPS = {
     title: "General",
     settings: [
       { key: "bind", label: "Publish on", hint: "The host address published ports bind to, unless a workload names one.", unset: "127.0.0.1" },
+      { key: "limits.project_disk", label: "Disk space per project", hint: "The most each project may take, e.g. 200GiB. Volumes and disks count with their full size.", unset: "no limit" },
       { key: "s3_port", label: "S3 port", kind: "port", hint: "Tailnet HTTPS port of the S3 endpoint; 0 for none.", unset: "9000" },
       { key: "ipv6_prefix", label: "IPv6 prefix", hint: "Instances get their addresses from it. Changing it moves every project.", unset: "random, kept" },
       { key: "issuer", label: "OIDC issuer", hint: "The issuer in workloads' identity tokens.", unset: "http://metadata.ownlab.internal" },

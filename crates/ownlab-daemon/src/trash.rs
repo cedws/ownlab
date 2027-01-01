@@ -334,6 +334,14 @@ pub async fn restore(
         )));
     }
 
+    if let TrashedResource::Volume(v) = &rec.resource {
+        // It may be written to again, up to its size.
+        let kept = d
+            .volumes_on(v.drive.as_ref())?
+            .trash_usage(project.as_str(), id);
+        crate::quota::check_more(d, project, v.size.as_u64().saturating_sub(kept)).await?;
+    }
+
     // Its data will be in the place of `name`: unless the rest gets done, too,
     // it goes back from there.
     let mut marked = Project::clone(&old);

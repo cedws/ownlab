@@ -87,7 +87,7 @@ open Ownlab
   Firewall.prerouting_source Firewall.input_accept_iff
   Firewall.nested_ranges_fail Firewall.ruleset_loads
   Firewall.outermost_loads Firewall.outermost_same
-  Learned.opened Learned.bounded
+  Learned.opened Learned.bounded Learned.others_stay Learned.own_bounded
   -- DNS
   Dns.name_unique Dns.parseQuery_spec Dns.response_addresses Dns.response_matches
   -- The tailnet
@@ -120,7 +120,7 @@ open Ownlab
   Ipam.allocateSubnet_none Ipam.allocateSubnet6_sound Ipam.address6_inj Ipam.address6_inside
   Ipam.used_free
   -- The rest
-  Limiter.limits_hold Limiter.refused_iff Limiter.no_underflow Limiter.no_leak
+  Limiter.limits_hold Limiter.refused_iff Limiter.others_get_in Limiter.no_underflow Limiter.no_leak
   backoff_bounds exact_value exact_unit path_unique dns_unique
   Names.answer_own_project Names.answer_finds Names.forwarded Names.tailnet_hidden
   Uplink.resolve_safe Uplink.forbidden4_iff

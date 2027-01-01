@@ -1,6 +1,7 @@
 //! Interfaces and routes inside the namespace, managed over rtnetlink.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::os::fd::{AsRawFd as _, OwnedFd};
 
 use anyhow::{Context, Result};
 use futures_util::TryStreamExt;
@@ -302,8 +303,26 @@ const TUNSETPERSIST: libc::c_ulong = 0x4004_54cb;
 /// `/dev/net/tun`. A multiqueue TAP can only be opened multiqueue, and
 /// the other kind only single-queue.
 fn create_persistent_tap(name: &str, multi_queue: bool) -> Result<()> {
-    use std::os::fd::AsRawFd;
+    let tap = attach(name, multi_queue, 0)?;
+    // SAFETY: TUNSETPERSIST takes an int argument.
+    let persisted = unsafe { libc::ioctl(tap.as_raw_fd(), TUNSETPERSIST, 1 as libc::c_int) };
+    if persisted < 0 {
+        return Err(std::io::Error::last_os_error())
+            .with_context(|| format!("making TAP {name} persistent"));
+    }
+    Ok(())
+}
 
+/// Open a TAP that is there for a VMM in another network namespace: once for
+/// each of its queue pairs, more than one only if it is multiqueue.
+pub fn open_tap(name: &str, queue_pairs: u16) -> Result<Vec<OwnedFd>> {
+    (0..queue_pairs)
+        .map(|_| attach(name, queue_pairs > 1, libc::IFF_VNET_HDR))
+        .collect()
+}
+
+/// A queue of the TAP `name`, which is made if there is none.
+fn attach(name: &str, multi_queue: bool, flags: libc::c_int) -> Result<OwnedFd> {
     anyhow::ensure!(
         name.len() < libc::IFNAMSIZ && !name.contains('\0'),
         "bad interface name {name}"
@@ -313,7 +332,7 @@ fn create_persistent_tap(name: &str, multi_queue: bool) -> Result<()> {
         .write(true)
         .open("/dev/net/tun")
         .context("opening /dev/net/tun")?;
-    let mut flags = libc::IFF_TAP | libc::IFF_NO_PI;
+    let mut flags = libc::IFF_TAP | libc::IFF_NO_PI | flags;
     if multi_queue {
         flags |= libc::IFF_MULTI_QUEUE;
     }
@@ -326,18 +345,11 @@ fn create_persistent_tap(name: &str, multi_queue: bool) -> Result<()> {
     req.name[..name.len()].copy_from_slice(name.as_bytes());
     // SAFETY: `req` is a valid `struct ifreq` for the duration of the call,
     // and the fd is open.
-    let created = unsafe { libc::ioctl(tun.as_raw_fd(), TUNSETIFF, &raw mut req) };
-    if created < 0 {
-        return Err(std::io::Error::last_os_error())
-            .with_context(|| format!("creating TAP {name}"));
+    let attached = unsafe { libc::ioctl(tun.as_raw_fd(), TUNSETIFF, &raw mut req) };
+    if attached < 0 {
+        return Err(std::io::Error::last_os_error()).with_context(|| format!("opening TAP {name}"));
     }
-    // SAFETY: TUNSETPERSIST takes an int argument.
-    let persisted = unsafe { libc::ioctl(tun.as_raw_fd(), TUNSETPERSIST, 1 as libc::c_int) };
-    if persisted < 0 {
-        return Err(std::io::Error::last_os_error())
-            .with_context(|| format!("making TAP {name} persistent"));
-    }
-    Ok(())
+    Ok(tun.into())
 }
 
 #[cfg(test)]

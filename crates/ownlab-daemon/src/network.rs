@@ -82,6 +82,7 @@ fn plan<'a>(
                 tap: a.tap.clone(),
                 ip: a.ip,
                 ip6: a.ip6,
+                project: inst.status.project.as_str().into(),
             });
         }
         // One whose workload was deleted gets nothing, also not what a new

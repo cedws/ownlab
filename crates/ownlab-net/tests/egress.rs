@@ -64,6 +64,11 @@ const UDP_HELD: u16 = 41641;
 // What the instance asks the stand-in for the daemon's DNS server to do.
 const FORGET: &[u8] = b"forget";
 const REVOKE: &[u8] = b"revoke";
+const RELOAD: &[u8] = b"reload";
+const LIMIT: &[u8] = b"limit";
+const UNLIMIT: &[u8] = b"unlimit";
+/// How many connections the instance's project may have after `LIMIT`.
+const CONNECTIONS: u32 = 40;
 
 fn main() -> ExitCode {
     // `RUST_LOG=debug` shows the relay's and the uplink's logs.
@@ -436,6 +441,7 @@ async fn ownlab() -> Result<()> {
             tap: "titest".into(),
             ip: INSTANCE,
             ip6: Some(INSTANCE6),
+            project: "default".into(),
         }],
         egress: vec![
             (INSTANCE, any_server, Proto::Tcp, ECHO),
@@ -478,6 +484,7 @@ async fn ownlab() -> Result<()> {
         ..policy.clone()
     };
     firewall.apply(&before).await.context("firewall")?;
+    firewall.limit_connections().await?;
     firewall
         .learn_egress(INSTANCE, "learned.example", &[(LEARNED.into(), 60)])
         .await?;
@@ -489,6 +496,7 @@ async fn ownlab() -> Result<()> {
     ownlab_net::egress::start(
         ownlab_net::uplink::Uplink::new(dir.join("uplink.sock")),
         &links,
+        firewall.owners(),
     )
     .await
     .context("starting the relay")?;
@@ -518,6 +526,12 @@ async fn ownlab() -> Result<()> {
                     firewall.apply(&Policy::default()).await.expect("no rules");
                     firewall.apply(&policy).await.expect("rules");
                 }
+                RELOAD => firewall.apply(&policy).await.expect("rules"),
+                LIMIT => firewall
+                    .limit_connections_to(CONNECTIONS)
+                    .await
+                    .expect("limit"),
+                UNLIMIT => firewall.limit_connections().await.expect("limit"),
                 REVOKE => {
                     let revoked = Policy {
                         endpoints: policy.endpoints.clone(),
@@ -759,6 +773,54 @@ async fn instance() -> Result<()> {
         })
         .await;
     checks
+        .run("a project can't fill the connection table", async {
+            let gateway = UdpSocket::bind("0.0.0.0:0").await?;
+            gateway.connect((GATEWAY, 53)).await?;
+            ask(&gateway, LIMIT).await?;
+            // One that is never answered counts once, however much it sends.
+            let silent = UdpSocket::bind("0.0.0.0:0").await?;
+            silent.connect(("203.0.113.99", UDP_ECHO)).await?;
+            for i in 0..400 {
+                let _ = silent.send(b"anyone?").await;
+                if i % 20 == 0 {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }
+            let mut open = Vec::new();
+            for _ in 0..CONNECTIONS / 2 {
+                let sock = UdpSocket::bind("0.0.0.0:0").await?;
+                sock.connect((GATEWAY, 53)).await?;
+                ask(&sock, b"q").await.context("below the limit")?;
+                open.push(sock);
+            }
+            // A change of the policy doesn't start over.
+            ask(&gateway, RELOAD).await?;
+            let mut answered = open.len();
+            for _ in 0..CONNECTIONS {
+                let sock = UdpSocket::bind("0.0.0.0:0").await?;
+                sock.connect((GATEWAY, 53)).await?;
+                sock.send(b"q").await?;
+                let mut buf = [0; 64];
+                let reply = tokio::time::timeout(Duration::from_millis(60), sock.recv(&mut buf));
+                answered += usize::from(reply.await.is_ok());
+                open.push(sock);
+            }
+            let most = CONNECTIONS as usize;
+            ensure!(
+                (most - 2..=most).contains(&answered),
+                "{answered} connections with a limit of {most}"
+            );
+            ensure!(
+                echo_tcp(v6(SERVER6, ECHO), b"six").await.is_ok(),
+                "IPv6 is counted on its own"
+            );
+            // Those that it has go on.
+            ask(&open[0], b"q").await.context("an open connection")?;
+            ask(&gateway, UNLIMIT).await?;
+            ask_gateway(b"q").await
+        })
+        .await;
+    checks
         .run("open connections last as long as their rules", async {
             let ruled = SocketAddr::from((SERVER, ECHO));
             let learned = SocketAddr::from((LEARNED, LEARNED_PORT));
@@ -791,6 +853,11 @@ async fn instance() -> Result<()> {
 async fn ask_gateway(msg: &[u8]) -> Result<()> {
     let sock = UdpSocket::bind("0.0.0.0:0").await?;
     sock.connect((GATEWAY, 53)).await?;
+    ask(&sock, msg).await
+}
+
+/// The same, on a connection there is.
+async fn ask(sock: &UdpSocket, msg: &[u8]) -> Result<()> {
     sock.send(msg).await?;
     let mut buf = [0u8; 64];
     let n = tokio::time::timeout(Duration::from_secs(2), sock.recv(&mut buf)).await??;

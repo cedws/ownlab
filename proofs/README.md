@@ -148,7 +148,7 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Cidr.publicPart_*` | `public_part` keeps exactly a range's public addresses, in ranges that don't overlap, and leaves a range inside a non-public one whole |
 | `Ranges.lookup_elements` | The markers `ranges` makes describe the same addresses as the ranges it was given |
 | `Ipam.*` | Addresses and subnets handed out are free, allocation fails only when none is, and different IPv4 addresses give different IPv6 ones |
-| `Limiter.*` | The limits hold, nobody is refused below them, and slots neither leak nor underflow |
+| `Limiter.*` | The limits of all, of a project, and of an instance hold, nobody is refused below them, one project alone never keeps another out, and slots neither leak nor underflow |
 | `backoff_bounds`, `exact_value`, `path_unique`, `dns_unique` | Restart delays stay within 1 to 60 seconds, sizes are written exactly, and `project/name` paths and internal DNS names can't be confused |
 
 There is no `sorry`. `Ownlab/Axioms.lean` fails the build if a theorem listed

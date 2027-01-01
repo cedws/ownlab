@@ -49,7 +49,7 @@ use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use rtnetlink::RouteMessageBuilder;
 use rtnetlink::packet_route::route::{RouteScope, RouteType};
 
-use crate::limit::{Limiter, Slot};
+use crate::limit::{Limiter, Limits, Owners, Slot};
 use crate::links::Links;
 use crate::uplink::Uplink;
 use crate::{RELAY_IP, RELAY_IP6, UPLINK, UPLINK_DUMMY_IP, UPLINK_IP, UPLINK_IP6};
@@ -65,10 +65,16 @@ const MARK: u32 = 0x6f6c;
 /// that need the packet unmarked, before filtering.
 const MANGLE_PRIORITY: i32 = -150;
 /// Concurrent TCP connections, and as many UDP flows (each holds two file
-/// descriptors): of all instances, and of ownlab itself.
-const MAX_FLOWS: usize = 4096;
-/// The same for each instance, so one can't take those of the others.
-const MAX_INSTANCE_FLOWS: usize = 1024;
+/// descriptors), of ownlab itself.
+const MAX_OWN_FLOWS: usize = 4096;
+/// The same of all instances, if the process may have enough files open.
+/// Less for each project and instance, so that one can't take those of the
+/// others.
+const MAX_FLOWS: Limits = Limits {
+    total: 16_384,
+    per_project: 4096,
+    per_client: 1024,
+};
 /// TCP connections end when a side stops answering for about this long.
 const TCP_DEAD: Duration = Duration::from_secs(120);
 /// UDP flows end after this long without traffic...
@@ -80,8 +86,10 @@ const BATCH: usize = 64;
 
 /// Start the relay and connect the calling thread's network namespace to
 /// it: afterwards [`UPLINK`] holds the default route. Runs until the
-/// process exits. `links` is the caller's netlink connection.
-pub async fn start(uplink: Uplink, links: &Links) -> Result<()> {
+/// process exits. `links` is the caller's netlink connection, and `owners`
+/// says whose the instances are.
+pub async fn start(uplink: Uplink, links: &Links, owners: &Owners) -> Result<()> {
+    let owners = owners.clone();
     let ns_pid = std::process::id();
     let (tx, rx) = tokio::sync::oneshot::channel();
     std::thread::Builder::new()
@@ -107,7 +115,7 @@ pub async fn start(uplink: Uplink, links: &Links) -> Result<()> {
             };
             // Netlink sockets opened from here on belong to the new
             // namespace, as does everything this thread binds.
-            match rt.block_on(setup(ns_pid, uplink)) {
+            match rt.block_on(setup(ns_pid, uplink, owners)) {
                 Ok(relay) => {
                     let _ = tx.send(Ok(()));
                     rt.block_on(relay.run());
@@ -150,7 +158,7 @@ pub async fn start(uplink: Uplink, links: &Links) -> Result<()> {
 
 /// On the relay's thread, in its new network namespace: link it to the
 /// namespace of `ns_pid`, divert everything arriving to the listeners.
-async fn setup(ns_pid: u32, uplink: Uplink) -> Result<Relay> {
+async fn setup(ns_pid: u32, uplink: Uplink, owners: Owners) -> Result<Relay> {
     // Diverted packets carry MARK, which routes every destination locally.
     // With `src_valid_mark` on, the source check would look the client's
     // address up with that mark too, find it local, and drop the packet
@@ -220,7 +228,7 @@ async fn setup(ns_pid: u32, uplink: Uplink) -> Result<Relay> {
         .await
         .context("routing diverted IPv6 packets locally")?;
     load_relay_rules()?;
-    Ok(Relay::bind(uplink)?)
+    Ok(Relay::bind(uplink, owners)?)
 }
 
 /// The relay's table: diverts what arrives over the link to its listeners,
@@ -280,12 +288,13 @@ struct Relay {
     tcp6: TcpListener,
     udp6: UdpSocket,
     uplink: Uplink,
+    owners: Owners,
 }
 
 impl Relay {
     /// Bind the listeners on `127.0.0.1:`[`PORT`] and `[::1]:`[`PORT`].
     /// Must be called within a Tokio runtime.
-    fn bind(uplink: Uplink) -> io::Result<Self> {
+    fn bind(uplink: Uplink, owners: Owners) -> io::Result<Self> {
         let addr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, PORT));
         let addr6 = SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::LOCALHOST, PORT, 0, 0));
         Ok(Self {
@@ -294,6 +303,7 @@ impl Relay {
             tcp6: tcp_listener(addr6)?,
             udp6: udp_listener(addr6)?,
             uplink,
+            owners,
         })
     }
 
@@ -301,11 +311,11 @@ impl Relay {
     async fn run(self) {
         let udp = Arc::new(Udp {
             uplink: self.uplink.clone(),
-            limits: Limits::new(),
+            limits: Flows::new(&self.owners),
             flows: Mutex::default(),
             ports: Mutex::default(),
         });
-        let tcp = Limits::new();
+        let tcp = Flows::new(&self.owners);
         tokio::join!(
             tcp_loop(self.tcp, self.uplink.clone(), tcp.clone()),
             tcp_loop(self.tcp6, self.uplink, tcp),
@@ -379,18 +389,37 @@ fn reply_socket(local: SocketAddr, peer: SocketAddr) -> io::Result<UdpSocket> {
     UdpSocket::from_std(fd.into())
 }
 
+/// `most`, or less if this process may only have `files` open: TCP and UDP
+/// flows, with two each, mustn't take more than a quarter of them.
+fn flows_within(most: Limits, files: u64) -> Limits {
+    let total = usize::try_from(files / 16).unwrap_or(usize::MAX);
+    let total = total.clamp(64, most.total);
+    Limits {
+        total,
+        per_project: most.per_project.min(total / 4),
+        per_client: most.per_client.min(total / 8),
+    }
+}
+
 /// Limits on open flows.
 #[derive(Clone)]
-struct Limits {
+struct Flows {
     instances: Arc<Limiter>,
     own: Arc<Limiter>,
 }
 
-impl Limits {
-    fn new() -> Self {
+impl Flows {
+    fn new(owners: &Owners) -> Self {
+        let files = rustix::process::getrlimit(rustix::process::Resource::Nofile);
+        let most = flows_within(MAX_FLOWS, files.current.unwrap_or(u64::MAX));
+        let own = Limits {
+            total: MAX_OWN_FLOWS,
+            per_project: MAX_OWN_FLOWS,
+            per_client: MAX_OWN_FLOWS,
+        };
         Self {
-            instances: Limiter::new(MAX_FLOWS, MAX_INSTANCE_FLOWS),
-            own: Limiter::new(MAX_FLOWS, MAX_FLOWS),
+            instances: Limiter::new(owners, most),
+            own: Limiter::new(owners, own),
         }
     }
 
@@ -404,7 +433,7 @@ impl Limits {
     }
 }
 
-async fn tcp_loop(listener: TcpListener, uplink: Uplink, limits: Limits) {
+async fn tcp_loop(listener: TcpListener, uplink: Uplink, limits: Flows) {
     loop {
         let (client, src) = match listener.accept().await {
             Ok(accepted) => accepted,
@@ -471,7 +500,7 @@ type FlowKey = (SocketAddr, SocketAddr);
 
 struct Udp {
     uplink: Uplink,
-    limits: Limits,
+    limits: Flows,
     /// Host sockets of live flows, by (source, destination).
     flows: Mutex<HashMap<FlowKey, Arc<UdpSocket>>>,
     ports: Mutex<Ports>,

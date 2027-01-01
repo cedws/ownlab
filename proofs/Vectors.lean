@@ -295,8 +295,8 @@ def netCases : Gen String := do
 def learnedCases : Gen String := do
   let mut out : List String := []
   for _ in List.range 15 do
-    let limit := 2 + (← below 6)
-    out := out ++ [s!"limit {limit} ="]
+    let limit : Learned.Limits := ⟨1 + (← below 5), 2 + (← below 6)⟩
+    out := out ++ [s!"limit {limit.own} {limit.all} ="]
     let mut known : List Learned.Entry := []
     let mut now := 0
     for _ in List.range 15 do
@@ -319,8 +319,9 @@ def learnedCases : Gen String := do
               | [] => []
           else pure records
         let v : Learned.Event := ⟨now, ← pick (src4s.take 2), (← pick (names.take 3)).toList, records⟩
-        known := Learned.learn limit v known
-        op := s!"learn {now} {ip4Text v.src} {chars v.name} " ++ list (fun r : Learned.Record =>
+        let own ← if ← chance 30 then pure (src4s.take 2) else pure [v.src]
+        known := Learned.learn limit own.contains v known
+        op := s!"learn {now} {ip4Text v.src} {chars v.name} {",".intercalate (own.map ip4Text)} " ++ list (fun r : Learned.Record =>
           s!"{if r.family == .v4 then ip4Text r.dst else ip6Text r.dst},{r.ttl}") records
       else
         let srcs := src4s.take (← below 3)
@@ -330,25 +331,29 @@ def learnedCases : Gen String := do
         s!"{ip4Text e.src},{if e.family == .v4 then ip4Text e.dst else ip6Text e.dst},{chars e.name},{e.expires}") known]
   return "\n".intercalate out ++ "\n"
 
-/-- Slots taken and dropped, with the number of clients that have any after. -/
+/-- Slots taken and dropped, with the numbers of clients and of projects that
+have any after. -/
 def limiterCases : Gen String := do
   let mut out : List String := []
-  for _ in List.range 12 do
-    let limit := 1 + (← below 9)
-    let perClient := 1 + (← below 3)
-    out := out ++ [s!"limiter {limit} {perClient}"]
-    let mut m : Limiter.Counts Nat := []
-    let mut slots : List Nat := []
+  for _ in List.range 20 do
+    let l : Limiter.Limits := ⟨1 + (← below 9), 1 + (← below 5), 1 + (← below 3)⟩
+    out := out ++ [s!"limiter {l.total} {l.perProject} {l.perClient}"]
+    let mut o : Limiter.Open Nat Nat := ⟨[], []⟩
+    let mut slots : List (Nat × Nat) := []
     for _ in List.range 20 do
       let c ← below 4
-      if (← chance 65) || !slots.contains c then
-        match Limiter.acquire limit perClient m c with
-        | some m' => m := m'; slots := c :: slots; out := out ++ [s!"acquire {c} = true {m.length}"]
-        | none => out := out ++ [s!"acquire {c} = false {m.length}"]
+      -- Mostly the same one; an address may become another project's.
+      let p ← if ← chance 80 then pure (c / 2) else below 3
+      let kept := fun (o : Limiter.Open Nat Nat) => s!"{o.clients.length} {o.projects.length}"
+      if (← chance 60) || !slots.contains (c, p) then
+        match Limiter.acquire l o c p with
+        | some o' =>
+          o := o'; slots := (c, p) :: slots; out := out ++ [s!"acquire {c} {p} = true {kept o}"]
+        | none => out := out ++ [s!"acquire {c} {p} = false {kept o}"]
       else
-        m := Limiter.release m c
-        slots := slots.erase c
-        out := out ++ [s!"drop {c} = {m.length}"]
+        o := Limiter.drop o c p
+        slots := slots.erase (c, p)
+        out := out ++ [s!"drop {c} {p} = {kept o}"]
   return "\n".intercalate out ++ "\n"
 
 /-! ## ownlab-nft's sets of ranges -/

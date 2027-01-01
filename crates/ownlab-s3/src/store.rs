@@ -99,6 +99,11 @@ pub struct Store {
     /// Held while objects or buckets change. Only taken on the blocking
     /// pool.
     indexes: Arc<Mutex<Indexes>>,
+    /// Bytes of uploads under way, by project and bucket: on disk, but not
+    /// among the objects yet.
+    receiving: Arc<Mutex<HashMap<(String, String), u64>>>,
+    /// The size of each trashed bucket, which doesn't change.
+    trashed: Arc<Mutex<HashMap<PathBuf, u64>>>,
 }
 
 /// What must hold for a write to go ahead (`If-None-Match`, `If-Match`).
@@ -276,6 +281,8 @@ impl Store {
             root: Arc::new(dir),
             path: Arc::new(root.to_owned()),
             indexes: Arc::default(),
+            receiving: Arc::default(),
+            trashed: Arc::default(),
         })
     }
 
@@ -378,8 +385,13 @@ impl Store {
     /// Delete a trashed bucket's objects for good.
     pub async fn purge_bucket(&self, project: &str, id: &str) -> Result<()> {
         let path = trash_path(project, id);
-        self.run(move |root| Ok(ignore_missing(root.remove_dir_all(path))?))
-            .await
+        let trashed = Arc::clone(&self.trashed);
+        self.run(move |root| {
+            let mut trashed = trashed.lock().unwrap_or_else(PoisonError::into_inner);
+            trashed.remove(&path);
+            Ok(ignore_missing(root.remove_dir_all(path))?)
+        })
+        .await
     }
 
     /// Whether a bucket's data is where a live bucket's data is.
@@ -569,6 +581,69 @@ impl Store {
             .unwrap_or_default()
     }
 
+    /// Bytes a bucket takes, with the parts of unfinished uploads.
+    pub async fn bucket_size(&self, project: &str, bucket: &str) -> Result<u64> {
+        let bucket = bucket_path(project, bucket);
+        self.locked(move |root, indexes| bucket_size(root, indexes, &bucket))
+            .await
+    }
+
+    /// Bytes all buckets of a project take, also those in the trash.
+    pub async fn project_size(&self, project: &str) -> Result<u64> {
+        let (dir, trash) = (PathBuf::from(project), Path::new(TRASH).join(project));
+        let trashed = Arc::clone(&self.trashed);
+        self.locked(move |root, indexes| {
+            let mut size = 0;
+            for bucket in names(root, &dir)? {
+                size += bucket_size(root, indexes, &dir.join(bucket))?;
+            }
+            let mut trashed = trashed.lock().unwrap_or_else(PoisonError::into_inner);
+            for id in names(root, &trash)? {
+                let bucket = trash.join(id);
+                size += if let Some(size) = trashed.get(&bucket) {
+                    *size
+                } else {
+                    // Not among the indexes that are kept.
+                    let size = bucket_size(root, &mut Indexes::new(), &bucket)?;
+                    trashed.insert(bucket, size);
+                    size
+                };
+            }
+            Ok(size)
+        })
+        .await
+    }
+
+    /// Count `bytes` more as being received (or, if `done`, no longer).
+    pub(crate) fn receiving(&self, project: &str, bucket: &str, bytes: u64, done: bool) {
+        let mut all = self
+            .receiving
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let key = (project.to_owned(), bucket.to_owned());
+        let n = all.entry(key.clone()).or_default();
+        *n = if done {
+            n.saturating_sub(bytes)
+        } else {
+            *n + bytes
+        };
+        if *n == 0 {
+            all.remove(&key);
+        }
+    }
+
+    /// Bytes being received: for the bucket, and for all of the project's.
+    pub(crate) fn being_received(&self, project: &str, bucket: &str) -> (u64, u64) {
+        let all = self
+            .receiving
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let of_project = all.iter().filter(|((p, _), _)| p == project);
+        of_project.fold((0, 0), |(own, sum), ((_, b), n)| {
+            (if b == bucket { *n } else { own }, sum + n)
+        })
+    }
+
     // ----- multipart -----
 
     pub async fn create_upload(
@@ -697,6 +772,38 @@ impl Store {
         }
         Ok(())
     }
+}
+
+/// What is in `dir`; nothing if there is none.
+fn names(root: &Dir, dir: &Path) -> std::io::Result<Vec<String>> {
+    match root.open_dir(dir) {
+        Err(e) if is_not_found(&e) => Ok(Vec::new()),
+        Err(e) => Err(e),
+        Ok(dir) => Ok(subdirs(&dir)?.map(|(name, _)| name).collect()),
+    }
+}
+
+/// Bytes that the objects and the unfinished uploads of the bucket at `bucket`
+/// take.
+fn bucket_size(root: &Dir, indexes: &mut Indexes, bucket: &Path) -> Result<u64> {
+    let mut size = match index(root, indexes, &bucket.join("objects")) {
+        Ok(index) => totals(index).1,
+        Err(e) if is_not_found(&e) => 0,
+        Err(e) => return Err(e.into()),
+    };
+    let uploads = bucket.join("uploads");
+    for id in names(root, &uploads)? {
+        // It may be finished meanwhile.
+        let Ok(parts) = root.read_dir(uploads.join(id)) else {
+            continue;
+        };
+        let is_part =
+            |e: &cap_std::fs::DirEntry| e.file_name().to_string_lossy().starts_with("part-");
+        for part in parts.flatten().filter(is_part) {
+            size += part.metadata().map_or(0, |m| m.len());
+        }
+    }
+    Ok(size)
 }
 
 /// The directories in `dir`, with their names.

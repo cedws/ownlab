@@ -19,6 +19,7 @@ use ownlab_nft::{
     Reject, Rule, Ruleset, SetSpec, Value, Verdict,
 };
 
+use crate::limit::Owners;
 use crate::{METADATA_IP, NON_PUBLIC, NON_PUBLIC6, S3_IP, TAILNET_IF, TAP_PREFIX, UPLINK};
 
 /// ownlab's table, and the sets other code refers to by name.
@@ -46,6 +47,8 @@ pub struct Endpoint {
     pub tap: String,
     pub ip: Ipv4Addr,
     pub ip6: Option<Ipv6Addr>,
+    /// What its project is called: what one project uses is limited.
+    pub project: Arc<str>,
 }
 
 /// Everything the firewall needs to know.
@@ -189,6 +192,55 @@ type Learned = BTreeMap<(Ipv4Addr, IpAddr, String), Instant>;
 
 /// The most answers remembered; past it, those expiring soonest go first.
 const MAX_LEARNED: usize = 65_536;
+
+/// The most remembered for one project: its own go first.
+const MAX_PROJECT_LEARNED: usize = 16_384;
+
+/// The table that counts connections. The policy's is replaced with every
+/// change, and would forget them.
+const COUNT_TABLE: &str = "ownlab-count";
+
+/// The most connections the kernel tracks for one project, of each IP
+/// version. All projects share its table, and when that is full nobody can
+/// connect to anything any more.
+fn max_connections(tracked: u32) -> u32 {
+    (tracked / 8).clamp(1024, 16_384)
+}
+
+/// Drop new connections from a project that has `limit` already.
+fn count_rules(limit: u32) -> Batch {
+    let mut t = Ruleset::replace(Family::Inet, COUNT_TABLE);
+    let taps = Interface::Prefix(TAP_PREFIX);
+    // By project: each has a /24 and a /64 (see `crate::ipam`).
+    let v4 = t.set(
+        &SetSpec::new("project4", &[KeyType::Ipv4Addr]).dynamic(),
+        &[],
+    );
+    let v6 = t.set(
+        &SetSpec::new("project6", &[KeyType::Ipv6Addr]).dynamic(),
+        &[],
+    );
+    // After connection tracking has seen the packet, before everything else.
+    t.chain(
+        "count",
+        Some(BaseChain::new(Hook::Prerouting, -150, Verdict::Accept)),
+    );
+    let new = || Rule::new(Family::Inet).iif(taps).ct_state(&[CtState::New]);
+    for (mask, set) in [
+        (Ipv4Addr::new(255, 255, 255, 0).into(), &v4),
+        (Ipv6Addr::new(!0, !0, !0, !0, 0, 0, 0, 0).into(), &v6),
+    ] {
+        // The mark says it has been counted: a connection is new until it is
+        // answered, however many packets that takes.
+        let uncounted = new().ct_marked(0);
+        t.rule(
+            "count",
+            &uncounted.connections_over(mask, set, limit).count().drop(),
+        );
+    }
+    t.rule("count", &new().set_ct_mark(1));
+    t.into_batch()
+}
 
 impl Policy {
     /// The ports `src`'s hostname rules allow `name` on.
@@ -653,14 +705,16 @@ fn learned_ttl(ttl: u32) -> Duration {
 }
 
 /// Take in an answer: `src` resolved `name` to `addrs` (with their TTLs).
-/// Returns those that may be reached. At most `max` answers are kept, those
-/// that last the longest.
+/// Returns those that may be reached. Of the instances that are `own`, the
+/// project of `src`, at most `max_own` answers are kept, and `max` in total:
+/// those that last the longest.
 fn learn(
     learned: &mut Learned,
     (src, name): (Ipv4Addr, &str),
     addrs: &[(IpAddr, u32)],
     now: Instant,
-    max: usize,
+    own: impl Fn(Ipv4Addr) -> bool,
+    (max_own, max): (usize, usize),
 ) -> Vec<(IpAddr, u32)> {
     let public = public_addresses(addrs);
     if public.is_empty() {
@@ -672,13 +726,24 @@ fn learn(
         let known = learned.entry((src, dst, name.to_owned())).or_insert(until);
         *known = until.max(*known);
     }
-    if learned.len() > max {
-        let mut all: Vec<_> = std::mem::take(learned).into_iter().collect();
-        all.sort_by_key(|(_, until)| std::cmp::Reverse(*until));
-        all.truncate(max);
-        learned.extend(all);
-    }
+    keep_longest(learned, own, max_own);
+    keep_longest(learned, |_| true, max);
     public
+}
+
+/// Of the answers that instances among `of` got, keep the `max` that last the
+/// longest.
+fn keep_longest(learned: &mut Learned, of: impl Fn(Ipv4Addr) -> bool, max: usize) {
+    if learned.keys().filter(|(src, ..)| of(*src)).count() <= max {
+        return;
+    }
+    let (mut some, rest): (Vec<_>, Vec<_>) = std::mem::take(learned)
+        .into_iter()
+        .partition(|((src, ..), _)| of(*src));
+    some.sort_by_key(|(_, until)| std::cmp::Reverse(*until));
+    some.truncate(max);
+    learned.extend(rest);
+    learned.extend(some);
 }
 
 /// Forget the answers that expired, and those of instances that are gone.
@@ -692,6 +757,7 @@ pub struct Firewall {
     nft: Arc<Nft>,
     /// Held while the kernel's rules change, so they always match it.
     state: Arc<tokio::sync::Mutex<State>>,
+    owners: Owners,
 }
 
 #[derive(Debug, Default)]
@@ -709,7 +775,29 @@ impl Firewall {
         Ok(Self {
             nft: Arc::new(Nft::new().context("connecting to nf_tables")?),
             state: Arc::default(),
+            owners: Owners::default(),
         })
+    }
+
+    /// Whose each instance's addresses are, by the policy as last applied.
+    pub fn owners(&self) -> &Owners {
+        &self.owners
+    }
+
+    /// From now on, limit how many connections each project has. They are
+    /// counted from here on, across changes of the policy.
+    pub async fn limit_connections(&self) -> Result<()> {
+        let tracked = std::fs::read_to_string("/proc/sys/net/netfilter/nf_conntrack_max");
+        let tracked = tracked.ok().and_then(|n| n.trim().parse().ok());
+        self.limit_connections_to(max_connections(tracked.unwrap_or(65_536)))
+            .await
+    }
+
+    /// [`Self::limit_connections`], to a number of them.
+    pub async fn limit_connections_to(&self, limit: u32) -> Result<()> {
+        self.apply_batch(count_rules(limit))
+            .await
+            .context("limiting connections")
     }
 
     async fn apply_batch(&self, batch: Batch) -> Result<()> {
@@ -729,6 +817,11 @@ impl Firewall {
         let now = Instant::now();
         forget(&mut state.learned, &policy.endpoints, now);
         state.policy = policy.clone();
+        let addresses = policy.endpoints.iter().flat_map(|e| {
+            let ips = [Some(IpAddr::V4(e.ip)), e.ip6.map(IpAddr::V6)];
+            ips.into_iter().flatten().map(|ip| (ip, e.project.clone()))
+        });
+        self.owners.set(addresses.collect());
         self.apply_batch(policy.build_with(&state.learned, now))
             .await
             .context("loading the firewall rules")
@@ -762,7 +855,10 @@ impl Firewall {
         let mut state = self.state.lock().await;
         let State { policy, learned } = &mut *state;
         let now = Instant::now();
-        let public = learn(learned, (src, name), addrs, now, MAX_LEARNED);
+        let project = self.owners.of(src.into());
+        let own = |ip: Ipv4Addr| ip == src || self.owners.of(ip.into()) == project;
+        let max = (MAX_PROJECT_LEARNED, MAX_LEARNED);
+        let public = learn(learned, (src, name), addrs, now, own, max);
         if public.is_empty() || policy.ports(src, name).next().is_none() {
             return Ok(());
         }
@@ -804,6 +900,7 @@ mod tests {
                 tap: "tiabc".into(),
                 ip: ip("10.80.0.2"),
                 ip6: Some("fd00:0:0:1::2".parse().unwrap()),
+                project: "default".into(),
             }],
             allow: vec![(
                 "fd00:0:0:1::2".parse().unwrap(),
@@ -857,25 +954,31 @@ mod tests {
     fn learned_addresses_match_the_model() {
         let start = Instant::now();
         let at = |ms: &str| start + Duration::from_millis(ms.parse().unwrap());
-        let (mut learned, mut max) = (Learned::new(), 0);
+        let (mut learned, mut max) = (Learned::new(), (0, 0));
         for line in include_str!("../testdata/learned.txt").lines().skip(2) {
             let (input, expected) = line.split_once(" =").unwrap();
             let input: Vec<&str> = input.split_whitespace().collect();
             match (input[0], &input[1..]) {
-                ("limit", [n]) => (learned, max) = (Learned::new(), n.parse().unwrap()),
-                ("learn", [now, src, name, addrs @ ..]) => {
+                ("limit", [own, all]) => {
+                    learned.clear();
+                    max = (own.parse().unwrap(), all.parse().unwrap());
+                }
+                ("learn", [now, src, name, own, addrs @ ..]) => {
+                    let own: Vec<Ipv4Addr> = own.split(',').map(ip).collect();
                     let addrs = addrs.iter().map(|a| {
                         let (dst, ttl) = a.split_once(',').unwrap();
                         (dst.parse().unwrap(), ttl.parse().unwrap())
                     });
                     let addrs: Vec<_> = addrs.collect();
-                    learn(&mut learned, (ip(src), name), &addrs, at(now), max);
+                    let own = |ip| own.contains(&ip);
+                    learn(&mut learned, (ip(src), name), &addrs, at(now), own, max);
                 }
                 ("forget", [now, srcs @ ..]) => {
                     let endpoints = srcs.iter().map(|s| Endpoint {
                         tap: String::new(),
                         ip: ip(s),
                         ip6: None,
+                        project: "".into(),
                     });
                     forget(&mut learned, &endpoints.collect::<Vec<_>>(), at(now));
                 }
@@ -1001,6 +1104,7 @@ mod tests {
                     tap: tap.into(),
                     ip: p(ip),
                     ip6: (ip6 != "-").then(|| p(ip6)),
+                    project: "".into(),
                 }),
                 ["allow", a, b, l4, port] => {
                     rule.allow.push((p(a), p(b), proto(l4), p(port)));

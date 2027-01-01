@@ -37,7 +37,7 @@ pub async fn send(socket: &Path, req: Request<Full<Bytes>>) -> Result<Response<I
 }
 
 /// Send one request on a connection of its own.
-pub(crate) async fn send_on(
+pub async fn send_on(
     stream: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
     req: Request<Full<Bytes>>,
 ) -> Result<Response<Incoming>> {

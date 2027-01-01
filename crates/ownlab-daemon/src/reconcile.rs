@@ -10,7 +10,7 @@ use ownlab_api::resource::RestartPolicy;
 use crate::daemon::{Daemon, Instance};
 use crate::store::WorkloadRecord;
 
-pub async fn run(d: Arc<Daemon>) {
+pub async fn run(d: Arc<Daemon>, _: crate::recovery::Recovered) {
     loop {
         if d.shutting_down() {
             return;

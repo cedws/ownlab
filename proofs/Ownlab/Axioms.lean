@@ -53,6 +53,8 @@ import Ownlab.Upkeep
 import Ownlab.Uplink
 import Ownlab.Vmm
 import Ownlab.Web
+import Ownlab.Relay
+import Ownlab.Startup
 
 /-!
 # What the proofs rest on
@@ -154,3 +156,7 @@ open Ownlab
   Mounts.written_once Mounts.one_instance Mounts.ask_free
   RepoNames.component_plain RepoNames.tag_plain RepoNames.split_inj
   Renewal.request_works Renewal.request_good Renewal.restart_good Renewal.later_good Renewal.issued_good
+  Relay.in_order Relay.heard_out
+  Startup.running_is_running Startup.only_old_settled Startup.settle_settles Startup.settle_ended
+  Startup.restore_undone
+  turn_mem turn_all left_nil left_database

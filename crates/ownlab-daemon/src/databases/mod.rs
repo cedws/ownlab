@@ -457,7 +457,7 @@ pub fn password(d: &Daemon, project: &Name, spec: &DatabaseSpec) -> Result<Strin
 }
 
 /// Sample stats and take scheduled backups, forever.
-pub async fn run(d: Arc<Daemon>) {
+pub async fn run(d: Arc<Daemon>, _: crate::recovery::Recovered) {
     let mut ticks = tokio::time::interval(Duration::from_secs(1));
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut last_sample = tokio::time::Instant::now() - SAMPLE_EVERY;

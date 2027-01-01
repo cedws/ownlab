@@ -57,7 +57,7 @@ struct Assets;
 type D = State<Arc<Daemon>>;
 
 /// Serve the console and its setup page until the daemon stops.
-pub async fn run(d: Arc<Daemon>) {
+pub async fn run(d: Arc<Daemon>, _: crate::recovery::Recovered) {
     if !d.cfg.web_enabled() {
         if d.cfg.settings.mcp.enabled {
             tracing::warn!("[mcp] is enabled, but needs the web console, which is off");

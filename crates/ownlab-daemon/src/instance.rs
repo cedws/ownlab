@@ -749,7 +749,7 @@ fn forward_sockets(plan: &Plan) -> Forwarders {
                         .await
                         .is_ok()
                     {
-                        let _ = tokio::io::copy_bidirectional(&mut conn, &mut guest).await;
+                        ownlab_net::relay::relay(&mut conn, &mut guest).await;
                     }
                 });
             }

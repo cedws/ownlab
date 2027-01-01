@@ -142,4 +142,73 @@ theorem dns_unique {suffix w p w' p' : List Char} (hw : validName w = true)
   obtain ⟨h1, h2⟩ := split_unique (valid_no_separator hw).2 (valid_no_separator hw').2 h
   exact ⟨h1, (split_unique (valid_no_separator hp).2 (valid_no_separator hp').2 h2).1⟩
 
+/-! ## Whose turn it is to get a connection (`ownlab-daemon/src/tailscale/relay.rs`) -/
+
+/-- The target, and the count for the next one. -/
+def turn (targets : List α) (next : Nat) : Option α × Nat :=
+  match targets[next % targets.length]? with
+  | some t => (some t, next + 1)
+  | none => (none, next)
+
+/-- **A connection goes to an instance that the workload has now**, if it has any. -/
+theorem turn_mem {l : List α} (h : l ≠ []) (n : Nat) :
+    ∃ t ∈ l, turn l n = (some t, n + 1) := by
+  have hp : n % l.length < l.length := Nat.mod_lt _ (List.length_pos_iff.2 h)
+  exact ⟨l[n % l.length], List.getElem_mem hp, by simp [turn, List.getElem?_eq_getElem hp]⟩
+
+/-- **Each of them gets one** of as many connections as there are instances. -/
+theorem turn_all {l : List α} {t : α} (h : t ∈ l) (n : Nat) :
+    ∃ k < l.length, (turn l (n + k)).1 = some t := by
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem h
+  have hm := Nat.mod_lt n (show 0 < l.length by omega)
+  refine ⟨(i + (l.length - n % l.length)) % l.length, Nat.mod_lt _ (by omega), ?_⟩
+  have : (n + (i + (l.length - n % l.length)) % l.length) % l.length = i := by
+    have e : n % l.length + (i + (l.length - n % l.length)) = i + l.length := by omega
+    rw [Nat.add_mod_mod, ← Nat.mod_add_mod, e, Nat.add_mod_right, Nat.mod_eq_of_lt hi]
+  simp [turn, this, List.getElem?_eq_getElem hi]
+
+/-! ## What keeps a project from being deleted (`left_in` in `ownlab-daemon/src/api.rs`) -/
+
+inductive Kind
+  | workload | database | volume | bucket | secret | trashed | snapshot | backup
+  deriving DecidableEq, Repr, Inhabited
+
+def Kind.all : List Kind :=
+  [.workload, .database, .volume, .bucket, .secret, .trashed, .snapshot, .backup]
+
+def Kind.word : Kind → String
+  | .workload => "workload" | .database => "database" | .volume => "volume"
+  | .bucket => "bucket" | .secret => "secret" | .trashed => "trashed item"
+  | .snapshot => "snapshot" | .backup => "database backup"
+
+/-- Something in a project, and whether it is part of a database that is counted itself. -/
+abbrev Item := Kind × Bool
+
+def counted : Item → Bool
+  | (.workload, part) | (.volume, part) | (.secret, part) => !part
+  | _ => true
+
+def left (p : List Item) : List (Nat × Kind) :=
+  (Kind.all.map fun k => ((p.filter fun x => x.1 = k ∧ counted x = true).length, k)).filter
+    fun x => 0 < x.1
+
+/-- **A project is only deleted once nothing is in it** but parts of databases, and then there is no
+database either. -/
+theorem left_nil {p : List Item} : left p = [] ↔ ∀ x ∈ p, counted x = false := by
+  simp only [left, List.filter_eq_nil_iff, List.mem_map, decide_eq_true_eq, Nat.not_lt,
+    Nat.le_zero, forall_exists_index, and_imp]
+  constructor
+  · intro h x hx
+    have := h _ x.1 (by cases x.1 <;> simp [Kind.all]) rfl
+    simp only [List.length_eq_zero_iff, List.filter_eq_nil_iff] at this
+    have := this x hx
+    cases hc : counted x <;> simp_all
+  · rintro h _ k _ rfl
+    simp only [List.length_eq_zero_iff, List.filter_eq_nil_iff]
+    intro x hx
+    simp [h x hx]
+
+theorem left_database {p : List Item} (h : left p = []) (b : Bool) : (Kind.database, b) ∉ p :=
+  fun hm => by have := left_nil.1 h _ hm; simp [counted] at this
+
 end Ownlab

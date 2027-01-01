@@ -447,7 +447,7 @@ async fn relay_tcp(mut client: TcpStream, mut host: TcpStream) {
             tracing::debug!("egress: keepalive: {e}");
         }
     }
-    let _ = tokio::io::copy_bidirectional(&mut client, &mut host).await;
+    crate::relay::relay(&mut client, &mut host).await;
 }
 
 /// Fail the connection once its peer hasn't answered for [`TCP_DEAD`].

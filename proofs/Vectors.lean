@@ -25,6 +25,7 @@ import Ownlab.Follow
 import Ownlab.Flows
 import Ownlab.Requests
 import Ownlab.Client
+import Ownlab.Startup
 import Ownlab.Metadata
 import Ownlab.Disks
 import Ownlab.Endings
@@ -2512,6 +2513,52 @@ def generatedCases : Gen String := do
     out := out ++ [s!"{registry}{base}{tag} {String.ofList suffix} {String.ofList (Client.named base.toList suffix)}"]
   return "\n".intercalate out ++ "\n"
 
+/-- Job runs and backups that a daemon left, and how the next one finds them. -/
+def startupCases : Gen String := do
+  let word : Startup.Status → String
+    | .running => "running" | .succeeded => "succeeded" | .failed => "failed"
+    | .skipped => "skipped"
+  let mut out : List String := []
+  for _ in List.range 40 do
+    let all ← times (← below 7) do
+      let run ← pick [true, false]
+      let status ← pick ([.running, .running, .succeeded, .failed] ++ if run then [.skipped] else [])
+      return (run, status)
+    let show' := fun (f : Startup.Status → Startup.Status) =>
+      if all.isEmpty then "none" else " ".intercalate <| all.map fun (run, s) =>
+        s!"{if run then "run" else "backup"}:{word (f s)}"
+    out := out ++ [s!"{show' id} -> {show' Startup.settle}"]
+  return "\n".intercalate out ++ "\n"
+
+/-- How many instances a workload has as each connection comes, and which gets it. -/
+def turnCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 60 do
+    let mut next := 0
+    let mut line : List String := []
+    let mut n ← below 5
+    for _ in List.range 15 do
+      if ← chance 20 then n ← below 5
+      let (t, k) := turn (List.range n) next
+      next := k
+      line := line ++ [s!"{n}:{match t with | some t => toString t | none => "-"}"]
+    out := out ++ [" ".intercalate line]
+  return "\n".intercalate out ++ "\n"
+
+/-- What is in a project, and what keeps it from being deleted. -/
+def leftCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 120 do
+    let items ← times (← below 7) do
+      let k ← pick Kind.all
+      let part ← if k = .workload ∨ k = .volume ∨ k = .secret then chance 60 else pure false
+      return (k, part)
+    let word : Item → String := fun (k, part) =>
+      (k.word.replace " " "-") ++ if part then "+" else ""
+    let l := (left items).map fun (n, k) => s!"{n} {k.word}{if n = 1 then "" else "s"}"
+    out := out ++ [s!"{if items.isEmpty then "none" else " ".intercalate (items.map word)}: {", ".intercalate l}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -2584,6 +2631,9 @@ def main : IO Unit := do
   write "ownlab-image" "downloads" 64 (return downloadCases)
   write "ownlab-guest" "words" 65 replaceCases
   write "ownlab-cli" "generated" 66 generatedCases
+  write "ownlab-daemon" "startup" 67 startupCases
+  write "ownlab-daemon" "turns" 68 turnCases
+  write "ownlab-daemon" "left" 69 leftCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

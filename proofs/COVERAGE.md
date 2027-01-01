@@ -20,38 +20,44 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-cli/src/parse.rs` | `Client` (names). The other options are tested |
 | `ownlab-client/src/login.rs` | `Client` (through a browser here). The daemon's side is `SignIn` |
 | `ownlab-client/src/remote.rs` | `Renewal` |
+| `ownlab-daemon/src/api.rs` | `left_nil` (deleting a project). The rest names the routes |
 | `ownlab-daemon/src/api/resources.rs` | `Requests`. That a volume which a running instance still has isn't deleted was checked by reading |
 | `ownlab-daemon/src/api/routes.rs` | `Web` |
 | `ownlab-daemon/src/api/settings.rs` | `Client` |
-| `ownlab-daemon/src/api/terminal.rs` | `Follow` (logs). Consoles and `exec` pass bytes on, which isn't covered |
+| `ownlab-daemon/src/api/terminal.rs` | `Follow` (logs), `Relay` (`exec`). A console may miss output, if whoever watches is slow |
 | `ownlab-daemon/src/api/workloads.rs` | `Requests`. Starting and stopping is `Reconcile` |
 | `ownlab-daemon/src/apply.rs` | `Apply` |
 | `ownlab-daemon/src/cloudinit.rs` | `CloudInit` |
 | `ownlab-daemon/src/daemon.rs` | `Daemon`, `Published`, `Apply` (disowned instances) |
 | `ownlab-daemon/src/databases/backup.rs` | `Upkeep` (which are deleted), `Trash` (undoing a restore). Dumping and loading are PostgreSQL's |
+| `ownlab-daemon/src/databases/exec.rs` | `Output` (all is there), `Clients` (frames). That input which can't be read is an error is tested |
 | `ownlab-daemon/src/databases/mod.rs` | `Apply` (what a database makes) |
 | `ownlab-daemon/src/grow.rs` | `Upkeep` |
 | `ownlab-daemon/src/housekeeping.rs` | `Images`. That it is told of all that is in use is tested |
+| `ownlab-daemon/src/inner.rs` | `Startup` (what comes before requests and instances, which the compiler checks), `Relay`, `turn_mem`. Which disks are removed at the start, and that ports are tried again, is tested. The rest puts the parts together |
 | `ownlab-daemon/src/instance.rs` | `Mounts` (volumes), `Vmm` (resuming), `Resize`, `Snapshots` (filling volumes), `Endings`, `Life`. That the code goes through the steps of `Life` was checked by reading it, and with real VMs by hand |
 | `ownlab-daemon/src/logfile.rs` | `Logs`, `Follow` |
 | `ownlab-daemon/src/names.rs` | `Names` |
 | `ownlab-daemon/src/network.rs` | `Daemon`, `Published` |
 | `ownlab-daemon/src/policy.rs` | `Daemon`. Moving stores from before policies is tested |
 | `ownlab-daemon/src/reconcile.rs` | `Reconcile` |
+| `ownlab-daemon/src/recovery.rs` | `Startup`, `Trash` |
 | `ownlab-daemon/src/registry.rs` | `Tokens`. Whether an image is in this registry is tested |
 | `ownlab-daemon/src/sched.rs` | `Reconcile` |
 | `ownlab-daemon/src/services.rs` | `Metadata`, `Names` |
 | `ownlab-daemon/src/snapshots.rs` | `Snapshots` |
 | `ownlab-daemon/src/store.rs` | `Store` |
-| `ownlab-daemon/src/supervisor.rs` | `Listeners`. Starting and stopping the daemon's other half isn't covered |
+| `ownlab-daemon/src/supervisor.rs` | `Listeners`, `Relay`. Starting and stopping the daemon's other half isn't covered |
 | `ownlab-daemon/src/tailscale.rs` | `Serve` (what is served, once it is known which relay is whose). Running tailscaled isn't covered |
 | `ownlab-daemon/src/tailscale/grants.rs` | `Grants`, `Tailnet` |
 | `ownlab-daemon/src/tailscale/localapi.rs` | `Serve`. The rest is tailscaled's API |
+| `ownlab-daemon/src/tailscale/relay.rs` | `turn_mem`, `turn_all`, `Relay` |
 | `ownlab-daemon/src/trash.rs` | `Trash` |
 | `ownlab-daemon/src/web/auth.rs` | `SignIn` |
 | `ownlab-daemon/src/web/clients.rs` | `Clients` |
 | `ownlab-daemon/src/web/mod.rs` | `Web` |
 | `ownlab-daemon/src/web/oauth.rs` | `SignIn` |
+| `ownlab-daemon/src/web/term.rs` | `Output` (all is there), `Clients` (frames). The loop that hands it to the browser was checked by reading |
 | `ownlab-guest/src/adopt.rs` | `Client` (its files). The rest asks the kernel |
 | `ownlab-guest/src/agent.rs` | `Output` (`exec`), `Guest` (stopping). The rest was tried with real VMs by hand |
 | `ownlab-guest/src/lib.rs` | `Guest` (stopping). Making the workload's environment isn't covered |
@@ -66,10 +72,11 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-image/src/vm.rs` | `Disks`. Making disks is up to `qemu-img` |
 | `ownlab-imds/src/server.rs` | `Metadata` |
 | `ownlab-net/src/dns.rs` | `Dns` |
-| `ownlab-net/src/egress.rs` | `Flows`, `Limiter` (how many), `Uplink` (where to). Passing bytes on is tested with real connections |
+| `ownlab-net/src/egress.rs` | `Flows`, `Limiter` (how many), `Uplink` (where to), `Relay` |
 | `ownlab-net/src/firewall.rs` | `Firewall`, `Learned`, `Wire` |
 | `ownlab-net/src/ipam.rs` | `Ipam` |
 | `ownlab-net/src/limit.rs` | `Limiter` |
+| `ownlab-net/src/relay.rs` | `Relay`. That `tokio` and the kernel tell it of an end or an error is assumed; tested with real connections |
 | `ownlab-net/src/tailnet.rs` | `Dns` (what a packet's flow is) |
 | `ownlab-net/src/uplink.rs` | `Uplink`, `Clients` |
 | `ownlab-nft/src/expr.rs` | `Nft`, `Wire` |
@@ -95,14 +102,11 @@ could have mistakes that no theorem rules out.
 
 | File | Why |
 | --- | --- |
-| `ownlab-daemon/src/inner.rs` | Starts everything. The order was checked by reading: what the last daemon left is dealt with before any request is, or any instance started. What that does is `Trash` and `Reconcile`. Which disks are removed then, and that ports are tried again, is tested |
 | `ownlab-daemon/src/paths.rs` | Reads the configuration, with a library. What a setting means is up to its user |
-| `ownlab-daemon/src/tailscale/relay.rs` | Passes connections on to the instances that a workload has at that moment |
 | `ownlab-daemon/src/drives.rs` | Asks ownlab OS. That a drive which isn't there isn't taken for an empty one is tested |
 | `ownlab-daemon/src/databases/api.rs` | Turns requests into changes, which `Store`, `Apply` and `Trash` are about; who may make them is `Web` |
-| `ownlab-daemon/src/api.rs` | As above. That a project is only deleted once it is empty was checked by reading |
 | `ownlab-daemon/src/mcp.rs` | Each tool is a request to the API as whoever calls it |
-| `ownlab-daemon/src/events.rs` | Says what has changed, which is only shown |
+| `ownlab-daemon/src/events.rs` | Says what has changed, which is only shown. Tested for the trash |
 | `ownlab-daemon/src/stats.rs` | Reads numbers, which are only shown |
 | `ownlab-guest/src/boot.rs` | Runs in the guest, which is only trusted with itself: what is proven of isolation holds whatever it does. Tested by hand, with real VMs. Where volumes go is `Mountpoints` |
 | `ownlab-guest/src/net.rs` | As above. Masks and MAC addresses are tested |
@@ -121,8 +125,6 @@ about them that would say more than they do. That doesn't mean they have no mist
 | File | Why |
 | --- | --- |
 | `ownlab-daemon/src/drives_none.rs` | There are no drives without ownlab OS |
-| `ownlab-daemon/src/databases/exec.rs` | Passes bytes on, in the frames of `Clients`. That all are there is `Output` |
-| `ownlab-daemon/src/web/term.rs` | Passes bytes on |
 | `ownlab-daemon/src/web/setup.rs` | A page that shows how to join the tailnet |
 | `ownlab-daemon/src/databases/stats.rs` | Reads numbers, which are only shown |
 | `ownlab-daemon/src/telemetry.rs` | Only sent to where the configuration says |

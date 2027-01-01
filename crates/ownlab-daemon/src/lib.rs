@@ -44,6 +44,7 @@ mod network;
 mod paths;
 mod policy;
 mod reconcile;
+mod recovery;
 mod registry;
 mod sched;
 mod services;

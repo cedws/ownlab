@@ -13,7 +13,7 @@ use crate::daemon::{Daemon, JobState};
 
 const DEFAULT_HISTORY: usize = 10;
 
-pub async fn run(d: Arc<Daemon>) {
+pub async fn run(d: Arc<Daemon>, _: crate::recovery::Recovered) {
     loop {
         if d.shutting_down() {
             return;

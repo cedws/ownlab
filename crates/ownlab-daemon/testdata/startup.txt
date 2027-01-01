@@ -1,0 +1,42 @@
+# Test vectors: startup
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+backup:running run:failed backup:failed run:succeeded backup:running run:skipped -> backup:failed run:failed backup:failed run:succeeded backup:failed run:skipped
+run:skipped backup:failed backup:running run:failed run:running run:succeeded -> run:skipped backup:failed backup:failed run:failed run:failed run:succeeded
+run:failed backup:succeeded run:skipped run:succeeded -> run:failed backup:succeeded run:skipped run:succeeded
+run:failed run:succeeded run:failed run:failed -> run:failed run:succeeded run:failed run:failed
+run:running backup:failed backup:failed -> run:failed backup:failed backup:failed
+backup:succeeded -> backup:succeeded
+run:succeeded -> run:succeeded
+none -> none
+backup:running backup:failed backup:running run:running -> backup:failed backup:failed backup:failed run:failed
+backup:running backup:running backup:running backup:failed run:failed -> backup:failed backup:failed backup:failed backup:failed run:failed
+backup:failed run:skipped run:succeeded run:running run:succeeded backup:running -> backup:failed run:skipped run:succeeded run:failed run:succeeded backup:failed
+run:succeeded run:failed run:skipped run:failed -> run:succeeded run:failed run:skipped run:failed
+run:succeeded -> run:succeeded
+run:succeeded backup:succeeded backup:failed run:running -> run:succeeded backup:succeeded backup:failed run:failed
+run:running run:failed backup:running -> run:failed run:failed backup:failed
+run:succeeded -> run:succeeded
+run:running backup:running run:running backup:running run:failed run:running -> run:failed backup:failed run:failed backup:failed run:failed run:failed
+run:running run:skipped run:running -> run:failed run:skipped run:failed
+run:failed backup:failed -> run:failed backup:failed
+backup:running run:failed backup:failed backup:running run:succeeded -> backup:failed run:failed backup:failed backup:failed run:succeeded
+run:succeeded backup:running run:running run:failed -> run:succeeded backup:failed run:failed run:failed
+backup:running run:failed backup:failed backup:succeeded run:succeeded -> backup:failed run:failed backup:failed backup:succeeded run:succeeded
+run:failed -> run:failed
+run:succeeded -> run:succeeded
+run:failed run:running -> run:failed run:failed
+run:running backup:running run:succeeded backup:failed backup:succeeded -> run:failed backup:failed run:succeeded backup:failed backup:succeeded
+none -> none
+run:succeeded -> run:succeeded
+backup:succeeded run:running backup:failed -> backup:succeeded run:failed backup:failed
+backup:running backup:running run:skipped run:running run:running -> backup:failed backup:failed run:skipped run:failed run:failed
+backup:failed backup:succeeded backup:running run:failed -> backup:failed backup:succeeded backup:failed run:failed
+backup:succeeded backup:running -> backup:succeeded backup:failed
+run:running run:skipped run:failed backup:running run:running backup:failed -> run:failed run:skipped run:failed backup:failed run:failed backup:failed
+run:running run:running backup:succeeded backup:running run:running run:skipped -> run:failed run:failed backup:succeeded backup:failed run:failed run:skipped
+run:running run:skipped backup:failed run:running backup:running backup:succeeded -> run:failed run:skipped backup:failed run:failed backup:failed backup:succeeded
+backup:succeeded run:running backup:running run:succeeded backup:failed -> backup:succeeded run:failed backup:failed run:succeeded backup:failed
+run:succeeded backup:failed backup:running backup:succeeded -> run:succeeded backup:failed backup:failed backup:succeeded
+run:running backup:running backup:failed -> run:failed backup:failed backup:failed
+run:running run:failed -> run:failed run:failed
+backup:failed -> backup:failed

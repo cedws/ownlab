@@ -242,8 +242,6 @@ async fn main(cfg: Config) -> Result<bool> {
 
     let initrd = build_initrd(&cfg).await;
     let d = open(cfg, links, firewall, initrd)?;
-    crate::sched::recover(&d)?;
-    crate::databases::backup::recover(&d)?;
     assign_subnets6(&d).await;
     let services = Services(d.clone());
 
@@ -305,20 +303,14 @@ async fn main(cfg: Config) -> Result<bool> {
 
     gc_vm_dirs(&d);
     d.rt().leases = crate::daemon::read_leases(&d.cfg.vms_dir());
-    crate::trash::recover(&d).await;
-    crate::databases::backup::recover_restores(&d).await?;
+    let recovered = crate::recovery::recover(&d).await?;
     crate::network::refresh(&d).await;
-    // Requests have waited until here: what they change, and the restores and
-    // job runs they start, mustn't be taken for what the last daemon left.
-    tokio::spawn(async move {
-        if let Err(e) = axum::serve(api, router).await {
-            tracing::error!("API server: {e}");
-        }
-    });
+    // Requests have waited until here.
+    tokio::spawn(serve_api(api, router, recovered));
     tokio::spawn(watch_ipv6(d.clone()));
     crate::tailscale::grants::start(&d);
-    tokio::spawn(crate::tailscale::run(d.clone()));
-    tokio::spawn(crate::web::run(d.clone()));
+    tokio::spawn(crate::tailscale::run(d.clone(), recovered));
+    tokio::spawn(crate::web::run(d.clone(), recovered));
     // Have the guest kernel ready (and the memory floor sized) before the
     // first container needs it; starting one fetches it too.
     tokio::spawn({
@@ -329,10 +321,10 @@ async fn main(cfg: Config) -> Result<bool> {
             }
         }
     });
-    tokio::spawn(crate::reconcile::run(d.clone()));
-    tokio::spawn(crate::sched::run(d.clone()));
-    tokio::spawn(crate::databases::run(d.clone()));
-    tokio::spawn(crate::housekeeping::run(d.clone()));
+    tokio::spawn(crate::reconcile::run(d.clone(), recovered));
+    tokio::spawn(crate::sched::run(d.clone(), recovered));
+    tokio::spawn(crate::databases::run(d.clone(), recovered));
+    tokio::spawn(crate::housekeeping::run(d.clone(), recovered));
     tracing::info!(socket = %d.cfg.socket.display(), "ready");
 
     let mut term = signal(SignalKind::terminate())?;
@@ -350,6 +342,12 @@ async fn main(cfg: Config) -> Result<bool> {
     crate::reconcile::stop_all(&d).await;
     let _ = std::fs::remove_file(&d.cfg.socket);
     Ok(restart)
+}
+
+async fn serve_api(api: UnixListener, router: axum::Router, _: crate::recovery::Recovered) {
+    if let Err(e) = axum::serve(api, router).await {
+        tracing::error!("API server: {e}");
+    }
 }
 
 /// Build the container initramfs from this very binary.
@@ -512,17 +510,19 @@ async fn ingress(d: Arc<Daemon>) {
             let addr = match target {
                 Some(Target::Registry) => crate::registry::LISTEN,
                 Some(Target::WebSetup) => crate::web::SETUP_LISTEN,
-                Some(Target::Instances(v)) if !v.is_empty() => {
+                Some(Target::Instances(v)) => {
                     let mut rt = d.rt();
-                    let n = rt.rr.entry((bind, port)).or_insert(0);
-                    *n = n.wrapping_add(1);
-                    v[*n % v.len()]
+                    let next = rt.rr.entry((bind, port)).or_insert(0);
+                    match crate::tailscale::relay::turn(&v, next) {
+                        Some(addr) => addr,
+                        None => return,
+                    }
                 }
-                _ => return,
+                None => return,
             };
             match tokio::net::TcpStream::connect(addr).await {
                 Ok(mut tcp) => {
-                    let _ = tokio::io::copy_bidirectional(&mut stream, &mut tcp).await;
+                    ownlab_net::relay::relay(&mut stream, &mut tcp).await;
                 }
                 Err(e) => tracing::debug!("published port {port}: connecting to {addr}: {e}"),
             }

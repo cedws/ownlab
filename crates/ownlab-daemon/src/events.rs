@@ -9,7 +9,7 @@ use ownlab_api::status::{Event, InstanceState};
 use time::OffsetDateTime;
 use tokio::sync::broadcast;
 
-use crate::store::Project;
+use crate::store::{DatabaseRecord, Project};
 
 const KEEP: usize = 1000;
 
@@ -152,18 +152,30 @@ pub fn changes(project: &Name, old: &Project, new: &Project) -> Vec<Event> {
         ));
     }
     // An entry leaves the trash by being restored (which creates the
-    // resource again, possibly under another name) or purged.
+    // resource again, possibly under another name) or purged, or as what a
+    // database had before a restore that is undone.
     for (id, t) in old
         .trash
         .iter()
         .filter(|(id, _)| !new.trash.contains_key(*id))
     {
-        if let Some(e) = storage
+        let detail = Some(format!("from trash entry {id}"));
+        let undone = |(_, r): &(&Name, &DatabaseRecord)| r.restoring.as_ref() == Some(id);
+        if let Some((db, _)) = old.databases.iter().find(undone) {
+            storage.push(event(
+                project,
+                t.resource.kind(),
+                db.as_str(),
+                None,
+                "restored",
+                detail,
+            ));
+        } else if let Some(e) = storage
             .iter_mut()
             .find(|e| e.kind == t.resource.kind() && e.action == "created")
         {
             e.action = "restored".into();
-            e.detail = Some(format!("from trash entry {id}"));
+            e.detail = detail;
         } else {
             storage.push(event(
                 project,
@@ -285,6 +297,30 @@ mod tests {
         assert_eq!(
             actions(&trashed, &restored),
             vec![triple("volume", "data2", "restored")]
+        );
+
+        // A restore of a database that is undone: its data is back, and the
+        // volume was there all along.
+        let mut undone = trashed.clone();
+        undone.volumes = live.volumes.clone();
+        let mut restoring = undone.clone();
+        undone.trash.clear();
+        let db = |restoring: Option<&String>| -> crate::store::DatabaseRecord {
+            serde_json::from_value(serde_json::json!({
+                "spec": { "name": "data", "engine": "postgres" }, "origin": Origin::Cli,
+                "restoring": restoring,
+            }))
+            .unwrap()
+        };
+        let name: Name = "data".parse().unwrap();
+        restoring.databases.insert(name.clone(), db(Some(&id)));
+        undone.databases.insert(name, db(None));
+        assert_eq!(
+            actions(&restoring, &undone),
+            vec![
+                triple("database", "data", "updated"),
+                triple("volume", "data", "restored")
+            ]
         );
 
         let mut purged = trashed.clone();

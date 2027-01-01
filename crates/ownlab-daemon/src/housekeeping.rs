@@ -18,7 +18,7 @@ const S3_UPLOADS: Duration = Duration::from_hours(7 * 24);
 /// How long a push to the registry may pause.
 const REGISTRY_UPLOADS: Duration = Duration::from_hours(24);
 
-pub async fn run(d: Arc<Daemon>) {
+pub async fn run(d: Arc<Daemon>, _: crate::recovery::Recovered) {
     let mut ticks = tokio::time::interval(Duration::from_hours(1));
     loop {
         ticks.tick().await;

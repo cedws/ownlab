@@ -72,14 +72,24 @@ pub async fn run(
         if let Some(stdin) = stdin {
             let mut buf = vec![0u8; 64 * 1024];
             loop {
-                let n = stdin.read(&mut buf).await?;
+                // Without the rest, the command would wait for ever, or
+                // take what it has for all of it.
+                let n = stdin.read(&mut buf).await.context("reading the input")?;
                 if n == 0 {
                     break;
                 }
-                w.write_all(&frame::encode(frame::STDIN, &buf[..n])).await?;
+                let data = frame::encode(frame::STDIN, &buf[..n]);
+                // A command that exits without reading all of its input
+                // closes the stream; its exit code still follows.
+                if let Err(e) = w.write_all(&data).await {
+                    tracing::debug!(instance, "sending input to the guest: {e}");
+                    return Ok(());
+                }
             }
         }
-        w.write_all(&frame::encode(frame::STDIN_EOF, &[])).await?;
+        if let Err(e) = w.write_all(&frame::encode(frame::STDIN_EOF, &[])).await {
+            tracing::debug!(instance, "ending the input of the guest: {e}");
+        }
         anyhow::Ok(())
     };
 
@@ -115,11 +125,7 @@ pub async fn run(
         tokio::select! {
             r = &mut feed, if !fed => {
                 fed = true;
-                // A command that exits without reading all of its input
-                // closes the stream; its exit code still follows.
-                if let Err(e) = r {
-                    tracing::debug!(instance, "sending input to the guest: {e:#}");
-                }
+                r?;
             }
             r = &mut drain => return r,
         }
@@ -138,4 +144,53 @@ pub async fn output(
         .await?
         .ok(argv[0])?;
     Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::{AsyncBufReadExt as _, BufReader};
+
+    use super::*;
+
+    /// A backup on a failing disk, say.
+    struct Unreadable(usize);
+
+    impl AsyncRead for Unreadable {
+        fn poll_read(
+            mut self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+            buf: &mut tokio::io::ReadBuf<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(if self.0 == 0 {
+                Err(std::io::Error::other("bad sector"))
+            } else {
+                self.0 -= 1;
+                buf.put_slice(b"some");
+                Ok(())
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn input_that_cant_be_read_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = crate::inner::test_daemon(dir.path());
+        let instance = d.cfg.instance_dir("db-1");
+        std::fs::create_dir_all(&instance).unwrap();
+        let socket = tokio::net::UnixListener::bind(instance.join("vsock.sock")).unwrap();
+        // A guest whose command waits for the end of its input.
+        let guest = tokio::spawn(async move {
+            let (mut stream, _) = socket.accept().await.unwrap();
+            let mut lines = BufReader::new(&mut stream);
+            lines.read_line(&mut String::new()).await.unwrap();
+            lines.get_mut().write_all(b"OK 1\n").await.unwrap();
+            let _ = tokio::io::copy(&mut lines, &mut tokio::io::sink()).await;
+        });
+        let (mut input, mut out) = (Unreadable(3), Vec::new());
+        let run = run(&d, "db-1", &["x"], &[], Some(&mut input), &mut out);
+        let r = tokio::time::timeout(Duration::from_secs(20), run).await;
+        let e = r.expect("it doesn't wait").unwrap_err();
+        assert!(format!("{e:#}").contains("bad sector"), "{e:#}");
+        guest.await.unwrap();
+    }
 }

@@ -60,3 +60,5 @@ import Ownlab.Uplink
 import Ownlab.Vmm
 import Ownlab.Web
 import Ownlab.Wire
+import Ownlab.Relay
+import Ownlab.Startup

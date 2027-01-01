@@ -76,6 +76,13 @@ impl Relays {
     }
 }
 
+/// Whose turn it is to get a connection, if there is anyone.
+pub fn turn<T: Copy>(targets: &[T], next: &mut usize) -> Option<T> {
+    let target = *targets.get(next.checked_rem(targets.len())?)?;
+    *next = next.wrapping_add(1);
+    Some(target)
+}
+
 async fn accept(listener: TcpListener, key: Key, targets: Targets) {
     let mut next = 0_usize;
     loop {
@@ -88,17 +95,14 @@ async fn accept(listener: TcpListener, key: Key, targets: Targets) {
                 continue;
             }
         };
-        let targets = targets(&key);
-        if targets.is_empty() {
+        let Some(target) = turn(&targets(&key), &mut next) else {
             // No instance running: tailscaled answers HTTP with 502.
             continue;
-        }
-        let target = targets[next % targets.len()];
-        next = next.wrapping_add(1);
+        };
         tokio::spawn(async move {
             match TcpStream::connect(target).await {
                 Ok(mut tcp) => {
-                    let _ = tokio::io::copy_bidirectional(&mut conn, &mut tcp).await;
+                    ownlab_net::relay::relay(&mut conn, &mut tcp).await;
                 }
                 Err(e) => tracing::debug!("tailscale: relay: connecting to {target}: {e}"),
             }
@@ -163,5 +167,20 @@ mod tests {
         relays.sync(&BTreeSet::new(), &targets).await;
         tokio::task::yield_now().await;
         assert!(relays.lock().is_empty());
+    }
+
+    /// The model is `proofs/Ownlab/Small.lean`.
+    #[test]
+    fn everyone_gets_a_turn_as_the_model_says() {
+        let vectors = include_str!("../../testdata/turns.txt");
+        for line in vectors.lines().skip(2) {
+            let mut next = 0;
+            for visit in line.split(' ') {
+                let (n, want) = visit.split_once(':').unwrap();
+                let targets: Vec<usize> = (0..n.parse().unwrap()).collect();
+                let got = turn(&targets, &mut next).map_or("-".into(), |t| t.to_string());
+                assert_eq!(got, want, "{line}");
+            }
+        }
     }
 }

@@ -287,7 +287,7 @@ async fn accept_loop(listener: TcpListener, key: Socket, ingress: std::path::Pat
             {
                 return;
             }
-            let _ = tokio::io::copy_bidirectional(&mut tcp, &mut inner).await;
+            ownlab_net::relay::relay(&mut tcp, &mut inner).await;
         });
     }
 }

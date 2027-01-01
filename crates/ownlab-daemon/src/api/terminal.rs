@@ -171,7 +171,7 @@ pub(super) async fn exec(
         match hyper::upgrade::on(req).await {
             Ok(upgraded) => {
                 let mut io = TokioIo::new(upgraded);
-                let _ = tokio::io::copy_bidirectional(&mut io, &mut agent).await;
+                ownlab_net::relay::relay(&mut io, &mut agent).await;
             }
             Err(e) => tracing::warn!("exec upgrade failed: {e}"),
         }

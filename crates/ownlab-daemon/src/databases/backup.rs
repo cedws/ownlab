@@ -388,11 +388,12 @@ pub fn find(d: &Daemon, project: &Name, id: &str) -> Result<BackupView> {
 pub fn recover(d: &Daemon) -> Result<()> {
     for mut b in d.store.all_backups()? {
         if b.status == BackupStatus::Running {
+            // While it is known to be there.
+            let _ = std::fs::remove_dir_all(dir(d, &b.project, &b.id).with_extension("partial"));
             b.status = BackupStatus::Failed;
             b.error = Some("the daemon stopped during the backup".into());
             b.finished_at = Some(OffsetDateTime::now_utc());
             d.store.put_backup(&b)?;
-            let _ = std::fs::remove_dir_all(dir(d, &b.project, &b.id).with_extension("partial"));
         }
     }
     Ok(())

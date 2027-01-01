@@ -757,6 +757,86 @@ async fn export(State(d): D, Path(project): Path<String>) -> R<Json<Manifest>> {
 }
 
 #[cfg(test)]
+mod left_tests {
+    use serde_json::json;
+
+    /// The model is `proofs/Ownlab/Small.lean`.
+    #[test]
+    fn a_project_stays_while_something_is_in_it() {
+        let at = "2026-01-01T00:00:00Z";
+        for line in include_str!("../testdata/left.txt").lines().skip(2) {
+            let (items, want) = line
+                .split_once(": ")
+                .unwrap_or((&line[..line.len() - 1], ""));
+            let mut p = crate::store::Project::default();
+            let mut backups = 0;
+            let items = items.split(' ').filter(|i| *i != "none");
+            for (n, item) in items.enumerate() {
+                let kind = item.trim_end_matches('+');
+                let database = item.ends_with('+').then_some("db");
+                let name = format!("x{n}");
+                let key = name.parse().unwrap();
+                let workload = json!({ "name": name, "kind": "container", "image": "x" });
+                let volume = json!({ "name": name, "size": "1GiB" });
+                match kind {
+                    "workload" => {
+                        let spec = serde_json::from_value(workload).unwrap();
+                        let origin = ownlab_api::api::Origin::Cli;
+                        let mut rec = crate::store::WorkloadRecord::new(spec, origin);
+                        rec.database = database.map(|d| d.parse().unwrap());
+                        p.workloads.insert(key, rec);
+                    }
+                    "database" => {
+                        let rec = json!({ "spec": { "name": name, "engine": "postgres" }, "origin": "cli" });
+                        p.databases
+                            .insert(key, serde_json::from_value(rec).unwrap());
+                    }
+                    "volume" => {
+                        let rec = json!({ "spec": volume, "origin": "cli", "database": database });
+                        p.volumes.insert(key, serde_json::from_value(rec).unwrap());
+                    }
+                    "bucket" => {
+                        let rec = json!({ "spec": { "name": name }, "origin": "cli" });
+                        p.buckets.insert(key, serde_json::from_value(rec).unwrap());
+                    }
+                    "secret" => {
+                        let rec = json!({ "value": "x", "updated_at": at, "origin": "cli", "database": database });
+                        p.secrets.insert(key, serde_json::from_value(rec).unwrap());
+                    }
+                    "trashed-item" => {
+                        let size = bytesize::ByteSize::gib(1);
+                        let spec = ownlab_api::resource::VolumeSpec {
+                            name: key,
+                            size,
+                            drive: None,
+                        };
+                        let rec = crate::store::TrashRecord {
+                            resource: ownlab_api::api::TrashedResource::Volume(spec),
+                            deleted_at: time::OffsetDateTime::UNIX_EPOCH,
+                            deleted_by: ownlab_api::api::Origin::Cli,
+                            at: None,
+                            from: None,
+                        };
+                        p.trash.insert(name, rec);
+                    }
+                    "snapshot" => {
+                        let rec = json!({
+                            "spec": workload, "instance": "x-1", "created_at": at, "volumes": [],
+                            "host": "", "addresses": [], "bytes": 0,
+                        });
+                        p.snapshots
+                            .insert(key, serde_json::from_value(rec).unwrap());
+                    }
+                    "database-backup" => backups += 1,
+                    other => panic!("{other}"),
+                }
+            }
+            assert_eq!(super::left_in(&p, backups).join(", "), want, "{line}");
+        }
+    }
+}
+
+#[cfg(test)]
 mod rejection_tests {
     use super::rejection_message;
 

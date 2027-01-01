@@ -33,7 +33,7 @@
 
 pub mod grants;
 mod localapi;
-mod relay;
+pub(crate) mod relay;
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr};
@@ -641,7 +641,7 @@ async fn terminate(child: &mut Child) {
 }
 
 /// Keep tailscaled running and its advertised routes current.
-pub async fn run(d: Arc<Daemon>) {
+pub async fn run(d: Arc<Daemon>, _: crate::recovery::Recovered) {
     let Some(ts) = d.tailscale.as_ref() else {
         return;
     };

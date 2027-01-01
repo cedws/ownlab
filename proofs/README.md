@@ -99,6 +99,11 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Logs.capped`, `Logs.tail_spec` | An instance's logs take no more than twice their limit, and the end of what it printed is always there |
 | `Follow.read_next`, `Follow.read_all` | `ownlab logs` shows all that an instance printed, in order and once, also when its log is replaced meanwhile, as long as it is no more than one file (64 MiB) behind |
 | `Output.all_sent` | `exec` passes on all that a program printed before it says that it exited, however slowly that is taken, and whatever the program leaves behind; database backups are made with it |
+| `Relay.in_order`, `Relay.heard_out` | Passing a connection on makes nothing up and mixes nothing up, and whoever can still be reached gets all that the other side sent, also if that one took nothing more itself |
+| `Startup.running_is_running`, `Startup.only_old_settled` | A job run or backup that is said to be running is, and a new daemon only ends those of the last one |
+| `Startup.restore_undone` | A database whose restore was cut short, wherever that was, has its previous data back after the next start, and nothing else changes |
+| `turn_mem`, `turn_all` | A connection to a workload goes to an instance that it has now, and each gets its turn |
+| `left_nil`, `left_database` | A project is only deleted once nothing is in it |
 | `Requests.nothing_missing`, `Requests.others_stay` | No request to the API leaves a workload or the policy with something that isn't there, and each changes only what it is about |
 | `Requests.database_stays`, `Requests.data_kept` | What a database has made is only changed with the database, and deleting a volume or a bucket puts it in the trash |
 | `Flows.step_good`, `Flows.steady` | All UDP flows of a source leave the host from one port while there are any, if the host gives it, which NAT traversal needs |
@@ -193,13 +198,15 @@ there depends on anything but Lean's standard axioms.
   modelled (`Vmm.lean`), not what it does.
 - That Tailscale says the truth about a device. What is made of it is covered.
 - Drives: ownlab OS's own daemon, which isn't in this repository, sets them up.
-- How the bytes of a connection are passed on, by the relays and the consoles. One
-  limit is known: if a client of a forwarded socket has stopped sending, and then takes more than two
+- What becomes of a connection that breaks: whoever is at the other end sees it closed, as if that
+  was all. And if a client of a forwarded socket has stopped sending, and then takes more than two
   seconds over the last of an answer, cloud-hypervisor throws away what is left.
+- A VM's console misses output if whoever watches is too slow. The log has all of it.
 - The MCP server's tools. Each is a request to the daemon's API as whoever calls
   it, so what `Web.lean` and `SignIn.lean` say of those holds for tools, too.
 - The command line, the web console's pages, and what is only shown.
-- That the daemon's parts are put together right: how it starts.
+- That the daemon's parts are put together right, beyond the order in which it starts: Rust's compiler
+  checks that nothing takes requests or starts instances before `recover` is done.
 
 ## Findings
 
@@ -485,3 +492,16 @@ to its end, while `--list` only looks at its beginning.
 
 **Small ones.** `--volume data:/srv:ro:rw` was taken without a word about its end. A generated name
 could end in `-`, which is refused, if a random number had no letters in it.
+
+**An answer could get lost if the server didn't want the rest of the question.** A web server that
+refuses an upload says so and closes the connection while the client is still sending. Where ownlab
+passes connections on (published ports, services on the tailnet, and what instances reach on the
+internet), it gave up on both directions once one failed, with the answer in its hands
+(`Relay.heard_out`). With a real VM behind a published port, and a server that closes at once, 363 of
+400 clients didn't get the answer. Now all 400 do.
+
+**A restore waited for ever if its backup couldn't be read.** The error was only noted for debugging,
+and `pg_restore` went on waiting for the rest. Now the restore fails, and is undone. Found by reading.
+
+**Undoing a restore was reported as data being deleted.** After a failed restore the events said
+that the database's previous data was purged, while it had just been put back.

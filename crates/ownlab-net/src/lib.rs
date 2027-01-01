@@ -43,6 +43,7 @@ pub mod ipam;
 mod limit;
 pub mod links;
 pub mod ns;
+pub mod relay;
 pub mod tailnet;
 pub mod uplink;
 

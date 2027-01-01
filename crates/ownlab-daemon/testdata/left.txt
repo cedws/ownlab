@@ -1,0 +1,122 @@
+# Test vectors: left
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+trashed-item workload+ database: 1 database, 1 trashed item
+database-backup secret+: 1 database backup
+trashed-item database bucket trashed-item secret+: 1 database, 1 bucket, 2 trashed items
+bucket secret secret+ volume volume+ database: 1 database, 1 volume, 1 bucket, 1 secret
+bucket secret+ snapshot: 1 bucket, 1 snapshot
+none: 
+snapshot workload+ bucket: 1 bucket, 1 snapshot
+none: 
+volume+ secret bucket trashed-item trashed-item database-backup: 1 bucket, 1 secret, 2 trashed items, 1 database backup
+bucket bucket: 2 buckets
+none: 
+none: 
+snapshot: 1 snapshot
+workload+ database volume+ volume+ volume: 1 database, 1 volume
+none: 
+volume+ database: 1 database
+bucket: 1 bucket
+none: 
+database bucket secret trashed-item workload+ secret+: 1 database, 1 bucket, 1 secret, 1 trashed item
+none: 
+volume workload volume+: 1 workload, 1 volume
+secret+: 
+bucket snapshot database-backup: 1 bucket, 1 snapshot, 1 database backup
+trashed-item volume+ secret bucket: 1 bucket, 1 secret, 1 trashed item
+snapshot secret+ secret+ volume+: 1 snapshot
+volume secret volume+ secret+ bucket: 1 volume, 1 bucket, 1 secret
+trashed-item: 1 trashed item
+none: 
+workload+ bucket database-backup bucket database-backup: 2 buckets, 2 database backups
+database-backup secret+ workload+ trashed-item trashed-item: 2 trashed items, 1 database backup
+trashed-item workload+: 1 trashed item
+snapshot database snapshot: 1 database, 2 snapshots
+database-backup volume+ volume+ bucket trashed-item snapshot: 1 bucket, 1 trashed item, 1 snapshot, 1 database backup
+secret+ workload+ database-backup database-backup: 2 database backups
+bucket volume+ workload database: 1 workload, 1 database, 1 bucket
+trashed-item volume database-backup secret database-backup trashed-item: 1 volume, 1 secret, 2 trashed items, 2 database backups
+bucket database workload+ database snapshot snapshot: 2 databases, 1 bucket, 2 snapshots
+workload+ database trashed-item workload+ database-backup: 1 database, 1 trashed item, 1 database backup
+volume database-backup: 1 volume, 1 database backup
+secret: 1 secret
+volume database-backup trashed-item trashed-item database-backup database-backup: 1 volume, 2 trashed items, 3 database backups
+volume trashed-item workload+: 1 volume, 1 trashed item
+bucket snapshot workload+ database: 1 database, 1 bucket, 1 snapshot
+none: 
+workload+ workload+ database bucket database snapshot: 2 databases, 1 bucket, 1 snapshot
+bucket: 1 bucket
+workload+ bucket secret: 1 bucket, 1 secret
+snapshot database-backup bucket: 1 bucket, 1 snapshot, 1 database backup
+trashed-item bucket: 1 bucket, 1 trashed item
+volume+ database database: 2 databases
+workload snapshot database-backup: 1 workload, 1 snapshot, 1 database backup
+trashed-item snapshot: 1 trashed item, 1 snapshot
+secret+: 
+none: 
+bucket: 1 bucket
+database-backup workload workload+ database-backup: 1 workload, 2 database backups
+trashed-item database-backup trashed-item volume database secret: 1 database, 1 volume, 1 secret, 2 trashed items, 1 database backup
+volume+: 
+trashed-item: 1 trashed item
+database database snapshot database: 3 databases, 1 snapshot
+none: 
+trashed-item volume+ workload+: 1 trashed item
+database trashed-item secret+ snapshot secret: 1 database, 1 secret, 1 trashed item, 1 snapshot
+snapshot: 1 snapshot
+volume secret+: 1 volume
+volume+: 
+snapshot trashed-item snapshot: 1 trashed item, 2 snapshots
+volume+ bucket volume+ bucket: 2 buckets
+volume+ database snapshot snapshot bucket snapshot: 1 database, 1 bucket, 3 snapshots
+bucket bucket trashed-item secret+: 2 buckets, 1 trashed item
+database database volume+ database-backup snapshot trashed-item: 2 databases, 1 trashed item, 1 snapshot, 1 database backup
+trashed-item workload+ database-backup workload+ database-backup: 1 trashed item, 2 database backups
+secret+ snapshot secret+ trashed-item: 1 trashed item, 1 snapshot
+snapshot bucket snapshot bucket: 2 buckets, 2 snapshots
+database database-backup: 1 database, 1 database backup
+workload+ bucket: 1 bucket
+none: 
+trashed-item trashed-item workload bucket secret+: 1 workload, 1 bucket, 2 trashed items
+secret snapshot database snapshot trashed-item: 1 database, 1 secret, 1 trashed item, 2 snapshots
+none: 
+volume+ volume workload+: 1 volume
+trashed-item workload snapshot: 1 workload, 1 trashed item, 1 snapshot
+workload: 1 workload
+bucket bucket: 2 buckets
+database-backup volume+ volume bucket: 1 volume, 1 bucket, 1 database backup
+database-backup: 1 database backup
+secret+ volume+: 
+bucket: 1 bucket
+trashed-item secret snapshot: 1 secret, 1 trashed item, 1 snapshot
+none: 
+none: 
+secret database-backup database-backup workload+: 1 secret, 2 database backups
+bucket: 1 bucket
+database trashed-item bucket volume+ database: 2 databases, 1 bucket, 1 trashed item
+workload database bucket volume+ database-backup volume+: 1 workload, 1 database, 1 bucket, 1 database backup
+none: 
+snapshot snapshot secret+ secret: 1 secret, 2 snapshots
+snapshot workload volume database-backup: 1 workload, 1 volume, 1 snapshot, 1 database backup
+none: 
+workload+ database-backup volume+: 1 database backup
+trashed-item: 1 trashed item
+database-backup volume workload: 1 workload, 1 volume, 1 database backup
+secret+ database: 1 database
+bucket trashed-item snapshot workload bucket: 1 workload, 2 buckets, 1 trashed item, 1 snapshot
+volume: 1 volume
+snapshot: 1 snapshot
+snapshot bucket database database trashed-item volume: 2 databases, 1 volume, 1 bucket, 1 trashed item, 1 snapshot
+database database-backup snapshot workload snapshot: 1 workload, 1 database, 2 snapshots, 1 database backup
+none: 
+trashed-item database-backup secret volume database-backup bucket: 1 volume, 1 bucket, 1 secret, 1 trashed item, 2 database backups
+trashed-item secret database-backup volume snapshot: 1 volume, 1 secret, 1 trashed item, 1 snapshot, 1 database backup
+snapshot: 1 snapshot
+none: 
+volume+: 
+database volume+ snapshot snapshot volume+: 1 database, 2 snapshots
+trashed-item: 1 trashed item
+database: 1 database
+none: 
+secret volume+: 1 secret
+volume snapshot bucket snapshot snapshot: 1 volume, 1 bucket, 3 snapshots

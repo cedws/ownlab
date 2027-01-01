@@ -82,6 +82,7 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Reconcile.done_once`, `Reconcile.comes_back`, `Reconcile.mark_done` | A replica that ran to completion doesn't run again, and after a restart of the daemon all others do |
 | `Reconcile.runs_iff`, `Reconcile.clock_back` | A job runs if and only if its schedule had it run since the scheduler last looked, also after the clock was wrong |
 | `Reconcile.outdated_spec` | Pruning a job's history keeps its newest runs and those that still run |
+| `Resize.settles` | However quickly a workload's CPUs and memory are changed, its running instances end up with the last ones, or are replaced |
 | `Metadata.secret_iff` | An instance reads a secret from the metadata service if and only if its workload, as it is now, is granted it |
 | `Metadata.credential_current`, `Metadata.authorize_iff` | Temporary S3 credentials are good for what the workload is granted now, while the instance they were issued to is up; a session of the metadata service only lets in the address that made it |
 | `Layers.merge_tree`, `Layers.deleted_stays`, `Layers.whiteout_spec`, `Layers.place_spec` | An image's files make a tree. What a layer deletes is gone, an entry changes nothing but its own path, and hard links keep their content |
@@ -148,6 +149,7 @@ there depends on anything but Lean's standard axioms.
   requests wherever they wait for something.
 - **Instances can be started and do stop** for `Reconcile.gets_there`, and the cron
   library finds the next time on a schedule for `Reconcile.runs_iff`.
+- **A VMM that says it resized its VM did** (`Resize.settles`).
 - **Rules are loaded when something changes.** The theorems are about the rules
   for the state at hand, not about the moments until `refresh` has loaded them.
 - **No instance has a link-local address** (`World.Routable`): they are all from
@@ -392,3 +394,14 @@ part of a model.
 asked for in that moment was taken for one that the last daemon hadn't finished, and undone.
 Requests now wait until what was left is dealt with. This was found by reading, and not seen
 to happen.
+
+**An instance could be left with CPUs or memory that were changed again.** When a size was
+changed twice in quick succession, nothing kept the two resizes in order. If the first came
+last, the instance kept its size, and nothing looked again (`Resize.settles`). They take turns
+now, and each reads the size when it is its turn. It was the same for a workload
+whose size was changed after it went back to a snapshot and before it ran: it kept the size
+that it had in the snapshot. That case is part of the model, but hasn't been tried with a real
+VM.
+
+**Resizing replaced instances that could have been resized.** One that was stopping, such as
+after scaling down, can't be resized. That was taken to mean that all had to be replaced.

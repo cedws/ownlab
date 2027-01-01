@@ -406,6 +406,16 @@ async fn boot_and_wait_inner(
     tracing::info!(instance = %plan.name, project = %plan.project, "started");
     // Published ports only point at running instances.
     crate::network::refresh(d).await;
+    // A snapshot's VM has the size that its workload had then, which may have
+    // been changed since.
+    let size = |s: &WorkloadSpec| (s.cpus, memory_mib(s));
+    if memory.is_some()
+        && let Some(from) = &from
+        && size(&from.record.spec) != size(&plan.spec)
+    {
+        let (d, project, workload) = (d.clone(), plan.project.clone(), plan.spec.name.clone());
+        tokio::spawn(async move { resize_workload(&d, &project, &workload).await });
+    }
 
     if plan.spec.kind == WorkloadKind::Vm {
         start_console_hub(d, plan, plan.dir.join("serial.sock"));
@@ -579,17 +589,28 @@ async fn watch_guest(d: &Daemon, plan: &Plan, events: &mut ownlab_vmm::EventRead
     }
 }
 
+/// Held while a workload's instances are resized: each resize reads the size
+/// they are to have, so the last one leaves them with the newest.
+static RESIZING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// How long a VMM gets to resize its VM.
+const RESIZE_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// Apply a workload's new vCPU count and memory to its live instances
 /// without restarting them (`vm.resize`: ACPI CPU hotplug and virtio-mem).
 /// If any instance can't be resized live (not running yet, booted without
 /// enough hotplug room, or the VMM or guest refuses), the workload's
 /// generation is bumped instead, which replaces its instances.
+///
+/// Those that are to stop or to be replaced anyway don't matter.
 pub async fn resize_workload(d: &Arc<Daemon>, project: &Name, workload: &Name) {
-    let Some(spec) = d
+    let _turn = RESIZING.lock().await;
+    let Some((spec, generation)) = d
         .store
         .load_project(project)
         .ok()
-        .and_then(|p| p.workloads.get(workload).map(|w| w.spec.clone()))
+        .and_then(|p| p.workloads.get(workload).cloned())
+        .map(|w| (w.spec, w.generation))
     else {
         return;
     };
@@ -598,7 +619,8 @@ pub async fn resize_workload(d: &Arc<Daemon>, project: &Name, workload: &Name) {
         .rt()
         .instances
         .values()
-        .filter(|i| i.live() && i.belongs_to(project, workload))
+        .filter(|i| i.live() && !i.stop_requested && i.generation == generation)
+        .filter(|i| i.belongs_to(project, workload))
         .map(|i| (i.status.name.clone(), i.status.state, i.hotplug))
         .collect();
     let mut failed = None;
@@ -612,7 +634,11 @@ pub async fn resize_workload(d: &Arc<Daemon>, project: &Name, workload: &Name) {
             break;
         }
         let api = ownlab_vmm::Api::new(d.cfg.instance_dir(&name).join("api.sock"));
-        if let Err(e) = api.resize(cpus, memory).await {
+        let resized = tokio::time::timeout(RESIZE_TIMEOUT, api.resize(cpus, memory));
+        if let Err(e) = resized
+            .await
+            .unwrap_or_else(|_| Err(anyhow::anyhow!("its VMM did not answer in time")))
+        {
             failed = Some(format!("{name}: {e:#}"));
             break;
         }
@@ -1573,6 +1599,166 @@ fn start_console_hub(d: &Arc<Daemon>, plan: &Plan, socket: PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a stand-in for cloud-hypervisor has been asked to do.
+    #[derive(Default)]
+    struct Vmm {
+        size: std::sync::Mutex<String>,
+        refuses: bool,
+        /// The first resize waits for this; those after it don't.
+        hold: std::sync::Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+        asked: tokio::sync::Notify,
+    }
+
+    impl Vmm {
+        fn start(self, d: &Daemon, instance: &str) -> Arc<Self> {
+            use axum::http::StatusCode;
+            let vmm = Arc::new(self);
+            let dir = d.cfg.instance_dir(instance);
+            std::fs::create_dir_all(&dir).unwrap();
+            let socket = tokio::net::UnixListener::bind(dir.join("api.sock")).unwrap();
+            let resize = {
+                let vmm = vmm.clone();
+                async move |body: String| {
+                    vmm.asked.notify_one();
+                    if vmm.refuses {
+                        return StatusCode::INTERNAL_SERVER_ERROR;
+                    }
+                    let hold = vmm.hold.lock().unwrap().take();
+                    if let Some(hold) = hold {
+                        hold.await.unwrap();
+                    }
+                    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+                    let memory = v["desired_ram"].as_u64().unwrap() >> 20;
+                    *vmm.size.lock().unwrap() = format!("{}x{memory}", v["desired_vcpus"]);
+                    StatusCode::NO_CONTENT
+                }
+            };
+            let router = axum::Router::new().route("/api/v1/vm.resize", axum::routing::put(resize));
+            tokio::spawn(async move { axum::serve(socket, router).await });
+            vmm
+        }
+
+        fn size(&self) -> String {
+            self.size.lock().unwrap().clone()
+        }
+    }
+
+    async fn set_size(d: &Arc<Daemon>, project: &Name, size: &str) -> u64 {
+        let (cpus, memory) = size.split_once('x').unwrap();
+        let spec: WorkloadSpec = serde_json::from_value(serde_json::json!({
+            "name": "web", "kind": "vm", "image": "https://x", "cpus": cpus.parse::<u32>().unwrap(),
+            "memory": format!("{memory}MiB"),
+        }))
+        .unwrap();
+        let change = d.mutate(project, |p| {
+            let w = p.workloads.entry(spec.name.clone());
+            let w = w
+                .or_insert_with(|| WorkloadRecord::new(spec.clone(), ownlab_api::api::Origin::Cli));
+            w.update(spec, ownlab_api::api::Origin::Cli);
+            Ok(w.generation)
+        });
+        change.await.unwrap()
+    }
+
+    fn running(name: &str, project: &str, generation: u64) -> crate::daemon::Instance {
+        let mut i = crate::network::test_instance(name, project, "web", false);
+        i.generation = generation;
+        i.hotplug = Some(Hotplug {
+            max_cpus: 4,
+            max_memory_mib: 1024,
+        });
+        i
+    }
+
+    /// The model is `proofs/Ownlab/Resize.lean`.
+    #[tokio::test]
+    async fn instances_are_resized_as_the_model_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = crate::inner::test_daemon(dir.path());
+        let vectors = include_str!("../testdata/resizes.txt");
+        for (case, line) in vectors.lines().skip(2).enumerate() {
+            let l: Vec<&str> = line.split(' ').collect();
+            let project: Name = format!("p{case}").parse().unwrap();
+            let generation = set_size(&d, &project, l[1]).await;
+            let mut vmms = Vec::new();
+            for (i, inst) in l[0].split(',').filter(|i| *i != "none").enumerate() {
+                let f: Vec<&str> = inst.split(':').collect();
+                let name = format!("i{case}-{i}");
+                let mut inst = running(&name, project.as_str(), generation);
+                if f[1] == "false" {
+                    inst.status.state = InstanceState::Starting;
+                }
+                inst.hotplug = f[2].split_once('x').map(|(cpus, memory)| Hotplug {
+                    max_cpus: cpus.parse().unwrap(),
+                    max_memory_mib: memory.parse().unwrap(),
+                });
+                d.rt().instances.insert(name.clone(), inst);
+                let vmm = Vmm {
+                    size: f[0].to_owned().into(),
+                    refuses: f[3] == "false",
+                    ..Vmm::default()
+                };
+                vmms.push(vmm.start(&d, &name));
+            }
+            // These are on their way out, and say nothing about the others.
+            let gone = format!("i{case}-gone");
+            let mut stopping = running(&gone, project.as_str(), generation);
+            stopping.stop_requested = true;
+            stopping.status.state = InstanceState::Stopping;
+            d.rt().instances.insert(gone, stopping);
+            let old = format!("i{case}-old");
+            let inst = running(&old, project.as_str(), generation - 1);
+            d.rt().instances.insert(old, inst);
+
+            resize_workload(&d, &project, &"web".parse().unwrap()).await;
+            let p = d.store.load_project(&project).unwrap();
+            let now = p.workloads.values().next().unwrap().generation;
+            let sizes: Vec<String> = vmms.iter().map(|v| v.size()).collect();
+            let got = match now - generation {
+                1 => "replaced".to_owned(),
+                _ if sizes.is_empty() => "none".to_owned(),
+                _ => sizes.join(","),
+            };
+            assert_eq!(got, l[3], "{line}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_last_of_two_resizes_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = crate::inner::test_daemon(dir.path());
+        let project: Name = "shop".parse().unwrap();
+        let resize = || {
+            let (d, project) = (d.clone(), project.clone());
+            tokio::spawn(async move {
+                resize_workload(&d, &project, &"web".parse().unwrap()).await;
+            })
+        };
+        let generation = set_size(&d, &project, "1x256").await;
+        d.rt()
+            .instances
+            .insert("web-0".into(), running("web-0", "shop", generation));
+        let (go_on, hold) = tokio::sync::oneshot::channel();
+        let vmm = Vmm {
+            hold: Some(hold).into(),
+            ..Vmm::default()
+        };
+        let vmm = vmm.start(&d, "web-0");
+
+        // The VMM is slow, and the size is changed again meanwhile.
+        set_size(&d, &project, "2x256").await;
+        let first = resize();
+        vmm.asked.notified().await;
+        set_size(&d, &project, "4x512").await;
+        let second = resize();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        go_on.send(()).unwrap();
+        first.await.unwrap();
+        second.await.unwrap();
+        assert_eq!(vmm.size(), "4x512");
+        assert_eq!(set_size(&d, &project, "4x512").await, generation);
+    }
 
     /// The model is `proofs/Ownlab/Endings.lean`.
     #[test]

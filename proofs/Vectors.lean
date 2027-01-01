@@ -35,6 +35,7 @@ import Ownlab.Store
 import Ownlab.Reconcile
 import Ownlab.Registry
 import Ownlab.Renewal
+import Ownlab.Resize
 import Ownlab.Small
 import Ownlab.Snapshots
 import Ownlab.Tailnet
@@ -1029,6 +1030,29 @@ def listenerCases : Gen String := do
       let (now, failed) := Listeners.sync taken some bound
       bound := now
       out := out ++ [s!"{text taken} {text some} = {text now} {text failed}"]
+  return "\n".intercalate out ++ "\n"
+
+/-- Lines of instances, the size their workload is to have, and the sizes they have then, if
+they aren't to be replaced. An instance is the size of its VM, whether it runs, how far it can
+grow, and whether its VMM does what it is asked to. -/
+def resizeCases : Gen String := do
+  let mut out : List String := []
+  let size : Gen Resize.Size := return (← pick [1, 2, 4], ← pick [256, 512, 1024])
+  let text (s : Resize.Size) := s!"{s.1}x{s.2}"
+  for _ in List.range 120 do
+    let n ← below 4
+    let insts : List Resize.Inst ← (List.range n).mapM fun id => return {
+      id, gen := 1, size := ← size, wanted := (1, 256), running := ← chance 90
+      room := ← pick' [return some (4, 1024), return some (4, 1024), return some (4, 1024),
+        return some (← size), pure none] }
+    let refuses ← (List.range n).filterM fun _ => chance 8
+    let s ← size
+    let inst (i : Resize.Inst) := ":".intercalate [text i.size, toString i.running,
+      opt text i.room, toString (!refuses.contains i.id)]
+    let after := match Resize.outcome insts refuses s with
+      | some sizes => commas (sizes.map text)
+      | none => "replaced"
+    out := out ++ [s!"{commas (insts.map inst)} {text s} = {after}"]
   return "\n".intercalate out ++ "\n"
 
 /-! ## Objects -/
@@ -2281,6 +2305,7 @@ def main : IO Unit := do
   write "ownlab-daemon" "tokens" 51 tokenCases
   write "ownlab-daemon" "serve" 52 serveCases
   write "ownlab-daemon" "listeners" 53 listenerCases
+  write "ownlab-daemon" "resizes" 54 resizeCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

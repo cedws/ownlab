@@ -33,6 +33,7 @@ import Ownlab.Registry
 import Ownlab.SignIn
 import Ownlab.Sigv4
 import Ownlab.Renewal
+import Ownlab.Resize
 import Ownlab.Small
 import Ownlab.Snapshots
 import Ownlab.Storage
@@ -113,6 +114,7 @@ open Ownlab
   Trash.step_effect Trash.effects_all Trash.recovered Trash.delete_safe Trash.create_safe Trash.restore_safe Trash.rollBack_safe Trash.purge_safe Trash.attached
   Reconcile.start_free Reconcile.one_at_a_time Reconcile.finishing Reconcile.gets_there Reconcile.none_left Reconcile.mark_done Reconcile.done_once Reconcile.comes_back Reconcile.backs_off Reconcile.runs_iff Reconcile.new_waits Reconcile.clock_back Reconcile.outdated_spec
   Upkeep.outdated_only Upkeep.newer_left Upkeep.never_shrinks Upkeep.outgrown_spec
+  Resize.settles Resize.live
   Metadata.who_iff Metadata.secret_iff Metadata.credential_current Metadata.authorize_iff Metadata.create_works
   Layers.merge_tree Layers.empty_tree Layers.whiteout_spec Layers.opaque_spec Layers.deleted_stays Layers.place_spec Layers.add_some
   Registry.route_path Registry.empty_good Registry.step_good Registry.gc_spec Registry.no_leak

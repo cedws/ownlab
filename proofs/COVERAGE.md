@@ -26,7 +26,7 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-daemon/src/databases/mod.rs` | `Apply` (what a database makes) |
 | `ownlab-daemon/src/grow.rs` | `Upkeep` |
 | `ownlab-daemon/src/housekeeping.rs` | `Images`. That it is told of all that is in use is tested |
-| `ownlab-daemon/src/instance.rs` | `Mounts` (volumes), `Vmm` (resuming), `Endings`. The order of boot and stop is only tested by hand, with real VMs |
+| `ownlab-daemon/src/instance.rs` | `Mounts` (volumes), `Vmm` (resuming), `Resize`, `Endings`. The order of boot and stop is only tested by hand, with real VMs |
 | `ownlab-daemon/src/logfile.rs` | `Logs` |
 | `ownlab-daemon/src/names.rs` | `Names` |
 | `ownlab-daemon/src/network.rs` | `Daemon`, `Published` |

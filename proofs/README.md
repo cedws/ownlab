@@ -104,6 +104,13 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Startup.restore_undone` | A database whose restore was cut short, wherever that was, has its previous data back after the next start, and nothing else changes |
 | `turn_mem`, `turn_all` | A connection to a workload goes to an instance that it has now, and each gets its turn |
 | `left_nil`, `left_database` | A project is only deleted once nothing is in it |
+| `Edges.heldIn_all` | Every packet that the kernel holds for a decision is read as it was written, however many come at once |
+| `Edges.current_agrees`, `Edges.earlier_says_nothing` | An agent's request does what its headers say |
+| `Edges.only_safe` | Tokens are only sent over `https`, or within the machine |
+| `Edges.same_runtime` | Instances only go on after a change if all that they were made from is as it was |
+| `Edges.said_iff`, `Edges.workload_iff` | Every change is reported as an event, and nothing else |
+| `Edges.matching_only` | `purge` only takes entries of the id or name that was given |
+| `Edges.split_sum` | A duration is written as what it is |
 | `Requests.nothing_missing`, `Requests.others_stay` | No request to the API leaves a workload or the policy with something that isn't there, and each changes only what it is about |
 | `Requests.database_stays`, `Requests.data_kept` | What a database has made is only changed with the database, and deleting a volume or a bucket puts it in the trash |
 | `Flows.step_good`, `Flows.steady` | All UDP flows of a source leave the host from one port while there are any, if the host gives it, which NAT traversal needs |
@@ -202,7 +209,7 @@ there depends on anything but Lean's standard axioms.
   was all. And if a client of a forwarded socket has stopped sending, and then takes more than two
   seconds over the last of an answer, cloud-hypervisor throws away what is left.
 - A VM's console misses output if whoever watches is too slow. The log has all of it.
-- The MCP server's tools. Each is a request to the daemon's API as whoever calls
+- What the MCP server's tools do. Each is a request to the daemon's API as whoever calls
   it, so what `Web.lean` and `SignIn.lean` say of those holds for tools, too.
 - The command line, the web console's pages, and what is only shown.
 - That the daemon's parts are put together right, beyond the order in which it starts: Rust's compiler
@@ -505,3 +512,7 @@ and `pg_restore` went on waiting for the rest. Now the restore fails, and is und
 
 **Undoing a restore was reported as data being deleted.** After a failed restore the events said
 that the database's previous data was purged, while it had just been put back.
+
+**An address without `https://` was refused if there was another one in it**, as in
+`ownlab.example.ts.net/login?next=https://...`, pasted from a browser (`Edges.normalize`). And a
+daemon at `[::1]` was called `[` unless it was given a name.

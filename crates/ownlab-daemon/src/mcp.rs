@@ -2011,4 +2011,43 @@ mod tests {
         }
         assert_eq!(t.text(), "[6 earlier bytes omitted]\nghij");
     }
+
+    /// The model is `proofs/Ownlab/Edges.lean`.
+    #[test]
+    fn revisions_are_told_apart_as_the_model_says() {
+        for line in include_str!("../testdata/revisions.txt").lines().skip(2) {
+            let w: Vec<Option<&str>> = line.split(' ').map(|w| (w != "-").then_some(w)).collect();
+            let mut headers = HeaderMap::new();
+            for (key, value) in [("mcp-protocol-version", w[0]), ("mcp-method", w[1])] {
+                if let Some(value) = value {
+                    headers.insert(key, value.parse().unwrap());
+                }
+            }
+            if let Some(name) = w[2] {
+                // Some clients always encode it.
+                let coded = base64::engine::general_purpose::STANDARD.encode(name);
+                let value = if line.len() % 2 == 0 {
+                    name.into()
+                } else {
+                    format!("=?base64?{coded}?=")
+                };
+                headers.insert("mcp-name", value.parse().unwrap());
+            }
+            let mut params = json!({});
+            if let Some(v) = w[3] {
+                params["_meta"] = json!({ META_VERSION: v });
+            }
+            if let Some(name) = w[5] {
+                params["name"] = name.into();
+            }
+            let got = match is_current(&headers, w[4].unwrap(), &params) {
+                Ok(true) => "current",
+                Ok(false) => "earlier",
+                Err(e) if e.code == HEADER_MISMATCH => "mismatch",
+                Err(e) if e.code == UNSUPPORTED_VERSION => "unsupported",
+                Err(e) => panic!("{e:?}"),
+            };
+            assert_eq!(Some(got), w[6], "{line}");
+        }
+    }
 }

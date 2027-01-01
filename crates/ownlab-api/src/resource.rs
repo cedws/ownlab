@@ -772,4 +772,107 @@ mod tests {
             assert!(bad.parse::<Duration>().is_err(), "{bad}");
         }
     }
+
+    /// The model is `proofs/Ownlab/Edges.lean`.
+    #[test]
+    fn durations_are_written_as_the_model_says() {
+        let vectors = include_str!("../testdata/durations.txt");
+        for line in vectors.lines().skip(2) {
+            let (secs, text) = line.split_once(' ').unwrap();
+            let d: Duration = text.parse().unwrap();
+            assert_eq!(d.as_std().as_secs().to_string(), secs);
+            assert_eq!(d.to_string(), text);
+        }
+    }
+
+    /// The model is `proofs/Ownlab/Edges.lean`. A new field has to be in it,
+    /// too.
+    #[test]
+    fn instances_are_replaced_as_the_model_says() {
+        use serde_json::json;
+        // A minimal spec, and another value of each field.
+        let workload = json!({
+            "name": "a", "kind": "container", "image": "x",
+        });
+        let workload_other = json!({
+            "name": "b", "kind": "vm", "image": "y", "entrypoint": ["a"], "command": ["a"],
+            "cpus": 7, "memory": "3GiB", "replicas": 3, "restart": "never", "env": { "A": "b" },
+            "secrets": ["s"], "ports": [{ "host": 1, "guest": 2 }],
+            "service": { "name": "s", "endpoints": ["tcp:80"] },
+            "mounts": [{ "volume": "v", "path": "/v" }], "scratch": { "size": "1GiB" },
+            "limits": { "disk_iops": 5 }, "nested_containers": true,
+            "sockets": [{ "name": "s", "path": "/s" }], "schedule": "@daily",
+            "timezone": "UTC", "concurrency": "replace", "timeout": "5m", "history": 5,
+            "disk": "9GiB", "ssh_keys": ["k"], "user_data": "u",
+        });
+        let database = json!({ "name": "a", "engine": "postgres" });
+        let database_other = json!({
+            "name": "b", "engine": "timescaledb", "image": "y", "cpus": 7, "memory": "3GiB",
+            "storage": "99GiB", "drive": "d", "user": "u", "database": "d",
+            "config": { "a": "b" }, "env": { "A": "b" }, "query_stats": false,
+            "backup": { "schedule": "@daily" },
+        });
+        let fields = |schema: schemars::Schema| -> std::collections::BTreeSet<String> {
+            let schema = schema.to_value();
+            schema["properties"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect()
+        };
+        let mut left = [
+            fields(schemars::schema_for!(WorkloadSpec)),
+            fields(schemars::schema_for!(DatabaseSpec)),
+        ];
+        // What the daemon derives from the policy isn't in the schema.
+        left[0].extend(["networks", "flows", "egress", "buckets"].map(str::to_owned));
+        for line in include_str!("../testdata/runtime.txt").lines().skip(2) {
+            let w: Vec<&str> = line.split(' ').collect();
+            let changed = |spec: &serde_json::Value, other: &serde_json::Value| {
+                let mut new = spec.clone();
+                new[w[1]] = other[w[1]].clone();
+                new
+            };
+            let same = if w[0] == "workload" {
+                assert!(left[0].remove(w[1]), "{line}");
+                let old: WorkloadSpec = serde_json::from_value(workload.clone()).unwrap();
+                let mut new = old.clone();
+                match w[1] {
+                    "networks" => new.networks = vec!["n".parse().unwrap()],
+                    "flows" => {
+                        new.flows = vec![Flow {
+                            to: "b".parse().unwrap(),
+                            port: None,
+                        }];
+                    }
+                    "egress" => new.egress = vec!["a.example:443".parse().unwrap()],
+                    "buckets" => {
+                        new.buckets = vec![BucketGrant {
+                            bucket: "b".parse().unwrap(),
+                            access: Access::Read,
+                        }];
+                    }
+                    _ => {
+                        let changed = changed(&workload, &workload_other);
+                        new = serde_json::from_value(changed).expect(line);
+                    }
+                }
+                assert_ne!(old, new, "{line}");
+                old.same_runtime(&new)
+            } else {
+                assert!(left[1].remove(w[1]), "{line}");
+                let old: DatabaseSpec = serde_json::from_value(database.clone()).unwrap();
+                let new = changed(&database, &database_other);
+                let new: DatabaseSpec = serde_json::from_value(new).expect(line);
+                assert_ne!(old, new, "{line}");
+                old.same_runtime(&new)
+            };
+            assert_eq!(same, w[2] == "same", "{line}");
+        }
+        assert!(
+            left.iter().all(std::collections::BTreeSet::is_empty),
+            "{left:?}"
+        );
+    }
 }

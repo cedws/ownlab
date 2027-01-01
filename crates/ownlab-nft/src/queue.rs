@@ -167,4 +167,28 @@ mod tests {
         assert_eq!(held_in(&two), [held.clone(), held]);
         assert_eq!(held_in(&one[..one.len() - 4]), []);
     }
+
+    /// The model is `proofs/Ownlab/Edges.lean`.
+    #[test]
+    fn packets_are_read_as_the_model_says() {
+        let hex = |s: &str| -> Vec<u8> {
+            let digits = s.as_bytes().chunks(2);
+            digits
+                .map(|d| u8::from_str_radix(std::str::from_utf8(d).unwrap(), 16).unwrap())
+                .collect()
+        };
+        let vectors = include_str!("../testdata/held.txt").lines().skip(2);
+        // Numbers are in the machine's order, which is the model's here.
+        for line in vectors.filter(|_| cfg!(target_endian = "little")) {
+            let (data, want) = line.split_once(' ').unwrap();
+            let want = want.split(',').filter(|w| *w != "none").map(|w| {
+                let (id, head) = w.split_once(':').unwrap();
+                Held {
+                    id: id.parse().unwrap(),
+                    head: hex(head),
+                }
+            });
+            assert_eq!(held_in(&hex(data)), want.collect::<Vec<_>>(), "{line}");
+        }
+    }
 }

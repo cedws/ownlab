@@ -26,6 +26,7 @@ import Ownlab.Flows
 import Ownlab.Requests
 import Ownlab.Client
 import Ownlab.Startup
+import Ownlab.Edges
 import Ownlab.Metadata
 import Ownlab.Disks
 import Ownlab.Endings
@@ -2559,6 +2560,123 @@ def leftCases : Gen String := do
     out := out ++ [s!"{if items.isEmpty then "none" else " ".intercalate (items.map word)}: {", ".intercalate l}"]
   return "\n".intercalate out ++ "\n"
 
+open Edges in
+/-- What the kernel might send about held packets, some of it broken, and what is read. -/
+def heldCases : Gen String := do
+  let hex : Bytes → String := fun b => String.join <| b.map fun n =>
+    String.ofList [Nat.digitChar (n / 16), Nat.digitChar (n % 16)]
+  let mut out : List String := []
+  for _ in List.range 250 do
+    let bytes : Nat → Gen Bytes := fun n => do times (← below n) (below 256)
+    let parts ← times (1 + (← below 3)) do
+      let p : Held := ⟨(← pick [0, 7, 65536, 4294967295]), ← bytes 9⟩
+      let m := message p (← bytes 5) (← bytes 20)
+      match ← below 11 with
+      -- Too short, or not a multiple of four.
+      | 5 => return (le4 (← pick [0, 4, 16, 19, 20])) ++ m.drop 4
+      | 6 | 7 => return (le4 (m.length - 1 - (← below 3))) ++ m.drop 4
+      | 0 => return m.take (← below m.length)
+      | 1 => do let i ← below m.length; return m.set i (← pick [0, 1, 3, 4, 10, 255])
+      | 2 => return m.set 4 (← pick [1, 2, 3])
+      | 3 => do let i ← below 6; return m.set (20 + i) (← pick [0, 1, 3, 4, 5, 200])
+      | _ => return m
+    let data := parts.flatten
+    let held := (heldIn (data.length + 1) data).map fun h => s!"{h.id}:{hex h.head}"
+    out := out ++ [s!"{hex data} {if held.isEmpty then "none" else ",".intercalate held}"]
+  return "\n".intercalate out ++ "\n"
+
+open Edges in
+/-- Headers, the body, and what becomes of a request. -/
+def revisionCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 400 do
+    let good ← chance 70
+    let version ← pick (some Edges.current :: if good then [] else
+      [none, some "2025-06-18", some "2024-11-05", some "1999-01-01"])
+    let method ← pick ["tools/call", "tools/list", "ping"]
+    let name ← pick [some "logs", some "exec", none]
+    let off : Option String → List (Option String) → Gen (Option String) := fun v other => do
+      if ← chance 12 then pick other else return v
+    let b : Body := ⟨← off version [none, some "2025-06-18"], method, name⟩
+    let h : Headers := ⟨version, ← off (some method) [none, some "ping", some "tools/list"],
+      ← off name [none, some "logs", some "exec"]⟩
+    let word := match isCurrent h b with
+      | .current => "current" | .earlier => "earlier"
+      | .mismatch => "mismatch" | .unsupported => "unsupported"
+    let o := fun (v : Option String) => v.getD "-"
+    out := out ++ [s!"{o h.version} {o h.method} {o h.name} {o b.version} {b.method} {o b.name} {word}"]
+  return "\n".intercalate out ++ "\n"
+
+open Edges in
+/-- An address as it is typed, and as it is used. -/
+def addressCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 200 do
+    let typed ← pick ["https", "https", "http", "ftp", ""]
+    let u : Url := {
+      scheme := if typed = "" then "https" else typed
+      host := ← pick ["ownlab.tail1.ts.net", "localhost", "127.0.0.1", "[::1]", "127.0.0.2",
+        "localhost.example.com", "[::2]"]
+      port := ← pick [none, none, some 80, some 443, some 8443]
+      user := ← chance 15 }
+    let user ← if u.user then pick ["me@", "me:pw@", ":pw@"] else pure ""
+    let port := match u.port with | some p => s!":{p}" | none => ""
+    let rest ← pick ["", "/", "/p/x?y=https://z", "/#a"]
+    let scheme := if typed = "" then "" else typed ++ "://"
+    out := out ++ [s!"{scheme}{user}{u.host}{port}{rest} {(normalize u).getD "refused"}"]
+  return "\n".intercalate out ++ "\n"
+
+/-- Each field of a spec, and whether instances go on as they are if it changes. -/
+def runtimeCases : Gen String := do
+  let lines : String → List (String × Bool) → List String := fun kind fields =>
+    fields.map fun (f, live) => s!"{kind} {f} {if live then "same" else "new"}"
+  return "\n".intercalate
+    (lines "workload" Edges.workloadFields ++ lines "database" Edges.databaseFields) ++ "\n"
+
+def durationCases : Gen String := do
+  let mut out : List String := ["0 0s"]
+  for _ in List.range 150 do
+    let n := (← below 4) * 86400 + (← below 24) * 3600 * (← below 2) + (← below 60) * 60 * (← below 2) +
+      (← below 60) * (← below 2)
+    out := out ++ [s!"{n} {Edges.duration n}"]
+  return "\n".intercalate out ++ "\n"
+
+open Edges in
+/-- Secrets and workloads before and after, and what is said of them. -/
+def reportCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 200 do
+    let mut line : List String := []
+    for n in List.range 4 do
+      if ← chance 50 then
+        let value : Gen (Option Nat) := pick [none, some 1, some 2]
+        let (a, b) := (← value, ← value)
+        let o := fun (v : Option Nat) => match v with | some n => toString n | none => "-"
+        line := line ++ [s!"secret:x{n}:{o a}:{o b}:{(said a b).getD "-"}"]
+      else
+        let value : Gen (Option Workload) := do
+          if ← chance 20 then return none
+          return some ⟨← chance 30, 1 + (← below 2), ← below 2⟩
+        let (a, b) := (← value, ← value)
+        let o := fun (v : Option Workload) => match v with
+          | some w => s!"{if w.stopped then 1 else 0}{w.generation}{w.spec}" | none => "-"
+        line := line ++ [s!"workload:x{n}:{o a}:{o b}:{(saidOfWorkload a b).getD "-"}"]
+    out := out ++ [" ".intercalate line]
+  return "\n".intercalate out ++ "\n"
+
+/-- What is in the trash, what is asked for, and what that is. -/
+def matchingCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 150 do
+    let n ← below 6
+    let entries ← (List.range n).mapM fun i => do
+      return (⟨s!"t{i}", ← pick ["a", "b", "ab", "t0", "t1"]⟩ : Edges.Entry)
+    let key ← pick ["a", "b", "t0", "t1", "t2", "c"]
+    let show' := fun (l : List Edges.Entry) =>
+      if l.isEmpty then "none" else ",".intercalate (l.map fun e => s!"{e.id}:{e.name}")
+    out := out ++ [s!"{show' entries} {key} {show' (Edges.matching entries key)}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -2634,6 +2752,13 @@ def main : IO Unit := do
   write "ownlab-daemon" "startup" 67 startupCases
   write "ownlab-daemon" "turns" 68 turnCases
   write "ownlab-daemon" "left" 69 leftCases
+  write "ownlab-nft" "held" 70 heldCases
+  write "ownlab-daemon" "revisions" 71 revisionCases
+  write "ownlab-client" "addresses" 72 addressCases
+  write "ownlab-api" "runtime" 73 runtimeCases
+  write "ownlab-api" "durations" 74 durationCases
+  write "ownlab-daemon" "reports" 75 reportCases
+  write "ownlab-cli" "matching" 76 matchingCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

@@ -16,8 +16,11 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-api/src/name.rs` | `Small` |
 | `ownlab-api/src/net.rs` | `PolicyText` |
 | `ownlab-api/src/policy.rs` | `Policy`, `PolicyText` |
+| `ownlab-api/src/resource.rs` | `Edges` (which changes need new instances, durations). A new field fails the test until the model has it, unless it is left out of the schema |
 | `ownlab-api/src/size.rs` | `Small` |
 | `ownlab-cli/src/parse.rs` | `Client` (names). The other options are tested |
+| `ownlab-cli/src/trash.rs` | `Edges` (what is purged) |
+| `ownlab-client/src/hosts.rs` | `Edges` (addresses). The URL parser is a library's. That the file is private is tested |
 | `ownlab-client/src/login.rs` | `Client` (through a browser here). The daemon's side is `SignIn` |
 | `ownlab-client/src/remote.rs` | `Renewal` |
 | `ownlab-daemon/src/api.rs` | `left_nil` (deleting a project). The rest names the routes |
@@ -32,11 +35,13 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-daemon/src/databases/backup.rs` | `Upkeep` (which are deleted), `Trash` (undoing a restore). Dumping and loading are PostgreSQL's |
 | `ownlab-daemon/src/databases/exec.rs` | `Output` (all is there), `Clients` (frames). That input which can't be read is an error is tested |
 | `ownlab-daemon/src/databases/mod.rs` | `Apply` (what a database makes) |
+| `ownlab-daemon/src/events.rs` | `Edges` (secrets and workloads, and the others are compared alike). What is said of the trash is tested |
 | `ownlab-daemon/src/grow.rs` | `Upkeep` |
 | `ownlab-daemon/src/housekeeping.rs` | `Images`. That it is told of all that is in use is tested |
 | `ownlab-daemon/src/inner.rs` | `Startup` (what comes before requests and instances, which the compiler checks), `Relay`, `turn_mem`. Which disks are removed at the start, and that ports are tried again, is tested. The rest puts the parts together |
 | `ownlab-daemon/src/instance.rs` | `Mounts` (volumes), `Vmm` (resuming), `Resize`, `Snapshots` (filling volumes), `Endings`, `Life`. That the code goes through the steps of `Life` was checked by reading it, and with real VMs by hand |
 | `ownlab-daemon/src/logfile.rs` | `Logs`, `Follow` |
+| `ownlab-daemon/src/mcp.rs` | `Edges` (protocol revisions). Each tool is a request to the API as whoever calls it |
 | `ownlab-daemon/src/names.rs` | `Names` |
 | `ownlab-daemon/src/network.rs` | `Daemon`, `Published` |
 | `ownlab-daemon/src/policy.rs` | `Daemon`. Moving stores from before policies is tested |
@@ -80,6 +85,7 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-net/src/tailnet.rs` | `Dns` (what a packet's flow is) |
 | `ownlab-net/src/uplink.rs` | `Uplink`, `Clients` |
 | `ownlab-nft/src/expr.rs` | `Nft`, `Wire` |
+| `ownlab-nft/src/queue.rs` | `Edges` (reading packets). Holding and letting go is tested with real connections |
 | `ownlab-nft/src/rule.rs` | `Nft`, `Wire` |
 | `ownlab-nft/src/set.rs` | `Ranges`, `Wire` |
 | `ownlab-nft/src/wire.rs` | `Wire` |
@@ -105,17 +111,12 @@ could have mistakes that no theorem rules out.
 | `ownlab-daemon/src/paths.rs` | Reads the configuration, with a library. What a setting means is up to its user |
 | `ownlab-daemon/src/drives.rs` | Asks ownlab OS. That a drive which isn't there isn't taken for an empty one is tested |
 | `ownlab-daemon/src/databases/api.rs` | Turns requests into changes, which `Store`, `Apply` and `Trash` are about; who may make them is `Web` |
-| `ownlab-daemon/src/mcp.rs` | Each tool is a request to the API as whoever calls it |
-| `ownlab-daemon/src/events.rs` | Says what has changed, which is only shown. Tested for the trash |
 | `ownlab-daemon/src/stats.rs` | Reads numbers, which are only shown |
 | `ownlab-guest/src/boot.rs` | Runs in the guest, which is only trusted with itself: what is proven of isolation holds whatever it does. Tested by hand, with real VMs. Where volumes go is `Mountpoints` |
-| `ownlab-guest/src/net.rs` | As above. Masks and MAC addresses are tested |
-| `ownlab-image/src/oci.rs` | Downloads images, with a library, and checks their digests; how layers are merged is `Layers` |
-| `ownlab-imds/src/signer.rs` | Signs tokens, with a library |
-| `ownlab-net/src/links.rs` | Has the kernel make links and routes. Tested with real ones |
-| `ownlab-nft/src/queue.rs` | Holds packets until the kernel is told what to do with them. Tested with real connections |
-| `ownlab-api/src/resource.rs` | Types, and which changes need new instances: all but those to a few fields that it names, so that a new field does unless someone says otherwise |
-| `ownlab-client/src/hosts.rs` | Keeps the user's sign-ins. That they are only sent over `https`, or within the machine, is tested |
+| `ownlab-guest/src/net.rs` | As above. Masks are tested for every prefix length |
+| `ownlab-image/src/oci.rs` | Downloads images, with a library that checks their digests; how layers are merged is `Layers`. Which image is used if the registry can't be reached was checked by reading |
+| `ownlab-imds/src/signer.rs` | Signs tokens, with a library, and keeps the key. Others check them, as the daemon takes none itself. Tested |
+| `ownlab-net/src/links.rs` | Has the kernel make links and routes. Tested with real ones. Two links would get one name if 48 bits of their SHA-256 were the same |
 
 ## Without
 
@@ -153,5 +154,4 @@ about them that would say more than they do. That doesn't mean they have no mist
 | `ownlab-cli/src/registry.rs` | The command line, which can do nothing that the API doesn't let it |
 | `ownlab-cli/src/snapshot.rs` | The command line, which can do nothing that the API doesn't let it |
 | `ownlab-cli/src/term.rs` | The command line, which can do nothing that the API doesn't let it |
-| `ownlab-cli/src/trash.rs` | The command line, which can do nothing that the API doesn't let it |
 | `ownlab/src/main.rs` | Calls the others |

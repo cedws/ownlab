@@ -54,6 +54,7 @@ import Ownlab.Uplink
 import Ownlab.Vmm
 import Ownlab.Web
 import Ownlab.Relay
+import Ownlab.Edges
 import Ownlab.Startup
 
 /-!
@@ -160,3 +161,5 @@ open Ownlab
   Startup.running_is_running Startup.only_old_settled Startup.settle_settles Startup.settle_ended
   Startup.restore_undone
   turn_mem turn_all left_nil left_database
+  Edges.heldIn_all Edges.current_agrees Edges.earlier_says_nothing Edges.only_safe
+  Edges.same_runtime Edges.split_sum Edges.said_iff Edges.workload_iff Edges.matching_only

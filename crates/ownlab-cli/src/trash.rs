@@ -141,3 +141,38 @@ pub async fn purge(ctx: &Ctx, kind: &str, args: PurgeArgs) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The model is `proofs/Ownlab/Edges.lean`.
+    #[test]
+    fn entries_are_found_as_the_model_says() {
+        let entries = |l: &str| -> Vec<TrashedView> {
+            let all = l.split(',').filter(|e| *e != "none");
+            all.map(|e| {
+                let (id, name) = e.split_once(':').unwrap();
+                TrashedView {
+                    project: "shop".parse().unwrap(),
+                    id: id.into(),
+                    resource: TrashedResource::Bucket(ownlab_api::resource::BucketSpec {
+                        name: name.parse().unwrap(),
+                        quota: None,
+                    }),
+                    deleted_at: time::OffsetDateTime::UNIX_EPOCH,
+                    deleted_by: ownlab_api::api::Origin::Cli,
+                    bytes: 0,
+                }
+            })
+            .collect()
+        };
+        let ids = |l: &[&TrashedView]| l.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
+        for line in include_str!("../testdata/matching.txt").lines().skip(2) {
+            let w: Vec<&str> = line.split(' ').collect();
+            let (all, want) = (entries(w[0]), entries(w[2]));
+            let want: Vec<&TrashedView> = want.iter().collect();
+            assert_eq!(ids(&matching(&all, w[1])), ids(&want), "{line}");
+        }
+    }
+}

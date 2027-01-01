@@ -330,4 +330,44 @@ mod tests {
             vec![triple("volume", "data", "purged")]
         );
     }
+
+    /// The model is `proofs/Ownlab/Edges.lean`.
+    #[test]
+    fn changes_are_reported_as_the_model_says() {
+        for line in include_str!("../testdata/reports.txt").lines().skip(2) {
+            let (mut old, mut new) = (Project::default(), Project::default());
+            let mut want = Vec::new();
+            for item in line.split(' ') {
+                let w: Vec<&str> = item.split(':').collect();
+                let name: Name = w[1].parse().unwrap();
+                for (p, value) in [(&mut old, w[2]), (&mut new, w[3])] {
+                    if value == "-" {
+                        continue;
+                    }
+                    if w[0] == "secret" {
+                        let rec = serde_json::json!({
+                            "value": value, "updated_at": "2026-01-01T00:00:00Z", "origin": Origin::Cli,
+                        });
+                        p.secrets
+                            .insert(name.clone(), serde_json::from_value(rec).unwrap());
+                    } else {
+                        let image = &value[2..];
+                        let spec = serde_json::json!({ "name": name, "kind": "container", "image": image });
+                        let spec = serde_json::from_value(spec).unwrap();
+                        let mut rec = crate::store::WorkloadRecord::new(spec, Origin::Cli);
+                        rec.stopped = value.starts_with('1');
+                        rec.generation = value[1..2].parse().unwrap();
+                        p.workloads.insert(name.clone(), rec);
+                    }
+                }
+                if w[4] != "-" {
+                    want.push(triple(w[0], w[1], w[4]));
+                }
+            }
+            let mut got = actions(&old, &new);
+            got.sort();
+            want.sort();
+            assert_eq!(got, want, "{line}");
+        }
+    }
 }

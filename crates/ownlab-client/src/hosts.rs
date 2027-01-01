@@ -159,7 +159,15 @@ impl Hosts {
 /// pasted: `ownlab.tail1234.ts.net`, or the URL of any page of the console.
 pub fn normalize_url(s: &str) -> Result<String> {
     let s = s.trim();
-    let full = if s.contains("://") {
+    // There may be another one in its query.
+    let is_scheme = |s: &str| {
+        s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+    };
+    let full = if s
+        .split_once("://")
+        .is_some_and(|(scheme, _)| is_scheme(scheme))
+    {
         s.to_owned()
     } else {
         format!("https://{s}")
@@ -182,6 +190,9 @@ pub fn normalize_url(s: &str) -> Result<String> {
 /// What to call a host unless told: the first part of its name.
 pub fn default_name(url: &str) -> String {
     let host = url.split("://").last().unwrap_or(url);
+    if let Some((v6, _)) = host.strip_prefix('[').and_then(|h| h.split_once(']')) {
+        return v6.to_owned();
+    }
     let host = host.split(':').next().unwrap_or(host);
     if host.starts_with(|c: char| c.is_ascii_digit()) {
         return host.to_owned();
@@ -220,6 +231,7 @@ mod tests {
         }
         assert_eq!(default_name("https://ownlab.tail1.ts.net:8443"), "ownlab");
         assert_eq!(default_name("http://127.0.0.1:5080"), "127.0.0.1");
+        assert_eq!(default_name("http://[::1]:5080"), "::1");
     }
 
     #[tokio::test]
@@ -243,5 +255,16 @@ mod tests {
         assert!(second.await.is_err());
         drop(lock);
         hosts.lock().await.unwrap();
+    }
+
+    /// The model is `proofs/Ownlab/Edges.lean`.
+    #[test]
+    fn addresses_are_used_as_the_model_says() {
+        let vectors = include_str!("../testdata/addresses.txt");
+        for line in vectors.lines().skip(2) {
+            let (typed, want) = line.split_once(' ').unwrap();
+            let got = normalize_url(typed).unwrap_or_else(|_| "refused".into());
+            assert_eq!(got, want, "{line}");
+        }
     }
 }

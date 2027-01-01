@@ -1,0 +1,11 @@
+# Test vectors: downloads
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+- - - -
+- right right right
+- wrong - -
+right - right right
+right right right right
+right wrong right right
+wrong - - wrong
+wrong right right right
+wrong wrong - wrong

@@ -218,4 +218,39 @@ mod tests {
         let mode = std::fs::metadata(&real).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
     }
+
+    /// The model is `proofs/Ownlab/Client.lean`.
+    #[test]
+    fn settings_change_as_the_model_says() {
+        let entries = |s: &str| -> BTreeMap<String, Value> {
+            (s.split(',').filter(|e| *e != "none"))
+                .map(|e| {
+                    let (k, v) = e.split_once('=').unwrap();
+                    (k.to_owned(), serde_json::from_str(v).unwrap())
+                })
+                .collect()
+        };
+        for line in include_str!("../../testdata/settings.txt").lines().skip(2) {
+            let w: Vec<&str> = line.split(' ').collect();
+            let mut file: Vec<String> = entries(w[0])
+                .iter()
+                .map(|(k, v)| format!("{k} = {v}\n"))
+                .collect();
+            file.sort_by_key(|l| l.contains('.'));
+            let Ok(text) = edit(&file.concat(), &entries(w[1])) else {
+                assert_eq!(w[2], "refused", "{line}");
+                continue;
+            };
+            let mut now = BTreeMap::new();
+            for (k, v) in toml::from_str::<BTreeMap<String, Value>>(&text).unwrap() {
+                match v {
+                    Value::Object(table) => {
+                        now.extend(table.into_iter().map(|(n, v)| (format!("{k}.{n}"), v)));
+                    }
+                    v => drop(now.insert(k, v)),
+                }
+            }
+            assert_eq!(now, entries(w[2]), "{line}");
+        }
+    }
 }

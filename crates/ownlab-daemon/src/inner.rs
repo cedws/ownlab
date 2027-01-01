@@ -130,7 +130,7 @@ fn load_prefix6(cfg: &Config) -> Result<ipnet::Ipv6Net> {
     }
     let prefix = ownlab_net::ipam::ula_prefix(random);
     std::fs::create_dir_all(cfg.keys_dir())?;
-    std::fs::write(&path, format!("{prefix}\n"))?;
+    ownlab_imds::write_private(&path, &format!("{prefix}\n"))?;
     tracing::info!(%prefix, "chose the host's IPv6 prefix");
     Ok(prefix)
 }

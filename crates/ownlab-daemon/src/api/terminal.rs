@@ -14,12 +14,13 @@ use ownlab_api::api::{ExecParams, LogParams};
 use ownlab_api::guest::AgentRequest;
 use ownlab_api::name::Name;
 use ownlab_api::resource::WorkloadKind;
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::io::AsyncWriteExt as _;
 use tokio_util::codec::{BytesCodec, Framed};
 
 use super::workloads::load_workload;
 use super::{ApiError, D, R, name};
 use crate::daemon::{ConsoleHub, Daemon};
+use crate::logfile::Follower;
 
 /// The most recent instance whose logs are kept, other than `current`.
 fn previous_instance(workload_logs: &std::path::Path, current: Option<&str>) -> Option<String> {
@@ -79,17 +80,8 @@ pub(super) async fn logs(
                 "logs of an earlier instance of `{wname}`"
             )));
         };
-        let file = workload_logs.join(&instance).join(if q.serial {
-            "serial.log"
-        } else {
-            "console.log"
-        });
-        let body = tokio::fs::read(&file).await.unwrap_or_default();
-        return Ok((
-            [("x-ownlab-instance", HeaderSafe(&instance).to_string())],
-            body,
-        )
-            .into_response());
+        let dir = workload_logs.join(&instance);
+        return log_response(d, &dir, instance, q.serial, false);
     }
 
     // With --follow, wait for the first instance to appear.
@@ -106,66 +98,37 @@ pub(super) async fn logs(
     let Some((instance, _)) = picked else {
         return Ok(Body::empty().into_response());
     };
-    let file = d
-        .cfg
-        .log_dir(project.as_str(), wname.as_str(), &instance)
-        .join(if q.serial {
-            "serial.log"
-        } else {
-            "console.log"
-        });
+    let dir = d.cfg.log_dir(project.as_str(), wname.as_str(), &instance);
+    log_response(d, &dir, instance, q.serial, q.follow)
+}
 
-    struct S {
-        d: Arc<Daemon>,
-        file: std::path::PathBuf,
-        instance: String,
-        offset: u64,
-        follow: bool,
-        done: bool,
-    }
+/// An instance's log, and with `follow` what is added to it until the
+/// instance has finished.
+fn log_response(
+    d: Arc<Daemon>,
+    dir: &std::path::Path,
+    instance: String,
+    serial: bool,
+    follow: bool,
+) -> R<Response> {
     let header_value = HeaderSafe(&instance).to_string();
-    let state = S {
-        d: d.clone(),
-        file,
-        instance,
-        offset: 0,
-        follow: q.follow,
-        done: false,
-    };
-    let stream = futures_util::stream::unfold(state, |mut s| async move {
-        loop {
-            if s.done {
-                return None;
-            }
-            let finished =
-                s.d.rt()
-                    .instances
-                    .get(&s.instance)
-                    .is_none_or(|i| i.finished);
-            let chunk = read_from(&s.file, s.offset).await;
-            if !chunk.is_empty() {
-                s.offset += chunk.len() as u64;
-                return Some((Ok::<Bytes, std::io::Error>(Bytes::from(chunk)), s));
-            }
-            // Rotated (see `logfile`): go on from the new file's start.
-            if tokio::fs::metadata(&s.file)
-                .await
-                .is_ok_and(|m| m.len() < s.offset)
-            {
-                s.offset = 0;
-                continue;
-            }
-            if !s.follow || finished {
-                // One last read after the instance finished, then stop.
-                s.done = true;
-                let chunk = read_from(&s.file, s.offset).await;
-                if chunk.is_empty() {
+    let log = Follower::new(dir.join(if serial { "serial.log" } else { "console.log" }));
+    let stream = futures_util::stream::unfold(log, move |mut log| {
+        let (d, instance) = (d.clone(), instance.clone());
+        async move {
+            loop {
+                // Looked up before reading, so that what it wrote last is
+                // read.
+                let finished = d.rt().instances.get(&instance).is_none_or(|i| i.finished);
+                let chunk = log.read().await;
+                if !chunk.is_empty() {
+                    return Some((Ok::<_, std::io::Error>(Bytes::from(chunk)), log));
+                }
+                if !follow || finished {
                     return None;
                 }
-                s.offset += chunk.len() as u64;
-                return Some((Ok(Bytes::from(chunk)), s));
+                tokio::time::sleep(Duration::from_millis(150)).await;
             }
-            tokio::time::sleep(Duration::from_millis(150)).await;
         }
     });
     Response::builder()
@@ -186,21 +149,6 @@ impl std::fmt::Display for HeaderSafe<'_> {
                 .collect::<String>(),
         )
     }
-}
-
-async fn read_from(path: &std::path::Path, offset: u64) -> Vec<u8> {
-    let Ok(mut f) = tokio::fs::File::open(path).await else {
-        return Vec::new();
-    };
-    if tokio::io::AsyncSeekExt::seek(&mut f, std::io::SeekFrom::Start(offset))
-        .await
-        .is_err()
-    {
-        return Vec::new();
-    }
-    let mut buf = Vec::new();
-    let _ = (&mut f).take(1 << 20).read_to_end(&mut buf).await;
-    buf
 }
 
 fn switching(protocol: &'static str) -> Response {

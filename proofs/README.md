@@ -97,6 +97,14 @@ commit the new vectors. `cargo test` needs no Lean.
 | `Guest.not_root`, `Guest.unknown_number` | A container runs as root only if its image says so, or names a user that has root's number; a number that the image doesn't know is in root's group |
 | `Modules.order_spec` | Kernel modules are loaded after those they depend on, and none is left out |
 | `Logs.capped`, `Logs.tail_spec` | An instance's logs take no more than twice their limit, and the end of what it printed is always there |
+| `Follow.read_next`, `Follow.read_all` | `ownlab logs` shows all that an instance printed, in order and once, also when its log is replaced meanwhile, as long as it is no more than one file (64 MiB) behind |
+| `Requests.nothing_missing`, `Requests.others_stay` | No request to the API leaves a workload or the policy with something that isn't there, and each changes only what it is about |
+| `Requests.database_stays`, `Requests.data_kept` | What a database has made is only changed with the database, and deleting a volume or a bucket puts it in the trash |
+| `Flows.step_good`, `Flows.steady` | All UDP flows of a source leave the host from one port while there are any, if the host gives it, which NAT traversal needs |
+| `Client.answer_own` | Signing in from a terminal only ends with an answer to that sign-in, from the daemon that was asked |
+| `Client.edit_spec` | Which programs the daemon runs can't be set over the API, and a change leaves all other settings as they are |
+| `Client.pinned_right`, `Client.pinned_again` | The kernel and firmware that the daemon downloads are those it was tested with, whatever the server sends, and it does so once |
+| `Client.replace_spec` | A guest that is resumed as another instance replaces its old name and addresses in its files, and nothing else |
 | `RepoNames.component_plain`, `RepoNames.tag_plain`, `RepoNames.split_inj` | No name of a repository or a tag leads out of the registry's directory, or to its own files, and no two lead to the same place |
 | `Endings.succeeded_iff`, `Endings.crash_fails`, `Endings.gone_fails` | A run succeeded if and only if its workload exited with 0 in time, and its guest didn't crash. One that crashed, or was gone without a word, failed |
 | `Disks.base_spec`, `Disks.base_kept` | Whatever a VM's disk names as its base image, the VMM is given only downloaded images and the workload's own; and a VM keeps the one it has |
@@ -161,6 +169,12 @@ there depends on anything but Lean's standard axioms.
   `Life.lean` was checked by reading it; only an instance that can't start is tested.
 - **The kernel doesn't give a process the number of one that has only just ended**
   (`Guest.told_own`). It goes through all others first.
+- **A log that was replaced isn't written to any more** (`Follow.read_next`), which is so as one
+  task writes it.
+- **The host doesn't give a flow a port that another of that source has** (`Flows.step_good`),
+  unless it was asked for.
+- **Nobody changes a downloaded file while the daemon runs** (`Client.pinned_right`): it is checked
+  once after each start.
 - **Volumes have no links where other volumes are mounted in them** (`Mountpoints.none_hidden`).
 - **Rules are loaded when something changes.** The theorems are about the rules
   for the state at hand, not about the moments until `refresh` has loaded them.
@@ -438,3 +452,18 @@ same path are refused now.
 **Containers that run as a number were in the wrong group.** For a `USER` that isn't in the image's
 `/etc/passwd`, the group was the same number, not root's as with Docker, so files that images
 make writable for that group weren't (`Guest.unknown_number`).
+
+**`ownlab logs` left output out.** When a log was full and a new one was begun, `--follow` went on
+with the new one, without what it hadn't read of the old one (`Follow.read_next`). If the new one had
+already grown past that place, its beginning was missing, too. Without `--follow`, only the
+newest file was shown, which right after the change is almost nothing. Both files are shown
+now.
+
+**A workload couldn't be deleted because of a bucket.** Workloads and buckets may have the same
+name. A policy that named the bucket kept the workload from being deleted, and the other way
+around, though nothing in it was about that one (`Requests.Project.used`).
+
+**The daemon's keys could be lost in a power failure.** The key that identity tokens are signed with
+was written in place and not synced. If power failed right after the first start, the file could
+have been empty, and the daemon wouldn't have started again. It was the same for the S3 keys
+and the IPv6 prefix. This was found by reading, and not seen to happen.

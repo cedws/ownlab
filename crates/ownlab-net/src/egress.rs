@@ -474,8 +474,40 @@ struct Udp {
     limits: Limits,
     /// Host sockets of live flows, by (source, destination).
     flows: Mutex<HashMap<FlowKey, Arc<UdpSocket>>>,
-    /// Host port of each source and its number of live flows.
-    ports: Mutex<HashMap<SocketAddr, (u16, usize)>>,
+    ports: Mutex<Ports>,
+}
+
+/// The host port that each source's flows leave from, and how many flows
+/// have it.
+#[derive(Debug, Default)]
+struct Ports(HashMap<SocketAddr, (u16, usize)>);
+
+impl Ports {
+    /// The port to ask the host for; 0 is any.
+    fn wanted(&self, src: SocketAddr) -> u16 {
+        self.0.get(&src).map_or(0, |p| p.0)
+    }
+
+    /// A flow was opened, and got `port`.
+    fn opened(&mut self, src: SocketAddr, port: u16) {
+        let entry = self.0.entry(src).or_insert((port, 0));
+        if entry.0 != port {
+            *entry = (port, 0);
+        }
+        entry.1 += 1;
+    }
+
+    /// A flow that had `port` has ended.
+    fn closed(&mut self, src: SocketAddr, port: u16) {
+        if let Some(entry) = self.0.get_mut(&src)
+            && entry.0 == port
+        {
+            entry.1 -= 1;
+            if entry.1 == 0 {
+                self.0.remove(&src);
+            }
+        }
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -526,18 +558,11 @@ impl Udp {
             .limits
             .acquire(src.ip())
             .ok_or_else(|| io::Error::other("too many UDP flows"))?;
-        let port = lock(&self.ports).get(&src).map_or(0, |p| p.0);
+        let port = lock(&self.ports).wanted(src);
         let host = Arc::new(self.uplink.udp(dst, port).await?);
         let port = host.local_addr()?.port();
         let reply = reply_socket(dst, src)?;
-        {
-            let mut ports = lock(&self.ports);
-            let entry = ports.entry(src).or_insert((port, 0));
-            if entry.0 != port {
-                *entry = (port, 0);
-            }
-            entry.1 += 1;
-        }
+        lock(&self.ports).opened(src, port);
         tracing::debug!(%src, %dst, host_port = port, "egress: new UDP flow");
         lock(&self.flows).insert((src, dst), Arc::clone(&host));
         let pump = Arc::clone(self).pump(src, dst, Arc::clone(&host), reply, port);
@@ -566,15 +591,7 @@ impl Udp {
             }
         }
         lock(&self.flows).remove(&(src, dst));
-        let mut ports = lock(&self.ports);
-        if let Some(entry) = ports.get_mut(&src)
-            && entry.0 == port
-        {
-            entry.1 -= 1;
-            if entry.1 == 0 {
-                ports.remove(&src);
-            }
-        }
+        lock(&self.ports).closed(src, port);
     }
 }
 
@@ -651,4 +668,27 @@ fn recv_orig_now(
         _ => None,
     });
     Ok(src.zip(dst).map(|(src, dst)| (msg.bytes, src, dst)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The model is `proofs/Ownlab/Flows.lean`.
+    #[test]
+    fn flows_share_ports_as_the_model_says() {
+        for line in include_str!("../testdata/flows.txt").lines().skip(2) {
+            let mut ports = Ports::default();
+            for step in line.split(' ') {
+                let w: Vec<&str> = step.split([':', '=']).collect();
+                let src = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), w[1].parse().unwrap());
+                let port = w[2].parse().unwrap();
+                match w[0] {
+                    "open" => ports.opened(src, port),
+                    _ => ports.closed(src, port),
+                }
+                assert_eq!(ports.wanted(src).to_string(), w[3], "{step} in {line}");
+            }
+        }
+    }
 }

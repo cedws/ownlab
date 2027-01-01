@@ -17,8 +17,13 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-api/src/net.rs` | `PolicyText` |
 | `ownlab-api/src/policy.rs` | `Policy`, `PolicyText` |
 | `ownlab-api/src/size.rs` | `Small` |
+| `ownlab-client/src/login.rs` | `Client` (through a browser here). The daemon's side is `SignIn` |
 | `ownlab-client/src/remote.rs` | `Renewal` |
+| `ownlab-daemon/src/api/resources.rs` | `Requests`. That a volume which a running instance still has isn't deleted was checked by reading |
 | `ownlab-daemon/src/api/routes.rs` | `Web` |
+| `ownlab-daemon/src/api/settings.rs` | `Client` |
+| `ownlab-daemon/src/api/terminal.rs` | `Follow` (logs). Consoles and `exec` pass bytes on, which isn't covered |
+| `ownlab-daemon/src/api/workloads.rs` | `Requests`. Starting and stopping is `Reconcile` |
 | `ownlab-daemon/src/apply.rs` | `Apply` |
 | `ownlab-daemon/src/cloudinit.rs` | `CloudInit` |
 | `ownlab-daemon/src/daemon.rs` | `Daemon`, `Published`, `Apply` (disowned instances) |
@@ -27,7 +32,7 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-daemon/src/grow.rs` | `Upkeep` |
 | `ownlab-daemon/src/housekeeping.rs` | `Images`. That it is told of all that is in use is tested |
 | `ownlab-daemon/src/instance.rs` | `Mounts` (volumes), `Vmm` (resuming), `Resize`, `Snapshots` (filling volumes), `Endings`, `Life`. That the code goes through the steps of `Life` was checked by reading it, and with real VMs by hand |
-| `ownlab-daemon/src/logfile.rs` | `Logs` |
+| `ownlab-daemon/src/logfile.rs` | `Logs`, `Follow` |
 | `ownlab-daemon/src/names.rs` | `Names` |
 | `ownlab-daemon/src/network.rs` | `Daemon`, `Published` |
 | `ownlab-daemon/src/policy.rs` | `Daemon`. Moving stores from before policies is tested |
@@ -46,6 +51,7 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-daemon/src/web/clients.rs` | `Clients` |
 | `ownlab-daemon/src/web/mod.rs` | `Web` |
 | `ownlab-daemon/src/web/oauth.rs` | `SignIn` |
+| `ownlab-guest/src/adopt.rs` | `Client` (its files). The rest asks the kernel |
 | `ownlab-guest/src/lib.rs` | `Guest` (stopping). Making the workload's environment isn't covered |
 | `ownlab-guest/src/mounts.rs` | `Mountpoints` |
 | `ownlab-guest/src/reaper.rs` | `Guest` |
@@ -53,9 +59,11 @@ which functions it is about. "Tested" means by `cargo test` only.
 | `ownlab-image/src/gc.rs` | `Images` |
 | `ownlab-image/src/initrd.rs` | `Modules`. The archive's format isn't covered: with a mistake in it nothing boots |
 | `ownlab-image/src/layers.rs` | `Layers` |
+| `ownlab-image/src/pinned.rs` | `Client` |
 | `ownlab-image/src/vm.rs` | `Disks`. Making disks is up to `qemu-img` |
 | `ownlab-imds/src/server.rs` | `Metadata` |
 | `ownlab-net/src/dns.rs` | `Dns` |
+| `ownlab-net/src/egress.rs` | `Flows`, `Limiter` (how many), `Uplink` (where to). Passing bytes on is tested with real connections |
 | `ownlab-net/src/firewall.rs` | `Firewall`, `Learned`, `Wire` |
 | `ownlab-net/src/ipam.rs` | `Ipam` |
 | `ownlab-net/src/limit.rs` | `Limiter` |
@@ -89,11 +97,7 @@ These could have mistakes that no theorem rules out.
 | `ownlab-daemon/src/drives.rs` | Asks ownlab OS |
 | `ownlab-daemon/src/drives_none.rs` | There are no drives |
 | `ownlab-daemon/src/api.rs` | Turns requests into changes, which `Store`, `Apply` and `Trash` are about; who may make them is `Web` |
-| `ownlab-daemon/src/api/resources.rs` | As above |
-| `ownlab-daemon/src/api/workloads.rs` | As above |
-| `ownlab-daemon/src/databases/api.rs` | As above |
-| `ownlab-daemon/src/api/settings.rs` | Edits `config.toml`. Tested |
-| `ownlab-daemon/src/api/terminal.rs` | Passes bytes on |
+| `ownlab-daemon/src/databases/api.rs` | As above, and what a database makes is `Apply` |
 | `ownlab-daemon/src/databases/exec.rs` | Passes bytes on, in the frames of `Clients` |
 | `ownlab-daemon/src/web/term.rs` | Passes bytes on |
 | `ownlab-daemon/src/mcp.rs` | Each tool is a request to the API as whoever calls it |
@@ -103,18 +107,15 @@ These could have mistakes that no theorem rules out.
 | `ownlab-daemon/src/databases/stats.rs` | Only shown |
 | `ownlab-daemon/src/telemetry.rs` | Only sent to where the configuration says |
 | `ownlab-daemon/src/lib.rs` | Starts the two halves of the daemon |
-| `ownlab-guest/src/adopt.rs` | Runs in the guest, which is only trusted with itself: what is proven of isolation holds whatever it does. Tested |
-| `ownlab-guest/src/agent.rs` | As above, but not tested |
+| `ownlab-guest/src/agent.rs` | Runs in the guest, which is only trusted with itself: what is proven of isolation holds whatever it does. Not tested |
 | `ownlab-guest/src/boot.rs` | As above, but only tested by hand. Where volumes go is `Mountpoints` |
 | `ownlab-guest/src/net.rs` | As above, but not tested |
 | `ownlab-image/src/oci.rs` | Downloads and unpacks images; how layers are merged is `Layers` |
-| `ownlab-image/src/pinned.rs` | Downloads files with a known digest |
 | `ownlab-image/src/firmware.rs` | Which file that is |
 | `ownlab-image/src/kernel.rs` | Which file that is |
 | `ownlab-image/src/lib.rs` | Types |
 | `ownlab-imds/src/signer.rs` | Signs tokens, with a library |
 | `ownlab-imds/src/lib.rs` | Types |
-| `ownlab-net/src/egress.rs` | Passes connections on. How many is `Limiter`, and where to is `Uplink` |
 | `ownlab-net/src/links.rs` | Has the kernel make links and routes |
 | `ownlab-net/src/ns.rs` | Has the kernel make namespaces |
 | `ownlab-net/src/lib.rs` | Constants |
@@ -128,7 +129,6 @@ These could have mistakes that no theorem rules out.
 | `ownlab-client/src/lib.rs` | Sends requests |
 | `ownlab-client/src/unix.rs` | Sends requests |
 | `ownlab-client/src/hosts.rs` | Keeps the user's sign-ins. Tested |
-| `ownlab-client/src/login.rs` | The client's side of signing in. The daemon's is `SignIn` |
 | `ownlab-cli/src/lib.rs` | The command line, which can do nothing that the API doesn't let it |
 | `ownlab-cli/src/commands.rs` | As above |
 | `ownlab-cli/src/db.rs` | As above |

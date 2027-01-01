@@ -96,7 +96,7 @@ pub fn router(api: Router) -> Router {
 }
 
 /// A client of the API within this process, for `caller`.
-fn client(api: Router, caller: Caller) -> Client {
+pub(crate) fn client(api: Router, caller: Caller) -> Client {
     let api = api.layer(Extension(caller));
     Client::within(move || {
         let (ours, theirs) = tokio::io::duplex(64 << 10);

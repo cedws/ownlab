@@ -347,4 +347,28 @@ mod tests {
         assert_eq!(code.unwrap(), "c");
         assert!(page.starts_with("HTTP/1.1 200") && page.contains("Signed in"));
     }
+
+    /// The model is `proofs/Ownlab/Client.lean`.
+    #[tokio::test]
+    async fn answers_are_taken_as_the_model_says() {
+        let mut b = browser().await;
+        b.state = "mine".into();
+        b.request.url = "https://us".into();
+        for line in include_str!("../testdata/callbacks.txt").lines().skip(2) {
+            let w: Vec<&str> = line.split(';').collect();
+            let query: Vec<String> = (w[1].split(',').filter(|p| *p != "none"))
+                .map(|p| {
+                    let (k, v) = p.split_once('=').unwrap();
+                    format!("{k}={}", crate::utf8_percent_encode(v, crate::QUERY))
+                })
+                .collect();
+            let request = format!("GET {}?{} HTTP/1.1\r\n", w[0], query.join("&"));
+            let answer = match b.callback(&request) {
+                None => "nothing".to_owned(),
+                Some(Ok(code)) => format!("code:{code}"),
+                Some(Err(_)) => "refused".to_owned(),
+            };
+            assert_eq!(answer, w[2], "{line}");
+        }
+    }
 }

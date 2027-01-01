@@ -106,4 +106,18 @@ mod tests {
         assert_eq!(replace_words("api-abcde", &changes), "api-xyz");
         assert_eq!(replace_words("", &changes), "");
     }
+
+    /// The model is `proofs/Ownlab/Client.lean`.
+    #[test]
+    fn replaces_words_as_the_model_says() {
+        let text = |s: &str| s.replace('_', " ").replace(';', "\n");
+        for line in include_str!("../testdata/words.txt").lines().skip(2) {
+            let w: Vec<&str> = line.split(' ').collect();
+            let changes: Vec<(String, String)> = (w[0].split(',').filter(|c| *c != "none"))
+                .map(|c| c.split_once('>').unwrap())
+                .map(|(old, new)| (old.to_owned(), new.to_owned()))
+                .collect();
+            assert_eq!(replace_words(&text(w[1]), &changes), text(w[2]), "{line}");
+        }
+    }
 }

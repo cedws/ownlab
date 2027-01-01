@@ -24,6 +24,10 @@ import Ownlab.Mountpoints
 import Ownlab.Guest
 import Ownlab.Modules
 import Ownlab.Life
+import Ownlab.Follow
+import Ownlab.Flows
+import Ownlab.Requests
+import Ownlab.Client
 import Ownlab.Metadata
 import Ownlab.Disks
 import Ownlab.Endings

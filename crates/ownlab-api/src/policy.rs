@@ -95,15 +95,16 @@ impl From<PolicyError> for ValidationError {
 pub const KEYWORDS: &[&str] = &["internet", "tailnet", "bucket"];
 
 impl Rule {
-    /// Whether the rule names `n`: a workload, database, or bucket.
-    pub fn names(&self, n: &Name) -> bool {
+    /// Whether the rule names the workload or database `n`.
+    pub fn names_workload(&self, n: &Name) -> bool {
         let in_group = |g: &Group| matches!(g, Group::Names { names } if names.contains(n));
-        in_group(&self.from)
-            || match &self.to {
-                Target::Group { group, .. } => in_group(group),
-                Target::Bucket { bucket, .. } => bucket == n,
-                Target::Internet { .. } => false,
-            }
+        in_group(&self.from) || matches!(&self.to, Target::Group { group, .. } if in_group(group))
+    }
+
+    /// Whether the rule names the bucket `n`, which a workload may share its
+    /// name with.
+    pub fn names_bucket(&self, n: &Name) -> bool {
+        matches!(&self.to, Target::Bucket { bucket, .. } if bucket == n)
     }
 }
 

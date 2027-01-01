@@ -1,0 +1,302 @@
+# Test vectors: callbacks
+# Written by `just prove`, from proofs/Vectors.lean. Don't edit.
+/favicon.ico;state=mine,iss=https://evil;nothing
+/callback;state=,iss=https://us,code=;nothing
+/callback;code=,iss=https://evil,state=mine;nothing
+/callback;code=c,iss=https://evil,state=other;nothing
+/callback;state=,iss=https://us,code=c;nothing
+/callback;iss=https://us,state=mine;refused
+/favicon.ico;state=mine,iss=https://us,code=a b&state=mine;nothing
+/favicon.ico;state=other,iss=https://evil,code=a b&state=mine,state=mine;nothing
+/callback;state=mine;nothing
+/callback;state=other,iss=https://us;nothing
+/callback;error=access_denied,iss=https://us,state=other;nothing
+/callback;code=a b&state=mine,iss=https://us,state=;nothing
+/callback;state=other,iss=https://us,code=a b&state=mine;nothing
+/callback;state=mine,iss=https://us,code=c;code:c
+/callback;state=mine,iss=https://us,code=a b&state=mine;code:a b&state=mine
+/callback;state=mine,iss=https://evil;nothing
+/callback/;state=mine,iss=https://us,code=c,state=other;nothing
+/callback;error=access_denied,code=a b&state=mine,iss=https://us,state=mine;code:a b&state=mine
+/callback;state=,iss=https://us;nothing
+/callback;state=mine,code=,iss=https://us,state=mine;code:
+/callback;state=mine,iss=https://us;refused
+/callback;state=mine,iss=https://us,code=;code:
+/callback/;state=mine,iss=https://evil,code=;nothing
+/callback;state=mine,iss=https://us,code=;code:
+/callback;state=mine,iss=https://us,code=a b&state=mine,state=other;code:a b&state=mine
+/callback;state=mine,iss=https://us,code=,state=other;code:
+/callback;state=other,iss=https://us,code=a b&state=mine,error=access_denied;nothing
+/callback;state=other,iss=https://us,code=c;nothing
+/callback;state=mine,iss=https://us,code=c,error=access_denied;code:c
+/callback;state=mine,iss=https://us,code=;code:
+/callback;state=mine,code=c,error=access_denied;nothing
+/callback;code=a b&state=mine;nothing
+/callback;state=mine,iss=https://us,error=access_denied;refused
+/callback;state=mine,iss=https://us,code=;code:
+/callback;state=other,iss=https://us,code=c;nothing
+/favicon.ico;iss=https://us,code=a b&state=mine;nothing
+/callback;error=access_denied,state=other,code=a b&state=mine,iss=https://us,state=other;nothing
+/callback;code=a b&state=mine,iss=https://us,state=mine;code:a b&state=mine
+/callback;state=mine,code=a b&state=mine,iss=https://evil,state=;nothing
+/callback;code=,iss=https://us;nothing
+/callback/;state=mine,iss=https://us;nothing
+/callback;state=other,iss=https://evil,code=;nothing
+/favicon.ico;state=,iss=https://us,code=a b&state=mine;nothing
+/favicon.ico;state=mine,iss=https://us,state=mine;nothing
+/favicon.ico;code=,iss=https://us,state=mine;nothing
+/favicon.ico;state=,iss=https://us,code=,error=access_denied;nothing
+/callback/;state=mine,error=access_denied;nothing
+/callback;code=c,iss=https://us,state=;nothing
+/callback;error=access_denied,code=a b&state=mine,iss=https://us,state=mine;code:a b&state=mine
+/callback/;iss=https://us,state=mine;nothing
+/callback;error=access_denied,state=mine,iss=https://us,state=;refused
+/callback;state=mine,iss=https://us,code=c;code:c
+/callback;code=c,iss=https://us,state=other;nothing
+/callback;state=mine;nothing
+/callback;state=mine,iss=https://us,code=a b&state=mine;code:a b&state=mine
+/favicon.ico;iss=https://us,state=mine;nothing
+/callback;state=mine,iss=https://us,code=a b&state=mine;code:a b&state=mine
+/callback;state=,iss=https://us,code=;nothing
+/favicon.ico;state=mine,iss=https://evil,code=a b&state=mine,state=mine;nothing
+/favicon.ico;state=mine,iss=https://us,code=a b&state=mine;nothing
+/callback;iss=https://us,state=;nothing
+/callback;state=,iss=https://us,code=c,error=access_denied;nothing
+/callback;code=,iss=https://us,state=;nothing
+/favicon.ico;state=mine;nothing
+/callback;code=,iss=https://us,state=mine;code:
+/callback;iss=https://evil,state=other;nothing
+/callback;state=other,iss=https://us;nothing
+/callback;state=other,iss=https://us,state=other;nothing
+/callback;state=;nothing
+/callback;state=mine,iss=https://us,state=other,error=access_denied;refused
+/callback;state=mine,iss=https://evil;nothing
+/callback/;state=other,iss=https://us;nothing
+/callback;state=other,iss=https://us,code=c;nothing
+/favicon.ico;code=c,iss=https://us,state=other;nothing
+/callback/;state=other,code=a b&state=mine,iss=https://us,state=mine;nothing
+/callback;code=a b&state=mine,iss=https://us,state=;nothing
+/favicon.ico;state=other,code=a b&state=mine;nothing
+/favicon.ico;state=mine,iss=https://us,code=,error=access_denied;nothing
+/callback;iss=https://evil;nothing
+/callback/;state=mine,iss=https://us,code=c;nothing
+/callback;state=mine,iss=https://us,code=a b&state=mine;code:a b&state=mine
+/callback;state=mine,iss=https://us;refused
+/favicon.ico;state=,iss=https://evil;nothing
+/callback/;state=mine,code=a b&state=mine;nothing
+/favicon.ico;state=mine,code=;nothing
+/favicon.ico;iss=https://evil,code=c,state=other,error=access_denied;nothing
+/callback;error=access_denied,code=c,iss=https://us,state=other;nothing
+/favicon.ico;state=other,code=c,iss=https://us,state=;nothing
+/callback;state=mine,code=,state=other;nothing
+/callback/;code=,iss=https://us,state=;nothing
+/favicon.ico;iss=https://us,error=access_denied;nothing
+/favicon.ico;state=mine,iss=https://us,code=c;nothing
+/callback;code=,iss=https://us,state=mine;code:
+/callback;state=mine,iss=https://us,code=c;code:c
+/callback;state=mine,iss=https://us,code=c;code:c
+/callback;error=access_denied,code=a b&state=mine,iss=https://us,state=mine;code:a b&state=mine
+/callback;code=,iss=https://evil,state=other;nothing
+/favicon.ico;state=mine,iss=https://us,code=c;nothing
+/callback;state=mine,iss=https://us;refused
+/callback/;error=access_denied,code=,iss=https://us,state=;nothing
+/favicon.ico;state=mine,code=a b&state=mine;nothing
+/callback;state=,iss=https://us,error=access_denied;nothing
+/favicon.ico;state=mine,iss=https://us,code=,error=access_denied;nothing
+/favicon.ico;error=access_denied,iss=https://us,state=other;nothing
+/callback;state=mine,code=a b&state=mine,iss=https://us,state=;code:a b&state=mine
+/callback;state=other,iss=https://us,code=c;nothing
+/favicon.ico;state=other,code=c,iss=https://us,state=other;nothing
+/favicon.ico;state=mine,iss=https://us,code=c;nothing
+/callback;code=,iss=https://us,state=;nothing
+/favicon.ico;state=mine,code=a b&state=mine,iss=https://evil,state=;nothing
+/callback/;state=mine,code=a b&state=mine,iss=https://us,state=mine;nothing
+/callback;iss=https://us,state=mine;refused
+/favicon.ico;state=,iss=https://us,code=c;nothing
+/callback;state=,code=c,error=access_denied;nothing
+/callback;state=mine,iss=https://us,code=c;code:c
+/callback;state=mine,iss=https://us;refused
+/callback;state=mine,iss=https://evil;nothing
+/callback/;iss=https://us;nothing
+/favicon.ico;iss=https://us,state=mine;nothing
+/favicon.ico;state=,iss=https://us,code=;nothing
+/callback/;iss=https://us;nothing
+/callback;state=mine,iss=https://us,code=;code:
+/callback;state=mine,iss=https://us,code=c;code:c
+/callback/;state=other,iss=https://us,code=;nothing
+/callback;state=mine,iss=https://evil,code=c,error=access_denied;nothing
+/callback;state=other,code=a b&state=mine;nothing
+/callback;code=a b&state=mine,iss=https://us,state=mine;code:a b&state=mine
+/callback;state=other,code=c,iss=https://us,state=mine;nothing
+/callback;state=mine,iss=https://us,code=c,error=access_denied;code:c
+/callback;iss=https://us,state=other;nothing
+/callback/;state=,iss=https://us;nothing
+/callback;state=other,iss=https://us;nothing
+/callback;state=,iss=https://evil,code=c;nothing
+/callback;iss=https://evil,state=mine;nothing
+/callback;state=mine,iss=https://evil,code=c;nothing
+/callback;code=a b&state=mine,iss=https://us,state=mine;code:a b&state=mine
+/callback/;state=other,iss=https://us,code=a b&state=mine;nothing
+/callback/;state=mine,iss=https://evil,code=a b&state=mine;nothing
+/callback;error=access_denied,iss=https://us,state=mine;refused
+/callback;error=access_denied,code=c,iss=https://evil,state=;nothing
+/callback/;iss=https://us,state=other;nothing
+/favicon.ico;state=mine,iss=https://evil,code=c;nothing
+/callback;state=mine,iss=https://us;refused
+/callback;state=mine,iss=https://us,code=a b&state=mine;code:a b&state=mine
+/callback/;state=other,code=c,iss=https://us;nothing
+/callback/;code=,iss=https://us;nothing
+/favicon.ico;state=other,iss=https://us,state=other;nothing
+/favicon.ico;code=c,iss=https://us,state=mine;nothing
+/favicon.ico;state=mine,iss=https://us;nothing
+/callback;state=other,iss=https://us,code=,error=access_denied;nothing
+/callback;code=a b&state=mine,state=mine;nothing
+/callback;error=access_denied,code=a b&state=mine,iss=https://us,state=;nothing
+/callback;iss=https://us,code=a b&state=mine,error=access_denied;nothing
+/callback;state=other,code=a b&state=mine,iss=https://evil,state=mine;nothing
+/callback;state=,iss=https://us,code=c,state=mine;nothing
+/callback;state=mine,iss=https://evil,state=mine;nothing
+/callback;state=mine,iss=https://us,code=,error=access_denied;code:
+/callback;state=mine,code=a b&state=mine,iss=https://us,state=;code:a b&state=mine
+/callback;state=mine,iss=https://us,code=,error=access_denied;code:
+/callback;code=a b&state=mine,iss=https://evil,state=mine;nothing
+/callback/;state=other,iss=https://us,code=,error=access_denied;nothing
+/callback;none;nothing
+/favicon.ico;state=mine,iss=https://us;nothing
+/favicon.ico;state=other,iss=https://us,code=;nothing
+/callback;state=,iss=https://evil,code=;nothing
+/callback;state=,iss=https://us,code=c,error=access_denied;nothing
+/callback/;iss=https://us,state=mine;nothing
+/callback;code=c,iss=https://us,state=mine;code:c
+/callback;state=other,code=a b&state=mine,iss=https://us,state=other;nothing
+/callback/;state=,iss=https://evil,code=c;nothing
+/callback/;state=mine,iss=https://us,code=c;nothing
+/callback;state=other;nothing
+/callback;state=mine,iss=https://us;refused
+/callback/;iss=https://us,state=;nothing
+/callback;code=a b&state=mine,iss=https://us,state=mine;code:a b&state=mine
+/callback;state=mine,iss=https://us,code=c;code:c
+/favicon.ico;code=,iss=https://us,state=other;nothing
+/callback;iss=https://us,state=mine;refused
+/callback;iss=https://us,state=mine;refused
+/callback;state=mine,iss=https://us,code=;code:
+/favicon.ico;state=mine,iss=https://evil;nothing
+/favicon.ico;code=a b&state=mine,iss=https://evil,state=mine;nothing
+/callback;state=mine,iss=https://us,code=a b&state=mine;code:a b&state=mine
+/callback;state=other,iss=https://us;nothing
+/callback;state=,iss=https://evil;nothing
+/favicon.ico;state=mine,iss=https://evil,code=a b&state=mine;nothing
+/favicon.ico;state=other,iss=https://evil,error=access_denied;nothing
+/callback;state=other,code=c,iss=https://us,state=;nothing
+/callback;state=;nothing
+/callback/;state=,iss=https://us;nothing
+/callback/;code=c,iss=https://us,state=mine;nothing
+/favicon.ico;state=mine,iss=https://us,code=a b&state=mine;nothing
+/callback;state=mine,iss=https://evil,code=a b&state=mine,state=mine;nothing
+/callback/;state=other,iss=https://us,error=access_denied;nothing
+/callback;iss=https://evil,state=other;nothing
+/callback;state=mine,iss=https://us,code=a b&state=mine;code:a b&state=mine
+/callback/;code=,iss=https://us,state=mine;nothing
+/callback;state=mine,iss=https://us,code=c,state=other;code:c
+/callback;error=access_denied,iss=https://us,state=;nothing
+/callback;state=mine,iss=https://us,code=c;code:c
+/callback;state=other,iss=https://us,code=c,error=access_denied;nothing
+/callback;state=other,iss=https://us,code=c;nothing
+/callback;state=mine,iss=https://us,code=,error=access_denied;code:
+/callback/;error=access_denied,code=,iss=https://us,state=mine;nothing
+/callback;state=other,iss=https://us,state=;nothing
+/callback;state=mine,code=;nothing
+/callback/;iss=https://us,state=mine;nothing
+/callback;state=mine,state=mine,error=access_denied;nothing
+/favicon.ico;state=,iss=https://us,code=c,state=other;nothing
+/favicon.ico;error=access_denied,code=,iss=https://evil,state=mine;nothing
+/callback/;state=mine,iss=https://us,code=a b&state=mine,state=mine;nothing
+/callback;state=mine,iss=https://evil,code=c;nothing
+/callback;state=mine,iss=https://us,code=a b&state=mine;code:a b&state=mine
+/callback;state=,iss=https://us,code=;nothing
+/callback;iss=https://us,state=other;nothing
+/callback;error=access_denied,state=other,state=mine;nothing
+/favicon.ico;iss=https://us,code=;nothing
+/callback;state=mine,iss=https://evil,code=,error=access_denied;nothing
+/callback;state=,iss=https://us;nothing
+/callback;code=c,iss=https://evil,state=mine;nothing
+/callback;iss=https://us,state=;nothing
+/callback/;code=,iss=https://evil;nothing
+/callback;state=mine,iss=https://evil,state=other;nothing
+/callback;error=access_denied,code=c,iss=https://us,state=mine;code:c
+/callback;state=mine,iss=https://us,code=c,state=mine;code:c
+/callback/;state=,state=mine;nothing
+/favicon.ico;state=mine,iss=https://us,code=;nothing
+/callback;code=c,state=mine;nothing
+/callback;state=,iss=https://us,error=access_denied;nothing
+/callback/;state=mine,iss=https://us,code=;nothing
+/callback;state=mine,iss=https://us,code=c;code:c
+/callback/;code=,iss=https://us,state=mine;nothing
+/callback;state=mine,iss=https://evil,code=;nothing
+/callback;state=mine,iss=https://us,code=c;code:c
+/callback;state=,iss=https://us,code=;nothing
+/callback;state=,iss=https://us,code=a b&state=mine;nothing
+/callback/;iss=https://evil,code=a b&state=mine,error=access_denied;nothing
+/callback;code=a b&state=mine,iss=https://us,state=mine;code:a b&state=mine
+/favicon.ico;state=mine,iss=https://us,state=other,error=access_denied;nothing
+/callback;state=mine,iss=https://us,code=a b&state=mine;code:a b&state=mine
+/callback;code=,iss=https://us,state=other;nothing
+/callback/;error=access_denied,code=c,iss=https://us,state=mine;nothing
+/callback;iss=https://evil,state=mine;nothing
+/callback;code=a b&state=mine;nothing
+/callback/;state=mine,iss=https://us,code=;nothing
+/callback;state=mine,iss=https://evil,code=c;nothing
+/favicon.ico;state=,iss=https://evil;nothing
+/callback;iss=https://us,state=mine;refused
+/callback;code=c,iss=https://us,state=other;nothing
+/favicon.ico;state=mine,iss=https://us,code=c,error=access_denied;nothing
+/callback;state=other,iss=https://us;nothing
+/callback/;state=mine,iss=https://evil,code=a b&state=mine,state=other;nothing
+/callback;state=mine,iss=https://us;refused
+/callback/;state=,code=c;nothing
+/callback;state=mine,iss=https://us,error=access_denied;refused
+/callback;error=access_denied,state=other,code=,iss=https://us,state=mine;nothing
+/callback;code=,iss=https://us,state=mine;code:
+/callback;code=a b&state=mine,iss=https://us,state=;nothing
+/callback;code=c,iss=https://us,state=other;nothing
+/callback/;error=access_denied,code=,iss=https://evil,state=;nothing
+/callback/;state=mine,code=,iss=https://us,state=mine;nothing
+/callback;state=mine,iss=https://us,code=a b&state=mine;code:a b&state=mine
+/callback;state=mine,iss=https://us;refused
+/callback;code=c,iss=https://us,state=other;nothing
+/callback;state=mine,iss=https://us,code=a b&state=mine;code:a b&state=mine
+/callback/;state=other,iss=https://us,code=c;nothing
+/callback/;error=access_denied,state=mine,code=a b&state=mine,iss=https://us,state=mine;nothing
+/callback;code=,state=mine;nothing
+/callback;error=access_denied,code=,iss=https://us;nothing
+/favicon.ico;iss=https://us,state=mine;nothing
+/callback;state=,code=a b&state=mine;nothing
+/favicon.ico;state=,iss=https://us,code=a b&state=mine;nothing
+/callback;state=mine,iss=https://us,code=;code:
+/favicon.ico;error=access_denied,code=a b&state=mine,iss=https://evil,state=mine;nothing
+/callback;error=access_denied,code=a b&state=mine,iss=https://us,state=mine;code:a b&state=mine
+/callback/;error=access_denied,code=,iss=https://evil,state=mine;nothing
+/callback;state=,iss=https://us;nothing
+/callback/;iss=https://evil,state=mine;nothing
+/callback;state=,iss=https://evil,code=a b&state=mine,error=access_denied;nothing
+/callback;state=other,iss=https://us;nothing
+/callback;state=other,iss=https://us,code=;nothing
+/callback/;code=a b&state=mine,iss=https://us,state=mine;nothing
+/callback;code=c,iss=https://us,state=mine;code:c
+/callback;state=,iss=https://us,code=a b&state=mine;nothing
+/favicon.ico;state=mine,iss=https://us,error=access_denied;nothing
+/callback/;state=mine,iss=https://us,code=a b&state=mine,error=access_denied;nothing
+/callback;state=other,iss=https://us,code=c;nothing
+/callback/;iss=https://us,code=a b&state=mine;nothing
+/callback/;state=mine,code=c,state=other;nothing
+/callback;state=mine,iss=https://evil,state=;nothing
+/callback;state=,iss=https://us,code=;nothing
+/callback;state=mine,code=c,iss=https://us,state=mine;code:c
+/callback;state=mine,iss=https://us,code=c;code:c
+/callback/;state=mine,iss=https://us,code=a b&state=mine;nothing
+/callback;state=mine,iss=https://us;refused
+/callback;state=other,iss=https://us,code=c;nothing
+/callback;state=mine,code=a b&state=mine,iss=https://us,state=mine;code:a b&state=mine
+/callback;code=a b&state=mine,iss=https://us;nothing
+/callback/;error=access_denied,code=c,iss=https://evil,state=mine;nothing
+/callback;state=mine,code=;nothing

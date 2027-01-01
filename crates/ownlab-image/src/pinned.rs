@@ -101,3 +101,58 @@ async fn fetch(url: &str, max_size: usize) -> Result<Vec<u8>> {
     }
     Ok(body)
 }
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::AsyncReadExt as _;
+
+    use super::*;
+
+    /// The model is `proofs/Ownlab/Client.lean`.
+    #[tokio::test]
+    async fn downloads_are_used_as_the_model_says() {
+        // SHA-256 of `right`.
+        const SHA256: &str = "27042f4e6eca7d0b2a7ee4026df2ecfa51d3339e6d122aa099118ecd8563bad9";
+        let store = |dir: &Path| {
+            let tools = crate::Tools {
+                mkfs_erofs: "mkfs.erofs".into(),
+                qemu_img: "qemu-img".into(),
+            };
+            ImageStore::new(dir, tools)
+        };
+        let asset = Asset {
+            name: "file",
+            sha256: SHA256,
+        };
+        for line in include_str!("../testdata/downloads.txt").lines().skip(2) {
+            let w: Vec<&str> = line.split(' ').collect();
+            let tmp = tempfile::tempdir().unwrap();
+            let file = tmp.path().join("file");
+            if w[0] != "-" {
+                std::fs::write(&file, w[0]).unwrap();
+            }
+            let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}/file", server.local_addr().unwrap());
+            let body = w[1].to_owned();
+            let served = tokio::spawn(async move {
+                let (mut s, _) = server.accept().await.unwrap();
+                let _ = s.read(&mut [0; 4096]).await;
+                let answer = match body.as_str() {
+                    "-" => "HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n".to_owned(),
+                    b => format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n{b}", b.len()),
+                };
+                let _ = s.write_all(answer.as_bytes()).await;
+            });
+            let read = |p: &Path| std::fs::read_to_string(p).unwrap_or_else(|_| "-".into());
+            let got = store(tmp.path());
+            let got = got.pinned("a file", tmp.path(), &asset, &url, 100).await;
+            assert_eq!(
+                got.map_or_else(|_| "-".into(), |p| read(&p)),
+                w[2],
+                "{line}"
+            );
+            assert_eq!(read(&file), w[3], "{line}");
+            served.abort();
+        }
+    }
+}

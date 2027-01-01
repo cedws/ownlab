@@ -120,18 +120,28 @@ fn generate() -> Result<SigningKey> {
     }
 }
 
-/// Create `path` (which must not exist) readable only by the owner.
+/// Write `path` readable only by the owner: whole, or not at all. What is
+/// kept there can't be made again, and an empty file would be taken for it.
 pub fn write_private(path: &Path, contents: &str) -> Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)
-        .with_context(|| format!("creating {}", path.display()))?;
-    f.write_all(contents.as_bytes())?;
-    Ok(())
+    let partial = path.with_extension("partial");
+    let write = || -> std::io::Result<()> {
+        // One that was left may have other permissions.
+        match std::fs::remove_file(&partial) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&partial)?;
+        f.write_all(contents.as_bytes())?;
+        f.sync_all()?;
+        std::fs::rename(&partial, path)
+    };
+    write().with_context(|| format!("writing {}", path.display()))
 }
 
 /// `n` random bytes from the OS RNG.
@@ -161,6 +171,19 @@ mod tests {
             .unwrap();
         assert_eq!(s.verify(&token, 1_000).unwrap()["sub"], "p/w/i");
         assert!(s.verify(&token, 2_000_000_001).is_err());
+
+        // Only the owner can read it, also if an earlier try was cut short.
+        let mode = |p: &Path| {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::metadata(p).unwrap().permissions().mode() & 0o777
+        };
+        assert_eq!(mode(&path), 0o600);
+        let other = dir.path().join("other");
+        std::fs::write(other.with_extension("partial"), "half").unwrap();
+        write_private(&other, "whole").unwrap();
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "whole");
+        assert_eq!(mode(&other), 0o600);
+        assert!(!other.with_extension("partial").exists());
 
         // Reloading yields the same key.
         let again = Signer::load_or_create(&path, "http://issuer").unwrap();

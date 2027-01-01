@@ -8,6 +8,7 @@ use ownlab_api::api::{
     SecretView, TrashedView, VolumeView,
 };
 use ownlab_api::name::Name;
+use ownlab_api::policy::Rule;
 use ownlab_api::resource::{BucketSpec, VolumeSpec, WorkloadSpec};
 
 use super::{ApiError, ConflictError, D, NotFoundError, R, name};
@@ -64,12 +65,17 @@ pub(super) async fn parse_policy(
 
 /// Refuse to delete what the project's policy names, quoting its rules
 /// (they would no longer make sense).
-pub(crate) fn refuse_if_in_policy(p: &Project, kind: &str, n: &Name) -> anyhow::Result<()> {
+pub(crate) fn refuse_if_in_policy(
+    p: &Project,
+    kind: &str,
+    n: &Name,
+    names: impl Fn(&Rule, &Name) -> bool,
+) -> anyhow::Result<()> {
     let (policy, _) = ownlab_api::policy::Policy::parse(&p.policy.source);
     let lines: Vec<String> = policy
         .rules
         .iter()
-        .filter(|r| r.names(n))
+        .filter(|r| names(r, n))
         .map(|r| format!("  {}: {r}", r.line))
         .collect();
     if lines.is_empty() {
@@ -319,7 +325,7 @@ pub(super) async fn delete_bucket(
 ) -> R<Json<TrashedView>> {
     let (project, n) = (name(&project)?, name(&n)?);
     let view = crate::trash::delete(&d, &project, crate::trash::Kind::Bucket, &n, |p| {
-        refuse_if_in_policy(p, "bucket", &n)
+        refuse_if_in_policy(p, "bucket", &n, Rule::names_bucket)
     })
     .await?;
     Ok(Json(view))
@@ -426,4 +432,108 @@ pub(super) async fn delete_secret(
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use ownlab_api::name::Name;
+
+    use crate::api::routes::Caller;
+
+    /// Entries joined by `+`.
+    fn several(s: &str) -> impl Iterator<Item = &str> {
+        s.split('+').filter(|x| !x.is_empty())
+    }
+
+    /// The body that makes what `w` (`<kind>:<name>:<mounts>/<secrets>`) is.
+    fn body(w: &[&str]) -> Value {
+        match w[0] {
+            "volume" => json!({ "name": w[1], "size": "1GiB" }),
+            "bucket" => json!({ "name": w[1] }),
+            "secret" => json!({ "value": "x" }),
+            _ => {
+                let (mounts, secrets) = w[2].split_once('/').unwrap();
+                let mounts = several(mounts).enumerate();
+                let mounts = mounts.map(|(i, v)| json!({ "volume": v, "path": format!("/m{i}") }));
+                let env = several(secrets).map(|s| ("S".to_owned(), json!({ "secret": s })));
+                json!({
+                    "name": w[1], "kind": "container", "image": "x",
+                    "mounts": mounts.collect::<Vec<_>>(),
+                    "env": env.collect::<serde_json::Map<_, _>>(),
+                })
+            }
+        }
+    }
+
+    fn sorted<'a>(
+        l: impl IntoIterator<Item = impl Into<std::borrow::Cow<'a, str>>>,
+    ) -> Vec<String> {
+        let mut l: Vec<String> = l.into_iter().map(|s| s.into().into_owned()).collect();
+        l.sort();
+        l
+    }
+
+    /// The model is `proofs/Ownlab/Requests.lean`.
+    #[tokio::test]
+    async fn requests_change_what_the_model_says() {
+        for line in include_str!("../../testdata/changes.txt").lines().skip(2) {
+            let dir = tempfile::tempdir().unwrap();
+            let d = crate::inner::test_daemon(dir.path());
+            let c = crate::mcp::client(crate::api::router(d.clone()), Caller::OWNER);
+            let at = |rest: &str| format!("/v1/projects/p/{rest}");
+            let db = json!({ "name": "d", "engine": "postgres" });
+            c.post::<_, Value>(&at("databases"), &db).await.unwrap();
+
+            let w: Vec<&str> = line.split(" | ").collect();
+            for step in w[0].split(' ') {
+                let (request, outcome) = step.split_once('=').unwrap();
+                let (what, about) = request.split_once(':').unwrap();
+                let r: Vec<&str> = about.split(':').collect();
+                let one = || at(&format!("{}s/{}", r[0], r[1]));
+                let result = match what {
+                    "create" if r[0] == "workload" => {
+                        let made = c.post::<_, Value>(&at("workloads"), &body(&r)).await;
+                        made.map(drop)
+                    }
+                    "create" => c.post_unit(&at(&format!("{}s", r[0])), &body(&r)).await,
+                    "update" if r[0] == "workload" => {
+                        c.put::<_, Value>(&one(), &body(&r)).await.map(drop)
+                    }
+                    "update" => c.put_unit(&one(), &body(&r)).await,
+                    "delete" => c.delete(&one()).await,
+                    _ => {
+                        let rules = several(about).map(|r| {
+                            let r: Vec<&str> = r.split('>').collect();
+                            match r[1] {
+                                "bucket" => format!("{} -> bucket:{}\n", r[0], r[2]),
+                                _ => format!("{} -> {}:80\n", r[0], r[2]),
+                            }
+                        });
+                        let policy = json!({ "source": rules.collect::<String>() });
+                        c.put::<_, Value>(&at("policy"), &policy).await.map(drop)
+                    }
+                };
+                let done = if result.is_ok() { "done" } else { "refused" };
+                assert_eq!(done, outcome, "{step}: {result:?}, in {line}");
+            }
+
+            let p = d.store.load_project(&"p".parse().unwrap()).unwrap();
+            let mut things = Vec::new();
+            things.extend(p.volumes.keys().map(|n| format!("volume:{n}")));
+            things.extend(p.buckets.keys().map(|n| format!("bucket:{n}")));
+            things.extend(p.secrets.keys().map(|n| format!("secret:{n}")));
+            things.extend(p.workloads.iter().map(|(n, w)| {
+                let mounts: Vec<&str> = w.spec.mounts.iter().map(|m| m.volume.as_str()).collect();
+                let secrets: Vec<&str> = w.spec.granted_secrets().map(Name::as_str).collect();
+                format!("workload:{n}:{}/{}", mounts.join("+"), secrets.join("+"))
+            }));
+            assert_eq!(sorted(things), sorted(w[1].split(',')), "{line}");
+            let trash = p.trash.values().map(|t| &t.resource);
+            let trash = trash.map(|r| format!("{}:{}", r.kind(), r.name()));
+            let expected = w[2].split(',').filter(|t| *t != "none");
+            assert_eq!(sorted(trash), sorted(expected), "{line}");
+        }
+    }
 }

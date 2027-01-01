@@ -6,6 +6,7 @@ use axum::http::StatusCode;
 use ownlab_api::api::{JobRun, Origin, RunTrigger, WorkloadView};
 use ownlab_api::auth::Level;
 use ownlab_api::name::Name;
+use ownlab_api::policy::Rule;
 use ownlab_api::resource::{WorkloadKind, WorkloadSpec};
 use ownlab_api::status::InstanceState;
 
@@ -210,7 +211,7 @@ pub(super) async fn delete_workload(
             .workloads
             .remove(&wname)
             .ok_or_else(|| NotFoundError(format!("workload `{wname}`")))?;
-        refuse_if_in_policy(p, "workload", &removed.spec.name)
+        refuse_if_in_policy(p, "workload", &removed.spec.name, Rule::names_workload)
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)

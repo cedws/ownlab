@@ -21,6 +21,10 @@ import Ownlab.Mountpoints
 import Ownlab.Guest
 import Ownlab.Modules
 import Ownlab.Life
+import Ownlab.Follow
+import Ownlab.Flows
+import Ownlab.Requests
+import Ownlab.Client
 import Ownlab.Metadata
 import Ownlab.Disks
 import Ownlab.Endings
@@ -2329,6 +2333,172 @@ def moduleCases : Gen String := do
     out := out ++ [s!"{commas (all.map fun (m, d) => s!"{m}>{"+".intercalate d}")} {commas wanted} = {commas order}"]
   return "\n".intercalate out ++ "\n"
 
+/-! ## Around the daemon -/
+
+/-- Writing to a log, and reading it in between. -/
+def followCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 200 do
+    let max := 1 + (← below 6)
+    let mut files : Follow.Files Char := []
+    let mut at' : Option Follow.At := none
+    let mut steps : List String := []
+    let mut c := 0
+    for _ in List.range (2 + (← below 12)) do
+      if ← chance 55 then
+        let n := 1 + (← below (2 * max))
+        let data := (List.range n).map fun i => Char.ofNat (97 + (c + i) % 26)
+        c := c + n
+        files := data.foldl (Follow.put max) files
+        steps := steps ++ [s!"write:{String.ofList data}"]
+      else
+        let a := at'.getD (Follow.start files)
+        let (got, a) := Follow.read files (files.length + 1) a
+        if !files.isEmpty then at' := some a
+        steps := steps ++ [s!"read:{String.ofList got}"]
+    out := out ++ [s!"{max} {commas steps}"]
+  return "\n".intercalate out ++ "\n"
+
+/-- Flows that are opened and closed, and the port that the source's next one asks for. -/
+def flowPortCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 150 do
+    let mut s := Flows.State.empty
+    let mut steps : List String := []
+    for _ in List.range (3 + (← below 12)) do
+      let (what, src, port) ← if s.flows.isEmpty || (← chance 55) then
+          let src := 1 + (← below 2)
+          let port ← match s.wanted src with
+            | some p => if ← chance 75 then pure p else pure (100 + (← below 3))
+            | none => pure (100 + (← below 3))
+          pure ("open", src, port)
+        else
+          let f ← pick s.flows
+          pure ("close", f.1, f.2)
+      s := if what == "open" then s.opened src port else s.closed src port
+      steps := steps ++ [s!"{what}:{src}:{port}={(s.wanted src).getD 0}"]
+    out := out ++ [" ".intercalate steps]
+  return "\n".intercalate out ++ "\n"
+
+def kindText : Requests.Kind → String
+  | .volume => "volume" | .bucket => "bucket" | .secret => "secret" | .workload => "workload"
+
+/-- Requests to a project that has the database `d`, whether each is done, and what there is
+then. -/
+def changeCases : Gen String := do
+  let made (k : Requests.Kind) (n : String) (spec : Requests.Spec := Requests.nothing) : Requests.Thing :=
+    ⟨k, n, true, spec⟩
+  let first : Requests.Project := ⟨[made .volume "d", made .secret "d-password", made .secret "d-url",
+    made .workload "d" ⟨["d"], ["d-password"]⟩], [], []⟩
+  let name : Requests.Kind → Gen String
+    | .secret => do pick ["a", "b", "b", "d-url", "d-password"]
+    | _ => do pick ["a", "a", "b", "b", "d"]
+  let specText (s : Requests.Spec) := s!"{"+".intercalate s.mounts}/{"+".intercalate s.secrets}"
+  let mut out : List String := []
+  for _ in List.range 250 do
+    let mut p := first
+    let mut steps : List String := []
+    for _ in List.range (8 + (← below 20)) do
+      -- Most are to be done, not refused.
+      let ask : Gen (Requests.Request × String) := do
+        let k ← pick [Requests.Kind.volume, .bucket, .secret, .workload, .workload]
+        let n ← name k
+        let spec ← if k = .workload then do
+            let mounts ← if ← chance 50 then pure [] else times (1 + (← below 2)) (name .volume)
+            let secrets ← if ← chance 50 then pure [] else times 1 (name .secret)
+            pure (⟨mounts, secrets⟩ : Requests.Spec)
+          else pure Requests.nothing
+        let t : Requests.Thing := ⟨k, n, false, spec⟩
+        let (r, text) ← match ← below 12 with
+          | 0 | 1 | 10 | 11 => do
+            let rules ← upTo 2 (do
+              let dk ← pick [Requests.Kind.workload, .bucket]
+              pure (⟨← name .workload, dk, ← name dk⟩ : Requests.Rule))
+            pure (Requests.Request.policy rules, "policy:" ++
+              "+".intercalate (rules.map fun (r : Requests.Rule) => s!"{r.src}>{kindText r.kind}>{r.dst}"))
+          | 2 | 3 | 4 => pure (Requests.Request.delete k n, s!"delete:{kindText k}:{n}")
+          | 5 => pure (Requests.Request.update t, s!"update:{kindText k}:{n}:{specText spec}")
+          | _ => pure (if k = .secret then
+              (Requests.Request.update t, s!"update:{kindText k}:{n}:{specText spec}")
+            else (Requests.Request.create t, s!"create:{kindText k}:{n}:{specText spec}"))
+        return (r, text)
+      let mut (r, text) ← ask
+      for _ in List.range (← pick [0, 6, 6]) do
+        if (Requests.handle p r).isNone then (r, text) ← ask
+      let (done, q) := match Requests.handle p r with
+        | some q => ("done", q)
+        | none => ("refused", p)
+      p := q
+      steps := steps ++ [s!"{text}={done}"]
+    let things := p.things.map fun (t : Requests.Thing) =>
+      s!"{kindText t.kind}:{t.name}" ++ if t.kind = .workload then s!":{specText t.spec}" else ""
+    let trash := p.trash.map fun (k, n) => s!"{kindText k}:{n}"
+    out := out ++ [s!"{" ".intercalate steps} | {commas things} | {orNone trash}"]
+  return "\n".intercalate out ++ "\n"
+
+/-- The parameters that a browser comes back with, and what they are taken for. -/
+def callbackCases : Gen String := do
+  let mut out : List String := []
+  for _ in List.range 300 do
+    let mut query : List (String × String) := []
+    if ← chance 90 then query := query ++ [("state", ← pick ["mine", "mine", "mine", "other", ""])]
+    if ← chance 90 then query := query ++ [("iss", ← pick ["https://us", "https://us", "https://us", "https://evil"])]
+    if ← chance 70 then query := query ++ [("code", ← pick ["c", "a b&state=mine", ""])]
+    if ← chance 20 then query := query ++ [("state", ← pick ["mine", "other"])]
+    if ← chance 20 then query := query ++ [("error", "access_denied")]
+    if ← chance 40 then query := query.reverse
+    let path ← pick ["/callback", "/callback", "/callback", "/callback", "/favicon.ico", "/callback/"]
+    let answer := match Client.callback "mine" "https://us" path query with
+      | none => "nothing" | some .refused => "refused" | some (.code c) => s!"code:{c}"
+    out := out ++ [s!"{path};{commas (query.map fun (k, v) => s!"{k}={v}")};{answer}"]
+  return "\n".intercalate out ++ "\n"
+
+/-- `config.toml`, what is changed in it, and what it is then. -/
+def settingCases : Gen String := do
+  let keys : List Client.Key := [(none, "a"), (none, "b"), (some "t", "a"), (some "t", "b"), (some "u", "a"),
+    (some "tools", "x")]
+  let text (k : Client.Key) := match k with | (none, n) => n | (some t, n) => s!"{t}.{n}"
+  let entries (l : List (Client.Key × Option String)) :=
+    orNone (l.map fun (k, v) => s!"{text k}={v.getD "null"}")
+  let mut out : List String := []
+  for _ in List.range 200 do
+    let old ← keys.filterM fun _ => chance 50
+    let old ← old.mapM fun k => do pure (k, some (toString (← below 3)))
+    let changed ← (keys.take 5).filterM fun _ => chance 40
+    let changed := changed ++ (if ← chance 15 then [(some "tools", "x")] else []) ++
+      (if ← chance 10 then [(none, "tools")] else [])
+    let changes ← changed.mapM fun k => do
+      let v ← below 3
+      pure (k, if ← chance 30 then none else some (toString (3 + v)))
+    let file : Client.File := fun k => (old.lookup k).join
+    let result := match Client.edit file changes with
+      | none => "refused"
+      | some g => entries (keys.filterMap fun k => (g k).map fun v => (k, some v))
+    out := out ++ [s!"{entries old} {entries changes} {result}"]
+  return "\n".intercalate out ++ "\n"
+
+/-- The file that is there, what a download gives, what is used, and what is there then. -/
+def downloadCases : String :=
+  let all := [none, some "right", some "wrong"]
+  let digest (c : String) := if c = "right" then 1 else 2
+  String.join <| all.flatMap fun there => all.map fun download =>
+    let (used, after) := Client.pinned digest 1 there download
+    s!"{opt id there} {opt id download} {opt id used} {opt id after}\n"
+
+/-- Names and addresses, and what a file says with them replaced. `_` is a space, `;` the end
+of a line. -/
+def replaceCases : Gen String := do
+  let words := ["api-a", "api-b", "10.0.0.2", "10.0.0.20", "api-a.local", "localhost", ""]
+  let mut out : List String := []
+  for _ in List.range 150 do
+    let changes ← upTo 3 (do pure (← pick (words.take 4), ← pick (words.take 4)))
+    let text ← times (1 + (← below 6)) (do pure (← pick words, ← pick ["_", ";"]))
+    let last ← pick (words.take 4)
+    let text := text ++ (if ← chance 30 then [(last, "")] else [])
+    let show' (l : List (String × String)) := String.join (l.map fun (w, s) => w ++ s)
+    out := out ++ [s!"{orNone (changes.map fun (a, b) => s!"{a}>{b}")} {show' text} {show' (Client.replace changes text)}"]
+  return "\n".intercalate out ++ "\n"
+
 def main : IO Unit := do
   let write (path what : String) (seed : UInt64) (g : Gen String) : IO Unit := do
     let dir := s!"../crates/{path}/testdata"
@@ -2393,6 +2563,13 @@ def main : IO Unit := do
   write "ownlab-guest" "users" 56 userCases
   write "ownlab-guest" "stops" 57 (return stopCases)
   write "ownlab-image" "modules" 58 moduleCases
+  write "ownlab-daemon" "follow" 59 followCases
+  write "ownlab-net" "flows" 60 flowPortCases
+  write "ownlab-daemon" "changes" 61 changeCases
+  write "ownlab-client" "callbacks" 62 callbackCases
+  write "ownlab-daemon" "settings" 63 settingCases
+  write "ownlab-image" "downloads" 64 (return downloadCases)
+  write "ownlab-guest" "words" 65 replaceCases
   write "ownlab-sched" "backoff" 8
     (return String.join ((List.range 12 ++ [31, 32, 63, 64, 4294967295]).map fun n =>
       s!"{n} = {backoff n}\n"))

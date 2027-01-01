@@ -91,6 +91,82 @@ async fn last(path: &Path, bytes: u64) -> Vec<u8> {
     out
 }
 
+/// Reads a log while it is written, from the oldest output that is kept.
+/// Nothing is left out as long as it is no more than one file behind.
+pub struct Follower {
+    path: PathBuf,
+    /// The file it is in. It stays readable once it is replaced.
+    file: Option<tokio::fs::File>,
+}
+
+impl Follower {
+    pub fn new(path: PathBuf) -> Self {
+        Self { path, file: None }
+    }
+
+    /// What comes next, or nothing if all that was written was read.
+    pub async fn read(&mut self) -> Vec<u8> {
+        loop {
+            let chunk = self.chunk().await;
+            if !chunk.is_empty() {
+                return chunk;
+            }
+            let Some(next) = self.next().await else {
+                return chunk;
+            };
+            // Nothing is written to a file that another has replaced, but
+            // something may have been just before.
+            let chunk = self.chunk().await;
+            if !chunk.is_empty() {
+                return chunk;
+            }
+            self.file = Some(next);
+        }
+    }
+
+    async fn chunk(&mut self) -> Vec<u8> {
+        let mut out = Vec::new();
+        if let Some(f) = &mut self.file {
+            let _ = f.take(1 << 20).read_to_end(&mut out).await;
+        }
+        out
+    }
+
+    /// The file to go on with, if this one was replaced.
+    async fn next(&self) -> Option<tokio::fs::File> {
+        let ours = match &self.file {
+            Some(f) => Some(id(f).await?),
+            None => None,
+        };
+        // In this order: if the one before is ours, this is the one right
+        // after it.
+        let now = open(&self.path).await;
+        let before = open(&rotated(&self.path)).await;
+        let is_ours = |f: &Option<(_, _)>| ours.is_some() && f.as_ref().map(|(_, id)| *id) == ours;
+        if is_ours(&now) {
+            return None;
+        }
+        let next = if is_ours(&before) {
+            now
+        } else {
+            before.or(now)
+        };
+        next.map(|(f, _)| f)
+    }
+}
+
+/// What tells a file from all others that are open.
+async fn id(f: &tokio::fs::File) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt as _;
+    f.metadata().await.ok().map(|m| (m.dev(), m.ino()))
+}
+
+async fn open(path: &Path) -> Option<(tokio::fs::File, (u64, u64))> {
+    let f = tokio::fs::File::open(path).await.ok()?;
+    let id = id(&f).await?;
+    Some((f, id))
+}
+
 /// A FIFO the VMM writes an instance's output to, copied into a
 /// [`CappedLog`] (the VMM writes plain files without a limit).
 pub struct FifoLog {
@@ -208,6 +284,27 @@ mod tests {
             assert_eq!(read(&rotated(&path)), bytes(l[4]), "{line}");
             let end = last(&path, l[1].parse().unwrap()).await;
             assert_eq!(end, bytes(l[5]), "{line}");
+        }
+    }
+
+    /// The model is `proofs/Ownlab/Follow.lean`.
+    #[tokio::test]
+    async fn logs_are_followed_as_the_model_says() {
+        for line in include_str!("../testdata/follow.txt").lines().skip(2) {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("console.log");
+            let (max, steps) = line.split_once(' ').unwrap();
+            let mut log = CappedLog::new(path.clone(), max.parse().unwrap());
+            let mut follower = Follower::new(path);
+            for step in steps.split(',') {
+                match step.split_once(':').unwrap() {
+                    ("write", data) => log.write(data.as_bytes()).await.unwrap(),
+                    (_, data) => {
+                        let read = follower.read().await;
+                        assert_eq!(String::from_utf8(read).unwrap(), data, "{line}");
+                    }
+                }
+            }
         }
     }
 

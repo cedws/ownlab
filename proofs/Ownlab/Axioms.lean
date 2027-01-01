@@ -21,6 +21,10 @@ import Ownlab.Mountpoints
 import Ownlab.Guest
 import Ownlab.Modules
 import Ownlab.Life
+import Ownlab.Follow
+import Ownlab.Flows
+import Ownlab.Requests
+import Ownlab.Client
 import Ownlab.Metadata
 import Ownlab.Disks
 import Ownlab.Endings
@@ -134,6 +138,10 @@ open Ownlab
   Mountpoints.resolve_plain Mountpoints.none_hidden Mountpoints.all_mounted
   Guest.not_root Guest.unknown_number Guest.stop_kept Guest.told_own Guest.told_all
   Modules.order_spec
+  Follow.read_next Follow.read_all Follow.put_before
+  Flows.empty_good Flows.step_good Flows.steady
+  Requests.nothing_missing Requests.others_stay Requests.database_stays Requests.data_kept
+  Client.answer_own Client.edit_spec Client.pinned_right Client.pinned_again Client.replace_spec
   Life.nothing_left Life.stops Life.forward Life.not_started
   Endings.succeeded_iff Endings.crash_fails Endings.gone_fails Endings.agree
   Disks.base_spec Disks.base_kept
